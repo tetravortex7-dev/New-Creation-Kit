@@ -58,20 +58,29 @@ Reviewed exact repository paths at `bb4ae55cab2be70d99996630406ecaa2bb829c31`:
 
 ## Invalidation, Freshness, and Negative Lookup Reuse
 
-- Every lookup result embeds a `LookupStamp` recording `(catalog_epoch, unknown_mutation_epoch, file_epoch, config_version, language, texture_policy, archive_order_revision, plugin_order_revision, precedence_revision)`.
-- Any change to language, config version, texture policy, precedence policy, plugin load order, archive attachment/detachment/order, loose sources/roots, or `file_epoch` immediately invalidates dependent results (`ResourceErrorKind::StaleResult`).
-- `invalidate_unknown_mutation()` bumps `unknown_mutation_epoch` and `file_epoch`, performing full invalidation of all dependent positive, negative, and ambiguous results.
-- `verify_resolution` and `read_resolved` additionally validate live `ck-io` `ByteSource` / `FileObjectIdentity` freshness (detecting file replacement with identical size and mtime, truncation, extension, deletion, handle closure, and `SharedAll` under `strict_publication`).
-- `DefiniteAbsence::reusable_in_unchanged_space` is `true` **only** when the catalog has zero open filesystem `LooseDirectoryRoot`s and every attached source holds a strong `ImmutabilityGuarantee` (`OwnedImmutableMemory` or `StableHandleExcludedWriters`). Otherwise `verify_negative_lookup` fails closed with `NegativeLookupNotReusable`.
+- Every `ResourceCatalog` receives a process-unique `CatalogInstanceId` embedded in `LookupStamp` alongside `(catalog_epoch, unknown_mutation_epoch, file_epoch, config_version, language, texture_policy, archive_order_revision, plugin_order_revision, precedence_revision)`.
+- Cross-catalog reuse of stamps, resolutions, or negative lookups fails closed with `InvalidationReason::CatalogInstanceMismatch`, even when `ReadOptions::verify_stamp` is `false`.
+- `apply_load_order_plan` tracks `(PluginKey, Option<SourceRevision>)` in order; changing either plugin order or any plugin's `SourceRevision` invalidates prior stamps (`PluginOrderChanged`).
+- `reorder_archives` validates the full permutation atomically in `O(n)` before mutating state; duplicate, unknown, or mismatched-length IDs leave archive order and revisions untouched.
+- Any change to language, config version, texture policy, precedence policy, plugin load order/revisions, archive attachment/detachment/order, loose sources/roots, or `file_epoch` immediately invalidates dependent results (`ResourceErrorKind::StaleResult`).
+- `invalidate_unknown_mutation()` bumps `unknown_mutation_epoch` and `file_epoch`, and immediately clears/invalidates the in-memory index of every attached BA2 archive whose source does not hold a strong immutability guarantee (e.g., `ShareMode::SharedAll`). Subsequent lookups touching invalidated archives fail closed with `ArchiveIndexInvalidated` until detached and re-attached.
+- For open filesystem `LooseDirectoryRoot`s:
+  - `probe()` closes its probe handle before recording `ImmutabilityGuarantee`, reporting `MetadataOnlyUnproven { reason: HandleReleased }` per Module 05 (`ck-io`) rules rather than treating a closed handle as held. Strict publication reads on released disk probes fail closed with `HandleReleased`; live held `FileSource::open_autonomous` sources registered via `register_loose_source` retain `StableHandleExcludedWriters`.
+  - `verify_resolution` and `read_resolved` re-verify against open `LooseDirectoryRoot`s so an externally created or modified loose file invalidates a previously cached archive or loose winner (`InvalidationReason::OpenLooseRootWinnerChanged`) and preserves ambiguity semantics.
+- `verify_resolution` and `read_resolved` verify exact `VerifiedByteRange`, `EntryCompression`, origin metadata, `PathPolicyVersion`, and `PolicyProvenance` consistency against the live catalog slot, and observe `CancelToken` cancellation even for zero-byte uncompressed reads.
+- `DefiniteAbsence::reusable_in_unchanged_space` is `true` **only** when the catalog has zero open filesystem `LooseDirectoryRoot`s and every attached source holds a strong `ImmutabilityGuarantee` (`OwnedImmutableMemory` or `StableHandleExcludedWriters`) with matching path policy and valid index. Otherwise `verify_negative_lookup` fails closed with `NegativeLookupNotReusable`.
 
-## Local Optimizations Applied and Cross-Module Proposals
+## Local Optimizations Applied and Assessment (No Unmeasured Speedup Claims)
 
-### Applied Locally (Safe, Zero Hot-Path Bloat)
+### Applied Locally (Safe, Structural, Unmeasured)
 
-1. **Contiguous path arenas + sorted entry index in `Ba2Archive`**: All canonical and raw archive paths are stored in two flat `Vec<u8>` buffers indexed by `(u32 offset, u16 len)` with a sorted `Vec<u32>` lookup table. Eliminates per-entry heap `String` allocations and `HashMap` bucket overhead, performs zero-allocation binary search on lookup, and detects intra-archive duplicate paths deterministically.
-2. **Bounded sliding `ReadWindow` for BA2 metadata parsing**: Uses `ck-io::ReadWindow` to scan entry and name tables sequentially instead of issuing one OS read per 36-byte entry and two reads per path string.
-3. **Single-allocation streaming zlib inflate**: Reads compressed BA2 entries into a fixed 8 KiB stack buffer directly into `flate2::Decompress` -> single pre-sized output `Vec<u8>`, avoiding a second heap buffer for compressed input.
-4. **Early texture-policy filtering**: Skips `" - Textures"` archives (under `NoTextureArchives`/`DisableTexturesDomain`) and short-circuits `ResourceDomain::Textures` (under `DisableTexturesDomain`) before probing sources.
+1. **Borrowed canonical path + zero-allocation `&[u32]` match slice (`ba2.rs`, `catalog.rs`)**: Enforcing `PathPolicyVersion` equality at the catalog/archive/request boundary allows `resolve()` and `Ba2Archive::find_matching_entries_slice()` to borrow `request.path.canonical().as_bytes()` and return a borrowed slice into `sorted_entry_indices` without cloning `ResourcePath` or allocating a `Vec<u32>` per archive probe. Trade-off: callers must supply `ResourcePath` normalized under the catalog's `PathPolicyVersion` (mismatches fail closed with `PathPolicyMismatch`).
+2. **Contiguous path arenas + sorted entry index in `Ba2Archive`**: All canonical and raw archive paths live in two flat `Vec<u8>` buffers indexed by `(u32 offset, u16 len)` with a sorted `Vec<u32>` lookup table, avoiding `2 * N` per-entry heap `String` allocations and `HashMap` bucket overhead while detecting intra-archive duplicates deterministically. Trade-off: `O(log N)` binary search per archive probe instead of `O(1)` hash lookup, and `u32` total arena byte cap per archive.
+3. **`O(n)` atomic archive permutation (`catalog.rs`)**: `reorder_archives` builds a temporary `HashMap<ArchiveId, usize>` + `seen: Vec<bool>` to validate the entire permutation before moving slots via `Vec<Option<AttachedArchiveSlot>>`, eliminating `O(n^2)` linear scans and mid-`Vec` element shifts while guaranteeing zero state mutation on error. Trade-off: temporary `O(n)` auxiliary map/vectors during reorder (off the lookup hot path).
+4. **Bounded sliding `ReadWindow` for BA2 metadata parsing and single-allocation streaming zlib inflate**: Uses `ck-io::ReadWindow` for sequential table scans and a fixed 8 KiB stack buffer directly into `flate2::Decompress` -> single pre-sized output `Vec<u8>`.
+5. **Early texture-policy filtering**: Skips `" - Textures"` archives (under `NoTextureArchives`/`DisableTexturesDomain`) and short-circuits `ResourceDomain::Textures` (under `DisableTexturesDomain`) before probing sources.
+
+No runtime speedup percentage or latency reduction is claimed without integrated measurements.
 
 ### Cross-Module Optimization Hypotheses (Deferred to Integrated Review, No Speedup Promises)
 

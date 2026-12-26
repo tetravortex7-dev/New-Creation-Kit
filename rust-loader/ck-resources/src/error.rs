@@ -2,7 +2,9 @@ use std::fmt;
 
 use ck_io::{SourceError, SourceGeneration};
 
-use crate::types::{ConfigVersion, FileEpoch, LanguageTag, TexturePolicy};
+use crate::types::{
+    CatalogInstanceId, ConfigVersion, FileEpoch, LanguageTag, PathPolicyVersion, TexturePolicy,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PathError {
@@ -171,6 +173,10 @@ pub enum AmbiguityReason {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InvalidationReason {
+    CatalogInstanceMismatch {
+        recorded: CatalogInstanceId,
+        current: CatalogInstanceId,
+    },
     UnknownMutation {
         recorded_epoch: u64,
         current_epoch: u64,
@@ -207,6 +213,7 @@ pub enum InvalidationReason {
         recorded_revision: u64,
         current_revision: u64,
     },
+    OpenLooseRootWinnerChanged,
     SourceIdentityChanged {
         recorded_generation: SourceGeneration,
         current_generation: Option<SourceGeneration>,
@@ -216,6 +223,10 @@ pub enum InvalidationReason {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ResourceErrorKind {
     InvalidPath(PathError),
+    PathPolicyMismatch {
+        expected: PathPolicyVersion,
+        actual: PathPolicyVersion,
+    },
     InvalidLanguage {
         raw: String,
     },
@@ -234,6 +245,9 @@ pub enum ResourceErrorKind {
     UnsupportedArchiveFeature {
         archive_name: String,
         feature: UnsupportedFeatureKind,
+    },
+    ArchiveIndexInvalidated {
+        archive_name: String,
     },
     MalformedArchive {
         archive_name: String,
@@ -257,6 +271,7 @@ pub enum ResourceErrorKind {
     },
     NegativeLookupNotReusable,
     RangeMismatch,
+    ProvenanceMismatch,
     SourceNotFoundInCatalog,
     SourceIo(SourceError),
 }

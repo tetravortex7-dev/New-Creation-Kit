@@ -2,8 +2,24 @@ use std::cmp::Ordering;
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 
 use crate::error::{PathError, ResourceError, ResourceErrorKind};
+
+static NEXT_CATALOG_INSTANCE_ID: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CatalogInstanceId(u64);
+
+impl CatalogInstanceId {
+    pub fn allocate() -> Self {
+        Self(NEXT_CATALOG_INSTANCE_ID.fetch_add(1, AtomicOrdering::Relaxed))
+    }
+
+    pub const fn raw(self) -> u64 {
+        self.0
+    }
+}
 
 pub const DEFAULT_MAX_PATH_BYTES: usize = 512;
 pub const DEFAULT_MAX_ARCHIVE_ENTRIES: u32 = 500_000;
@@ -402,6 +418,7 @@ pub enum AbsenceReason {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LookupStamp {
+    pub catalog_instance_id: CatalogInstanceId,
     pub catalog_epoch: u64,
     pub unknown_mutation_epoch: u64,
     pub file_epoch: FileEpoch,

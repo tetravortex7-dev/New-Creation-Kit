@@ -3,7 +3,10 @@ mod common;
 use std::fs::{self, File};
 use std::io::Write;
 
-use ck_io::{FileSource, MemorySource, ShareMode, SourceError, SourceGeneration, StaleReason};
+use ck_io::{
+    FileSource, ImmutabilityGuarantee, MemorySource, ShareMode, SourceError, SourceGeneration,
+    StaleReason, UnprovenReason,
+};
 use ck_resources::{
     read_explicit_stream, resolve_explicit_stream, Ba2Archive, Ba2SupportPolicy, ConfigVersion,
     ExplicitStreamId, LanguageScope, LanguageTag, PathPolicyVersion, ReadOptions, ResourceCatalog,
@@ -54,15 +57,31 @@ fn disk_loose_file_and_ba2_freshness_detect_same_size_same_mtime_replacement_and
         other => panic!("expected Found, got {:?}", other),
     };
     assert_eq!(
+        resolved.range.immutability,
+        ImmutabilityGuarantee::MetadataOnlyUnproven {
+            reason: UnprovenReason::HandleReleased,
+        }
+    );
+    assert!(matches!(
+        catalog.read_resolved(
+            &resolved,
+            ReadOptions {
+                strict_publication: true,
+                verify_stamp: true,
+            },
+            None,
+        ),
+        Err(err) if matches!(
+            err.kind,
+            ResourceErrorKind::SourceIo(SourceError::ImmutabilityUnproven {
+                reason: UnprovenReason::HandleReleased,
+                ..
+            })
+        )
+    ));
+    assert_eq!(
         catalog
-            .read_resolved(
-                &resolved,
-                ReadOptions {
-                    strict_publication: true,
-                    verify_stamp: true,
-                },
-                None,
-            )
+            .read_resolved(&resolved, ReadOptions::default(), None)
             .expect("read unmodified disk file"),
         b"ORIGINAL-16-BYTE"
     );

@@ -187,8 +187,8 @@ impl LooseDirectoryRoot {
         let len = file_source.len();
         let identity = file_source.identity().clone();
         let file_identity = file_source.file_identity().clone();
-        let immutability = file_source.guarantee();
         file_source.close();
+        let immutability = file_source.guarantee();
 
         let range = VerifiedByteRange {
             source_generation: identity.generation(),
@@ -226,8 +226,25 @@ impl LooseDirectoryRoot {
         cancel: Option<&CancelToken>,
         strict_publication: bool,
     ) -> Result<Vec<u8>, ResourceError> {
-        if range.compression != EntryCompression::Uncompressed {
+        if cancel.is_some_and(CancelToken::is_cancelled) {
+            return Err(ResourceError::from(SourceError::Cancelled {
+                offset: range.offset,
+                bytes_read: 0,
+            }));
+        }
+        if range.compression != EntryCompression::Uncompressed
+            || range.offset != 0
+            || range.stored_len != expected.snapshot.byte_len
+            || range.logical_len != expected.snapshot.byte_len
+        {
             return Err(ResourceError::new(ResourceErrorKind::RangeMismatch));
+        }
+
+        if strict_publication {
+            return Err(ResourceError::from(SourceError::ImmutabilityUnproven {
+                reason: ck_io::UnprovenReason::HandleReleased,
+                generation: expected.generation,
+            }));
         }
 
         let gen = self.generation_counter.allocate()?;
@@ -249,10 +266,6 @@ impl LooseDirectoryRoot {
             true,
             expected.generation,
         )?;
-
-        if strict_publication {
-            let _ = validate_for_publication(&file_source)?;
-        }
 
         let res = read_uncompressed_from_source(&file_source, range, limits, cancel, false);
         if res.is_ok() {
@@ -329,7 +342,8 @@ pub fn read_explicit_stream(
     if !range.matches_source_identity(source.identity()) {
         return Err(ResourceError::new(ResourceErrorKind::RangeMismatch));
     }
-    if range.compression != EntryCompression::Uncompressed {
+    if range.compression != EntryCompression::Uncompressed || range.stored_len != range.logical_len
+    {
         return Err(ResourceError::new(ResourceErrorKind::RangeMismatch));
     }
     read_uncompressed_from_source(source, range, limits, cancel, strict_publication)
@@ -342,6 +356,16 @@ pub(crate) fn read_uncompressed_from_source(
     cancel: Option<&CancelToken>,
     strict_publication: bool,
 ) -> Result<Vec<u8>, ResourceError> {
+    if cancel.is_some_and(CancelToken::is_cancelled) {
+        return Err(ResourceError::from(SourceError::Cancelled {
+            offset: range.offset,
+            bytes_read: 0,
+        }));
+    }
+    if range.compression != EntryCompression::Uncompressed || range.stored_len != range.logical_len
+    {
+        return Err(ResourceError::new(ResourceErrorKind::RangeMismatch));
+    }
     source.ensure_open()?;
     if strict_publication {
         let _ = validate_for_publication(source)?;

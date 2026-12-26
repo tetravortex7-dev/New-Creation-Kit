@@ -1,8 +1,9 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use ck_io::{ByteSource, ShareMode, SourceGenerationCounter};
-use ck_masters::{LoadOrderPlan, PluginKey};
+use ck_masters::{LoadOrderPlan, PluginKey, SourceRevision};
 
 use crate::ba2::Ba2Archive;
 use crate::error::{AmbiguityReason, ResourceError, ResourceErrorKind};
@@ -16,9 +17,9 @@ use crate::resolve::{
     ResourceLookupOutcome, ResourceRequest,
 };
 use crate::types::{
-    AbsenceReason, ConfigVersion, FileEpoch, LanguageScope, LanguageTag, LookupStamp,
-    PathPolicyVersion, PolicyProvenance, PrecedencePolicy, ResourceDomain, ResourceLimits,
-    ResourcePath, TexturePolicy,
+    AbsenceReason, CatalogInstanceId, ConfigVersion, FileEpoch, LanguageScope, LanguageTag,
+    LookupStamp, PathPolicyVersion, PolicyProvenance, PrecedencePolicy, ResourceDomain,
+    ResourceLimits, ResourcePath, TexturePolicy,
 };
 
 pub(crate) struct ExplicitStreamSlot {
@@ -45,13 +46,14 @@ pub(crate) struct AttachedArchiveSlot {
 }
 
 pub struct ResourceCatalog {
-    path_policy: PathPolicyVersion,
+    pub(crate) instance_id: CatalogInstanceId,
+    pub(crate) path_policy: PathPolicyVersion,
     pub(crate) limits: ResourceLimits,
     active_language: LanguageTag,
     config_version: ConfigVersion,
     file_epoch: FileEpoch,
     texture_policy: TexturePolicy,
-    precedence_policy: PrecedencePolicy,
+    pub(crate) precedence_policy: PrecedencePolicy,
     catalog_epoch: u64,
     unknown_mutation_epoch: u64,
     archive_order_revision: u64,
@@ -64,6 +66,7 @@ pub struct ResourceCatalog {
     pub(crate) loose_roots: Vec<LooseDirectoryRoot>,
     pub(crate) attached_archives: Vec<AttachedArchiveSlot>,
     attached_plugins: Vec<PluginKey>,
+    attached_plugin_revisions: Vec<(PluginKey, Option<SourceRevision>)>,
 }
 
 impl ResourceCatalog {
@@ -75,6 +78,7 @@ impl ResourceCatalog {
         limits: ResourceLimits,
     ) -> Self {
         Self {
+            instance_id: CatalogInstanceId::allocate(),
             path_policy,
             limits,
             active_language,
@@ -94,7 +98,12 @@ impl ResourceCatalog {
             loose_roots: Vec::new(),
             attached_archives: Vec::new(),
             attached_plugins: Vec::new(),
+            attached_plugin_revisions: Vec::new(),
         }
+    }
+
+    pub const fn instance_id(&self) -> CatalogInstanceId {
+        self.instance_id
     }
 
     pub const fn path_policy(&self) -> PathPolicyVersion {
@@ -136,8 +145,13 @@ impl ResourceCatalog {
         &self.attached_plugins
     }
 
+    pub fn attached_plugin_revisions(&self) -> &[(PluginKey, Option<SourceRevision>)] {
+        &self.attached_plugin_revisions
+    }
+
     pub fn current_stamp(&self) -> LookupStamp {
         LookupStamp {
+            catalog_instance_id: self.instance_id,
             catalog_epoch: self.catalog_epoch,
             unknown_mutation_epoch: self.unknown_mutation_epoch,
             file_epoch: self.file_epoch,
@@ -188,14 +202,41 @@ impl ResourceCatalog {
     pub fn invalidate_unknown_mutation(&mut self) {
         self.unknown_mutation_epoch = self.unknown_mutation_epoch.saturating_add(1);
         self.file_epoch = self.file_epoch.next();
+        for slot in &mut self.attached_archives {
+            if !slot.archive.guarantee().is_strong_for_reuse() {
+                slot.archive.invalidate_index();
+            }
+        }
         self.bump_catalog_epoch();
     }
 
+    pub fn detach_invalidated_archives(&mut self) -> Vec<ArchiveId> {
+        let mut removed = Vec::new();
+        self.attached_archives.retain(|slot| {
+            if slot.archive.is_invalidated() {
+                removed.push(slot.archive_id);
+                false
+            } else {
+                true
+            }
+        });
+        if !removed.is_empty() {
+            self.archive_order_revision = self.archive_order_revision.saturating_add(1);
+            self.file_epoch = self.file_epoch.next();
+            self.bump_catalog_epoch();
+        }
+        removed
+    }
+
     pub fn apply_load_order_plan(&mut self, plan: &LoadOrderPlan) {
-        let next_plugins: Vec<PluginKey> =
-            plan.ordered_plugins.iter().map(|p| p.key.clone()).collect();
-        if self.attached_plugins != next_plugins {
-            self.attached_plugins = next_plugins;
+        let next_revisions: Vec<(PluginKey, Option<SourceRevision>)> = plan
+            .ordered_plugins
+            .iter()
+            .map(|p| (p.key.clone(), p.revision))
+            .collect();
+        if self.attached_plugin_revisions != next_revisions {
+            self.attached_plugins = next_revisions.iter().map(|(k, _)| k.clone()).collect();
+            self.attached_plugin_revisions = next_revisions;
             self.plugin_order_revision = self.plugin_order_revision.saturating_add(1);
             self.bump_catalog_epoch();
         }
@@ -301,6 +342,44 @@ impl ResourceCatalog {
         }
     }
 
+    pub fn try_attach_archive(
+        &mut self,
+        archive: Ba2Archive,
+        language_scope: LanguageScope,
+        plugin_key: Option<PluginKey>,
+    ) -> Result<ArchiveId, ResourceError> {
+        let is_texture = is_texture_archive_name(archive.archive_name());
+        self.try_attach_archive_with_texture_flag(archive, is_texture, language_scope, plugin_key)
+    }
+
+    pub fn try_attach_archive_with_texture_flag(
+        &mut self,
+        archive: Ba2Archive,
+        is_texture_archive: bool,
+        language_scope: LanguageScope,
+        plugin_key: Option<PluginKey>,
+    ) -> Result<ArchiveId, ResourceError> {
+        if archive.path_policy() != self.path_policy {
+            return Err(ResourceError::new(ResourceErrorKind::PathPolicyMismatch {
+                expected: self.path_policy,
+                actual: archive.path_policy(),
+            }));
+        }
+        if archive.is_invalidated() {
+            return Err(ResourceError::new(
+                ResourceErrorKind::ArchiveIndexInvalidated {
+                    archive_name: archive.archive_name().to_string(),
+                },
+            ));
+        }
+        Ok(self.attach_archive_with_texture_flag(
+            archive,
+            is_texture_archive,
+            language_scope,
+            plugin_key,
+        ))
+    }
+
     pub fn attach_archive(
         &mut self,
         archive: Ba2Archive,
@@ -349,22 +428,37 @@ impl ResourceCatalog {
     }
 
     pub fn reorder_archives(&mut self, new_order: &[ArchiveId]) -> Result<(), ResourceError> {
-        if new_order.len() != self.attached_archives.len() {
+        let count = self.attached_archives.len();
+        if new_order.len() != count {
             return Err(ResourceError::new(
                 ResourceErrorKind::SourceNotFoundInCatalog,
             ));
         }
-        let mut old_slots = std::mem::take(&mut self.attached_archives);
-        let mut reordered = Vec::with_capacity(old_slots.len());
+        let mut id_to_pos = HashMap::with_capacity(count);
+        for (idx, slot) in self.attached_archives.iter().enumerate() {
+            id_to_pos.insert(slot.archive_id, idx);
+        }
+        let mut seen = vec![false; count];
+        let mut permutation = Vec::with_capacity(count);
         for &target_id in new_order {
-            if let Some(pos) = old_slots.iter().position(|s| s.archive_id == target_id) {
-                reordered.push(old_slots.remove(pos));
-            } else {
-                reordered.extend(old_slots);
-                self.attached_archives = reordered;
+            let &old_idx = id_to_pos
+                .get(&target_id)
+                .ok_or_else(|| ResourceError::new(ResourceErrorKind::SourceNotFoundInCatalog))?;
+            if seen[old_idx] {
                 return Err(ResourceError::new(
                     ResourceErrorKind::SourceNotFoundInCatalog,
                 ));
+            }
+            seen[old_idx] = true;
+            permutation.push(old_idx);
+        }
+
+        let mut old_slots: Vec<Option<AttachedArchiveSlot>> =
+            self.attached_archives.drain(..).map(Some).collect();
+        let mut reordered = Vec::with_capacity(count);
+        for old_idx in permutation {
+            if let Some(slot) = old_slots[old_idx].take() {
+                reordered.push(slot);
             }
         }
         self.attached_archives = reordered;
@@ -389,10 +483,11 @@ impl ResourceCatalog {
             .loose_entries
             .iter()
             .all(|s| s.source.guarantee().is_strong_for_reuse());
-        let all_archives_strong = self
-            .attached_archives
-            .iter()
-            .all(|a| a.archive.guarantee().is_strong_for_reuse());
+        let all_archives_strong = self.attached_archives.iter().all(|a| {
+            !a.archive.is_invalidated()
+                && a.archive.path_policy() == self.path_policy
+                && a.archive.guarantee().is_strong_for_reuse()
+        });
         all_streams_strong && all_loose_strong && all_archives_strong
     }
 
@@ -406,15 +501,21 @@ impl ResourceCatalog {
                 active: self.active_language.clone(),
             }));
         }
+        if request.path.policy() != self.path_policy {
+            return Err(ResourceError::new(ResourceErrorKind::PathPolicyMismatch {
+                expected: self.path_policy,
+                actual: request.path.policy(),
+            }));
+        }
 
         let stamp = self.current_stamp();
-        let norm_path = request.path.renormalize(self.path_policy);
+        let query_path = &request.path;
 
         if request.domain == ResourceDomain::Textures
             && self.texture_policy.blocks_textures_domain()
         {
             return Ok(ResourceLookupOutcome::NotFound(DefiniteAbsence {
-                request_path: norm_path,
+                request_path: query_path.clone(),
                 domain: request.domain.clone(),
                 operation: request.operation,
                 reason: AbsenceReason::TexturesDisabledByPolicy,
@@ -428,7 +529,7 @@ impl ResourceCatalog {
 
         let mut explicit_candidates = Vec::new();
         for slot in &self.explicit_streams {
-            if slot.language_scope.matches(&self.active_language) && slot.path == norm_path {
+            if slot.language_scope.matches(&self.active_language) && &slot.path == query_path {
                 slot.source.ensure_open()?;
                 slot.source.validate_handle()?;
                 slot.source.validate_path_target()?;
@@ -456,7 +557,7 @@ impl ResourceCatalog {
         if explicit_candidates.len() == 1 {
             let winner = explicit_candidates.remove(0);
             return Ok(ResourceLookupOutcome::Found(ResolvedResource {
-                request_path: norm_path,
+                request_path: query_path.clone(),
                 domain: request.domain.clone(),
                 operation: request.operation,
                 origin: winner.origin,
@@ -468,7 +569,7 @@ impl ResourceCatalog {
         }
         if explicit_candidates.len() > 1 {
             return Ok(ResourceLookupOutcome::Ambiguous(AmbiguousResource {
-                request_path: norm_path,
+                request_path: query_path.clone(),
                 domain: request.domain.clone(),
                 operation: request.operation,
                 reason: AmbiguityReason::MultipleLooseCandidates,
@@ -488,7 +589,7 @@ impl ResourceCatalog {
                 continue;
             }
             searched_loose_entries += 1;
-            if slot.path == norm_path {
+            if &slot.path == query_path {
                 slot.source.ensure_open()?;
                 slot.source.validate_handle()?;
                 slot.source.validate_path_target()?;
@@ -518,7 +619,7 @@ impl ResourceCatalog {
                 continue;
             }
             searched_loose_roots += 1;
-            if let Some(candidate) = root.probe(&norm_path)? {
+            if let Some(candidate) = root.probe(query_path)? {
                 candidates.push(candidate);
             }
         }
@@ -530,13 +631,19 @@ impl ResourceCatalog {
             if !slot.language_scope.matches(&self.active_language) {
                 continue;
             }
+            if slot.archive.path_policy() != self.path_policy {
+                return Err(ResourceError::new(ResourceErrorKind::PathPolicyMismatch {
+                    expected: self.path_policy,
+                    actual: slot.archive.path_policy(),
+                }));
+            }
             searched_archives += 1;
             slot.archive.validate_freshness(false)?;
-            let matches = slot.archive.find_matching_entries(&norm_path);
+            let matches = slot.archive.find_matching_entries_slice(query_path)?;
             if matches.len() > 1 && duplicate_archive_name.is_none() {
                 duplicate_archive_name = Some(slot.archive.archive_name().to_string());
             }
-            for entry_index in matches {
+            for &entry_index in matches {
                 if let (Some(meta), Some(range)) = (
                     slot.archive.entry_meta(entry_index),
                     slot.archive.verified_range_for_entry(entry_index),
@@ -562,7 +669,7 @@ impl ResourceCatalog {
 
         if candidates.is_empty() {
             return Ok(ResourceLookupOutcome::NotFound(DefiniteAbsence {
-                request_path: norm_path,
+                request_path: query_path.clone(),
                 domain: request.domain.clone(),
                 operation: request.operation,
                 reason: AbsenceReason::NotFoundInActiveSources,
@@ -576,7 +683,7 @@ impl ResourceCatalog {
 
         if let Some(archive_name) = duplicate_archive_name {
             return Ok(ResourceLookupOutcome::Ambiguous(AmbiguousResource {
-                request_path: norm_path,
+                request_path: query_path.clone(),
                 domain: request.domain.clone(),
                 operation: request.operation,
                 reason: AmbiguityReason::DuplicateEntryInSameArchive { archive_name },
@@ -588,7 +695,7 @@ impl ResourceCatalog {
         if candidates.len() == 1 {
             let winner = candidates.remove(0);
             return Ok(ResourceLookupOutcome::Found(ResolvedResource {
-                request_path: norm_path,
+                request_path: query_path.clone(),
                 domain: request.domain.clone(),
                 operation: request.operation,
                 origin: winner.origin,
@@ -602,7 +709,7 @@ impl ResourceCatalog {
         match &self.precedence_policy {
             PrecedencePolicy::UnknownNativeCkOrder => {
                 Ok(ResourceLookupOutcome::Ambiguous(AmbiguousResource {
-                    request_path: norm_path,
+                    request_path: query_path.clone(),
                     domain: request.domain.clone(),
                     operation: request.operation,
                     reason: AmbiguityReason::UnknownNativeCkPrecedence,
@@ -613,7 +720,7 @@ impl ResourceCatalog {
             PrecedencePolicy::StandaloneNonCk(standalone) => select_standalone_winner(
                 standalone,
                 candidates,
-                norm_path,
+                query_path.clone(),
                 request.domain.clone(),
                 request.operation,
                 stamp,

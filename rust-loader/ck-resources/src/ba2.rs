@@ -27,6 +27,7 @@ pub struct Ba2Archive {
     canonical_name_arena: Vec<u8>,
     raw_name_arena: Vec<u8>,
     sorted_entry_indices: Vec<u32>,
+    invalidated: bool,
 }
 
 impl fmt::Debug for Ba2Archive {
@@ -50,6 +51,12 @@ impl Ba2Archive {
         cancel: Option<&CancelToken>,
     ) -> Result<Self, ResourceError> {
         let archive_name = archive_name.into();
+        if cancel.is_some_and(CancelToken::is_cancelled) {
+            return Err(ResourceError::from(SourceError::Cancelled {
+                offset: 0,
+                bytes_read: 0,
+            }));
+        }
         source.ensure_open()?;
         source.validate_handle()?;
         source.validate_path_target()?;
@@ -477,7 +484,20 @@ impl Ba2Archive {
             canonical_name_arena,
             raw_name_arena,
             sorted_entry_indices,
+            invalidated: false,
         })
+    }
+
+    pub const fn is_invalidated(&self) -> bool {
+        self.invalidated
+    }
+
+    pub fn invalidate_index(&mut self) {
+        self.invalidated = true;
+        self.entries.clear();
+        self.canonical_name_arena.clear();
+        self.raw_name_arena.clear();
+        self.sorted_entry_indices.clear();
     }
 
     pub fn archive_name(&self) -> &str {
@@ -541,9 +561,24 @@ impl Ba2Archive {
         std::str::from_utf8(bytes).unwrap_or("")
     }
 
-    pub fn find_matching_entries(&self, path: &ResourcePath) -> Vec<u32> {
-        let normalized = path.renormalize(self.path_policy);
-        let needle = normalized.canonical().as_bytes();
+    pub fn find_matching_entries_slice(
+        &self,
+        path: &ResourcePath,
+    ) -> Result<&[u32], ResourceError> {
+        if self.invalidated {
+            return Err(ResourceError::new(
+                ResourceErrorKind::ArchiveIndexInvalidated {
+                    archive_name: self.archive_name.clone(),
+                },
+            ));
+        }
+        if path.policy() != self.path_policy {
+            return Err(ResourceError::new(ResourceErrorKind::PathPolicyMismatch {
+                expected: self.path_policy,
+                actual: path.policy(),
+            }));
+        }
+        let needle = path.canonical().as_bytes();
         let start = self.sorted_entry_indices.partition_point(|&idx| {
             let entry = &self.entries[idx as usize];
             let name = slice_arena(
@@ -553,25 +588,31 @@ impl Ba2Archive {
             );
             name.cmp(needle) == Ordering::Less
         });
+        let end = self.sorted_entry_indices[start..]
+            .iter()
+            .take_while(|&&idx| {
+                let entry = &self.entries[idx as usize];
+                slice_arena(
+                    &self.canonical_name_arena,
+                    entry.canonical_name_offset,
+                    entry.canonical_name_len,
+                ) == needle
+            })
+            .count()
+            + start;
+        Ok(&self.sorted_entry_indices[start..end])
+    }
 
-        let mut matches = Vec::new();
-        for &idx in &self.sorted_entry_indices[start..] {
-            let entry = &self.entries[idx as usize];
-            let name = slice_arena(
-                &self.canonical_name_arena,
-                entry.canonical_name_offset,
-                entry.canonical_name_len,
-            );
-            if name == needle {
-                matches.push(idx);
-            } else {
-                break;
-            }
-        }
-        matches
+    pub fn find_matching_entries(&self, path: &ResourcePath) -> Vec<u32> {
+        self.find_matching_entries_slice(path)
+            .map(|s| s.to_vec())
+            .unwrap_or_default()
     }
 
     pub fn verified_range_for_entry(&self, entry_index: u32) -> Option<VerifiedByteRange> {
+        if self.invalidated {
+            return None;
+        }
         let entry = self.entries.get(entry_index as usize)?;
         let id = self.source.identity();
         Some(VerifiedByteRange {
@@ -586,6 +627,13 @@ impl Ba2Archive {
     }
 
     pub fn validate_freshness(&self, strict_publication: bool) -> Result<(), ResourceError> {
+        if self.invalidated {
+            return Err(ResourceError::new(
+                ResourceErrorKind::ArchiveIndexInvalidated {
+                    archive_name: self.archive_name.clone(),
+                },
+            ));
+        }
         self.source.ensure_open()?;
         if strict_publication {
             let _ = validate_for_publication(self.source.as_ref())?;
@@ -603,10 +651,24 @@ impl Ba2Archive {
         cancel: Option<&CancelToken>,
         strict_publication: bool,
     ) -> Result<Vec<u8>, ResourceError> {
+        if self.invalidated {
+            return Err(ResourceError::new(
+                ResourceErrorKind::ArchiveIndexInvalidated {
+                    archive_name: self.archive_name.clone(),
+                },
+            ));
+        }
         let entry = self
             .entries
             .get(entry_index as usize)
             .ok_or_else(|| ResourceError::new(ResourceErrorKind::RangeMismatch))?;
+
+        if cancel.is_some_and(CancelToken::is_cancelled) {
+            return Err(ResourceError::from(SourceError::Cancelled {
+                offset: entry.data_offset,
+                bytes_read: 0,
+            }));
+        }
 
         self.validate_freshness(strict_publication)?;
 

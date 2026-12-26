@@ -36,8 +36,8 @@ pub use resolve::{
     ResourceRequest,
 };
 pub use types::{
-    AbsenceReason, ArchiveTieOrder, ConfigVersion, FileEpoch, LanguageScope, LanguageTag,
-    LookupStamp, PathPolicyVersion, PolicyProvenance, PrecedencePolicy, ResourceDomain,
-    ResourceLimits, ResourceOperation, ResourcePath, StandalonePrecedencePolicy,
+    AbsenceReason, ArchiveTieOrder, CatalogInstanceId, ConfigVersion, FileEpoch, LanguageScope,
+    LanguageTag, LookupStamp, PathPolicyVersion, PolicyProvenance, PrecedencePolicy,
+    ResourceDomain, ResourceLimits, ResourceOperation, ResourcePath, StandalonePrecedencePolicy,
     StandaloneSourceOrder, TexturePolicy,
 };

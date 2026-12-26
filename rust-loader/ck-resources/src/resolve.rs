@@ -1,8 +1,9 @@
 use crate::error::{AmbiguityReason, InvalidationReason, ResourceError, ResourceErrorKind};
 use crate::provider::{CandidateDescriptor, ResourceOrigin, VerifiedByteRange};
 use crate::types::{
-    AbsenceReason, ArchiveTieOrder, LanguageTag, LookupStamp, PolicyProvenance, ResourceDomain,
-    ResourceOperation, ResourcePath, StandalonePrecedencePolicy, StandaloneSourceOrder,
+    AbsenceReason, ArchiveTieOrder, LanguageTag, LookupStamp, PolicyProvenance, PrecedencePolicy,
+    ResourceDomain, ResourceOperation, ResourcePath, StandalonePrecedencePolicy,
+    StandaloneSourceOrder,
 };
 use ck_io::{validate_for_publication, ByteSource};
 
@@ -91,6 +92,14 @@ pub(crate) fn compare_stamps(
     recorded: &LookupStamp,
     current: &LookupStamp,
 ) -> Result<(), ResourceError> {
+    if recorded.catalog_instance_id != current.catalog_instance_id {
+        return Err(ResourceError::new(ResourceErrorKind::StaleResult {
+            reason: InvalidationReason::CatalogInstanceMismatch {
+                recorded: recorded.catalog_instance_id,
+                current: current.catalog_instance_id,
+            },
+        }));
+    }
     if recorded.unknown_mutation_epoch != current.unknown_mutation_epoch {
         return Err(ResourceError::new(ResourceErrorKind::StaleResult {
             reason: InvalidationReason::UnknownMutation {
@@ -188,6 +197,54 @@ pub(crate) fn verify_live_source(
     }
     range.verify_bounds_against(source.len())?;
     Ok(())
+}
+
+pub(crate) fn verify_resolution_provenance(
+    resolution: &ResolvedResource,
+    catalog_policy: &PrecedencePolicy,
+) -> Result<(), ResourceError> {
+    match (&resolution.origin, &resolution.policy_provenance) {
+        (ResourceOrigin::ExplicitStream { .. }, PolicyProvenance::ExplicitStreamDirect) => {
+            if resolution.candidate_count != 1 {
+                return Err(ResourceError::new(ResourceErrorKind::ProvenanceMismatch));
+            }
+            Ok(())
+        }
+        (ResourceOrigin::ExplicitStream { .. }, _)
+        | (_, PolicyProvenance::ExplicitStreamDirect) => {
+            Err(ResourceError::new(ResourceErrorKind::ProvenanceMismatch))
+        }
+        (_, PolicyProvenance::SingleCandidateUncontested) => {
+            if resolution.candidate_count != 1 {
+                return Err(ResourceError::new(ResourceErrorKind::ProvenanceMismatch));
+            }
+            Ok(())
+        }
+        (
+            _,
+            PolicyProvenance::StandaloneNonCk {
+                policy_name,
+                policy_version,
+                source_order,
+                archive_tie_order,
+            },
+        ) => {
+            if resolution.candidate_count < 2 {
+                return Err(ResourceError::new(ResourceErrorKind::ProvenanceMismatch));
+            }
+            match catalog_policy {
+                PrecedencePolicy::StandaloneNonCk(active)
+                    if active.policy_name == *policy_name
+                        && active.policy_version == *policy_version
+                        && active.source_order == *source_order
+                        && active.archive_tie_order == *archive_tie_order =>
+                {
+                    Ok(())
+                }
+                _ => Err(ResourceError::new(ResourceErrorKind::ProvenanceMismatch)),
+            }
+        }
+    }
 }
 
 pub(crate) fn select_standalone_winner(
