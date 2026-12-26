@@ -1,0 +1,19 @@
+#![deny(unsafe_code)]
+
+pub mod types;
+
+#[cfg(windows)]
+mod win32;
+
+#[cfg(not(windows))]
+mod fallback;
+
+pub use types::{
+    DescriptorSnapshot, FileIdentity, FileTimestamp, PalError, PalErrorKind, ShareMode,
+};
+
+#[cfg(windows)]
+pub use win32::{inspect_file_handle, inspect_path, open_read_only, read_at_once};
+
+#[cfg(not(windows))]
+pub use fallback::{inspect_file_handle, inspect_path, open_read_only, read_at_once};
