@@ -7,7 +7,7 @@ use crate::types::{map_source_err, RecordBinding};
 pub(crate) struct BoundedOutputBuffer {
     buf: Vec<u8>,
     tracker: Option<WindowBudgetTracker>,
-    leases: Vec<BudgetLease>,
+    lease: Option<BudgetLease>,
 }
 
 impl BoundedOutputBuffer {
@@ -15,7 +15,7 @@ impl BoundedOutputBuffer {
         Self {
             buf: Vec::new(),
             tracker,
-            leases: Vec::new(),
+            lease: None,
         }
     }
 
@@ -24,7 +24,7 @@ impl BoundedOutputBuffer {
     }
 
     pub(crate) fn leased_bytes(&self) -> u64 {
-        self.leases.iter().map(BudgetLease::bytes).sum()
+        self.lease.as_ref().map_or(0, BudgetLease::bytes)
     }
 
     pub(crate) fn clear(&mut self) {
@@ -33,7 +33,10 @@ impl BoundedOutputBuffer {
 
     pub(crate) fn release(&mut self) {
         self.buf = Vec::new();
-        self.leases.clear();
+        if let Some(ref mut lease) = self.lease {
+            lease.release();
+        }
+        self.lease = None;
     }
 
     pub(crate) fn as_slice(&self, len: usize) -> &[u8] {
@@ -42,6 +45,45 @@ impl BoundedOutputBuffer {
 
     pub(crate) fn as_mut_slice(&mut self, len: usize) -> &mut [u8] {
         &mut self.buf[..len]
+    }
+
+    fn grow_lease_to(
+        &mut self,
+        target: u64,
+        offset: u64,
+        binding: &RecordBinding,
+    ) -> Result<(), DecodeError> {
+        let Some(ref tracker) = self.tracker else {
+            return Ok(());
+        };
+        match self.lease {
+            Some(ref mut lease) => {
+                if target > lease.bytes() {
+                    let delta = target - lease.bytes();
+                    lease
+                        .try_grow(delta)
+                        .map_err(|e| map_source_err(e, binding, offset))?;
+                }
+            }
+            None => {
+                if target > 0 {
+                    let lease = tracker
+                        .try_reserve(target)
+                        .map_err(|e| map_source_err(e, binding, offset))?;
+                    self.lease = Some(lease);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn rollback_lease_to(&mut self, target: u64) {
+        if let Some(ref mut lease) = self.lease {
+            lease.shrink_to(target);
+            if lease.bytes() == 0 {
+                self.lease = None;
+            }
+        }
     }
 
     pub(crate) fn prepare(
@@ -89,20 +131,12 @@ impl BoundedOutputBuffer {
 
         let old_cap = self.buf.capacity();
         if old_cap < required {
-            let mut staged_lease = None;
-            if let Some(ref tracker) = self.tracker {
-                let already_leased = self.leased_bytes();
-                if required_u64 > already_leased {
-                    let delta = required_u64 - already_leased;
-                    let lease = tracker
-                        .try_reserve(delta)
-                        .map_err(|e| map_source_err(e, binding, offset))?;
-                    staged_lease = Some(lease);
-                }
-            }
+            let prev_leased = self.leased_bytes();
+            self.grow_lease_to(required_u64, offset, binding)?;
 
             self.buf.clear();
             if self.buf.try_reserve_exact(required).is_err() {
+                self.rollback_lease_to(prev_leased);
                 return Err(DecodeError::new(
                     DecodeErrorCategory::LimitExceeded,
                     DecodeErrorKind::AllocationFailed {
@@ -135,20 +169,9 @@ impl BoundedOutputBuffer {
                 ));
             }
 
-            if let Some(lease) = staged_lease {
-                self.leases.push(lease);
-            }
-            if let Some(ref tracker) = self.tracker {
-                let now_leased = self.leased_bytes();
-                if actual_cap > now_leased {
-                    match tracker.try_reserve(actual_cap - now_leased) {
-                        Ok(extra) => self.leases.push(extra),
-                        Err(err) => {
-                            self.release();
-                            return Err(map_source_err(err, binding, offset));
-                        }
-                    }
-                }
+            if let Err(err) = self.grow_lease_to(actual_cap, offset, binding) {
+                self.release();
+                return Err(err);
             }
         }
 

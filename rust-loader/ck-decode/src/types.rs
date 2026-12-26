@@ -1,12 +1,15 @@
+use std::marker::PhantomData;
+
 use ck_format::{
-    ByteSpan, CompressedEnvelope, FourCc, RecordEvent, RecordHeader, RecordPayload, SubrecordIter,
-    SubrecordPolicy, FOURCC_TES4, RECORD_HEADER_SIZE,
+    ByteSpan, CompressedEnvelope, FourCc, RecordHeader, SubrecordIter, SubrecordPolicy,
+    RECORD_HEADER_SIZE,
 };
 use ck_io::{
-    read_exact_at, ByteSource, CancelToken, SourceError, SourceGeneration, SourceIdentity,
-    SourceInstanceId,
+    read_exact_at, validate_for_publication, ByteSource, CancelToken, MemorySource, SourceError,
+    SourceGeneration, SourceIdentity, SourceInstanceId,
 };
 
+use crate::envelope::{verify_header_bytes, verify_prefix_bytes};
 use crate::error::{DecodeError, DecodeErrorCategory, DecodeErrorKind};
 
 pub const DEFAULT_MAX_SINGLE_RECORD_BYTES: u64 = 16 * 1024 * 1024;
@@ -22,6 +25,7 @@ pub struct DecodeLimits {
     pub max_compressed_stream_bytes: u64,
     pub stream_chunk_bytes: usize,
     pub subrecord_policy: SubrecordPolicy,
+    pub retain_streamed_compressed_original: bool,
 }
 
 impl DecodeLimits {
@@ -32,6 +36,7 @@ impl DecodeLimits {
             max_compressed_stream_bytes: DEFAULT_MAX_COMPRESSED_STREAM_BYTES,
             stream_chunk_bytes: DEFAULT_STREAM_CHUNK_BYTES,
             subrecord_policy: SubrecordPolicy::AllowOpaque,
+            retain_streamed_compressed_original: false,
         }
     }
 
@@ -60,6 +65,15 @@ impl Default for DecodeLimits {
     fn default() -> Self {
         Self::load_lab_default()
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DecoderMemoryAccounting {
+    pub working_decoder_bytes: u64,
+    pub output_buffer_capacity: usize,
+    pub retained_original_capacity: usize,
+    pub stack_chunk_buffer_bytes: usize,
+    pub total_tracked_bytes: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -143,211 +157,6 @@ impl RecordBinding {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct VerifiedRecordEnvelope {
-    binding: RecordBinding,
-}
-
-impl VerifiedRecordEnvelope {
-    pub fn bind(
-        source_identity: &SourceIdentity,
-        record: &RecordEvent,
-    ) -> Result<Self, DecodeError> {
-        let binding = validate_record_envelope(source_identity, record)?;
-        Ok(Self { binding })
-    }
-
-    pub const fn binding(&self) -> &RecordBinding {
-        &self.binding
-    }
-
-    pub fn verify_source<S: ByteSource + ?Sized>(&self, source: &S) -> Result<(), DecodeError> {
-        self.binding.verify_source_identity(source.identity())?;
-        if source.len() != self.binding.source_len {
-            return Err(DecodeError::new(
-                DecodeErrorCategory::BindingMismatch,
-                DecodeErrorKind::SourceLengthMismatch {
-                    expected_len: self.binding.source_len,
-                    actual_len: source.len(),
-                },
-                self.binding.header_span.offset,
-            )
-            .with_record_context(
-                self.binding.record_seq,
-                self.binding.header.record_type,
-                self.binding.header.form_id,
-            ));
-        }
-        Ok(())
-    }
-}
-
-pub(crate) fn validate_record_envelope(
-    source_identity: &SourceIdentity,
-    record: &RecordEvent,
-) -> Result<RecordBinding, DecodeError> {
-    let header_off = record.header_span.offset;
-    let ctx = |err: DecodeError| {
-        err.with_record_context(record.seq, record.header.record_type, record.header.form_id)
-    };
-
-    if record.header_span.len != RECORD_HEADER_SIZE {
-        return Err(ctx(DecodeError::new(
-            DecodeErrorCategory::Malformed,
-            DecodeErrorKind::EnvelopeMismatch {
-                reason: "record header span length must equal 24 bytes",
-            },
-            header_off,
-        )));
-    }
-
-    let header_end = record.header_span.checked_end().ok_or_else(|| {
-        ctx(DecodeError::new(
-            DecodeErrorCategory::Malformed,
-            DecodeErrorKind::OffsetOverflow {
-                offset: record.header_span.offset,
-                len: record.header_span.len,
-            },
-            header_off,
-        ))
-    })?;
-
-    if header_end != record.payload_span.offset {
-        return Err(ctx(DecodeError::new(
-            DecodeErrorCategory::Malformed,
-            DecodeErrorKind::EnvelopeMismatch {
-                reason: "payload span must start immediately after record header",
-            },
-            header_off,
-        )));
-    }
-
-    if record.payload_span.len != record.header.data_size as u64 {
-        return Err(ctx(DecodeError::new(
-            DecodeErrorCategory::Malformed,
-            DecodeErrorKind::EnvelopeMismatch {
-                reason: "payload span length does not match header data_size",
-            },
-            header_off,
-        )));
-    }
-
-    let payload_end = record.payload_span.checked_end().ok_or_else(|| {
-        ctx(DecodeError::new(
-            DecodeErrorCategory::Malformed,
-            DecodeErrorKind::OffsetOverflow {
-                offset: record.payload_span.offset,
-                len: record.payload_span.len,
-            },
-            record.payload_span.offset,
-        ))
-    })?;
-
-    let source_len = source_identity.byte_len();
-    if payload_end > source_len {
-        return Err(ctx(DecodeError::new(
-            DecodeErrorCategory::Malformed,
-            DecodeErrorKind::EnvelopeOutOfBounds {
-                span_offset: record.payload_span.offset,
-                span_len: record.payload_span.len,
-                source_len,
-            },
-            record.payload_span.offset,
-        )));
-    }
-
-    let compressed_envelope = if record.header.is_compressed() {
-        if record.header.record_type == FOURCC_TES4 {
-            return Err(ctx(DecodeError::new(
-                DecodeErrorCategory::Malformed,
-                DecodeErrorKind::CompressedTes4NotAllowed,
-                header_off,
-            )));
-        }
-        let env = match record.payload {
-            RecordPayload::Compressed(env) => env,
-            RecordPayload::Uncompressed { .. } => {
-                return Err(ctx(DecodeError::new(
-                    DecodeErrorCategory::Malformed,
-                    DecodeErrorKind::EnvelopeMismatch {
-                        reason: "compressed flag set on uncompressed payload variant",
-                    },
-                    header_off,
-                )));
-            }
-        };
-        if record.payload_span.len < COMPRESSED_PREFIX_SIZE {
-            return Err(ctx(DecodeError::new(
-                DecodeErrorCategory::Malformed,
-                DecodeErrorKind::TruncatedCompressedPrefix {
-                    available: record.payload_span.len,
-                },
-                record.payload_span.offset,
-            )));
-        }
-        if record.payload_span.len == COMPRESSED_PREFIX_SIZE {
-            return Err(ctx(DecodeError::new(
-                DecodeErrorCategory::Malformed,
-                DecodeErrorKind::EmptyCompressedStream,
-                record.payload_span.offset,
-            )));
-        }
-        let expected_stream_offset = record
-            .payload_span
-            .offset
-            .checked_add(COMPRESSED_PREFIX_SIZE)
-            .ok_or_else(|| {
-                ctx(DecodeError::new(
-                    DecodeErrorCategory::Malformed,
-                    DecodeErrorKind::OffsetOverflow {
-                        offset: record.payload_span.offset,
-                        len: COMPRESSED_PREFIX_SIZE,
-                    },
-                    record.payload_span.offset,
-                ))
-            })?;
-        let expected_stream_len = record.payload_span.len - COMPRESSED_PREFIX_SIZE;
-        if env.stream_span.offset != expected_stream_offset
-            || env.stream_span.len != expected_stream_len
-        {
-            return Err(ctx(DecodeError::new(
-                DecodeErrorCategory::Malformed,
-                DecodeErrorKind::EnvelopeMismatch {
-                    reason: "compressed stream span does not match payload span minus prefix",
-                },
-                env.stream_span.offset,
-            )));
-        }
-        Some(env)
-    } else {
-        match record.payload {
-            RecordPayload::Uncompressed { .. } => None,
-            RecordPayload::Compressed(_) => {
-                return Err(ctx(DecodeError::new(
-                    DecodeErrorCategory::Malformed,
-                    DecodeErrorKind::EnvelopeMismatch {
-                        reason: "compressed payload variant without compressed flag",
-                    },
-                    header_off,
-                )));
-            }
-        }
-    };
-
-    Ok(RecordBinding {
-        source_generation: source_identity.generation(),
-        source_instance: source_identity.instance_id(),
-        source_len,
-        record_seq: record.seq,
-        parent_group_id: record.parent_group_id,
-        depth: record.depth,
-        header_span: record.header_span,
-        payload_span: record.payload_span,
-        header: record.header,
-        compressed_envelope,
-    })
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OriginalPayload<'a> {
     Uncompressed {
@@ -418,6 +227,7 @@ pub struct DecodedRecordView<'a> {
     body: &'a [u8],
     original: OriginalPayload<'a>,
     stats: RecordDecodeStats,
+    _not_send_sync: PhantomData<*const ()>,
 }
 
 impl<'a> DecodedRecordView<'a> {
@@ -436,6 +246,7 @@ impl<'a> DecodedRecordView<'a> {
             body,
             original,
             stats,
+            _not_send_sync: PhantomData,
         }
     }
 
@@ -499,20 +310,38 @@ impl<'a> DecodedRecordView<'a> {
         SubrecordIter::new(self.body, self.subrecord_base_offset())
     }
 
-    pub fn reconstruct_original_from_slice(
+    pub fn reconstruct_held_original(&self, max_bytes: u64) -> Result<Vec<u8>, DecodeError> {
+        let raw = self.original.borrowed_raw_payload().ok_or_else(|| {
+            DecodeError::new(
+                DecodeErrorCategory::Unsupported,
+                DecodeErrorKind::OriginalBytesNotHeld,
+                self.binding.payload_span.offset,
+            )
+            .with_record_context(
+                self.binding.record_seq,
+                self.binding.header.record_type,
+                self.binding.header.form_id,
+            )
+        })?;
+        let total_span = self.binding.total_record_span()?;
+        let mut out = allocate_bounded_vec(total_span.len, max_bytes, total_span.offset)?;
+        self.binding.header.write_to(&mut out);
+        out.extend_from_slice(raw);
+        Ok(out)
+    }
+
+    pub fn reconstruct_original_from_memory_source(
         &self,
-        source_identity: &SourceIdentity,
-        source_bytes: &[u8],
+        source: &MemorySource,
         max_bytes: u64,
     ) -> Result<Vec<u8>, DecodeError> {
-        self.binding.verify_source_identity(source_identity)?;
-        let actual_len = source_bytes.len() as u64;
-        if actual_len != self.binding.source_len {
+        self.binding.verify_source_identity(source.identity())?;
+        if source.len() != self.binding.source_len {
             return Err(DecodeError::new(
                 DecodeErrorCategory::BindingMismatch,
                 DecodeErrorKind::SourceLengthMismatch {
                     expected_len: self.binding.source_len,
-                    actual_len,
+                    actual_len: source.len(),
                 },
                 self.binding.header_span.offset,
             )
@@ -530,7 +359,17 @@ impl<'a> DecodedRecordView<'a> {
         if let Some(raw) = self.original.borrowed_raw_payload() {
             out.extend_from_slice(raw);
         } else {
-            let raw = self.binding.payload_span.slice(0, source_bytes)?;
+            let raw = self
+                .binding
+                .payload_span
+                .slice(0, source.as_slice())
+                .map_err(|e| {
+                    DecodeError::from_format(e).with_record_context(
+                        self.binding.record_seq,
+                        self.binding.header.record_type,
+                        self.binding.header.form_id,
+                    )
+                })?;
             out.extend_from_slice(raw);
         }
         Ok(out)
@@ -566,26 +405,31 @@ impl<'a> DecodedRecordView<'a> {
             ));
         }
 
-        let total_span = self.binding.total_record_span()?;
-        let mut out = allocate_bounded_vec(total_span.len, max_bytes, total_span.offset)?;
-        self.binding.header.write_to(&mut out);
+        source
+            .ensure_open()
+            .map_err(|e| map_source_err(e, &self.binding, self.binding.header_span.offset))?;
+        source
+            .validate_handle()
+            .map_err(|e| map_source_err(e, &self.binding, self.binding.header_span.offset))?;
+        source
+            .validate_path_target()
+            .map_err(|e| map_source_err(e, &self.binding, self.binding.header_span.offset))?;
 
         if let Some(raw) = self.original.borrowed_raw_payload() {
+            let total_span = self.binding.total_record_span()?;
+            let mut out = allocate_bounded_vec(total_span.len, max_bytes, total_span.offset)?;
+            self.binding.header.write_to(&mut out);
             out.extend_from_slice(raw);
             return Ok(out);
         }
 
-        let payload_len = usize::try_from(self.binding.payload_span.len).map_err(|_| {
-            DecodeError::new(
-                DecodeErrorCategory::LimitExceeded,
-                DecodeErrorKind::SizeConversionOverflow {
-                    value: self.binding.payload_span.len,
-                },
-                self.binding.payload_span.offset,
-            )
-        })?;
-        let header_len = out.len();
-        out.resize(header_len + payload_len, 0);
+        validate_for_publication(source)
+            .map_err(|e| map_source_err(e, &self.binding, self.binding.header_span.offset))?;
+
+        let total_span = self.binding.total_record_span()?;
+        let mut out = allocate_bounded_vec(total_span.len, max_bytes, total_span.offset)?;
+        let total_usize = total_span.len as usize;
+        out.resize(total_usize, 0);
         if out.capacity() as u64 > max_bytes {
             return Err(DecodeError::new(
                 DecodeErrorCategory::LimitExceeded,
@@ -596,13 +440,31 @@ impl<'a> DecodedRecordView<'a> {
                 self.binding.header_span.offset,
             ));
         }
-        read_exact_at(
-            source,
-            self.binding.payload_span.offset,
-            &mut out[header_len..],
-            cancel,
-        )
-        .map_err(|e| DecodeError::from_source(e, self.binding.payload_span.offset))?;
+
+        read_exact_at(source, self.binding.header_span.offset, &mut out, cancel)
+            .map_err(|e| map_source_err(e, &self.binding, self.binding.header_span.offset))?;
+
+        if cancel.is_some_and(CancelToken::is_cancelled) {
+            return Err(DecodeError::new(
+                DecodeErrorCategory::Cancelled,
+                DecodeErrorKind::Cancelled {
+                    consumed: total_span.len,
+                },
+                self.binding.header_span.offset,
+            ));
+        }
+
+        verify_header_bytes(&out[..RECORD_HEADER_SIZE as usize], &self.binding)?;
+        if let Some(env) = self.binding.compressed_envelope {
+            verify_prefix_bytes(
+                &out[RECORD_HEADER_SIZE as usize..],
+                env.declared_uncompressed_size,
+                &self.binding,
+            )?;
+        }
+
+        validate_for_publication(source)
+            .map_err(|e| map_source_err(e, &self.binding, self.binding.header_span.offset))?;
 
         Ok(out)
     }

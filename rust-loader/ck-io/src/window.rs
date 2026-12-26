@@ -75,6 +75,7 @@ impl WindowBudgetTracker {
                 Ok(_) => {
                     return Ok(BudgetLease {
                         bytes,
+                        limit: self.limit,
                         in_use: Arc::clone(&self.in_use),
                     });
                 }
@@ -87,12 +88,66 @@ impl WindowBudgetTracker {
 #[derive(Debug)]
 pub struct BudgetLease {
     bytes: u64,
+    limit: u64,
     in_use: Arc<AtomicU64>,
 }
 
 impl BudgetLease {
     pub const fn bytes(&self) -> u64 {
         self.bytes
+    }
+
+    pub fn try_grow(&mut self, additional: u64) -> Result<(), SourceError> {
+        if additional == 0 {
+            return Ok(());
+        }
+        let next_lease = self
+            .bytes
+            .checked_add(additional)
+            .ok_or(SourceError::BudgetExceeded {
+                requested: additional,
+                limit: self
+                    .limit
+                    .saturating_sub(self.in_use.load(Ordering::Acquire)),
+                offset: 0,
+            })?;
+        let mut current = self.in_use.load(Ordering::Acquire);
+        loop {
+            let next_total = match current.checked_add(additional) {
+                Some(v) if v <= self.limit => v,
+                _ => {
+                    return Err(SourceError::BudgetExceeded {
+                        requested: additional,
+                        limit: self.limit.saturating_sub(current),
+                        offset: 0,
+                    });
+                }
+            };
+            match self.in_use.compare_exchange_weak(
+                current,
+                next_total,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => {
+                    self.bytes = next_lease;
+                    return Ok(());
+                }
+                Err(observed) => current = observed,
+            }
+        }
+    }
+
+    pub fn shrink_to(&mut self, target_bytes: u64) {
+        if target_bytes < self.bytes {
+            let delta = self.bytes - target_bytes;
+            self.in_use.fetch_sub(delta, Ordering::AcqRel);
+            self.bytes = target_bytes;
+        }
+    }
+
+    pub fn release(&mut self) {
+        self.shrink_to(0);
     }
 
     fn absorb(&mut self, mut other: BudgetLease) {

@@ -1,22 +1,30 @@
-use ck_format::{validate_subrecords, CompressedEnvelope, RecordEvent, SubrecordPolicy};
+use ck_format::{
+    validate_subrecords, CompressedEnvelope, RecordEvent, SubrecordPolicy, RECORD_HEADER_SIZE,
+};
 use ck_io::{
-    read_exact_at, ByteSource, CancelToken, ReadWindow, SourceIdentity, WindowBudgetTracker,
+    read_exact_at, BudgetLease, ByteSource, CancelToken, MemorySource, ReadWindow,
+    WindowBudgetTracker,
 };
 
 use crate::buffer::BoundedOutputBuffer;
+use crate::envelope::{
+    validate_record_envelope, verify_header_bytes, verify_prefix_bytes, VerifiedRecordEnvelope,
+};
 use crate::error::{DecodeError, DecodeErrorCategory, DecodeErrorKind};
 use crate::types::{
-    map_source_err, validate_record_envelope, DecodeLimits, DecodedPayloadKind, DecodedRecordView,
-    DecodedSubrecordLayout, OriginalPayload, RecordBinding, RecordDecodeStats,
-    VerifiedRecordEnvelope, COMPRESSED_PREFIX_SIZE,
+    map_source_err, DecodeLimits, DecodedPayloadKind, DecodedRecordView, DecodedSubrecordLayout,
+    DecoderMemoryAccounting, OriginalPayload, RecordBinding, RecordDecodeStats,
+    COMPRESSED_PREFIX_SIZE,
 };
-use crate::zlib::ZlibSingleStreamDecoder;
+use crate::zlib::{ZlibSingleStreamDecoder, STREAM_CHUNK_STACK_BYTES, ZLIB_DECODER_WORKING_BYTES};
 
 #[derive(Debug)]
 pub struct RecordDecoder {
     limits: DecodeLimits,
     zlib: ZlibSingleStreamDecoder,
+    working_lease: Option<BudgetLease>,
     output: BoundedOutputBuffer,
+    retained_original: BoundedOutputBuffer,
 }
 
 impl RecordDecoder {
@@ -25,7 +33,9 @@ impl RecordDecoder {
         Ok(Self {
             limits,
             zlib: ZlibSingleStreamDecoder::new(),
+            working_lease: None,
             output: BoundedOutputBuffer::new(None),
+            retained_original: BoundedOutputBuffer::new(None),
         })
     }
 
@@ -34,10 +44,15 @@ impl RecordDecoder {
         tracker: WindowBudgetTracker,
     ) -> Result<Self, DecodeError> {
         limits.validate()?;
+        let working_lease = tracker
+            .try_reserve(ZLIB_DECODER_WORKING_BYTES)
+            .map_err(|e| DecodeError::from_source(e, 0))?;
         Ok(Self {
             limits,
             zlib: ZlibSingleStreamDecoder::new(),
-            output: BoundedOutputBuffer::new(Some(tracker)),
+            working_lease: Some(working_lease),
+            output: BoundedOutputBuffer::new(Some(tracker.clone())),
+            retained_original: BoundedOutputBuffer::new(Some(tracker)),
         })
     }
 
@@ -49,59 +64,67 @@ impl RecordDecoder {
         self.output.capacity()
     }
 
+    pub fn retained_original_capacity(&self) -> usize {
+        self.retained_original.capacity()
+    }
+
+    pub const fn working_decoder_memory_bytes(&self) -> u64 {
+        ZLIB_DECODER_WORKING_BYTES
+    }
+
     pub fn leased_bytes(&self) -> u64 {
-        self.output.leased_bytes()
+        let work = self.working_lease.as_ref().map_or(0, BudgetLease::bytes);
+        work.saturating_add(self.output.leased_bytes())
+            .saturating_add(self.retained_original.leased_bytes())
+    }
+
+    pub fn memory_accounting(&self) -> DecoderMemoryAccounting {
+        DecoderMemoryAccounting {
+            working_decoder_bytes: ZLIB_DECODER_WORKING_BYTES,
+            output_buffer_capacity: self.output.capacity(),
+            retained_original_capacity: self.retained_original.capacity(),
+            stack_chunk_buffer_bytes: STREAM_CHUNK_STACK_BYTES,
+            total_tracked_bytes: self.leased_bytes(),
+        }
     }
 
     pub fn release_output_buffer(&mut self) {
         self.output.release();
+        self.retained_original.release();
     }
 
-    pub fn decode_from_slice<'a>(
+    pub fn decode_from_memory_source<'a>(
         &'a mut self,
-        source_identity: &SourceIdentity,
-        source_bytes: &'a [u8],
-        record: &RecordEvent,
+        source: &'a MemorySource,
+        envelope: &VerifiedRecordEnvelope,
         cancel: Option<&CancelToken>,
     ) -> Result<DecodedRecordView<'a>, DecodeError> {
-        if cancel.is_some_and(CancelToken::is_cancelled) {
-            return Err(DecodeError::new(
-                DecodeErrorCategory::Cancelled,
-                DecodeErrorKind::Cancelled { consumed: 0 },
-                record.header_span.offset,
-            )
-            .with_record_context(
-                record.seq,
-                record.header.record_type,
-                record.header.form_id,
-            ));
-        }
+        let binding = *envelope.binding();
+        check_cancel(cancel, binding.header_span.offset, 0, &binding)?;
+        envelope.verify_source(source)?;
 
-        let binding = validate_record_envelope(source_identity, record)?;
-        let actual_len = source_bytes.len() as u64;
-        if actual_len != binding.source_len {
-            return Err(DecodeError::new(
-                DecodeErrorCategory::BindingMismatch,
-                DecodeErrorKind::SourceLengthMismatch {
-                    expected_len: binding.source_len,
-                    actual_len,
-                },
-                binding.header_span.offset,
-            )
-            .with_record_context(
-                binding.record_seq,
-                binding.header.record_type,
-                binding.header.form_id,
-            ));
-        }
+        let raw_header = binding
+            .header_span
+            .slice(0, source.as_slice())
+            .map_err(|err| {
+                DecodeError::from_format(err).with_record_context(
+                    binding.record_seq,
+                    binding.header.record_type,
+                    binding.header.form_id,
+                )
+            })?;
+        verify_header_bytes(raw_header, &binding)?;
 
-        let raw_payload = binding.payload_span.slice(0, source_bytes).map_err(|err| {
-            DecodeError::from_format(err).with_record_context(
-                binding.record_seq,
-                binding.header.record_type,
-                binding.header.form_id,
-            )
-        })?;
+        let raw_payload = binding
+            .payload_span
+            .slice(0, source.as_slice())
+            .map_err(|err| {
+                DecodeError::from_format(err).with_record_context(
+                    binding.record_seq,
+                    binding.header.record_type,
+                    binding.header.form_id,
+                )
+            })?;
 
         self.decode_raw_payload_slice(binding, raw_payload, cancel)
     }
@@ -114,19 +137,7 @@ impl RecordDecoder {
         cancel: Option<&CancelToken>,
     ) -> Result<DecodedRecordView<'a>, DecodeError> {
         let binding = *envelope.binding();
-        if cancel.is_some_and(CancelToken::is_cancelled) {
-            return Err(DecodeError::new(
-                DecodeErrorCategory::Cancelled,
-                DecodeErrorKind::Cancelled { consumed: 0 },
-                binding.header_span.offset,
-            )
-            .with_record_context(
-                binding.record_seq,
-                binding.header.record_type,
-                binding.header.form_id,
-            ));
-        }
-
+        check_cancel(cancel, binding.header_span.offset, 0, &binding)?;
         envelope.verify_source(source)?;
         source
             .ensure_open()
@@ -137,6 +148,16 @@ impl RecordDecoder {
             source
                 .validate_handle()
                 .map_err(|e| map_source_err(e, &binding, binding.header_span.offset))?;
+            let mut hdr_buf = [0u8; RECORD_HEADER_SIZE as usize];
+            read_exact_at(source, binding.header_span.offset, &mut hdr_buf, cancel)
+                .map_err(|e| map_source_err(e, &binding, binding.header_span.offset))?;
+            verify_header_bytes(&hdr_buf, &binding)?;
+            check_cancel(
+                cancel,
+                binding.header_span.offset,
+                RECORD_HEADER_SIZE,
+                &binding,
+            )?;
         }
 
         let payload_len = binding.payload_span.len;
@@ -145,6 +166,7 @@ impl RecordDecoder {
                 let raw_payload = window
                     .load_exact(source, binding.payload_span.offset, payload_len, cancel)
                     .map_err(|e| map_source_err(e, &binding, binding.payload_span.offset))?;
+                check_cancel(cancel, binding.payload_span.offset, payload_len, &binding)?;
                 self.decode_compressed_slice(binding, env, raw_payload, cancel)
             } else {
                 self.decode_compressed_streamed(source, binding, env, cancel)
@@ -152,12 +174,14 @@ impl RecordDecoder {
         } else {
             self.check_uncompressed_limit(&binding)?;
             if payload_len == 0 {
-                self.build_zero_copy_uncompressed(binding, &[])
+                check_cancel(cancel, binding.payload_span.offset, 0, &binding)?;
+                self.build_zero_copy_uncompressed(binding, &[], cancel)
             } else if payload_len <= window.capacity() as u64 {
                 let slice = window
                     .load_exact(source, binding.payload_span.offset, payload_len, cancel)
                     .map_err(|e| map_source_err(e, &binding, binding.payload_span.offset))?;
-                self.build_zero_copy_uncompressed(binding, slice)
+                check_cancel(cancel, binding.payload_span.offset, payload_len, &binding)?;
+                self.build_zero_copy_uncompressed(binding, slice, cancel)
             } else {
                 self.decode_uncompressed_buffered(source, binding, cancel)
             }
@@ -168,11 +192,11 @@ impl RecordDecoder {
                 .validate_handle()
                 .map_err(|e| map_source_err(e, &binding, binding.header_span.offset))?;
         }
-
+        check_cancel(cancel, binding.header_span.offset, payload_len, &binding)?;
         result
     }
 
-    pub fn decode_from_walk_event<'a, S: ByteSource + ?Sized>(
+    pub(crate) fn decode_from_walk_event<'a, S: ByteSource + ?Sized>(
         &'a mut self,
         source: &S,
         win_start: u64,
@@ -201,28 +225,18 @@ impl RecordDecoder {
             )
         })?;
 
-        let binding = validate_record_envelope(source.identity(), record)?;
-        if source.len() != binding.source_len {
-            return Err(DecodeError::new(
-                DecodeErrorCategory::BindingMismatch,
-                DecodeErrorKind::SourceLengthMismatch {
-                    expected_len: binding.source_len,
-                    actual_len: source.len(),
-                },
-                binding.header_span.offset,
-            )
-            .with_record_context(
-                binding.record_seq,
-                binding.header.record_type,
-                binding.header.form_id,
-            ));
-        }
-
+        let binding = validate_record_envelope(source.identity(), source.len(), record)?;
         let strong = source.guarantee().is_strong_for_reuse();
         if !strong {
             source
                 .validate_handle()
                 .map_err(|e| map_source_err(e, &binding, binding.header_span.offset))?;
+            let mut hdr_buf = [0u8; RECORD_HEADER_SIZE as usize];
+            read_exact_at(source, binding.header_span.offset, &mut hdr_buf, cancel)
+                .map_err(|e| map_source_err(e, &binding, binding.header_span.offset))?;
+            verify_header_bytes(&hdr_buf, &binding)?;
+        } else if let Ok(hdr_slice) = binding.header_span.slice(win_start, win) {
+            verify_header_bytes(hdr_slice, &binding)?;
         }
 
         let result = if let Ok(raw_payload) = binding.payload_span.slice(win_start, win) {
@@ -240,7 +254,12 @@ impl RecordDecoder {
                 .validate_handle()
                 .map_err(|e| map_source_err(e, &binding, binding.header_span.offset))?;
         }
-
+        check_cancel(
+            cancel,
+            binding.header_span.offset,
+            binding.payload_span.len,
+            &binding,
+        )?;
         result
     }
 
@@ -255,7 +274,7 @@ impl RecordDecoder {
         } else {
             self.check_uncompressed_limit(&binding)?;
             if binding.payload_span.len == 0 {
-                self.build_zero_copy_uncompressed(binding, &[])
+                self.build_zero_copy_uncompressed(binding, &[], cancel)
             } else {
                 self.decode_uncompressed_buffered(source, binding, cancel)
             }
@@ -272,7 +291,7 @@ impl RecordDecoder {
             self.decode_compressed_slice(binding, env, raw_payload, cancel)
         } else {
             self.check_uncompressed_limit(&binding)?;
-            self.build_zero_copy_uncompressed(binding, raw_payload)
+            self.build_zero_copy_uncompressed(binding, raw_payload, cancel)
         }
     }
 
@@ -280,11 +299,18 @@ impl RecordDecoder {
         &self,
         binding: RecordBinding,
         slice: &'a [u8],
+        cancel: Option<&CancelToken>,
     ) -> Result<DecodedRecordView<'a>, DecodeError> {
         let layout = validate_decoded_subrecords(
             slice,
             binding.payload_span.offset,
             self.limits.subrecord_policy,
+            &binding,
+        )?;
+        check_cancel(
+            cancel,
+            binding.payload_span.offset,
+            slice.len() as u64,
             &binding,
         )?;
         let stats = RecordDecodeStats {
@@ -327,6 +353,11 @@ impl RecordDecoder {
             return Err(map_source_err(err, &binding, binding.payload_span.offset));
         }
 
+        if let Err(err) = check_cancel(cancel, binding.payload_span.offset, len_u64, &binding) {
+            self.output.clear();
+            return Err(err);
+        }
+
         let body = self.output.as_slice(len_usize);
         let layout = validate_decoded_subrecords(
             body,
@@ -347,7 +378,7 @@ impl RecordDecoder {
             body,
             OriginalPayload::Uncompressed {
                 payload_span: binding.payload_span,
-                bytes: None,
+                bytes: Some(body),
             },
             stats,
         ))
@@ -360,42 +391,7 @@ impl RecordDecoder {
         raw_payload: &'a [u8],
         cancel: Option<&CancelToken>,
     ) -> Result<DecodedRecordView<'a>, DecodeError> {
-        if raw_payload.len() < COMPRESSED_PREFIX_SIZE as usize {
-            return Err(DecodeError::new(
-                DecodeErrorCategory::Malformed,
-                DecodeErrorKind::TruncatedCompressedPrefix {
-                    available: raw_payload.len() as u64,
-                },
-                binding.payload_span.offset,
-            )
-            .with_record_context(
-                binding.record_seq,
-                binding.header.record_type,
-                binding.header.form_id,
-            ));
-        }
-
-        let raw_prefix = u32::from_le_bytes([
-            raw_payload[0],
-            raw_payload[1],
-            raw_payload[2],
-            raw_payload[3],
-        ]);
-        if raw_prefix != env.declared_uncompressed_size {
-            return Err(DecodeError::new(
-                DecodeErrorCategory::Malformed,
-                DecodeErrorKind::PrefixLengthMismatch {
-                    envelope_declared: env.declared_uncompressed_size,
-                    raw_prefix,
-                },
-                binding.payload_span.offset,
-            )
-            .with_record_context(
-                binding.record_seq,
-                binding.header.record_type,
-                binding.header.form_id,
-            ));
-        }
+        verify_prefix_bytes(raw_payload, env.declared_uncompressed_size, &binding)?;
 
         let stream = &raw_payload[COMPRESSED_PREFIX_SIZE as usize..];
         let stream_len = stream.len() as u64;
@@ -411,6 +407,7 @@ impl RecordDecoder {
             stream,
             self.output.as_mut_slice(expected_usize),
             env.stream_span.offset,
+            self.limits.stream_chunk_bytes,
             cancel,
         ) {
             Ok(outcome) => outcome,
@@ -424,8 +421,23 @@ impl RecordDecoder {
             }
         };
 
+        let layout = match validate_decoded_subrecords(
+            self.output.as_slice(outcome.produced),
+            0,
+            self.limits.subrecord_policy,
+            &binding,
+        ) {
+            Ok(layout) => layout,
+            Err(err) => {
+                self.output.clear();
+                return Err(err);
+            }
+        };
+        if let Err(err) = check_cancel(cancel, env.stream_span.offset, outcome.consumed, &binding) {
+            self.output.clear();
+            return Err(err);
+        }
         let body = self.output.as_slice(outcome.produced);
-        let layout = validate_decoded_subrecords(body, 0, self.limits.subrecord_policy, &binding)?;
         let stats = RecordDecodeStats {
             consumed_stream_bytes: outcome.consumed,
             produced_body_bytes: outcome.produced as u64,
@@ -462,23 +474,13 @@ impl RecordDecoder {
             cancel,
         )
         .map_err(|e| map_source_err(e, &binding, binding.payload_span.offset))?;
-
-        let raw_prefix = u32::from_le_bytes(prefix_bytes);
-        if raw_prefix != env.declared_uncompressed_size {
-            return Err(DecodeError::new(
-                DecodeErrorCategory::Malformed,
-                DecodeErrorKind::PrefixLengthMismatch {
-                    envelope_declared: env.declared_uncompressed_size,
-                    raw_prefix,
-                },
-                binding.payload_span.offset,
-            )
-            .with_record_context(
-                binding.record_seq,
-                binding.header.record_type,
-                binding.header.form_id,
-            ));
-        }
+        check_cancel(
+            cancel,
+            binding.payload_span.offset,
+            COMPRESSED_PREFIX_SIZE,
+            &binding,
+        )?;
+        verify_prefix_bytes(&prefix_bytes, env.declared_uncompressed_size, &binding)?;
 
         let stream_len = env.stream_span.len;
         self.check_compressed_limits(&binding, env, stream_len)?;
@@ -489,8 +491,27 @@ impl RecordDecoder {
             .prepare(expected_u64, cap_limit, env.stream_span.offset, &binding)?;
         let expected_usize = expected_u64 as usize;
 
+        let retain = self.limits.retain_streamed_compressed_original;
+        let retained_total = binding.payload_span.len as usize;
+        if retain {
+            let retain_cap = self
+                .limits
+                .max_compressed_stream_bytes
+                .saturating_add(COMPRESSED_PREFIX_SIZE);
+            self.retained_original.prepare(
+                binding.payload_span.len,
+                retain_cap,
+                binding.payload_span.offset,
+                &binding,
+            )?;
+            self.retained_original.as_mut_slice(retained_total)[..4].copy_from_slice(&prefix_bytes);
+        }
+
         let stream_offset = env.stream_span.offset;
         let max_chunk = self.limits.stream_chunk_bytes;
+        let mut retained_pos: usize = COMPRESSED_PREFIX_SIZE as usize;
+        let retained_buf = &mut self.retained_original;
+
         let outcome = match self.zlib.inflate_chunked(
             stream_len,
             self.output.as_mut_slice(expected_usize),
@@ -519,10 +540,19 @@ impl RecordDecoder {
                     .map_err(|e| map_source_err(e, &binding, abs_off))?;
                 Ok(req_usize)
             },
+            |chunk| {
+                if retain {
+                    let end = retained_pos + chunk.len();
+                    retained_buf.as_mut_slice(retained_total)[retained_pos..end]
+                        .copy_from_slice(chunk);
+                    retained_pos = end;
+                }
+            },
         ) {
             Ok(outcome) => outcome,
             Err(err) => {
                 self.output.clear();
+                self.retained_original.clear();
                 return Err(err.with_record_context(
                     binding.record_seq,
                     binding.header.record_type,
@@ -531,8 +561,30 @@ impl RecordDecoder {
             }
         };
 
+        let layout = match validate_decoded_subrecords(
+            self.output.as_slice(outcome.produced),
+            0,
+            self.limits.subrecord_policy,
+            &binding,
+        ) {
+            Ok(layout) => layout,
+            Err(err) => {
+                self.output.clear();
+                self.retained_original.clear();
+                return Err(err);
+            }
+        };
+        if let Err(err) = check_cancel(cancel, env.stream_span.offset, outcome.consumed, &binding) {
+            self.output.clear();
+            self.retained_original.clear();
+            return Err(err);
+        }
         let body = self.output.as_slice(outcome.produced);
-        let layout = validate_decoded_subrecords(body, 0, self.limits.subrecord_policy, &binding)?;
+        let raw_payload = if retain {
+            Some(self.retained_original.as_slice(retained_total))
+        } else {
+            None
+        };
         let stats = RecordDecodeStats {
             consumed_stream_bytes: outcome.consumed,
             produced_body_bytes: outcome.produced as u64,
@@ -548,7 +600,7 @@ impl RecordDecoder {
                 payload_span: binding.payload_span,
                 declared_uncompressed_size: env.declared_uncompressed_size,
                 stream_span: env.stream_span,
-                raw_payload: None,
+                raw_payload,
             },
             stats,
         ))
@@ -648,6 +700,27 @@ impl RecordDecoder {
         }
         Ok(())
     }
+}
+
+fn check_cancel(
+    cancel: Option<&CancelToken>,
+    offset: u64,
+    consumed: u64,
+    binding: &RecordBinding,
+) -> Result<(), DecodeError> {
+    if cancel.is_some_and(CancelToken::is_cancelled) {
+        return Err(DecodeError::new(
+            DecodeErrorCategory::Cancelled,
+            DecodeErrorKind::Cancelled { consumed },
+            offset,
+        )
+        .with_record_context(
+            binding.record_seq,
+            binding.header.record_type,
+            binding.header.form_id,
+        ));
+    }
+    Ok(())
 }
 
 fn validate_decoded_subrecords(

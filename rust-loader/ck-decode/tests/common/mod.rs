@@ -2,7 +2,7 @@
 
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use ck_format::{
     walk_plugin, FourCc, Limits, RecordEvent, SubrecordPolicy, WalkEvent, RECORD_FLAG_COMPRESSED,
@@ -169,7 +169,7 @@ pub fn make_sample_subrecord_body(label: &str, extra_bytes: usize) -> Vec<u8> {
 }
 
 pub struct ControlledSource {
-    bytes: Vec<u8>,
+    bytes: Mutex<Vec<u8>>,
     identity: SourceIdentity,
     guarantee: ImmutabilityGuarantee,
     max_chunk_per_read: usize,
@@ -183,7 +183,7 @@ impl ControlledSource {
     pub fn new_strong(bytes: Vec<u8>, generation: u64, max_chunk_per_read: usize) -> Self {
         let len = bytes.len() as u64;
         Self {
-            bytes,
+            bytes: Mutex::new(bytes),
             identity: SourceIdentity::custom(SourceGeneration::new(generation), len),
             guarantee: ImmutabilityGuarantee::OwnedImmutableMemory,
             max_chunk_per_read: max_chunk_per_read.max(1),
@@ -197,7 +197,7 @@ impl ControlledSource {
     pub fn new_unproven(bytes: Vec<u8>, generation: u64) -> Self {
         let len = bytes.len() as u64;
         Self {
-            bytes,
+            bytes: Mutex::new(bytes),
             identity: SourceIdentity::custom(SourceGeneration::new(generation), len),
             guarantee: ImmutabilityGuarantee::MetadataOnlyUnproven {
                 reason: UnprovenReason::SyntheticOrCustomBackend,
@@ -224,6 +224,11 @@ impl ControlledSource {
         self.marked_stale.store(true, Ordering::Release);
     }
 
+    pub fn overwrite_byte_in_place(&self, offset: usize, value: u8) {
+        let mut guard = self.bytes.lock().unwrap();
+        guard[offset] = value;
+    }
+
     pub fn read_calls(&self) -> usize {
         self.read_calls.load(Ordering::Acquire)
     }
@@ -231,7 +236,7 @@ impl ControlledSource {
 
 impl ByteSource for ControlledSource {
     fn len(&self) -> u64 {
-        self.bytes.len() as u64
+        self.identity.byte_len()
     }
 
     fn identity(&self) -> &SourceIdentity {
@@ -254,13 +259,14 @@ impl ByteSource for ControlledSource {
                 self.marked_stale.store(true, Ordering::Release);
             }
         }
+        let guard = self.bytes.lock().unwrap();
         let start = usize::try_from(offset).unwrap();
-        if start >= self.bytes.len() || dst.is_empty() {
+        if start >= guard.len() || dst.is_empty() {
             return Ok(0);
         }
-        let avail = self.bytes.len() - start;
+        let avail = guard.len() - start;
         let to_copy = avail.min(dst.len()).min(self.max_chunk_per_read);
-        dst[..to_copy].copy_from_slice(&self.bytes[start..start + to_copy]);
+        dst[..to_copy].copy_from_slice(&guard[start..start + to_copy]);
         Ok(to_copy)
     }
 
@@ -268,8 +274,8 @@ impl ByteSource for ControlledSource {
         if self.marked_stale.load(Ordering::Acquire) {
             return Err(SourceError::StaleSource {
                 reason: StaleReason::Truncated {
-                    recorded_len: self.bytes.len() as u64,
-                    actual_len: self.bytes.len().saturating_sub(1) as u64,
+                    recorded_len: self.identity.byte_len(),
+                    actual_len: self.identity.byte_len().saturating_sub(1),
                 },
                 generation: self.identity.generation(),
             });

@@ -4,63 +4,62 @@ Controlling specification: `ASTRA-FINAL-PLAN.md` (§3.2, §5.1, §5.2).
 
 ## Scope and Ownership
 
-- **Library (`ck-decode`)**: `#![forbid(unsafe_code)]`, W=1 single-record strict decoder built on `ck-format` (01), `ck-io` (05), and offline pure-Rust `miniz_oxide` (0.9, `with-alloc`, `adler2`).
-- **Single-executor memory ownership**: `RecordDecoder` owns one reusable boxed `InflateState` and one reusable bounded `Vec<u8>` output buffer. No background threads, no global mutable state, no streaming hook into CK, and no C++ or CK integration.
-- **Synchronous lifetime-bound view (`DecodedRecordView<'a>`)**: Borrows synchronously from the caller's source slice / `ReadWindow` and/or `&'a mut RecordDecoder`. Compile-time borrow checking prevents overlapping views from aliasing the decoder's reusable buffer or escaping into long-lived registries.
+- **Library (`ck-decode`)**: `#![forbid(unsafe_code)]`, W=1 single-record strict decoder built on `ck-format` (01), `ck-io` (05), and offline `flate2` (1.1, `zlib-rs` 0.6.8 pure-Rust zlib-ng backend).
+- **Single-executor memory ownership**: `RecordDecoder` owns one reusable `flate2::Decompress` (`zlib-rs` state), one reusable bounded `output` buffer, and one optional bounded `retained_original` buffer. No background threads, no global mutable state, no streaming hook into CK, and no C++ or CK integration.
+- **Explicit session memory accounting (`DecoderMemoryAccounting`)**:
+  - `working_decoder_bytes` (`ZLIB_DECODER_WORKING_BYTES = 48 KiB`, reserved via a dedicated `BudgetLease` on `RecordDecoder::with_budget_tracker` and held until `Drop`).
+  - `output_buffer_capacity` (exact live `Vec::capacity()`, tracked via a single O(1) dynamic `BudgetLease` using `BudgetLease::try_grow` / `shrink_to` / `release` — no `Vec<BudgetLease>`).
+  - `retained_original_capacity` (exact live `Vec::capacity()` when `retain_streamed_compressed_original` is enabled, tracked via a single O(1) dynamic `BudgetLease`).
+  - `stack_chunk_buffer_bytes` (`STREAM_CHUNK_STACK_BYTES = 8 KiB` fixed stack buffer used during chunked source reads).
+- **Synchronous lifetime & thread contract (`DecodedRecordView<'a>`)**: Borrows synchronously from the caller's `MemorySource` / `ReadWindow` and/or `&'a mut RecordDecoder` and carries `PhantomData<*const ()>` (`!Send`, `!Sync`), preventing cross-thread transfer or long-lived retention at compile time.
 - **Zero-copy uncompressed fast path**:
-  - `decode_from_slice` returns `DecodedPayloadKind::UncompressedBorrowed` pointing directly into `source_bytes` with zero allocation and zero copy.
+  - `decode_from_memory_source` returns `DecodedPayloadKind::UncompressedBorrowed` pointing directly into `MemorySource::as_slice()` with zero allocation and zero copy.
   - `decode_from_source` returns `DecodedPayloadKind::UncompressedBorrowed` pointing directly into `ReadWindow` whenever `payload_span.len <= window.capacity()`.
-  - When an uncompressed payload exceeds `ReadWindow::capacity()` (still `<= max_single_record_bytes` and `<= max_decoder_buffer_bytes`), `RecordDecoder` reads directly from `ByteSource` into its pre-checked reusable buffer (`DecodedPayloadKind::UncompressedBuffered`) without intermediate window staging.
+  - When an uncompressed payload exceeds `ReadWindow::capacity()` (still within `max_single_record_bytes` and `max_decoder_buffer_bytes`), `RecordDecoder` reads directly from `ByteSource` into `output` (`DecodedPayloadKind::UncompressedBuffered`) and exposes that already-buffered slice in `OriginalPayload::Uncompressed { bytes: Some(body) }` so original reconstruction performs zero reread.
 
 ## Strict Envelope, Source Binding, and Zlib Rules
 
-1. **Envelope & source binding**:
-   - `VerifiedRecordEnvelope::bind(&SourceIdentity, &RecordEvent)` verifies `header_span.len == 24`, contiguity (`header_span.end == payload_span.offset`), `payload_span.len == header.data_size`, checked arithmetic and source bounds (`payload_span.end <= source_len`), non-compressed `TES4`, flag `0x0004_0000` agreement with `RecordPayload`, and compressed stream layout (`payload_span.len > 4`, `stream_span.offset == payload_span.offset + 4`, `stream_span.len == payload_span.len - 4`).
-   - Every source-backed decode and original-record reconstruction verifies `(SourceGeneration, SourceInstanceId, source_len)` against the bound envelope (`DecodeErrorKind::SourceBindingMismatch` / `SourceLengthMismatch`).
-   - Unproven sources (`!source.guarantee().is_strong_for_reuse()`) are validated via `validate_handle()` before and after reading and never served from window cache; publication walks (`walk_and_decode_source_for_publication`) fail closed via `ck_io::validate_for_publication`.
-2. **Compressed record prefix (`0x0004_0000`)**:
-   - Reads the actual 4-byte little-endian `u32` expected uncompressed length at `payload_span.offset..payload_span.offset + 4` and verifies equality with `CompressedEnvelope::declared_uncompressed_size` (`DecodeErrorKind::PrefixLengthMismatch`).
-   - Rejects empty compressed streams (`EmptyCompressedStream`), truncated prefixes (`TruncatedCompressedPrefix`), and stream lengths exceeding `max_compressed_stream_bytes` (`CompressedStreamBudgetExceeded`).
-3. **Pre-allocation cap & real capacity enforcement**:
-   - Before any allocation or decompression, verifies `expected <= min(max_single_record_bytes, max_decoder_buffer_bytes)` and `usize` representability.
-   - Uses fallible `Vec::try_reserve_exact`, then verifies **actual** `output_buf.capacity() as u64 <= cap_limit` before and after `resize`.
-   - When configured with `ck_io::WindowBudgetTracker`, reserves exact capacity deltas (including allocator rounding) and holds `BudgetLease`s equal to `output_capacity() as u64`, releasing them on `release_output_buffer()` or `Drop`.
-4. **Strict single RFC 1950 zlib stream**:
+1. **Verified envelope & full 24-byte header binding**:
+   - Public APIs never accept arbitrary `(SourceIdentity, &[u8])` or arbitrary `(win_start, &[u8])` pairs; `decode_from_walk_event` is crate-private and invoked only from internal `walk_and_decode_source*`.
+   - `VerifiedRecordEnvelope::from_memory_source` and `VerifiedRecordEnvelope::from_source` validate envelope invariants (`header_span.len == 24`, contiguity, `payload_span.len == header.data_size`, checked bounds, non-compressed `TES4`, flag `0x0004_0000` parity, compressed stream bounds), read the actual 24-byte header at `header_span`, parse it via `ck_format::parse_record_header`, verify full 24-byte equality (`record_type`, `data_size`, `flags`, `form_id`, `timestamp`, `version_control_info`, `internal_version`, `unknown` -> `DecodeErrorKind::HeaderMismatch`), and verify the 4-byte LE prefix for compressed records.
+   - `decode_from_memory_source` and `decode_from_source` verify `(SourceGeneration, SourceInstanceId, source_len)` and re-verify actual 24-byte header bytes (for `MemorySource` and for unproven `ByteSource` handles).
+2. **Strict single RFC 1950 zlib stream (`zlib-rs` via `flate2::Decompress`)**:
    - Explicitly validates 2-byte RFC 1950 header (`CM == 8`, `CINFO <= 7`, `(CMF*256 + FLG) % 31 == 0`) and rejects preset dictionaries (`FDICT == 1` -> `PresetDictionaryNotSupported`).
-   - Inflates through a single reusable `Box<InflateState>` (`DataFormat::Zlib`, `MZFlush::Sync` on final chunk, `MZFlush::None` on intermediate chunks) with a 1-byte stack probe once `produced == expected` so EOB + Adler-32 trailer consumption works across arbitrary chunk splits (down to 1 byte) while catching any `(expected + 1)`-th byte (literal or LZ77 match) without over-allocating `output_buf`.
-   - Enforces `MZStatus::StreamEnd`, exact Adler-32 checksum (`TINFLStatus::Adler32Mismatch` -> `ChecksumMismatch`), exact produced bytes (`OutputSizeMismatch` / `OutputSizeExceeded`), and exact consumed bytes (`consumed == stream_span.len`, rejecting trailing garbage or concatenated second zlib streams with `TrailingCompressedBytes`).
-   - Zero-length declared uncompressed payloads (`declared == 0`) still run full zlib header, DEFLATE end-of-block, Adler-32, overflow, and trailing-byte validation using a 1-byte stack probe without heap allocation.
-   - Malformed/zlib errors are never downgraded into `Opaque` subrecords. Subrecord validation (`ck_format::validate_subrecords` at base offset `0` for compressed bodies per §5.2 #5 and `payload_span.offset` for uncompressed bodies) runs strictly after decompression succeeds.
-5. **Original representation for unchanged serialization**:
-   - `DecodedRecordView::original()` preserves `OriginalPayload` (`payload_span`, `declared_uncompressed_size`, `stream_span`, and zero-copy borrowed `raw_payload` when resident in slice/window).
-   - `reconstruct_original_from_slice` and `reconstruct_original_from_source` emit the exact original 24-byte `RecordHeader` + exact original raw payload (4-byte LE prefix + original compressed zlib stream, without re-compressing) within an explicit bounded `max_bytes` cap.
+   - Rejects invalid LZ77 back-reference distances before produced history even when Adler-32 matches hypothetical zero bytes (verified in both slice and 1-byte chunked modes).
+   - Enforces `Status::StreamEnd`, Adler-32 checksum (`ChecksumMismatch`), exact produced bytes (`OutputSizeMismatch` / `OutputSizeExceeded` via 1-byte stack probe), and exact consumed bytes (`TrailingCompressedBytes` for trailing garbage or concatenated streams).
+   - Zero-length declared payloads (`declared == 0`) run full zlib validation via the 1-byte stack probe with zero heap allocation.
+   - Malformed/zlib errors are never downgraded into `Opaque` subrecords.
+3. **Cooperative cancellation**:
+   - Checked before I/O, between chunks, across long in-memory slices (`stream_chunk_bytes` granularity when `cancel.is_some()`, zero overhead when `cancel.is_none()`), after final successful reads/decompression/subrecord checks, and immediately before invoking `on_record` callbacks in `walk_and_decode_source*`.
+4. **Separated stored-original retrieval vs. live-source validation**:
+   - `reconstruct_held_original(max_bytes)`: pure in-memory reconstruction from retained `header` + `borrowed_raw_payload()` with zero source I/O (returns `OriginalBytesNotHeld` if streamed compressed original was not retained).
+   - `reconstruct_original_from_memory_source(source, max_bytes)`: verifies `MemorySource` identity + length and emits exact original bytes without re-compression.
+   - `reconstruct_original_from_source(source, cancel, max_bytes)`: always validates live source (`ensure_open`, `validate_handle`, `validate_path_target`, catching closed handles and same-length replaced files). If raw payload is already held (`UncompressedBorrowed`, `UncompressedBuffered`, in-window `Decompressed`, or streamed with `retain_streamed_compressed_original: true`), emits held bytes with **zero reread**. If not held, requires `ck_io::validate_for_publication(source)` before and after reading (failing closed on unproven/closed/replaced sources) and re-verifies header + prefix bytes.
 
-## Reference Availability & Limitations
+## Reference Parity (`L`) & Limitations
 
-- **Native reference `L/src/zlib_runtime.cpp:197-238`**: Outside the permitted workspace roots (`CKPE-Load-Lab` was not mounted in the allowed paths for this session) and therefore could not be read directly. All strict single-stream zlib invariants specified in `ASTRA-FINAL-PLAN.md` §5.1 (u32 LE prefix, pre-allocation cap, stream end, Adler-32 checksum, exact consumed/produced bytes, no trailing/concatenated streams, no preset dictionary, non-opaque error reporting) were implemented and verified via independent raw RFC 1950 byte vectors and `flate2` (`zlib-rs`) cross-oracle tests.
-- **Scope boundaries**: W=1 single-record decode only. Multi-worker bounded queues (`ck-prep`, Module 07), C++ FFI/CK streaming hooks, and full integrated E2E tests are intentionally excluded.
-- **No decompression of `TES4`**: Consistent with `ck-format` (01) and `ASTRA-FINAL-PLAN.md` §4.1 #2, compressed `TES4` headers are rejected (`CompressedTes4NotAllowed`).
+- **Pinned `L` source comparison (`CKPE-Load-Lab`)**: Verified directly against `L/src/zlib_runtime.cpp:197-238`, `L/src/readonly_prep_pipeline.cpp:580-790`, `L/src/tes_format.cpp:550-855`, and `L/tests/test_readonly_pipeline.cpp:242-280`. `tests/l_reference_parity.rs` reproduces `L`'s `RecordDescriptor` layout (including `TES4` at `seq=0`), `StreamDigest` (24-byte LE metadata + payload FNV-1a-64 and CRC-32), and `ZlibRuntime::decompress_zlib` status mapping, proving exact W=1 parity on the same synthetic plugin fixture across `MemorySource` and small-window `FileSource`.
+- **Remaining host-side comparison**: `CKPE-Load-Lab` was read-scoped only (no C++ build or execution of `L`'s compiled `test_readonly_pipeline.exe` + `zlib1.dll` in this lightweight Rust-only pass); direct binary execution comparison against `zlib1.dll` remains for the integrated host verification step.
+- **Scope boundaries**: W=1 single-record decode only. Multi-worker bounded queues (`ck-prep`, Module 07), C++ FFI/CK streaming hooks, and full integrated E2E tests remain out of scope.
 
 ## Local Optimizations Applied & Broader Proposals
 
 ### Applied Locally (with Evidence)
 
-1. **Zero-heap-staging chunked streaming inflate**: When a compressed stream exceeds `ReadWindow::capacity()`, `decode_compressed_streamed` feeds `InflateState` in bounded stack chunks (`<= 8 KiB`, capped by `stream_chunk_bytes`) directly from `ByteSource`, avoiding an extra `compressed_len` heap allocation and copy while still supporting arbitrarily small windows (down to 1 byte, verified in `chunked_tiny_windows_and_small_chunks_match_slice_decode_byte_for_byte`).
-2. **1-byte stack overflow/trailer probe**: Once `produced == expected`, the final EOB + Adler-32 verification (and `declared == 0` full validation) runs into a 1-byte stack array `[0u8; 1]`, allowing exact boundary capacity (`declared == max_decoder_buffer_bytes`) and zero heap allocation for `declared == 0` while catching `(expected + 1)`-th byte overflows immediately.
-3. **Reusable decoder state + truncation without re-zeroing**: `Box<InflateState>` and `output_buf` are reused across records on the same executor; shrinking `output_buf` for a smaller subsequent record uses `truncate()` (zero memset) and clears on error so stale bytes are never exposed.
-4. **Zero-copy uncompressed borrow**: `decode_from_slice` and in-window `decode_from_source` / `decode_from_walk_event` borrow `&[u8]` directly from input/window (verified by pointer equality in `uncompressed_zero_copy_borrow_slice_and_window_proof`).
+1. **Switched to reusable `zlib-rs` backend (`flate2::Decompress`)**: Eliminates `miniz_oxide` streaming invalid-history acceptance while reusing inflate state across records via `reset(true)` with zero per-record state allocation.
+2. **Eliminated redundant reread on buffered uncompressed reconstruction**: `decode_uncompressed_buffered` exposes its already-buffered `body` in `OriginalPayload::Uncompressed { bytes: Some(body) }`, cutting reconstruction I/O to 0 reads (verified by `source.read_calls()` regression).
+3. **O(1) single dynamic `BudgetLease`**: Replaced `Vec<BudgetLease>` scans with a single `BudgetLease` (`try_grow` / `shrink_to` / `release`) in `ck-io`, eliminating auxiliary vector allocation and linear scans.
+4. **Zero-overhead cancel path when `cancel.is_none()` + bounded cancel latency when `cancel.is_some()`**: Single-pass `inflate_slice` without cancel token; chunked zero-copy slicing (`stream_chunk_bytes`) when a `CancelToken` is attached.
+5. **Single-pass optional original retention for streamed compressed records**: When `retain_streamed_compressed_original` is enabled, raw compressed bytes are copied during the streaming inflate pass with zero second read pass.
 
-### Broader Optimization Proposals (Deferred to Integrated Review / Module 07)
+### Broader Optimization Proposals (Recorded for Integrated Review / `HYPOTHESES`)
 
-1. **Optional `zlib-rs` inflate backend behind a Cargo feature flag**:
-   - *Expected effect*: ~2–4x higher inflate throughput on large compressed ESM records (SIMD Huffman/Adler-32; `zlib-rs 0.6.8` is already present in the offline Cargo cache and used as our independent test oracle via `flate2`).
-   - *Trade-offs*: Introduces `unsafe` SIMD/pointer code inside the `zlib-rs` dependency; should be gated behind an opt-in feature and benchmarked on real `Fallout4.esm` records in Module 07 / integrated pipeline review while keeping pure-safe `miniz_oxide` as the default baseline.
-2. **Non-wrapping single-shot inflate fast path (`TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF`) for in-slice records**:
-   - *Expected effect*: Avoids the 32 KiB ring-buffer copy inside `InflateState` on large single-slice compressed records (hypothesis: 15–30% faster inflate on > 32 KiB payloads).
-   - *Trade-offs*: Empirical testing during Module 06 showed `miniz_oxide::inflate::core::decompress` can return `HasMoreOutput` when `out_pos == out_buf.len()` on chunked EOB/trailer boundaries, so a safe single-shot fast path needs either `+1` byte slack when `expected < cap_limit` or fallback to `InflateState` at exact budget boundary.
-3. **High-water mark / adaptive buffer shrinking in `RecordDecoder`**:
-   - *Expected effect*: Prevents a single rare 8–16 MiB compressed record from pinning a 16 MiB `output_buf` permanently in a W=2/4 worker pool (`ck-prep`, Module 07) when typical records are < 4 KiB.
-   - *Trade-offs*: Adds a soft-cap threshold (e.g., shrink back to 256 KiB after outlier records) trading occasional reallocations for much lower steady-state RSS under the 32 MiB process budget (`ASTRA-FINAL-PLAN.md` §5.2).
-4. **Split-buffer / arena handoff for Module 07 (`ck-prep`)**:
-   - *Expected effect*: Allowing `RecordDecoder` to inflate directly into a pre-reserved ring-slot slice (`&mut [u8]`) owned by `ck-prep` eliminates one final copy when W>1 workers hand decoded payloads to the ordered consumer.
-   - *Trade-offs*: Requires careful slot-capacity pre-reservation before dispatch (`ASTRA-FINAL-PLAN.md` §5.2 #1); best designed directly when implementing Module 07.
+1. **Adaptive high-water mark shrinking for `output` / `retained_original` in `ck-prep` (Module 07)**:
+   - *Expected effect*: Prevents one rare 8–16 MiB record from pinning peak RSS across W=2/4 workers under the 32 MiB process budget (`ASTRA-FINAL-PLAN.md` §5.2).
+   - *Trade-offs*: Occasional reallocation after outlier records; requires profiling record-size distribution on real `Fallout4.esm` before choosing shrink threshold.
+2. **Direct-to-ring-slot inflate handoff for Module 07 (`ck-prep`)**:
+   - *Expected effect*: Inflating directly into a pre-reserved `&mut [u8]` ring slot removes one final memcpy between worker and ordered consumer.
+   - *Trade-offs*: Couples buffer ownership with Module 07 slot reservation lifecycle; defer to Module 07 design.
+3. **Benchmarking `zlib-rs` vs `zlib1.dll` / `libdeflate` on real `Fallout4.esm` compressed records**:
+   - *Expected effect*: Quantifies actual wall-clock inflate throughput vs `L`'s baseline (`1771.9 ms` W=1) before considering any native/SIMD codec changes.
+   - *Trade-offs*: Requires host-side real fixture benchmarking; no unsupported speedup claims before measurement.

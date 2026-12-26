@@ -1,6 +1,6 @@
 use std::fmt;
 
-use ck_format::{FormatError, FourCc};
+use ck_format::{FormatError, FourCc, RecordHeader};
 use ck_io::{SourceError, SourceGeneration, SourceInstanceId, SourceWalkError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,6 +21,10 @@ pub enum DecodeErrorKind {
     EnvelopeMismatch {
         reason: &'static str,
     },
+    HeaderMismatch {
+        expected: RecordHeader,
+        actual: RecordHeader,
+    },
     EnvelopeOutOfBounds {
         span_offset: u64,
         span_len: u64,
@@ -35,6 +39,7 @@ pub enum DecodeErrorKind {
         envelope_declared: u32,
         raw_prefix: u32,
     },
+    OriginalBytesNotHeld,
     SourceBindingMismatch {
         expected_generation: SourceGeneration,
         actual_generation: SourceGeneration,

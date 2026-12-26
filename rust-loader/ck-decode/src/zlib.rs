@@ -1,12 +1,13 @@
 use ck_io::CancelToken;
-use miniz_oxide::inflate::stream::{inflate, InflateState};
-use miniz_oxide::inflate::TINFLStatus;
-use miniz_oxide::{DataFormat, MZError, MZFlush, MZStatus};
+use flate2::{Decompress, FlushDecompress, Status};
 
 use crate::error::{DecodeError, DecodeErrorCategory, DecodeErrorKind};
 
+pub const ZLIB_DECODER_WORKING_BYTES: u64 = 48 * 1024;
+pub const STREAM_CHUNK_STACK_BYTES: usize = 8192;
+
 pub(crate) struct ZlibSingleStreamDecoder {
-    state: Box<InflateState>,
+    decompress: Decompress,
 }
 
 impl std::fmt::Debug for ZlibSingleStreamDecoder {
@@ -24,7 +25,7 @@ pub(crate) struct ZlibDecodeOutcome {
 impl ZlibSingleStreamDecoder {
     pub(crate) fn new() -> Self {
         Self {
-            state: InflateState::new_boxed(DataFormat::Zlib),
+            decompress: Decompress::new(true),
         }
     }
 
@@ -33,6 +34,7 @@ impl ZlibSingleStreamDecoder {
         stream: &[u8],
         output: &mut [u8],
         stream_offset: u64,
+        max_chunk_bytes: usize,
         cancel: Option<&CancelToken>,
     ) -> Result<ZlibDecodeOutcome, DecodeError> {
         let total_stream_bytes = stream.len() as u64;
@@ -41,11 +43,35 @@ impl ZlibSingleStreamDecoder {
         validate_zlib_header(stream[0], stream[1], stream_offset)?;
 
         let mut session = ZlibStreamSession::new(total_stream_bytes, expected_len, stream_offset);
-        self.feed_chunk(&mut session, stream, output, true, cancel)?;
-        session.finish()
+        if cancel.is_some() && stream.len() > max_chunk_bytes.max(1) {
+            let step = max_chunk_bytes.max(1);
+            let mut off: usize = 0;
+            while off < stream.len() {
+                if cancel.is_some_and(CancelToken::is_cancelled) {
+                    return Err(DecodeError::new(
+                        DecodeErrorCategory::Cancelled,
+                        DecodeErrorKind::Cancelled {
+                            consumed: session.consumed,
+                        },
+                        stream_offset,
+                    ));
+                }
+                let end = off.saturating_add(step).min(stream.len());
+                let is_last = end == stream.len();
+                self.feed_chunk(&mut session, &stream[off..end], output, is_last, cancel)?;
+                if session.done {
+                    break;
+                }
+                off = end;
+            }
+        } else {
+            self.feed_chunk(&mut session, stream, output, true, cancel)?;
+        }
+
+        session.finish(cancel)
     }
 
-    pub(crate) fn inflate_chunked<F>(
+    pub(crate) fn inflate_chunked<F, G>(
         &mut self,
         total_stream_bytes: u64,
         output: &mut [u8],
@@ -53,9 +79,11 @@ impl ZlibSingleStreamDecoder {
         max_chunk_bytes: usize,
         cancel: Option<&CancelToken>,
         mut next_chunk: F,
+        mut on_raw_chunk: G,
     ) -> Result<ZlibDecodeOutcome, DecodeError>
     where
         F: FnMut(u64, u64, &mut [u8]) -> Result<usize, DecodeError>,
+        G: FnMut(&[u8]),
     {
         let expected_len = output.len();
         self.prepare_stream(total_stream_bytes, expected_len, stream_offset, cancel)?;
@@ -63,7 +91,7 @@ impl ZlibSingleStreamDecoder {
         let mut session = ZlibStreamSession::new(total_stream_bytes, expected_len, stream_offset);
         let mut header_bytes = [0u8; 2];
         let mut header_len: usize = 0;
-        let mut chunk_buf = [0u8; 8192];
+        let mut chunk_buf = [0u8; STREAM_CHUNK_STACK_BYTES];
         let chunk_cap = chunk_buf.len().min(max_chunk_bytes.max(1));
         let mut fetched: u64 = 0;
 
@@ -80,6 +108,15 @@ impl ZlibSingleStreamDecoder {
             let remaining = total_stream_bytes - fetched;
             let to_fetch = remaining.min(chunk_cap as u64);
             let n = next_chunk(fetched, to_fetch, &mut chunk_buf[..to_fetch as usize])?;
+            if cancel.is_some_and(CancelToken::is_cancelled) {
+                return Err(DecodeError::new(
+                    DecodeErrorCategory::Cancelled,
+                    DecodeErrorKind::Cancelled {
+                        consumed: session.consumed,
+                    },
+                    stream_offset,
+                ));
+            }
             if n == 0 || (n as u64) > to_fetch {
                 return Err(DecodeError::new(
                     DecodeErrorCategory::Malformed,
@@ -93,6 +130,7 @@ impl ZlibSingleStreamDecoder {
                 ));
             }
             let chunk = &chunk_buf[..n];
+            on_raw_chunk(chunk);
             if header_len < 2 {
                 let take = (2 - header_len).min(n);
                 header_bytes[header_len..header_len + take].copy_from_slice(&chunk[..take]);
@@ -110,7 +148,7 @@ impl ZlibSingleStreamDecoder {
             }
         }
 
-        session.finish()
+        session.finish(cancel)
     }
 
     fn prepare_stream(
@@ -146,7 +184,7 @@ impl ZlibSingleStreamDecoder {
                 stream_offset,
             ));
         }
-        self.state.reset(DataFormat::Zlib);
+        self.decompress.reset(true);
         Ok(())
     }
 
@@ -191,43 +229,41 @@ impl ZlibSingleStreamDecoder {
                 &mut output[session.produced..]
             };
             let flush = if is_last_chunk {
-                MZFlush::Sync
+                FlushDecompress::Sync
             } else {
-                MZFlush::None
+                FlushDecompress::None
             };
 
-            let res = inflate(&mut self.state, &chunk[pos..], dst, flush);
-            pos += res.bytes_consumed;
-            session.consumed = session.consumed.saturating_add(res.bytes_consumed as u64);
+            let before_in = self.decompress.total_in();
+            let before_out = self.decompress.total_out();
+            let step_res = self.decompress.decompress(&chunk[pos..], dst, flush);
+            let delta_in = self.decompress.total_in().saturating_sub(before_in) as usize;
+            let delta_out = self.decompress.total_out().saturating_sub(before_out) as usize;
 
-            if probing && res.bytes_written > 0 {
+            pos += delta_in;
+            session.consumed = session.consumed.saturating_add(delta_in as u64);
+
+            if probing && delta_out > 0 {
                 return Err(DecodeError::new(
                     DecodeErrorCategory::Malformed,
                     DecodeErrorKind::OutputSizeExceeded {
                         expected: session.expected_len as u64,
                         produced_at_least: (session.expected_len as u64)
-                            .saturating_add(res.bytes_written as u64),
+                            .saturating_add(delta_out as u64),
                     },
                     session.stream_offset,
                 ));
             }
 
-            session.produced = session.produced.saturating_add(res.bytes_written);
+            session.produced = session.produced.saturating_add(delta_out);
 
-            match res.status {
-                Ok(MZStatus::StreamEnd) => {
+            match step_res {
+                Ok(Status::StreamEnd) => {
                     session.done = true;
                     return Ok(());
                 }
-                Ok(MZStatus::NeedDict) => {
-                    return Err(DecodeError::new(
-                        DecodeErrorCategory::Malformed,
-                        DecodeErrorKind::PresetDictionaryNotSupported,
-                        session.stream_offset,
-                    ));
-                }
-                Ok(MZStatus::Ok) => {
-                    if res.bytes_consumed == 0 && res.bytes_written == 0 {
+                Ok(Status::Ok) => {
+                    if delta_in == 0 && delta_out == 0 {
                         if !is_last_chunk && pos == chunk.len() {
                             return Ok(());
                         }
@@ -242,25 +278,15 @@ impl ZlibSingleStreamDecoder {
                             session.stream_offset,
                         ));
                     }
-                    if !is_last_chunk && pos == chunk.len() && res.bytes_written == 0 {
+                    if !is_last_chunk && pos == chunk.len() && delta_out == 0 {
                         return Ok(());
                     }
                 }
-                Err(MZError::Buf) => {
-                    if self.state.last_status() == TINFLStatus::HasMoreOutput && probing {
-                        return Err(DecodeError::new(
-                            DecodeErrorCategory::Malformed,
-                            DecodeErrorKind::OutputSizeExceeded {
-                                expected: session.expected_len as u64,
-                                produced_at_least: (session.expected_len as u64).saturating_add(1),
-                            },
-                            session.stream_offset,
-                        ));
-                    }
+                Ok(Status::BufError) => {
                     if !is_last_chunk && pos == chunk.len() {
                         return Ok(());
                     }
-                    if res.bytes_consumed == 0 && res.bytes_written == 0 {
+                    if delta_in == 0 && delta_out == 0 {
                         return Err(DecodeError::new(
                             DecodeErrorCategory::Malformed,
                             DecodeErrorKind::TruncatedZlibStream {
@@ -273,8 +299,18 @@ impl ZlibSingleStreamDecoder {
                         ));
                     }
                 }
-                Err(MZError::Data) => {
-                    if self.state.last_status() == TINFLStatus::Adler32Mismatch {
+                Err(err) => {
+                    if err.needs_dictionary().is_some() {
+                        return Err(DecodeError::new(
+                            DecodeErrorCategory::Malformed,
+                            DecodeErrorKind::PresetDictionaryNotSupported,
+                            session.stream_offset,
+                        ));
+                    }
+                    if err
+                        .message()
+                        .is_some_and(|m| m.contains("incorrect data check"))
+                    {
                         return Err(DecodeError::new(
                             DecodeErrorCategory::Malformed,
                             DecodeErrorKind::ChecksumMismatch {
@@ -284,16 +320,6 @@ impl ZlibSingleStreamDecoder {
                             session.stream_offset,
                         ));
                     }
-                    return Err(DecodeError::new(
-                        DecodeErrorCategory::Malformed,
-                        DecodeErrorKind::CorruptZlibStream {
-                            consumed: session.consumed,
-                            produced: session.produced as u64,
-                        },
-                        session.stream_offset,
-                    ));
-                }
-                Err(_) => {
                     return Err(DecodeError::new(
                         DecodeErrorCategory::Malformed,
                         DecodeErrorKind::CorruptZlibStream {
@@ -329,7 +355,16 @@ impl ZlibStreamSession {
         }
     }
 
-    fn finish(self) -> Result<ZlibDecodeOutcome, DecodeError> {
+    fn finish(self, cancel: Option<&CancelToken>) -> Result<ZlibDecodeOutcome, DecodeError> {
+        if cancel.is_some_and(CancelToken::is_cancelled) {
+            return Err(DecodeError::new(
+                DecodeErrorCategory::Cancelled,
+                DecodeErrorKind::Cancelled {
+                    consumed: self.consumed,
+                },
+                self.stream_offset,
+            ));
+        }
         if !self.done {
             return Err(DecodeError::new(
                 DecodeErrorCategory::Malformed,
