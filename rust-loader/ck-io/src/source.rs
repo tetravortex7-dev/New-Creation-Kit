@@ -6,10 +6,10 @@ use ck_pal::{
     inspect_file_handle, inspect_path, open_read_only, read_at_once, PalErrorKind, ShareMode,
 };
 
-use crate::error::{SourceError, StaleReason};
+use crate::error::{SourceError, StaleReason, UnprovenReason};
 use crate::identity::{
     compare_snapshots, validate_path_against_identity, CancelToken, FileObjectIdentity,
-    ImmutabilityGuarantee, ReusePolicy, SourceGeneration, SourceIdentity,
+    ImmutabilityGuarantee, ReusePolicy, SnapshotCoherence, SourceGeneration, SourceIdentity,
 };
 
 pub const MAX_CONSECUTIVE_INTERRUPTS: u32 = 1024;
@@ -28,6 +28,19 @@ pub trait ByteSource {
 
     fn ensure_open(&self) -> Result<(), SourceError> {
         Ok(())
+    }
+
+    fn validate_publication_coherence(&self) -> Result<(), SourceError> {
+        match self.guarantee() {
+            ImmutabilityGuarantee::OwnedImmutableMemory
+            | ImmutabilityGuarantee::StableHandleExcludedWriters => Ok(()),
+            ImmutabilityGuarantee::MetadataOnlyUnproven { reason } => {
+                Err(SourceError::ImmutabilityUnproven {
+                    reason,
+                    generation: self.identity().generation(),
+                })
+            }
+        }
     }
 
     fn read_some_at(&self, offset: u64, dst: &mut [u8]) -> Result<usize, SourceError>;
@@ -207,6 +220,7 @@ pub fn snapshot_source_within_budget<S: ByteSource + ?Sized>(
     source.validate_handle()?;
     source.validate_path_target()?;
 
+    let pre_guarantee = source.guarantee();
     let total_len = source.len();
     if total_len > max_bytes {
         return Err(SourceError::BudgetExceeded {
@@ -224,6 +238,14 @@ pub fn snapshot_source_within_budget<S: ByteSource + ?Sized>(
         .map_err(|_| SourceError::AllocationFailed {
             requested: total_usize,
         })?;
+    let reserved_cap = data.capacity() as u64;
+    if reserved_cap > max_bytes {
+        return Err(SourceError::BudgetExceeded {
+            requested: reserved_cap,
+            limit: max_bytes,
+            offset: 0,
+        });
+    }
     data.resize(total_usize, 0);
 
     let mut offset: usize = 0;
@@ -237,13 +259,47 @@ pub fn snapshot_source_within_budget<S: ByteSource + ?Sized>(
 
     source.validate_handle()?;
     source.validate_path_target()?;
+    let post_guarantee = source.guarantee();
+
+    let coherence = match (pre_guarantee, post_guarantee) {
+        (
+            ImmutabilityGuarantee::OwnedImmutableMemory
+            | ImmutabilityGuarantee::StableHandleExcludedWriters,
+            ImmutabilityGuarantee::OwnedImmutableMemory
+            | ImmutabilityGuarantee::StableHandleExcludedWriters,
+        ) => match source.validate_publication_coherence() {
+            Ok(()) => SnapshotCoherence::CoherentSource,
+            Err(SourceError::ImmutabilityUnproven { reason, .. }) => {
+                SnapshotCoherence::UnprovenOrigin { reason }
+            }
+            Err(err) => return Err(err),
+        },
+        (ImmutabilityGuarantee::MetadataOnlyUnproven { reason }, _)
+        | (_, ImmutabilityGuarantee::MetadataOnlyUnproven { reason }) => {
+            SnapshotCoherence::UnprovenOrigin { reason }
+        }
+    };
 
     let origin = source.identity().file_identity().cloned();
-    Ok(MemorySource::from_vec_with_origin(
+    Ok(MemorySource::from_vec_with_origin_and_coherence(
         data,
         snapshot_generation,
         origin,
+        coherence,
     ))
+}
+
+pub fn snapshot_coherent_within_budget<S: ByteSource + ?Sized>(
+    source: &S,
+    max_bytes: u64,
+    snapshot_generation: SourceGeneration,
+    cancel: Option<&CancelToken>,
+) -> Result<MemorySource, SourceError> {
+    let _ = validate_for_publication(source)?;
+    source.validate_publication_coherence()?;
+    let mem = snapshot_source_within_budget(source, max_bytes, snapshot_generation, cancel)?;
+    mem.validate_publication_coherence()?;
+    Ok(mem)
 }
 
 #[derive(Debug)]
@@ -278,6 +334,13 @@ impl<'a, S: ByteSource + ?Sized> ByteSource for ReusableSource<'a, S> {
         match self {
             Self::Borrowed(s) => s.ensure_open(),
             Self::OwnedSnapshot(m) => m.ensure_open(),
+        }
+    }
+
+    fn validate_publication_coherence(&self) -> Result<(), SourceError> {
+        match self {
+            Self::Borrowed(s) => s.validate_publication_coherence(),
+            Self::OwnedSnapshot(m) => m.validate_publication_coherence(),
         }
     }
 
@@ -323,6 +386,7 @@ pub fn prepare_reusable_source<'a, S: ByteSource + ?Sized>(
         ReusePolicy::RequireGuaranteeOrFailClosed => match guarantee {
             ImmutabilityGuarantee::OwnedImmutableMemory
             | ImmutabilityGuarantee::StableHandleExcludedWriters => {
+                source.validate_publication_coherence()?;
                 Ok(ReusableSource::Borrowed(source))
             }
             ImmutabilityGuarantee::MetadataOnlyUnproven { reason } => {
@@ -335,6 +399,7 @@ pub fn prepare_reusable_source<'a, S: ByteSource + ?Sized>(
         ReusePolicy::RequireGuaranteeOrSnapshot { max_snapshot_bytes } => match guarantee {
             ImmutabilityGuarantee::OwnedImmutableMemory
             | ImmutabilityGuarantee::StableHandleExcludedWriters => {
+                source.validate_publication_coherence()?;
                 Ok(ReusableSource::Borrowed(source))
             }
             ImmutabilityGuarantee::MetadataOnlyUnproven { .. } => {
@@ -350,26 +415,51 @@ pub fn prepare_reusable_source<'a, S: ByteSource + ?Sized>(
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
+enum MemoryBacking {
+    Vec(Vec<u8>),
+    Arc(Arc<[u8]>),
+}
+
+impl MemoryBacking {
+    fn as_slice(&self) -> &[u8] {
+        match self {
+            Self::Vec(v) => v.as_slice(),
+            Self::Arc(a) => a.as_ref(),
+        }
+    }
+
+    fn capacity(&self) -> usize {
+        match self {
+            Self::Vec(v) => v.capacity(),
+            Self::Arc(a) => a.len(),
+        }
+    }
+}
+
+#[derive(Debug)]
 pub struct MemorySource {
-    bytes: Arc<[u8]>,
+    backing: MemoryBacking,
     identity: SourceIdentity,
+    coherence: SnapshotCoherence,
 }
 
 impl MemorySource {
     pub fn from_vec(data: Vec<u8>, generation: SourceGeneration) -> Self {
         let len = data.len() as u64;
         Self {
-            bytes: Arc::from(data),
+            backing: MemoryBacking::Vec(data),
             identity: SourceIdentity::memory(generation, len),
+            coherence: SnapshotCoherence::CoherentSource,
         }
     }
 
     pub fn from_arc(bytes: Arc<[u8]>, generation: SourceGeneration) -> Self {
         let len = bytes.len() as u64;
         Self {
-            bytes,
+            backing: MemoryBacking::Arc(bytes),
             identity: SourceIdentity::memory(generation, len),
+            coherence: SnapshotCoherence::CoherentSource,
         }
     }
 
@@ -389,15 +479,56 @@ impl MemorySource {
         generation: SourceGeneration,
         origin: Option<FileObjectIdentity>,
     ) -> Self {
+        Self::from_vec_with_origin_and_coherence(
+            data,
+            generation,
+            origin,
+            SnapshotCoherence::CoherentSource,
+        )
+    }
+
+    pub fn from_vec_with_origin_and_coherence(
+        data: Vec<u8>,
+        generation: SourceGeneration,
+        origin: Option<FileObjectIdentity>,
+        coherence: SnapshotCoherence,
+    ) -> Self {
         let len = data.len() as u64;
         Self {
-            bytes: Arc::from(data),
+            backing: MemoryBacking::Vec(data),
             identity: SourceIdentity::memory_snapshot(generation, len, origin),
+            coherence,
         }
     }
 
+    pub fn try_clone(&self) -> Result<Self, SourceError> {
+        let backing = match &self.backing {
+            MemoryBacking::Arc(a) => MemoryBacking::Arc(Arc::clone(a)),
+            MemoryBacking::Vec(v) => {
+                let mut copy = Vec::new();
+                copy.try_reserve_exact(v.len())
+                    .map_err(|_| SourceError::AllocationFailed { requested: v.len() })?;
+                copy.extend_from_slice(v);
+                MemoryBacking::Vec(copy)
+            }
+        };
+        Ok(Self {
+            backing,
+            identity: self.identity.with_fresh_instance_id(),
+            coherence: self.coherence,
+        })
+    }
+
     pub fn as_slice(&self) -> &[u8] {
-        &self.bytes
+        self.backing.as_slice()
+    }
+
+    pub fn backing_capacity(&self) -> usize {
+        self.backing.capacity()
+    }
+
+    pub const fn snapshot_coherence(&self) -> SnapshotCoherence {
+        self.coherence
     }
 
     pub fn validate_origin_path(&self) -> Result<Option<ImmutabilityGuarantee>, SourceError> {
@@ -413,7 +544,7 @@ impl MemorySource {
 
 impl ByteSource for MemorySource {
     fn len(&self) -> u64 {
-        self.bytes.len() as u64
+        self.backing.as_slice().len() as u64
     }
 
     fn identity(&self) -> &SourceIdentity {
@@ -424,8 +555,21 @@ impl ByteSource for MemorySource {
         ImmutabilityGuarantee::OwnedImmutableMemory
     }
 
+    fn validate_publication_coherence(&self) -> Result<(), SourceError> {
+        match self.coherence {
+            SnapshotCoherence::CoherentSource => Ok(()),
+            SnapshotCoherence::UnprovenOrigin { reason } => {
+                Err(SourceError::ImmutabilityUnproven {
+                    reason,
+                    generation: self.identity.generation(),
+                })
+            }
+        }
+    }
+
     fn read_some_at(&self, offset: u64, dst: &mut [u8]) -> Result<usize, SourceError> {
-        let source_len = self.len();
+        let bytes = self.backing.as_slice();
+        let source_len = bytes.len() as u64;
         if offset > source_len {
             return Err(SourceError::OutOfBounds {
                 offset,
@@ -438,9 +582,9 @@ impl ByteSource for MemorySource {
         }
         let start = usize::try_from(offset)
             .map_err(|_| SourceError::SizeConversionOverflow { value: offset })?;
-        let available = self.bytes.len() - start;
+        let available = bytes.len() - start;
         let to_copy = available.min(dst.len());
-        dst[..to_copy].copy_from_slice(&self.bytes[start..start + to_copy]);
+        dst[..to_copy].copy_from_slice(&bytes[start..start + to_copy]);
         Ok(to_copy)
     }
 
@@ -509,6 +653,9 @@ impl FileSource {
 
     pub fn close(&mut self) {
         let _ = self.file.take();
+        self.guarantee = ImmutabilityGuarantee::MetadataOnlyUnproven {
+            reason: UnprovenReason::HandleReleased,
+        };
     }
 
     pub const fn is_open(&self) -> bool {
@@ -534,6 +681,11 @@ impl ByteSource for FileSource {
     }
 
     fn guarantee(&self) -> ImmutabilityGuarantee {
+        if self.file.is_none() {
+            return ImmutabilityGuarantee::MetadataOnlyUnproven {
+                reason: UnprovenReason::HandleReleased,
+            };
+        }
         self.guarantee
     }
 

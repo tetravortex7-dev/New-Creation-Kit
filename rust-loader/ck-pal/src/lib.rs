@@ -10,6 +10,7 @@ mod fallback;
 
 pub use types::{
     DescriptorSnapshot, FileIdentity, FileTimestamp, PalError, PalErrorKind, ShareMode,
+    StorageLocality,
 };
 
 #[cfg(windows)]

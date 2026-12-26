@@ -2,9 +2,25 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
-use ck_pal::{inspect_path, DescriptorSnapshot, PalErrorKind, ShareMode};
+use ck_pal::{inspect_path, DescriptorSnapshot, PalErrorKind, ShareMode, StorageLocality};
 
 use crate::error::{SourceError, StaleReason, UnprovenReason};
+
+static NEXT_SOURCE_INSTANCE_ID: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SourceInstanceId(u64);
+
+impl SourceInstanceId {
+    pub fn allocate() -> Self {
+        let id = NEXT_SOURCE_INSTANCE_ID.fetch_add(1, Ordering::Relaxed);
+        Self(id)
+    }
+
+    pub const fn raw(self) -> u64 {
+        self.0
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SourceGeneration(u64);
@@ -110,14 +126,16 @@ pub enum ObjectIdentity {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceIdentity {
     pub generation: SourceGeneration,
+    pub instance_id: SourceInstanceId,
     pub byte_len: u64,
     pub object: ObjectIdentity,
 }
 
 impl SourceIdentity {
-    pub const fn memory(generation: SourceGeneration, byte_len: u64) -> Self {
+    pub fn memory(generation: SourceGeneration, byte_len: u64) -> Self {
         Self {
             generation,
+            instance_id: SourceInstanceId::allocate(),
             byte_len,
             object: ObjectIdentity::Memory { origin: None },
         }
@@ -130,6 +148,7 @@ impl SourceIdentity {
     ) -> Self {
         Self {
             generation,
+            instance_id: SourceInstanceId::allocate(),
             byte_len,
             object: ObjectIdentity::Memory {
                 origin: origin.map(Box::new),
@@ -140,21 +159,36 @@ impl SourceIdentity {
     pub fn file(identity: FileObjectIdentity) -> Self {
         Self {
             generation: identity.generation,
+            instance_id: SourceInstanceId::allocate(),
             byte_len: identity.snapshot.byte_len,
             object: ObjectIdentity::File(Box::new(identity)),
         }
     }
 
-    pub const fn custom(generation: SourceGeneration, byte_len: u64) -> Self {
+    pub fn custom(generation: SourceGeneration, byte_len: u64) -> Self {
         Self {
             generation,
+            instance_id: SourceInstanceId::allocate(),
             byte_len,
             object: ObjectIdentity::Custom,
         }
     }
 
+    pub fn with_fresh_instance_id(&self) -> Self {
+        Self {
+            generation: self.generation,
+            instance_id: SourceInstanceId::allocate(),
+            byte_len: self.byte_len,
+            object: self.object.clone(),
+        }
+    }
+
     pub const fn generation(&self) -> SourceGeneration {
         self.generation
+    }
+
+    pub const fn instance_id(&self) -> SourceInstanceId {
+        self.instance_id
     }
 
     pub const fn byte_len(&self) -> u64 {
@@ -171,6 +205,18 @@ impl SourceIdentity {
 
     pub fn path(&self) -> Option<&Path> {
         self.file_identity().and_then(|f| f.path.as_deref())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SnapshotCoherence {
+    CoherentSource,
+    UnprovenOrigin { reason: UnprovenReason },
+}
+
+impl SnapshotCoherence {
+    pub const fn is_coherent(self) -> bool {
+        matches!(self, Self::CoherentSource)
     }
 }
 
@@ -193,6 +239,18 @@ impl ImmutabilityGuarantee {
         if share_mode != ShareMode::AutonomousReadOnly {
             return Self::MetadataOnlyUnproven {
                 reason: UnprovenReason::NonExclusiveSharing,
+            };
+        }
+        if !snapshot.is_regular_disk_file {
+            return Self::MetadataOnlyUnproven {
+                reason: UnprovenReason::NotRegularDiskFile,
+            };
+        }
+        if snapshot.storage_locality != StorageLocality::LocalFixedDisk {
+            return Self::MetadataOnlyUnproven {
+                reason: UnprovenReason::NonLocalOrUnknownStorage {
+                    locality: snapshot.storage_locality,
+                },
             };
         }
         if snapshot.is_reparse_point {

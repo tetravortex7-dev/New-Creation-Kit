@@ -1,7 +1,7 @@
 use std::fmt;
 
 use ck_format::FormatError;
-use ck_pal::{FileTimestamp, PalError};
+use ck_pal::{FileTimestamp, PalError, StorageLocality};
 
 use crate::identity::SourceGeneration;
 
@@ -27,6 +27,8 @@ pub enum StaleReason {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum UnprovenReason {
     NonExclusiveSharing,
+    NotRegularDiskFile,
+    NonLocalOrUnknownStorage { locality: StorageLocality },
     MultipleHardLinks { link_count: u32 },
     ReparsePointTarget,
     MissingStrongFileId,

@@ -8,6 +8,7 @@ pub mod window;
 
 pub use ck_pal::{
     DescriptorSnapshot, FileIdentity, FileTimestamp, PalError, PalErrorKind, ShareMode,
+    StorageLocality,
 };
 pub use error::{SourceError, SourceWalkError, StaleReason, UnprovenReason};
 pub use format_bridge::{
@@ -15,12 +16,12 @@ pub use format_bridge::{
 };
 pub use identity::{
     compare_snapshots, validate_path_against_identity, CancelToken, FileObjectIdentity,
-    ImmutabilityGuarantee, ObjectIdentity, ReusePolicy, SourceGeneration, SourceGenerationCounter,
-    SourceIdentity,
+    ImmutabilityGuarantee, ObjectIdentity, ReusePolicy, SnapshotCoherence, SourceGeneration,
+    SourceGenerationCounter, SourceIdentity, SourceInstanceId,
 };
 pub use source::{
-    prepare_reusable_source, read_available_at, read_exact_at, snapshot_source_within_budget,
-    validate_for_publication, ByteSource, FileSource, MemorySource, ReusableSource,
-    MAX_CONSECUTIVE_INTERRUPTS, SNAPSHOT_CHUNK_BYTES,
+    prepare_reusable_source, read_available_at, read_exact_at, snapshot_coherent_within_budget,
+    snapshot_source_within_budget, validate_for_publication, ByteSource, FileSource, MemorySource,
+    ReusableSource, MAX_CONSECUTIVE_INTERRUPTS, SNAPSHOT_CHUNK_BYTES,
 };
 pub use window::{BudgetLease, ReadWindow, WindowBudget, WindowBudgetTracker, WindowStats};

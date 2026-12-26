@@ -6,14 +6,17 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
 
+use ck_format::{Limits, SubrecordPolicy};
 use ck_io::{
-    prepare_reusable_source, read_exact_at, validate_for_publication,
-    validate_path_against_identity, ByteSource, CancelToken, FileSource, ImmutabilityGuarantee,
-    MemorySource, ReadWindow, ReusableSource, ReusePolicy, ShareMode, SourceError,
-    SourceGeneration, SourceGenerationCounter, StaleReason, UnprovenReason, WindowBudget,
-    WindowBudgetTracker,
+    prepare_reusable_source, read_exact_at, snapshot_coherent_within_budget,
+    snapshot_source_within_budget, validate_for_publication, validate_path_against_identity,
+    walk_source_for_publication, ByteSource, CancelToken, DescriptorSnapshot, FileIdentity,
+    FileSource, FileTimestamp, ImmutabilityGuarantee, MemorySource, ReadWindow, ReusableSource,
+    ReusePolicy, ShareMode, SnapshotCoherence, SourceError, SourceGeneration,
+    SourceGenerationCounter, SourceWalkError, StaleReason, StorageLocality, UnprovenReason,
+    WindowBudget, WindowBudgetTracker,
 };
-use common::{MockByteSource, TempDirGuard};
+use common::{build_rich_plugin, MockByteSource, TempDirGuard};
 
 #[test]
 fn autonomous_handle_release_and_bounded_snapshot_decoupling() {
@@ -512,4 +515,196 @@ fn concurrent_reads_writer_exclusion_cancellation_and_budget_race_semantics() {
     let mut dst = vec![0u8; 8192];
     let res = read_exact_at(&slow_mock, 0, &mut dst, Some(&cancel));
     assert!(matches!(res, Err(SourceError::Cancelled { .. })));
+}
+
+#[test]
+fn close_downgrades_guarantee_to_handle_released() {
+    let dir = TempDirGuard::new("close_downgrade");
+    let path = dir.write_file("close_me.esm", &[0x55u8; 256]);
+    let mut source = FileSource::open_autonomous(&path, SourceGeneration::new(1)).unwrap();
+
+    #[cfg(windows)]
+    {
+        assert_eq!(
+            source.guarantee(),
+            ImmutabilityGuarantee::StableHandleExcludedWriters
+        );
+        assert!(source.guarantee().is_strong_for_reuse());
+    }
+
+    source.close();
+    assert!(!source.is_open());
+    assert_eq!(
+        source.guarantee(),
+        ImmutabilityGuarantee::MetadataOnlyUnproven {
+            reason: UnprovenReason::HandleReleased,
+        }
+    );
+    assert!(!source.guarantee().is_strong_for_reuse());
+    assert!(matches!(
+        source.validate_publication_coherence(),
+        Err(SourceError::ImmutabilityUnproven {
+            reason: UnprovenReason::HandleReleased,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn non_local_and_unknown_storage_downgrade_even_with_file_id_info() {
+    let base_snap = DescriptorSnapshot {
+        identity: FileIdentity {
+            volume_serial: 0xABCD_EF01_2345_6789,
+            volume_serial_32: 0x2345_6789,
+            file_index_64: 0x0000_0001_0000_0042,
+            file_id_128: Some([0x7Fu8; 16]),
+        },
+        byte_len: 1024,
+        modified: FileTimestamp::WindowsFileTime100ns(133_000_000_000_000_000),
+        file_attributes: 0x20,
+        link_count: 1,
+        is_regular_disk_file: true,
+        storage_locality: StorageLocality::LocalFixedDisk,
+        is_reparse_point: false,
+        is_readonly_attr: false,
+    };
+
+    assert_eq!(
+        ImmutabilityGuarantee::classify_open_file(&base_snap, ShareMode::AutonomousReadOnly),
+        ImmutabilityGuarantee::StableHandleExcludedWriters
+    );
+
+    for locality in [
+        StorageLocality::Remote,
+        StorageLocality::RemovableOrOther,
+        StorageLocality::Unknown,
+    ] {
+        let mut snap = base_snap;
+        snap.storage_locality = locality;
+        let guarantee =
+            ImmutabilityGuarantee::classify_open_file(&snap, ShareMode::AutonomousReadOnly);
+        assert_eq!(
+            guarantee,
+            ImmutabilityGuarantee::MetadataOnlyUnproven {
+                reason: UnprovenReason::NonLocalOrUnknownStorage { locality },
+            }
+        );
+        assert!(!guarantee.is_strong_for_reuse());
+    }
+
+    let mut non_disk = base_snap;
+    non_disk.is_regular_disk_file = false;
+    assert_eq!(
+        ImmutabilityGuarantee::classify_open_file(&non_disk, ShareMode::AutonomousReadOnly),
+        ImmutabilityGuarantee::MetadataOnlyUnproven {
+            reason: UnprovenReason::NotRegularDiskFile,
+        }
+    );
+}
+
+#[test]
+fn shared_writer_snapshot_marks_unproven_coherence_and_fails_closed_for_publication() {
+    let dir = TempDirGuard::new("snapshot_coherence");
+    let plugin = build_rich_plugin(false, false);
+    let path = dir.write_file("coherence.esm", &plugin);
+    let gen_counter = SourceGenerationCounter::default();
+
+    let shared = FileSource::open_with_share_mode(
+        &path,
+        ShareMode::SharedAll,
+        gen_counter.allocate().unwrap(),
+    )
+    .unwrap();
+
+    let coherent_err = snapshot_coherent_within_budget(
+        &shared,
+        plugin.len() as u64,
+        gen_counter.allocate().unwrap(),
+        None,
+    )
+    .unwrap_err();
+    assert!(matches!(
+        coherent_err,
+        SourceError::ImmutabilityUnproven {
+            reason: UnprovenReason::NonExclusiveSharing,
+            ..
+        }
+    ));
+
+    let shared_snap = snapshot_source_within_budget(
+        &shared,
+        plugin.len() as u64,
+        gen_counter.allocate().unwrap(),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        shared_snap.guarantee(),
+        ImmutabilityGuarantee::OwnedImmutableMemory
+    );
+    assert_eq!(
+        shared_snap.snapshot_coherence(),
+        SnapshotCoherence::UnprovenOrigin {
+            reason: UnprovenReason::NonExclusiveSharing,
+        }
+    );
+    assert!(!shared_snap.snapshot_coherence().is_coherent());
+
+    assert!(matches!(
+        prepare_reusable_source(
+            &shared_snap,
+            ReusePolicy::RequireGuaranteeOrFailClosed,
+            gen_counter.allocate().unwrap(),
+            None,
+        ),
+        Err(SourceError::ImmutabilityUnproven {
+            reason: UnprovenReason::NonExclusiveSharing,
+            ..
+        })
+    ));
+
+    let mut win = ReadWindow::new(1024, &WindowBudget::new(1024, 1024)).unwrap();
+    let pub_err = walk_source_for_publication(
+        &shared_snap,
+        &mut win,
+        Limits::load_lab_default(),
+        SubrecordPolicy::Deferred,
+        None,
+        |_, _, _| Ok(()),
+    )
+    .unwrap_err();
+    assert!(matches!(
+        pub_err,
+        SourceWalkError::Source(SourceError::ImmutabilityUnproven {
+            reason: UnprovenReason::NonExclusiveSharing,
+            ..
+        })
+    ));
+    drop(shared);
+
+    let auto = FileSource::open_autonomous(&path, gen_counter.allocate().unwrap()).unwrap();
+    #[cfg(windows)]
+    {
+        let coherent_snap = snapshot_coherent_within_budget(
+            &auto,
+            plugin.len() as u64,
+            gen_counter.allocate().unwrap(),
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            coherent_snap.snapshot_coherence(),
+            SnapshotCoherence::CoherentSource
+        );
+        let sum = walk_source_for_publication(
+            &coherent_snap,
+            &mut win,
+            Limits::load_lab_default(),
+            SubrecordPolicy::Deferred,
+            None,
+            |_, _, _| Ok(()),
+        )
+        .unwrap();
+        assert_eq!(sum.input_bytes, plugin.len() as u64);
+    }
 }

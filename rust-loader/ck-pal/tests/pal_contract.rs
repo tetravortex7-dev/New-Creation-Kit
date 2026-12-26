@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use ck_pal::{
     inspect_file_handle, inspect_path, open_read_only, read_at_once, PalErrorKind, ShareMode,
+    StorageLocality,
 };
 
 static NEXT_DIR_ID: AtomicU64 = AtomicU64::new(1);
@@ -65,6 +66,7 @@ fn open_autonomous_records_identity_and_excludes_writers_and_delete() {
 
     #[cfg(windows)]
     {
+        assert_eq!(snap.storage_locality, StorageLocality::LocalFixedDisk);
         assert!(snap.identity.volume_serial != 0);
         assert!(snap.identity.has_strong_file_id());
 

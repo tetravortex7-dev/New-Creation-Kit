@@ -306,3 +306,94 @@ fn cancellation_before_and_during_reads_and_snapshot() {
         }
     );
 }
+
+#[test]
+fn memory_source_keeps_backing_vec_without_second_allocation_or_copy() {
+    let mut backing = Vec::new();
+    backing.try_reserve_exact(4096).unwrap();
+    backing.resize(4096, 0xA5);
+    let ptr_before = backing.as_ptr();
+    let cap_before = backing.capacity();
+
+    let mem = MemorySource::from_vec(backing, SourceGeneration::new(1));
+    assert_eq!(mem.as_slice().as_ptr(), ptr_before);
+    assert_eq!(mem.backing_capacity(), cap_before);
+    assert_eq!(mem.len(), 4096);
+
+    let mut backing2 = Vec::new();
+    backing2.try_reserve_exact(2048).unwrap();
+    backing2.resize(2048, 0x5A);
+    let ptr_before2 = backing2.as_ptr();
+    let mem2 = MemorySource::from_vec_with_origin(backing2, SourceGeneration::new(2), None);
+    assert_eq!(mem2.as_slice().as_ptr(), ptr_before2);
+    assert_eq!(mem2.backing_capacity(), 2048);
+
+    let snap = snapshot_source_within_budget(&mem, 4096, SourceGeneration::new(3), None).unwrap();
+    assert_eq!(snap.len(), 4096);
+    assert_eq!(snap.backing_capacity(), 4096);
+    assert_eq!(snap.as_slice(), mem.as_slice());
+
+    let cloned = snap.try_clone().unwrap();
+    assert_eq!(cloned.as_slice(), snap.as_slice());
+    assert_ne!(
+        cloned.identity().instance_id(),
+        snap.identity().instance_id()
+    );
+}
+
+#[test]
+fn ensure_range_zero_clears_old_source_and_enforces_unique_instance_binding() {
+    let data_a: Vec<u8> = vec![0xAA; 128];
+    let data_b: Vec<u8> = vec![0xBB; 128];
+    let src_a = MockByteSource::new(data_a.clone(), SourceGeneration::new(1));
+    let src_b = MockByteSource::new(data_b.clone(), SourceGeneration::new(2));
+
+    let budget = WindowBudget::new(64, 64);
+    let mut win = ReadWindow::new(64, &budget).unwrap();
+
+    let loaded_a = win.ensure_range(&src_a, 0, 32, None).unwrap();
+    assert_eq!(loaded_a.len(), 64);
+    assert_eq!(&loaded_a[..32], &data_a[..32]);
+    let reads_after_a = win.stats().read_ops;
+
+    let empty_same = win.ensure_range(&src_a, 16, 0, None).unwrap();
+    assert!(empty_same.is_empty());
+    assert_eq!(win.source_generation(), Some(SourceGeneration::new(1)));
+    assert_eq!(win.source_instance(), Some(src_a.identity().instance_id()));
+    assert_eq!(win.stats().read_ops, reads_after_a);
+
+    let hit_a = win.load_exact(&src_a, 16, 16, None).unwrap();
+    assert_eq!(hit_a, &data_a[16..32]);
+    assert_eq!(win.stats().read_ops, reads_after_a);
+
+    let empty_switch = win.ensure_range(&src_b, 0, 0, None).unwrap();
+    assert!(empty_switch.is_empty());
+    assert!(win.as_slice().is_empty());
+    assert_eq!(win.valid_len(), 0);
+    assert_eq!(win.source_generation(), Some(SourceGeneration::new(2)));
+    assert_eq!(win.source_instance(), Some(src_b.identity().instance_id()));
+    assert_eq!(win.stats().read_ops, reads_after_a);
+
+    let dup_gen_x = MockByteSource::new(vec![0x11; 128], SourceGeneration::new(77));
+    let dup_gen_y = MockByteSource::new(vec![0x22; 128], SourceGeneration::new(77));
+    assert_ne!(
+        dup_gen_x.identity().instance_id(),
+        dup_gen_y.identity().instance_id()
+    );
+
+    let sx = win.load_exact(&dup_gen_x, 0, 16, None).unwrap();
+    assert_eq!(sx, &[0x11; 16]);
+
+    let empty_dup_switch = win.ensure_range(&dup_gen_y, 0, 0, None).unwrap();
+    assert!(empty_dup_switch.is_empty());
+    assert!(win.as_slice().is_empty());
+    assert_eq!(
+        win.source_instance(),
+        Some(dup_gen_y.identity().instance_id())
+    );
+
+    let sx2 = win.load_exact(&dup_gen_x, 0, 16, None).unwrap();
+    assert_eq!(sx2, &[0x11; 16]);
+    let sy = win.load_exact(&dup_gen_y, 0, 16, None).unwrap();
+    assert_eq!(sy, &[0x22; 16]);
+}

@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use crate::error::SourceError;
-use crate::identity::{CancelToken, SourceGeneration};
+use crate::identity::{CancelToken, SourceGeneration, SourceIdentity, SourceInstanceId};
 use crate::source::{read_exact_at, ByteSource};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,6 +118,7 @@ pub struct ReadWindow {
     start_offset: u64,
     valid_len: usize,
     source_generation: Option<SourceGeneration>,
+    source_instance: Option<SourceInstanceId>,
     _lease: Option<BudgetLease>,
     stats: WindowStats,
 }
@@ -132,6 +133,7 @@ impl ReadWindow {
             start_offset: 0,
             valid_len: 0,
             source_generation: None,
+            source_instance: None,
             _lease: None,
             stats: WindowStats::default(),
         })
@@ -151,6 +153,7 @@ impl ReadWindow {
             start_offset: 0,
             valid_len: 0,
             source_generation: None,
+            source_instance: None,
             _lease: Some(lease),
             stats: WindowStats::default(),
         })
@@ -180,6 +183,10 @@ impl ReadWindow {
         self.source_generation
     }
 
+    pub const fn source_instance(&self) -> Option<SourceInstanceId> {
+        self.source_instance
+    }
+
     pub const fn stats(&self) -> WindowStats {
         self.stats
     }
@@ -188,12 +195,33 @@ impl ReadWindow {
         self.start_offset = 0;
         self.valid_len = 0;
         self.source_generation = None;
+        self.source_instance = None;
+    }
+
+    pub const fn same_source_binding(&self, identity: &SourceIdentity) -> bool {
+        match (self.source_generation, self.source_instance) {
+            (Some(g), Some(i)) => {
+                g.raw() == identity.generation.raw() && i.raw() == identity.instance_id.raw()
+            }
+            _ => false,
+        }
     }
 
     pub fn contains_range(&self, generation: SourceGeneration, offset: u64, len: u64) -> bool {
         if self.source_generation != Some(generation) {
             return false;
         }
+        self.offset_bounds_cover(offset, len)
+    }
+
+    pub fn contains_source_range(&self, identity: &SourceIdentity, offset: u64, len: u64) -> bool {
+        if !self.same_source_binding(identity) {
+            return false;
+        }
+        self.offset_bounds_cover(offset, len)
+    }
+
+    fn offset_bounds_cover(&self, offset: u64, len: u64) -> bool {
         let end = match offset.checked_add(len) {
             Some(v) => v,
             None => return false,
@@ -217,6 +245,25 @@ impl ReadWindow {
         if !self.contains_range(generation, offset, len) {
             return Ok(None);
         }
+        self.slice_checked(offset, end, len)
+    }
+
+    pub fn slice_source_range(
+        &self,
+        identity: &SourceIdentity,
+        offset: u64,
+        len: u64,
+    ) -> Result<Option<&[u8]>, SourceError> {
+        let end = offset
+            .checked_add(len)
+            .ok_or(SourceError::OffsetOverflow { offset, len })?;
+        if !self.contains_source_range(identity, offset, len) {
+            return Ok(None);
+        }
+        self.slice_checked(offset, end, len)
+    }
+
+    fn slice_checked(&self, offset: u64, end: u64, len: u64) -> Result<Option<&[u8]>, SourceError> {
         if len == 0 {
             return Ok(Some(&[]));
         }
@@ -274,12 +321,24 @@ impl ReadWindow {
             });
         }
 
+        let identity = source.identity();
+        let generation = identity.generation();
+        let instance = identity.instance_id();
+        let same_source = self.same_source_binding(identity);
+
         if min_bytes == 0 {
-            return Ok(&self.buf[..self.valid_len]);
+            if same_source && self.offset_bounds_cover(offset, 0) {
+                self.stats.cache_hits = self.stats.cache_hits.saturating_add(1);
+                return Ok(&[]);
+            }
+            self.start_offset = offset;
+            self.valid_len = 0;
+            self.source_generation = Some(generation);
+            self.source_instance = Some(instance);
+            return Ok(&[]);
         }
 
-        let generation = source.identity().generation();
-        if self.contains_range(generation, offset, min_bytes) {
+        if same_source && self.offset_bounds_cover(offset, min_bytes) {
             self.stats.cache_hits = self.stats.cache_hits.saturating_add(1);
             return Ok(&self.buf[..self.valid_len]);
         }
@@ -292,7 +351,7 @@ impl ReadWindow {
         })?;
 
         let win_end = self.start_offset.checked_add(self.valid_len as u64);
-        let overlap_keep = if self.source_generation == Some(generation) && self.valid_len > 0 {
+        let overlap_keep = if same_source && self.valid_len > 0 {
             match win_end {
                 Some(we) if offset >= self.start_offset && offset < we => {
                     let rel = usize::try_from(offset - self.start_offset).map_err(|_| {
@@ -313,6 +372,7 @@ impl ReadWindow {
         self.start_offset = offset;
         self.valid_len = 0;
         self.source_generation = None;
+        self.source_instance = None;
 
         let missing = target_len - overlap_keep;
         if missing > 0 {
@@ -339,6 +399,7 @@ impl ReadWindow {
 
         self.valid_len = target_len;
         self.source_generation = Some(generation);
+        self.source_instance = Some(instance);
         Ok(&self.buf[..self.valid_len])
     }
 
@@ -349,7 +410,7 @@ impl ReadWindow {
         len: u64,
         cancel: Option<&CancelToken>,
     ) -> Result<&[u8], SourceError> {
-        let generation = source.identity().generation();
+        let identity = source.identity();
         self.ensure_range(source, offset, len, cancel)?;
         if len == 0 {
             return Ok(&[]);
@@ -364,7 +425,7 @@ impl ReadWindow {
         let rel_end = rel_start
             .checked_add(len_usize)
             .ok_or(SourceError::OffsetOverflow { offset, len })?;
-        if self.source_generation != Some(generation) || rel_end > self.valid_len {
+        if !self.same_source_binding(identity) || rel_end > self.valid_len {
             return Err(SourceError::OutOfBounds {
                 offset,
                 len,

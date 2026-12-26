@@ -6,6 +6,7 @@ use std::time::UNIX_EPOCH;
 
 use crate::types::{
     DescriptorSnapshot, FileIdentity, FileTimestamp, PalError, PalErrorKind, ShareMode,
+    StorageLocality,
 };
 
 pub fn inspect_file_handle(file: &File) -> Result<DescriptorSnapshot, PalError> {
@@ -45,6 +46,7 @@ pub fn inspect_file_handle(file: &File) -> Result<DescriptorSnapshot, PalError> 
         file_attributes: 0,
         link_count: 1,
         is_regular_disk_file: true,
+        storage_locality: StorageLocality::Unknown,
         is_reparse_point: false,
         is_readonly_attr: meta.permissions().readonly(),
     })

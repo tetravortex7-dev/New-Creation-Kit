@@ -10,6 +10,14 @@ pub enum ShareMode {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum StorageLocality {
+    LocalFixedDisk,
+    Remote,
+    RemovableOrOther,
+    Unknown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FileTimestamp {
     WindowsFileTime100ns(u64),
     UnixNanos { secs: i64, nanos: u32 },
@@ -60,6 +68,7 @@ pub struct DescriptorSnapshot {
     pub file_attributes: u32,
     pub link_count: u32,
     pub is_regular_disk_file: bool,
+    pub storage_locality: StorageLocality,
     pub is_reparse_point: bool,
     pub is_readonly_attr: bool,
 }

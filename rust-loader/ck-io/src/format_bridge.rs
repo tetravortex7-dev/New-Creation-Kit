@@ -5,7 +5,7 @@ use ck_format::{
 };
 
 use crate::error::{SourceError, SourceWalkError};
-use crate::identity::{CancelToken, ImmutabilityGuarantee};
+use crate::identity::CancelToken;
 use crate::source::{read_exact_at, validate_for_publication, ByteSource};
 use crate::window::ReadWindow;
 
@@ -44,8 +44,7 @@ where
     source.validate_handle()?;
 
     let total_len = source.len();
-    let generation = source.identity().generation();
-    if window.source_generation() != Some(generation) {
+    if !window.same_source_binding(source.identity()) {
         window.reset();
     }
 
@@ -107,25 +106,13 @@ where
     S: ByteSource + ?Sized,
     F: FnMut(&WalkEvent, u64, &[u8]) -> Result<(), SourceWalkError>,
 {
-    let guarantee = validate_for_publication(source)?;
-    if let ImmutabilityGuarantee::MetadataOnlyUnproven { reason } = guarantee {
-        return Err(SourceError::ImmutabilityUnproven {
-            reason,
-            generation: source.identity().generation(),
-        }
-        .into());
-    }
+    let _ = validate_for_publication(source)?;
+    source.validate_publication_coherence()?;
 
     let summary = walk_source(source, window, limits, policy, cancel, on_event)?;
 
-    let post_guarantee = validate_for_publication(source)?;
-    if let ImmutabilityGuarantee::MetadataOnlyUnproven { reason } = post_guarantee {
-        return Err(SourceError::ImmutabilityUnproven {
-            reason,
-            generation: source.identity().generation(),
-        }
-        .into());
-    }
+    let _ = validate_for_publication(source)?;
+    source.validate_publication_coherence()?;
 
     Ok(summary)
 }
