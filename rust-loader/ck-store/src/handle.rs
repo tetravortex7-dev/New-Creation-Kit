@@ -1,3 +1,4 @@
+use std::mem::size_of;
 use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -165,7 +166,7 @@ pub enum HandleSlotState {
     Retired,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 enum SlotEntry<T> {
     Occupied {
         generation: SlotGeneration,
@@ -177,7 +178,7 @@ enum SlotEntry<T> {
     Retired,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct SlotTable<T> {
     kind: HandleKind,
     store_id: StoreInstanceId,
@@ -230,6 +231,10 @@ impl<T> SlotTable<T> {
             occupied_count: 0,
             retired_count: 0,
         })
+    }
+
+    pub const fn slot_entry_size() -> usize {
+        size_of::<SlotEntry<T>>()
     }
 
     pub const fn kind(&self) -> HandleKind {

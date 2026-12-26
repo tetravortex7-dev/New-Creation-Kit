@@ -61,6 +61,189 @@ impl ByteSource for FlakyValidationSource {
     }
 }
 
+fn assert_registries_deeply_equivalent(a: &FormRegistry, b: &FormRegistry) {
+    assert_ne!(a.store_id(), b.store_id());
+    assert_eq!(a.session_instance_id(), b.session_instance_id());
+    assert_eq!(a.session_generation(), b.session_generation());
+    assert_eq!(a.plan_snapshot_id(), b.plan_snapshot_id());
+    assert_eq!(a.active_plugin_idx(), b.active_plugin_idx());
+    assert_eq!(a.stats(), b.stats());
+    assert_eq!(a.record_types(), b.record_types());
+    assert_eq!(a.edid_exact_keys_sorted(), b.edid_exact_keys_sorted());
+    assert_eq!(
+        a.parent_keys_with_child_groups(),
+        b.parent_keys_with_child_groups()
+    );
+    assert_eq!(
+        a.orphan_parent_groups().len(),
+        b.orphan_parent_groups().len()
+    );
+    assert_eq!(
+        a.unresolved_parent_groups().len(),
+        b.unresolved_parent_groups().len()
+    );
+    assert_eq!(a.empty_edid_versions().len(), b.empty_edid_versions().len());
+
+    assert_eq!(a.plugins().len(), b.plugins().len());
+    for (pa, pb) in a.plugins().iter().zip(b.plugins().iter()) {
+        assert_eq!(pa.idx, pb.idx);
+        assert_eq!(pa.plan_index, pb.plan_index);
+        assert_eq!(pa.key, pb.key);
+        assert_eq!(pa.revision, pb.revision);
+        assert_eq!(pa.source_identity, pb.source_identity);
+        assert_eq!(pa.slot, pb.slot);
+        assert_eq!(pa.role, pb.role);
+        assert_eq!(pa.header_flags, pb.header_flags);
+        assert_eq!(pa.hedr, pb.hedr);
+        assert_eq!(pa.file_localized, pb.file_localized);
+        assert_eq!(pa.ingest_state, pb.ingest_state);
+        assert_eq!(pa.tes4, pb.tes4);
+        assert_eq!(pa.root_groups.len(), pb.root_groups.len());
+        assert_eq!(pa.all_groups.len(), pb.all_groups.len());
+        assert_eq!(pa.versions.len(), pb.versions.len());
+        assert_eq!(pa.unkeyed_records.len(), pb.unkeyed_records.len());
+    }
+
+    let groups_a = a.groups_in_load_order();
+    let groups_b = b.groups_in_load_order();
+    assert_eq!(groups_a.len(), groups_b.len());
+    for (&ga, &gb) in groups_a.iter().zip(groups_b.iter()) {
+        let na = a.group(ga).unwrap();
+        let nb = b.group(gb).unwrap();
+        assert_eq!(na.plugin_idx, nb.plugin_idx);
+        assert_eq!(na.load_order_index, nb.load_order_index);
+        assert_eq!(na.stream_order, nb.stream_order);
+        assert_eq!(na.file_order, nb.file_order);
+        assert_eq!(na.group_id, nb.group_id);
+        assert_eq!(na.depth, nb.depth);
+        assert_eq!(na.header_span, nb.header_span);
+        assert_eq!(na.total_span, nb.total_span);
+        assert_eq!(na.header, nb.header);
+        assert_eq!(na.label_kind, nb.label_kind);
+        assert_eq!(na.parent_target, nb.parent_target);
+        assert_eq!(na.children.len(), nb.children.len());
+        let path_a: Vec<u64> = a
+            .group_path(ga)
+            .unwrap()
+            .into_iter()
+            .map(|h| a.group(h).unwrap().group_id)
+            .collect();
+        let path_b: Vec<u64> = b
+            .group_path(gb)
+            .unwrap()
+            .into_iter()
+            .map(|h| b.group(h).unwrap().group_id)
+            .collect();
+        assert_eq!(path_a, path_b);
+    }
+
+    let forms_enc_a: Vec<(StableFormKey, ck_keys::SessionFormKey, usize)> = a
+        .forms_in_encounter_order()
+        .iter()
+        .map(|&fh| {
+            let f = a.form(fh).unwrap();
+            (f.stable_key.clone(), f.session_key, f.versions.len())
+        })
+        .collect();
+    let forms_enc_b: Vec<(StableFormKey, ck_keys::SessionFormKey, usize)> = b
+        .forms_in_encounter_order()
+        .iter()
+        .map(|&fh| {
+            let f = b.form(fh).unwrap();
+            (f.stable_key.clone(), f.session_key, f.versions.len())
+        })
+        .collect();
+    assert_eq!(forms_enc_a, forms_enc_b);
+
+    let forms_canon_a: Vec<StableFormKey> = a
+        .forms_in_canonical_key_order()
+        .iter()
+        .map(|&fh| a.form(fh).unwrap().stable_key.clone())
+        .collect();
+    let forms_canon_b: Vec<StableFormKey> = b
+        .forms_in_canonical_key_order()
+        .iter()
+        .map(|&fh| b.form(fh).unwrap().stable_key.clone())
+        .collect();
+    assert_eq!(forms_canon_a, forms_canon_b);
+
+    for &ty in a.record_types() {
+        let va: Vec<u64> = a
+            .versions_by_type(ty)
+            .iter()
+            .map(|&vh| a.version(vh).unwrap().stream_order)
+            .collect();
+        let vb: Vec<u64> = b
+            .versions_by_type(ty)
+            .iter()
+            .map(|&vh| b.version(vh).unwrap().stream_order)
+            .collect();
+        assert_eq!(va, vb);
+        let fa: Vec<StableFormKey> = a
+            .forms_by_type(ty)
+            .iter()
+            .map(|&fh| a.form(fh).unwrap().stable_key.clone())
+            .collect();
+        let fb: Vec<StableFormKey> = b
+            .forms_by_type(ty)
+            .iter()
+            .map(|&fh| b.form(fh).unwrap().stable_key.clone())
+            .collect();
+        assert_eq!(fa, fb);
+    }
+
+    let vers_a = a.versions_in_load_order();
+    let vers_b = b.versions_in_load_order();
+    assert_eq!(vers_a.len(), vers_b.len());
+    for (&va_h, &vb_h) in vers_a.iter().zip(vers_b.iter()) {
+        let va = a.version(va_h).unwrap();
+        let vb = b.version(vb_h).unwrap();
+        assert_eq!(
+            a.form(va.form_handle).unwrap().stable_key,
+            b.form(vb.form_handle).unwrap().stable_key
+        );
+        assert_eq!(
+            a.form(va.form_handle).unwrap().session_key,
+            b.form(vb.form_handle).unwrap().session_key
+        );
+        assert_eq!(va.plugin_idx, vb.plugin_idx);
+        assert_eq!(va.load_order_index, vb.load_order_index);
+        assert_eq!(va.stream_order, vb.stream_order);
+        assert_eq!(va.file_event_index, vb.file_event_index);
+        assert_eq!(va.record_seq, vb.record_seq);
+        assert_eq!(va.raw_header, vb.raw_header);
+        assert_eq!(va.header_span, vb.header_span);
+        assert_eq!(va.payload_span, vb.payload_span);
+        assert_eq!(va.is_compressed, vb.is_compressed);
+        assert_eq!(va.span_space, vb.span_space);
+        assert_eq!(va.namespace_idx, vb.namespace_idx);
+        assert_eq!(va.defining_plugin_idx, vb.defining_plugin_idx);
+        assert_eq!(va.relation, vb.relation);
+        assert_eq!(va.target_class, vb.target_class);
+        assert_eq!(va.provenance_kind, vb.provenance_kind);
+        assert_eq!(
+            a.version_provenance(va_h).unwrap(),
+            b.version_provenance(vb_h).unwrap()
+        );
+        assert_eq!(va.parse_state, vb.parse_state);
+        assert_eq!(va.remap_safety, vb.remap_safety);
+        assert_eq!(va.editor_ids, vb.editor_ids);
+        let gpa: Vec<u64> = a
+            .version_group_path(va_h)
+            .unwrap()
+            .into_iter()
+            .map(|h| a.group(h).unwrap().group_id)
+            .collect();
+        let gpb: Vec<u64> = b
+            .version_group_path(vb_h)
+            .unwrap()
+            .into_iter()
+            .map(|h| b.group(h).unwrap().group_id)
+            .collect();
+        assert_eq!(gpa, gpb);
+    }
+}
+
 fn snapshot_registry_facts(
     reg: &FormRegistry,
 ) -> Vec<(StableFormKey, FourCc, u32, u64, Option<Vec<u8>>)> {
@@ -141,6 +324,7 @@ fn prep_pipeline_w1_vs_w4_exact_facts_compressed_xxxx_and_owned_roundtrip() {
         .build_registry(&schema, cfg_w4, RegistryLimits::default())
         .registry;
 
+    assert_registries_deeply_equivalent(&reg_w1, &reg_w4);
     assert_eq!(
         snapshot_registry_facts(&reg_w1),
         snapshot_registry_facts(&reg_w4)

@@ -1,16 +1,21 @@
 use std::mem::size_of;
 
 use ck_fields::{BoundPluginContext, RecordFormIdFact, SpanSpace};
-use ck_format::{FourCc, FOURCC_TES4};
-use ck_keys::{NamespaceRelation, ProvenanceKind, RawResolution};
+use ck_format::{FourCc, FOURCC_TES4, RECORD_HEADER_SIZE};
+use ck_keys::{RawFormContext, RawResolution, SessionFormKey, StableFormKey};
 
-use crate::builder::{BuilderTypeBucket, FormRegistryBuilder};
+use crate::builder::{
+    BuilderTypeBucket, FormBuildMeta, FormRegistryBuilder, HASH_BUCKET_OVERHEAD_BYTES,
+};
 use crate::error::{RegistryError, RegistryErrorKind};
-use crate::handle::{FormHandle, PluginIdx, UnkeyedRecordHandle, VersionHandle};
-use crate::input::{ascii_fold_bytes, update_form_type_state, RecordFactsInput};
+use crate::handle::{FormHandle, SlotTable, UnkeyedRecordHandle, VersionHandle};
+use crate::index_ops::{index_edid_text, with_ascii_folded};
+use crate::input::{
+    form_id_fact_heap_bytes, plugin_key_heap_bytes, update_form_type_state, RecordFactsInput,
+};
 use crate::types::{
-    ContributionKind, FormEntry, FormTypeState, GroupChildItem, PluginIngestState,
-    Tes4RecordSummary, UnkeyedRecord, VersionRecord,
+    FormEntry, FormTypeState, GroupChildItem, ProvenEditorId, Tes4RecordSummary, UnkeyedRecord,
+    VersionRecord,
 };
 
 impl FormRegistryBuilder {
@@ -23,6 +28,7 @@ impl FormRegistryBuilder {
         let plugin_idx = self.verify_context(ctx)?;
         let active = self.require_active_plugin(plugin_idx)?;
         let plugin = &self.plugins[plugin_idx.as_usize()];
+        let source_len = plugin.source_identity.byte_len();
 
         let header = input.header();
         let record_seq = input.record_seq();
@@ -41,16 +47,41 @@ impl FormRegistryBuilder {
             )));
         }
 
-        let (space_gen, space_inst) = match input.span_space() {
-            SpanSpace::SourceFile {
-                source_generation,
-                source_instance,
-            } => (source_generation, source_instance),
-            SpanSpace::DecodedBody {
-                source_generation,
-                source_instance,
-                record_seq: space_seq,
-            } => {
+        if file_event_index != active.next_expected_event_index {
+            return Err(attach(RegistryError::new(
+                RegistryErrorKind::EventSequenceMismatch {
+                    plugin: plugin.key.clone(),
+                    expected: active.next_expected_event_index,
+                    actual: file_event_index,
+                },
+            )));
+        }
+
+        if header.is_compressed() != input.is_compressed() {
+            return Err(attach(RegistryError::new(
+                RegistryErrorKind::RecordSpanMismatch {
+                    plugin: plugin.key.clone(),
+                    reason: "is_compressed contradicts record header flags",
+                },
+            )));
+        }
+
+        let (space_gen, space_inst) = match (input.is_compressed(), input.span_space()) {
+            (
+                false,
+                SpanSpace::SourceFile {
+                    source_generation,
+                    source_instance,
+                },
+            ) => (source_generation, source_instance),
+            (
+                true,
+                SpanSpace::DecodedBody {
+                    source_generation,
+                    source_instance,
+                    record_seq: space_seq,
+                },
+            ) => {
                 if space_seq != record_seq {
                     return Err(attach(RegistryError::new(
                         RegistryErrorKind::PluginBindingMismatch {
@@ -61,6 +92,14 @@ impl FormRegistryBuilder {
                 }
                 (source_generation, source_instance)
             }
+            _ => {
+                return Err(attach(RegistryError::new(
+                    RegistryErrorKind::RecordSpanMismatch {
+                        plugin: plugin.key.clone(),
+                        reason: "span_space kind contradicts compression flag",
+                    },
+                )));
+            }
         };
         if space_gen != plugin.source_identity.generation()
             || space_inst != plugin.source_identity.instance_id()
@@ -68,6 +107,29 @@ impl FormRegistryBuilder {
             return Err(attach(RegistryError::new(
                 RegistryErrorKind::SourceIdentityMismatch {
                     plugin: plugin.key.clone(),
+                },
+            )));
+        }
+
+        let header_span = input.header_span();
+        let payload_span = input.payload_span();
+        let header_end = header_span
+            .checked_end()
+            .ok_or_else(|| attach(RegistryError::new(RegistryErrorKind::OffsetOverflow)))?;
+        let record_end = payload_span
+            .checked_end()
+            .ok_or_else(|| attach(RegistryError::new(RegistryErrorKind::OffsetOverflow)))?;
+        let (cur_cursor, cur_limit) = active.current_cursor_and_limit(source_len);
+        if header_span.len != RECORD_HEADER_SIZE
+            || payload_span.offset != header_end
+            || payload_span.len != u64::from(header.data_size)
+            || header_span.offset != cur_cursor
+            || record_end > cur_limit
+        {
+            return Err(attach(RegistryError::new(
+                RegistryErrorKind::RecordSpanMismatch {
+                    plugin: plugin.key.clone(),
+                    reason: "record spans are malformed or not contiguous within bounds",
                 },
             )));
         }
@@ -92,9 +154,13 @@ impl FormRegistryBuilder {
         let parent_group = active.group_stack.last().map(|g| g.handle);
 
         if !active.seen_tes4 {
+            let valid_tes4_form_id = match input.form_id() {
+                RecordFormIdFact::FileHeader { raw } => *raw == header.form_id,
+                RecordFormIdFact::Form(_) => false,
+            };
             if record_seq != 0
                 || header.record_type != FOURCC_TES4
-                || !matches!(input.form_id(), RecordFormIdFact::FileHeader { .. })
+                || !valid_tes4_form_id
                 || !gp.is_empty()
             {
                 return Err(attach(RegistryError::new(
@@ -104,16 +170,16 @@ impl FormRegistryBuilder {
                 )));
             }
             let hedr = input.hedr();
-            let header_span = input.header_span();
-            let payload_span = input.payload_span();
             let remap_safety = input.remap_safety();
-            let retained_fields = input.into_retained(
-                self.limits.field_retention,
-                &mut self.materialize_budget,
-                &mut self.memory,
-            )?;
             let tes4_mem = size_of::<Tes4RecordSummary>() as u64;
             self.memory.charge_total(tes4_mem)?;
+            let retained_fields = input
+                .into_retained(
+                    self.limits.field_retention,
+                    &mut self.retained_budget,
+                    &mut self.memory,
+                )
+                .map_err(attach)?;
             self.plugins[plugin_idx.as_usize()].tes4 = Some(Tes4RecordSummary {
                 record_seq,
                 header_span,
@@ -125,15 +191,27 @@ impl FormRegistryBuilder {
             });
             let active_mut = self.active_plugin.as_mut().expect("active");
             active_mut.seen_tes4 = true;
-            active_mut.last_record_seq = 0;
+            active_mut.next_expected_record_seq = 1;
+            active_mut.next_expected_event_index =
+                active_mut.next_expected_event_index.saturating_add(1);
+            active_mut.advance_cursor(record_end);
             return Ok(());
         }
 
-        if record_seq <= active.last_record_seq {
+        if record_seq < active.next_expected_record_seq {
             return Err(attach(RegistryError::new(
                 RegistryErrorKind::RecordSequenceNotMonotonic {
                     plugin: plugin.key.clone(),
-                    previous: active.last_record_seq,
+                    previous: active.next_expected_record_seq.saturating_sub(1),
+                    actual: record_seq,
+                },
+            )));
+        }
+        if record_seq > active.next_expected_record_seq {
+            return Err(attach(RegistryError::new(
+                RegistryErrorKind::RecordSequenceGap {
+                    plugin: plugin.key.clone(),
+                    expected: active.next_expected_record_seq,
                     actual: record_seq,
                 },
             )));
@@ -147,7 +225,7 @@ impl FormRegistryBuilder {
             )));
         }
 
-        let fact = match input.form_id() {
+        let fact_ref = match input.form_id() {
             RecordFormIdFact::FileHeader { .. } => {
                 return Err(attach(RegistryError::new(
                     RegistryErrorKind::UnexpectedFileHeaderRecord {
@@ -157,46 +235,48 @@ impl FormRegistryBuilder {
                     },
                 )));
             }
-            RecordFormIdFact::Form(fact) => fact.clone(),
+            RecordFormIdFact::Form(fact) => fact,
         };
 
-        if fact.source_slot != plugin.slot || fact.raw.source_plugin() != &plugin.key {
+        let resolver = ctx.resolver();
+        let expected_ctx =
+            RawFormContext::record_definition(Some(header.record_type), Some(record_seq));
+        let expected_raw = resolver.make_raw_id(header.form_id, expected_ctx);
+        let expected_resolution = resolver
+            .resolve_raw(&expected_raw)
+            .map_err(|e| attach(e.into()))?;
+        let expected_session_key = match &expected_resolution {
+            RawResolution::Resolved(resolved) => Some(
+                resolver
+                    .stable_to_session(&resolved.stable_key)
+                    .map_err(|e| attach(e.into()))?,
+            ),
+            RawResolution::Null { .. } | RawResolution::Unresolved { .. } => None,
+        };
+        if fact_ref.source_slot != plugin.slot
+            || fact_ref.raw != expected_raw
+            || fact_ref.resolution != expected_resolution
+            || fact_ref.session_key != expected_session_key
+        {
             return Err(attach(RegistryError::new(
-                RegistryErrorKind::PluginBindingMismatch {
-                    plugin: Some(plugin.key.clone()),
-                    reason: "record FormIdFact source plugin or slot mismatch",
+                RegistryErrorKind::FormIdFactMismatch {
+                    plugin: plugin.key.clone(),
+                    reason: "record FormIdFact contradicts header form_id or session resolver",
                 },
             )));
         }
 
         let load_order_index = plugin.plan_index as u32;
-        let header_span = input.header_span();
-        let payload_span = input.payload_span();
         let is_compressed = input.is_compressed();
         let span_space = input.span_space();
         let parse_state = input.parse_state();
         let remap_safety = input.remap_safety();
-        let editor_id = input.extract_editor_id();
+        let editor_ids = input.extract_editor_ids().map_err(attach)?;
         let stream_order = self.next_stream_order;
 
-        match &fact.resolution {
+        match expected_resolution {
             RawResolution::Resolved(resolved) => {
-                let Some(session_key) = fact.session_key else {
-                    return Err(attach(RegistryError::new(
-                        RegistryErrorKind::PluginBindingMismatch {
-                            plugin: Some(plugin.key.clone()),
-                            reason: "resolved record FormIdFact missing SessionFormKey",
-                        },
-                    )));
-                };
-                if session_key.generation() != self.session_generation {
-                    return Err(attach(RegistryError::new(
-                        RegistryErrorKind::SessionGenerationMismatch {
-                            expected: self.session_generation,
-                            actual: session_key.generation(),
-                        },
-                    )));
-                }
+                let session_key = expected_session_key.expect("resolved session_key");
                 let Some(&namespace_idx) = self.plugin_by_key.get(resolved.stable_key.namespace())
                 else {
                     return Err(attach(RegistryError::new(
@@ -227,6 +307,19 @@ impl FormRegistryBuilder {
                     self.form_by_stable_key.get(&resolved.stable_key).copied();
                 if let Some(fh) = existing_form_handle {
                     let existing_form = self.forms.get(fh.into_raw()).expect("valid form handle");
+                    if existing_form.stable_key != resolved.stable_key
+                        || existing_form.session_key != session_key
+                        || existing_form.namespace_idx != namespace_idx
+                        || existing_form.target_class != resolved.target_class
+                        || self.form_by_session_key.get(&session_key) != Some(&fh)
+                    {
+                        return Err(attach(RegistryError::new(
+                            RegistryErrorKind::IndexConflict {
+                                reason:
+                                    "existing form entry diverges from stable/session key index",
+                            },
+                        )));
+                    }
                     if existing_form.versions.len() >= self.limits.max_versions_per_form {
                         return Err(attach(RegistryError::new(
                             RegistryErrorKind::VersionsPerFormLimitExceeded {
@@ -235,47 +328,115 @@ impl FormRegistryBuilder {
                             },
                         )));
                     }
-                } else if self.forms.occupied_count() >= self.limits.max_forms {
-                    return Err(attach(RegistryError::new(
-                        RegistryErrorKind::FormLimitExceeded {
-                            count: self.forms.occupied_count().saturating_add(1),
-                            limit: self.limits.max_forms,
-                        },
-                    )));
+                } else {
+                    if self.form_by_session_key.contains_key(&session_key) {
+                        return Err(attach(RegistryError::new(
+                            RegistryErrorKind::IndexConflict {
+                                reason: "session key index already mapped to a different form",
+                            },
+                        )));
+                    }
+                    if self.forms.occupied_count() >= self.limits.max_forms {
+                        return Err(attach(RegistryError::new(
+                            RegistryErrorKind::FormLimitExceeded {
+                                count: self.forms.occupied_count().saturating_add(1),
+                                limit: self.limits.max_forms,
+                            },
+                        )));
+                    }
                 }
 
-                let mut version_mem = (size_of::<VersionRecord>() as u64)
-                    .saturating_add((size_of::<VersionHandle>() as u64) * 4);
+                let type_bucket_exists = self.type_index.get(&header.record_type).copied();
+                let mut version_mem = (SlotTable::<VersionRecord>::slot_entry_size() as u64)
+                    .saturating_add((size_of::<VersionHandle>() as u64) * 4)
+                    .saturating_add((editor_ids.capacity() as u64).saturating_mul(size_of::<
+                        ProvenEditorId,
+                    >(
+                    )
+                        as u64));
                 if existing_form_handle.is_none() {
+                    let ns_heap = plugin_key_heap_bytes(resolved.stable_key.namespace());
                     version_mem = version_mem
-                        .saturating_add(size_of::<FormEntry>() as u64)
-                        .saturating_add((size_of::<FormHandle>() as u64) * 3)
-                        .saturating_add(resolved.stable_key.namespace().raw_name().len() as u64)
-                        .saturating_add(
-                            resolved.stable_key.namespace().canonical_name().len() as u64
-                        );
+                        .saturating_add(SlotTable::<FormEntry>::slot_entry_size() as u64)
+                        .saturating_add(size_of::<FormBuildMeta>() as u64)
+                        .saturating_add(size_of::<FormHandle>() as u64)
+                        .saturating_add(size_of::<(StableFormKey, FormHandle)>() as u64)
+                        .saturating_add(size_of::<(SessionFormKey, FormHandle)>() as u64)
+                        .saturating_add(HASH_BUCKET_OVERHEAD_BYTES * 2)
+                        .saturating_add(ns_heap.saturating_mul(2));
+                }
+                if type_bucket_exists.is_none() {
+                    version_mem = version_mem
+                        .saturating_add(size_of::<BuilderTypeBucket>() as u64)
+                        .saturating_add(size_of::<(FourCc, usize)>() as u64)
+                        .saturating_add(HASH_BUCKET_OVERHEAD_BYTES);
+                }
+                let needs_type_form_insert = match (type_bucket_exists, existing_form_handle) {
+                    (Some(bidx), Some(fh)) => !self.type_buckets[bidx].form_set.contains(&fh),
+                    _ => true,
+                };
+                if needs_type_form_insert {
+                    version_mem = version_mem
+                        .saturating_add((size_of::<FormHandle>() as u64) * 2)
+                        .saturating_add(HASH_BUCKET_OVERHEAD_BYTES);
                 }
                 if parent_group.is_some() {
                     version_mem = version_mem.saturating_add(size_of::<GroupChildItem>() as u64);
                 }
                 self.memory.charge_total(version_mem)?;
 
-                if let Some(edid) = &editor_id {
-                    let edid_raw_bytes = edid.raw_bytes().len() as u64;
+                let mut edid_raw_total: u64 = 0;
+                let mut edid_index_extra: u64 = 0;
+                for edid in &editor_ids {
                     let text = edid.text_bytes();
-                    let extra_index = (text.len() as u64)
-                        .saturating_mul(2)
-                        .saturating_add((size_of::<VersionHandle>() as u64) * 2);
-                    self.memory.charge_edid(edid_raw_bytes, extra_index)?;
+                    edid_raw_total = edid_raw_total
+                        .checked_add(edid.raw_bytes().len() as u64)
+                        .ok_or_else(|| {
+                            attach(RegistryError::new(RegistryErrorKind::OffsetOverflow))
+                        })?;
+                    edid_index_extra =
+                        edid_index_extra.saturating_add((size_of::<VersionHandle>() as u64) * 2);
+                    if text.is_empty() {
+                        edid_index_extra =
+                            edid_index_extra.saturating_add(size_of::<VersionHandle>() as u64);
+                    }
+                    if !self.edid_exact.contains_key(text) {
+                        edid_index_extra = edid_index_extra
+                            .saturating_add(size_of::<(Box<[u8]>, Vec<VersionHandle>)>() as u64)
+                            .saturating_add(HASH_BUCKET_OVERHEAD_BYTES)
+                            .saturating_add(text.len() as u64);
+                    }
+                    let folded_exists =
+                        with_ascii_folded(text, |folded| self.edid_ascii_ci.contains_key(folded));
+                    if !folded_exists {
+                        edid_index_extra = edid_index_extra
+                            .saturating_add(size_of::<(Box<[u8]>, Vec<VersionHandle>)>() as u64)
+                            .saturating_add(HASH_BUCKET_OVERHEAD_BYTES)
+                            .saturating_add(text.len() as u64);
+                    }
+                }
+                if edid_raw_total > 0 || edid_index_extra > 0 {
+                    self.memory
+                        .charge_edid(edid_raw_total, edid_index_extra)
+                        .map_err(attach)?;
                 }
 
                 let retained_fields = input
                     .into_retained(
                         self.limits.field_retention,
-                        &mut self.materialize_budget,
+                        &mut self.retained_budget,
                         &mut self.memory,
                     )
                     .map_err(attach)?;
+
+                self.reserve_for_keyed_version(
+                    plugin_idx,
+                    existing_form_handle,
+                    parent_group,
+                    type_bucket_exists,
+                    editor_ids.len(),
+                )
+                .map_err(attach)?;
 
                 let (contribution_kind, defining_plugin_idx, provenance_kind) = self
                     .classify_contribution(
@@ -319,8 +480,6 @@ impl FormRegistryBuilder {
                     }
                 };
 
-                let edid_for_index = editor_id.as_ref().map(|e| e.text_bytes().to_vec());
-
                 let raw_vh = self.versions.allocate_with_handle(|raw| VersionRecord {
                     handle: VersionHandle::from_raw(raw),
                     form_handle,
@@ -343,10 +502,33 @@ impl FormRegistryBuilder {
                     contribution_kind,
                     parse_state,
                     remap_safety,
-                    editor_id,
+                    editor_ids,
                     retained_fields,
                 })?;
                 let vh = VersionHandle::from_raw(raw_vh);
+
+                if existing_form_handle.is_none() {
+                    debug_assert_eq!(
+                        form_handle.slot_index() as usize,
+                        self.form_build_meta.len()
+                    );
+                    self.form_build_meta.push(FormBuildMeta {
+                        last_plugin_idx: plugin_idx,
+                        last_plugin_count: 1,
+                        last_plugin_first_version: vh,
+                        last_plugin_first_prov: provenance_kind,
+                    });
+                } else {
+                    let meta = &mut self.form_build_meta[form_handle.slot_index() as usize];
+                    if meta.last_plugin_idx == plugin_idx {
+                        meta.last_plugin_count = meta.last_plugin_count.saturating_add(1);
+                    } else {
+                        meta.last_plugin_idx = plugin_idx;
+                        meta.last_plugin_count = 1;
+                        meta.last_plugin_first_version = vh;
+                        meta.last_plugin_first_prov = provenance_kind;
+                    }
+                }
 
                 self.version_order.push(vh);
                 self.plugins[plugin_idx.as_usize()].versions.push(vh);
@@ -365,12 +547,29 @@ impl FormRegistryBuilder {
                 }
 
                 self.index_version_type(header.record_type, vh, form_handle);
-                if let Some(text) = edid_for_index {
-                    self.index_version_edid_text(&text, vh);
+                let stored_edids = &self
+                    .versions
+                    .get(vh.into_raw())
+                    .expect("valid version")
+                    .editor_ids;
+                for edid in stored_edids {
+                    index_edid_text(
+                        &mut self.edid_exact,
+                        &mut self.edid_ascii_ci,
+                        &mut self.empty_edid_versions,
+                        edid.text_bytes(),
+                        vh,
+                    )
+                    .map_err(attach)?;
                 }
 
                 self.next_stream_order = self.next_stream_order.saturating_add(1);
-                self.active_plugin.as_mut().expect("active").last_record_seq = record_seq;
+                let active_mut = self.active_plugin.as_mut().expect("active");
+                active_mut.next_expected_record_seq =
+                    active_mut.next_expected_record_seq.saturating_add(1);
+                active_mut.next_expected_event_index =
+                    active_mut.next_expected_event_index.saturating_add(1);
+                active_mut.advance_cursor(record_end);
                 Ok(())
             }
             RawResolution::Null { .. } | RawResolution::Unresolved { .. } => {
@@ -382,23 +581,64 @@ impl FormRegistryBuilder {
                         },
                     )));
                 }
-                let mut unkeyed_mem = (size_of::<UnkeyedRecord>() as u64)
-                    .saturating_add((size_of::<UnkeyedRecordHandle>() as u64) * 2);
+                let fact_owned = fact_ref.clone();
+                let mut unkeyed_mem = (SlotTable::<UnkeyedRecord>::slot_entry_size() as u64)
+                    .saturating_add((size_of::<UnkeyedRecordHandle>() as u64) * 2)
+                    .saturating_add(form_id_fact_heap_bytes(&fact_owned))
+                    .saturating_add((editor_ids.capacity() as u64).saturating_mul(size_of::<
+                        ProvenEditorId,
+                    >(
+                    )
+                        as u64));
                 if parent_group.is_some() {
                     unkeyed_mem = unkeyed_mem.saturating_add(size_of::<GroupChildItem>() as u64);
                 }
                 self.memory.charge_total(unkeyed_mem)?;
-                if let Some(edid) = &editor_id {
-                    self.memory.charge_edid(edid.raw_bytes().len() as u64, 0)?;
+                let mut edid_raw_total: u64 = 0;
+                for edid in &editor_ids {
+                    edid_raw_total = edid_raw_total
+                        .checked_add(edid.raw_bytes().len() as u64)
+                        .ok_or_else(|| {
+                            attach(RegistryError::new(RegistryErrorKind::OffsetOverflow))
+                        })?;
+                }
+                if edid_raw_total > 0 {
+                    self.memory.charge_edid(edid_raw_total, 0).map_err(attach)?;
                 }
 
                 let retained_fields = input
                     .into_retained(
                         self.limits.field_retention,
-                        &mut self.materialize_budget,
+                        &mut self.retained_budget,
                         &mut self.memory,
                     )
                     .map_err(attach)?;
+
+                self.unkeyed_order.try_reserve(1).map_err(|_| {
+                    attach(RegistryError::new(RegistryErrorKind::AllocationFailed {
+                        requested: 1,
+                    }))
+                })?;
+                self.plugins[plugin_idx.as_usize()]
+                    .unkeyed_records
+                    .try_reserve(1)
+                    .map_err(|_| {
+                        attach(RegistryError::new(RegistryErrorKind::AllocationFailed {
+                            requested: 1,
+                        }))
+                    })?;
+                if let Some(pg) = parent_group {
+                    self.groups
+                        .get_mut(pg.into_raw())
+                        .expect("valid parent group")
+                        .children
+                        .try_reserve(1)
+                        .map_err(|_| {
+                            attach(RegistryError::new(RegistryErrorKind::AllocationFailed {
+                                requested: 1,
+                            }))
+                        })?;
+                }
 
                 let raw_uh = self
                     .unkeyed_records
@@ -415,10 +655,10 @@ impl FormRegistryBuilder {
                         is_compressed,
                         span_space,
                         parent_group,
-                        form_id_fact: fact,
+                        form_id_fact: fact_owned,
                         parse_state,
                         remap_safety,
-                        editor_id,
+                        editor_ids,
                         retained_fields,
                     })?;
                 let uh = UnkeyedRecordHandle::from_raw(raw_uh);
@@ -434,126 +674,14 @@ impl FormRegistryBuilder {
                 }
 
                 self.next_stream_order = self.next_stream_order.saturating_add(1);
-                self.active_plugin.as_mut().expect("active").last_record_seq = record_seq;
+                let active_mut = self.active_plugin.as_mut().expect("active");
+                active_mut.next_expected_record_seq =
+                    active_mut.next_expected_record_seq.saturating_add(1);
+                active_mut.next_expected_event_index =
+                    active_mut.next_expected_event_index.saturating_add(1);
+                active_mut.advance_cursor(record_end);
                 Ok(())
             }
-        }
-    }
-
-    fn classify_contribution(
-        &self,
-        existing_form_handle: Option<FormHandle>,
-        plugin_idx: PluginIdx,
-        namespace_idx: PluginIdx,
-        relation: NamespaceRelation,
-    ) -> (ContributionKind, Option<PluginIdx>, ProvenanceKind) {
-        if let Some(fh) = existing_form_handle {
-            let form = self.forms.get(fh.into_raw()).expect("valid form handle");
-            let mut same_plugin_count: u32 = 0;
-            let mut first_in_plugin: Option<VersionHandle> = None;
-            let mut first_in_plugin_prov = ProvenanceKind::TargetPresenceUnverified;
-            for &vh in &form.versions {
-                let ver = self.versions.get(vh.into_raw()).expect("valid version");
-                if ver.plugin_idx == plugin_idx {
-                    if first_in_plugin.is_none() {
-                        first_in_plugin = Some(vh);
-                        first_in_plugin_prov = ver.provenance_kind;
-                    }
-                    same_plugin_count = same_plugin_count.saturating_add(1);
-                }
-            }
-            if let Some(first_vh) = first_in_plugin {
-                return (
-                    ContributionKind::DuplicateInSamePlugin {
-                        prior_in_plugin_count: same_plugin_count,
-                        first_in_plugin: first_vh,
-                        base_relation: relation,
-                    },
-                    form.defining_plugin_idx,
-                    first_in_plugin_prov,
-                );
-            }
-        }
-
-        if relation == NamespaceRelation::SelfPlugin {
-            return (
-                ContributionKind::InitialOwnDefinition,
-                Some(plugin_idx),
-                ProvenanceKind::OwnDefinition,
-            );
-        }
-
-        if let Some(fh) = existing_form_handle {
-            let form = self.forms.get(fh.into_raw()).expect("valid form handle");
-            if let Some(definer) = form.defining_plugin_idx {
-                if definer == namespace_idx {
-                    return (
-                        ContributionKind::OverrideOfOwnDefinition,
-                        Some(namespace_idx),
-                        ProvenanceKind::ConfirmedOverride,
-                    );
-                }
-                return (
-                    ContributionKind::OverrideOfInjected { injector: definer },
-                    Some(definer),
-                    ProvenanceKind::ConfirmedInjection,
-                );
-            }
-        }
-
-        if self.plugins[namespace_idx.as_usize()].ingest_state == PluginIngestState::Completed {
-            return (
-                ContributionKind::InjectedDefinition,
-                Some(plugin_idx),
-                ProvenanceKind::ConfirmedInjection,
-            );
-        }
-
-        (
-            ContributionKind::UnverifiedForeignContribution,
-            None,
-            ProvenanceKind::TargetPresenceUnverified,
-        )
-    }
-
-    fn index_version_type(
-        &mut self,
-        record_type: FourCc,
-        version: VersionHandle,
-        form: FormHandle,
-    ) {
-        let bucket_idx = match self.type_index.get(&record_type).copied() {
-            Some(idx) => idx,
-            None => {
-                let idx = self.type_buckets.len();
-                self.type_buckets.push(BuilderTypeBucket::new(record_type));
-                self.type_index.insert(record_type, idx);
-                idx
-            }
-        };
-        let bucket = &mut self.type_buckets[bucket_idx];
-        bucket.versions.push(version);
-        if bucket.form_set.insert(form) {
-            bucket.forms.push(form);
-        }
-    }
-
-    fn index_version_edid_text(&mut self, text: &[u8], version: VersionHandle) {
-        if text.is_empty() {
-            self.empty_edid_versions.push(version);
-        }
-        if let Some(list) = self.edid_exact.get_mut(text) {
-            list.push(version);
-        } else {
-            self.edid_exact
-                .insert(text.to_vec().into_boxed_slice(), vec![version]);
-        }
-        let folded = ascii_fold_bytes(text);
-        if let Some(list) = self.edid_ascii_ci.get_mut(folded.as_slice()) {
-            list.push(version);
-        } else {
-            self.edid_ascii_ci
-                .insert(folded.into_boxed_slice(), vec![version]);
         }
     }
 }

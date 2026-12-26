@@ -19,13 +19,13 @@ use crate::types::{
     ProvenEditorId, RegistryStats, UnkeyedRecord, VersionRecord,
 };
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub(crate) struct TypeBucket {
     pub versions: Vec<VersionHandle>,
     pub forms: Vec<FormHandle>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct FormRegistry {
     pub(crate) store_id: StoreInstanceId,
     pub(crate) session_instance_id: SessionInstanceId,
@@ -192,9 +192,15 @@ impl FormRegistry {
             .iter()
             .filter(|p| p.ingest_state == PluginIngestState::Completed)
             .count();
+        let partial_plugin_count = self
+            .plugins
+            .iter()
+            .filter(|p| p.ingest_state == PluginIngestState::Partial)
+            .count();
         RegistryStats {
             plugin_count: self.plugins.len(),
             ingested_plugin_count,
+            partial_plugin_count,
             form_count: self.form_order.len(),
             version_count: self.version_order.len(),
             unkeyed_record_count: self.unkeyed_order.len(),
@@ -440,29 +446,39 @@ impl FormRegistry {
     }
 
     pub fn lookup_edid_exact(&self, text_bytes: &[u8]) -> EdidLookupResult {
-        let versions = self.edid_exact.get(text_bytes).cloned().unwrap_or_default();
-        self.build_edid_lookup_result(EdidMatchMode::ExactBytes, versions)
+        let raw_matches = self
+            .edid_exact
+            .get(text_bytes)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        self.build_edid_lookup_result(EdidMatchMode::ExactBytes, raw_matches)
     }
 
     pub fn lookup_edid_ascii_ci(&self, text_bytes: &[u8]) -> EdidLookupResult {
         let folded = ascii_fold_bytes(text_bytes);
-        let versions = self
+        let raw_matches = self
             .edid_ascii_ci
             .get(folded.as_slice())
-            .cloned()
-            .unwrap_or_default();
-        self.build_edid_lookup_result(EdidMatchMode::AsciiCaseInsensitive, versions)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        self.build_edid_lookup_result(EdidMatchMode::AsciiCaseInsensitive, raw_matches)
     }
 
     fn build_edid_lookup_result(
         &self,
         mode: EdidMatchMode,
-        versions: Vec<VersionHandle>,
+        raw_matches: &[VersionHandle],
     ) -> EdidLookupResult {
+        let match_count = raw_matches.len();
+        let mut versions = Vec::new();
+        let mut seen_versions = HashSet::new();
         let mut forms = Vec::new();
         let mut seen_forms = HashSet::new();
         let mut distinct_types = Vec::new();
-        for &vh in &versions {
+        for &vh in raw_matches {
+            if seen_versions.insert(vh) {
+                versions.push(vh);
+            }
             let ver = self.versions.get(vh.into_raw()).expect("valid version");
             if seen_forms.insert(ver.form_handle) {
                 forms.push(ver.form_handle);
@@ -474,9 +490,10 @@ impl FormRegistry {
         }
         let has_multiple_forms = forms.len() > 1;
         let has_multiple_types = distinct_types.len() > 1;
-        let is_ambiguous = versions.len() > 1 || has_multiple_forms;
+        let is_ambiguous = match_count > 1 || has_multiple_forms;
         EdidLookupResult {
             mode,
+            match_count,
             versions,
             forms,
             distinct_types,
@@ -494,7 +511,20 @@ impl FormRegistry {
         let mut out = Vec::with_capacity(form.versions.len());
         for &vh in &form.versions {
             let ver = self.versions.get(vh.into_raw()).expect("valid version");
-            out.push((vh, ver.editor_id.as_ref()));
+            out.push((vh, ver.editor_ids.first()));
+        }
+        Ok(out)
+    }
+
+    pub fn form_all_editor_ids(
+        &self,
+        handle: FormHandle,
+    ) -> Result<Vec<(VersionHandle, &[ProvenEditorId])>, HandleError> {
+        let form = self.form(handle)?;
+        let mut out = Vec::with_capacity(form.versions.len());
+        for &vh in &form.versions {
+            let ver = self.versions.get(vh.into_raw()).expect("valid version");
+            out.push((vh, ver.editor_ids.as_slice()));
         }
         Ok(out)
     }

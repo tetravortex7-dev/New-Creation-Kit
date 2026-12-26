@@ -64,7 +64,7 @@ impl FormRegistry {
             }
         }
 
-        let mut per_plugin_selected: Vec<VersionHandle> = Vec::new();
+        let mut selected: Option<VersionHandle> = None;
         let mut idx = 0usize;
         while idx < form.versions.len() {
             let first_vh = form.versions[idx];
@@ -118,16 +118,14 @@ impl FormRegistry {
                 }
             }
 
-            let mut eligible_in_plugin: Vec<VersionHandle> = Vec::new();
+            let mut eligible_count: usize = 0;
+            let mut first_eligible: Option<VersionHandle> = None;
+            let mut last_eligible: Option<VersionHandle> = None;
             for &vh in plugin_slice {
                 let ver = self.versions.get(vh.into_raw()).expect("valid version");
                 let is_ignored = ver.raw_flags().is_ignored();
-                match eval.ignored_policy {
-                    IgnoredVersionPolicy::ExcludeIgnored => {
-                        if !is_ignored {
-                            eligible_in_plugin.push(vh);
-                        }
-                    }
+                let include = match eval.ignored_policy {
+                    IgnoredVersionPolicy::ExcludeIgnored => !is_ignored,
                     IgnoredVersionPolicy::FailOnIgnored => {
                         if is_ignored {
                             return WinnerOutcome::Ambiguous {
@@ -136,15 +134,20 @@ impl FormRegistry {
                                 authority,
                             };
                         }
-                        eligible_in_plugin.push(vh);
+                        true
                     }
-                    IgnoredVersionPolicy::IncludeIgnored => {
-                        eligible_in_plugin.push(vh);
+                    IgnoredVersionPolicy::IncludeIgnored => true,
+                };
+                if include {
+                    if first_eligible.is_none() {
+                        first_eligible = Some(vh);
                     }
+                    last_eligible = Some(vh);
+                    eligible_count += 1;
                 }
             }
 
-            if eligible_in_plugin.len() > 1 {
+            let plugin_winner = if eligible_count > 1 {
                 match eval.duplicate_in_plugin {
                     DuplicateInPluginPolicy::RejectAsAmbiguous => {
                         return WinnerOutcome::Ambiguous {
@@ -153,23 +156,23 @@ impl FormRegistry {
                             authority,
                         };
                     }
-                    DuplicateInPluginPolicy::PreferFirstInPlugin => {
-                        per_plugin_selected.push(eligible_in_plugin[0]);
-                    }
-                    DuplicateInPluginPolicy::PreferLastInPlugin => {
-                        per_plugin_selected.push(*eligible_in_plugin.last().expect("non-empty"));
+                    DuplicateInPluginPolicy::PreferFirstInPlugin => first_eligible,
+                    DuplicateInPluginPolicy::PreferLastInPlugin => last_eligible,
+                }
+            } else {
+                first_eligible
+            };
+
+            if let Some(pw) = plugin_winner {
+                match eval.order_rule {
+                    LayerOrderRule::LastEligibleInLoadOrder => {
+                        selected = Some(pw);
                     }
                 }
-            } else if let Some(&only) = eligible_in_plugin.first() {
-                per_plugin_selected.push(only);
             }
 
             idx = end;
         }
-
-        let selected = match eval.order_rule {
-            LayerOrderRule::LastEligibleInLoadOrder => per_plugin_selected.last().copied(),
-        };
 
         let Some(winner_vh) = selected else {
             return WinnerOutcome::AllVersionsIgnored {

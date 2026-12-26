@@ -13,6 +13,7 @@ use ck_keys::{
 };
 use ck_masters::{PluginHeaderFlags, PluginKey, PluginRole, SourceRevision};
 
+use crate::error::{RegistryError, RegistryErrorKind};
 use crate::handle::{FormHandle, GroupHandle, PluginIdx, UnkeyedRecordHandle, VersionHandle};
 
 pub const RECORD_FLAG_DELETED: u32 = 0x0000_0020;
@@ -99,6 +100,7 @@ impl ContributionKind {
 pub enum PluginIngestState {
     NotIngested,
     InProgress,
+    Partial,
     Completed,
 }
 
@@ -148,29 +150,64 @@ pub enum VersionParseState {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProvenEditorId {
-    pub raw_bytes: Box<[u8]>,
-    pub text_len: usize,
-    pub nul_terminated: bool,
-    pub has_interior_nul: bool,
+    raw_bytes: Box<[u8]>,
+    text_len: usize,
+    nul_terminated: bool,
+    has_interior_nul: bool,
 }
 
 impl ProvenEditorId {
-    pub fn from_view(view: EditorIdView<'_>) -> Self {
-        Self {
-            raw_bytes: view.raw_bytes.to_vec().into_boxed_slice(),
-            text_len: view.text_bytes.len(),
-            nul_terminated: view.nul_terminated,
-            has_interior_nul: view.has_interior_nul,
+    pub fn from_view(view: EditorIdView<'_>) -> Result<Self, RegistryError> {
+        let (expected_text_len, expected_nul_terminated, expected_has_interior_nul) =
+            validate_raw_edid_fields(
+                view.raw_bytes,
+                view.text_bytes.len(),
+                view.nul_terminated,
+                view.has_interior_nul,
+            )?;
+        if view.text_bytes != &view.raw_bytes[..expected_text_len] {
+            return Err(RegistryError::new(RegistryErrorKind::InvalidEditorId {
+                reason: "EditorIdView text_bytes diverges from raw_bytes prefix",
+            }));
         }
+        let mut owned = Vec::new();
+        owned.try_reserve_exact(view.raw_bytes.len()).map_err(|_| {
+            RegistryError::new(RegistryErrorKind::AllocationFailed {
+                requested: view.raw_bytes.len(),
+            })
+        })?;
+        owned.extend_from_slice(view.raw_bytes);
+        Ok(Self {
+            raw_bytes: owned.into_boxed_slice(),
+            text_len: expected_text_len,
+            nul_terminated: expected_nul_terminated,
+            has_interior_nul: expected_has_interior_nul,
+        })
     }
 
-    pub fn from_owned(owned: EditorIdOwned) -> Self {
-        Self {
-            raw_bytes: owned.raw_bytes.into_boxed_slice(),
-            text_len: owned.text_len,
-            nul_terminated: owned.nul_terminated,
-            has_interior_nul: owned.has_interior_nul,
-        }
+    pub fn from_owned(owned: EditorIdOwned) -> Result<Self, RegistryError> {
+        let (expected_text_len, expected_nul_terminated, expected_has_interior_nul) =
+            validate_raw_edid_fields(
+                &owned.raw_bytes,
+                owned.text_len,
+                owned.nul_terminated,
+                owned.has_interior_nul,
+            )?;
+        let mut exact = Vec::new();
+        exact
+            .try_reserve_exact(owned.raw_bytes.len())
+            .map_err(|_| {
+                RegistryError::new(RegistryErrorKind::AllocationFailed {
+                    requested: owned.raw_bytes.len(),
+                })
+            })?;
+        exact.extend_from_slice(&owned.raw_bytes);
+        Ok(Self {
+            raw_bytes: exact.into_boxed_slice(),
+            text_len: expected_text_len,
+            nul_terminated: expected_nul_terminated,
+            has_interior_nul: expected_has_interior_nul,
+        })
     }
 
     pub fn raw_bytes(&self) -> &[u8] {
@@ -181,9 +218,51 @@ impl ProvenEditorId {
         &self.raw_bytes[..self.text_len]
     }
 
-    pub fn is_empty_text(&self) -> bool {
+    pub const fn text_len(&self) -> usize {
+        self.text_len
+    }
+
+    pub const fn nul_terminated(&self) -> bool {
+        self.nul_terminated
+    }
+
+    pub const fn has_interior_nul(&self) -> bool {
+        self.has_interior_nul
+    }
+
+    pub const fn is_empty_text(&self) -> bool {
         self.text_len == 0
     }
+}
+
+fn validate_raw_edid_fields(
+    raw_bytes: &[u8],
+    text_len: usize,
+    nul_terminated: bool,
+    has_interior_nul: bool,
+) -> Result<(usize, bool, bool), RegistryError> {
+    if text_len > raw_bytes.len() {
+        return Err(RegistryError::new(RegistryErrorKind::InvalidEditorId {
+            reason: "EditorId text_len exceeds raw_bytes length",
+        }));
+    }
+    let first_nul = raw_bytes.iter().position(|&b| b == 0);
+    let expected_text_len = first_nul.unwrap_or(raw_bytes.len());
+    let expected_nul_terminated = raw_bytes.last().copied() == Some(0);
+    let expected_has_interior_nul = first_nul.is_some_and(|pos| pos + 1 < raw_bytes.len());
+    if text_len != expected_text_len
+        || nul_terminated != expected_nul_terminated
+        || has_interior_nul != expected_has_interior_nul
+    {
+        return Err(RegistryError::new(RegistryErrorKind::InvalidEditorId {
+            reason: "EditorId metadata contradicts raw_bytes NUL layout",
+        }));
+    }
+    Ok((
+        expected_text_len,
+        expected_nul_terminated,
+        expected_has_interior_nul,
+    ))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -209,7 +288,7 @@ pub struct VersionRecord {
     pub contribution_kind: ContributionKind,
     pub parse_state: VersionParseState,
     pub remap_safety: RemapSafety,
-    pub editor_id: Option<ProvenEditorId>,
+    pub editor_ids: Vec<ProvenEditorId>,
     pub retained_fields: Option<Box<RecordFactsOwned>>,
 }
 
@@ -227,7 +306,15 @@ impl VersionRecord {
     }
 
     pub fn editor_id(&self) -> Option<&ProvenEditorId> {
-        self.editor_id.as_ref()
+        self.editor_ids.first()
+    }
+
+    pub fn editor_ids(&self) -> &[ProvenEditorId] {
+        &self.editor_ids
+    }
+
+    pub fn has_multiple_editor_ids(&self) -> bool {
+        self.editor_ids.len() > 1
     }
 
     pub fn retained_fields(&self) -> Option<&RecordFactsOwned> {
@@ -252,7 +339,7 @@ pub struct UnkeyedRecord {
     pub form_id_fact: FormIdFact,
     pub parse_state: VersionParseState,
     pub remap_safety: RemapSafety,
-    pub editor_id: Option<ProvenEditorId>,
+    pub editor_ids: Vec<ProvenEditorId>,
     pub retained_fields: Option<Box<RecordFactsOwned>>,
 }
 
@@ -263,6 +350,14 @@ impl UnkeyedRecord {
 
     pub const fn raw_flags(&self) -> RawRecordFlags {
         RawRecordFlags::new(self.raw_header.flags)
+    }
+
+    pub fn editor_id(&self) -> Option<&ProvenEditorId> {
+        self.editor_ids.first()
+    }
+
+    pub fn editor_ids(&self) -> &[ProvenEditorId] {
+        &self.editor_ids
     }
 }
 
@@ -395,6 +490,7 @@ pub enum EdidMatchMode {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EdidLookupResult {
     pub mode: EdidMatchMode,
+    pub match_count: usize,
     pub versions: Vec<VersionHandle>,
     pub forms: Vec<FormHandle>,
     pub distinct_types: Vec<FourCc>,
@@ -424,6 +520,7 @@ pub struct FormLayerSummary {
 pub struct RegistryStats {
     pub plugin_count: usize,
     pub ingested_plugin_count: usize,
+    pub partial_plugin_count: usize,
     pub form_count: usize,
     pub version_count: usize,
     pub unkeyed_record_count: usize,

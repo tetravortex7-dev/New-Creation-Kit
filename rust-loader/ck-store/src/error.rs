@@ -120,6 +120,35 @@ pub enum RegistryErrorKind {
         previous: u64,
         actual: u64,
     },
+    RecordSequenceGap {
+        plugin: PluginKey,
+        expected: u64,
+        actual: u64,
+    },
+    EventSequenceMismatch {
+        plugin: PluginKey,
+        expected: u64,
+        actual: u64,
+    },
+    RecordSpanMismatch {
+        plugin: PluginKey,
+        reason: &'static str,
+    },
+    FormIdFactMismatch {
+        plugin: PluginKey,
+        reason: &'static str,
+    },
+    IndexConflict {
+        reason: &'static str,
+    },
+    InvalidEditorId {
+        reason: &'static str,
+    },
+    IncompletePluginStream {
+        plugin: PluginKey,
+        consumed_bytes: u64,
+        expected_bytes: u64,
+    },
     GroupNestingMismatch {
         reason: &'static str,
     },
@@ -174,6 +203,7 @@ pub enum RegistryErrorKind {
     SlotIndexOverflow {
         kind: HandleKind,
     },
+    OffsetOverflow,
     AllocationFailed {
         requested: usize,
     },

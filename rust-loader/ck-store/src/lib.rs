@@ -2,8 +2,10 @@
 
 pub mod builder;
 pub mod error;
+mod finalize;
 mod groups;
 pub mod handle;
+mod index_ops;
 mod ingest;
 mod input;
 pub mod limits;
