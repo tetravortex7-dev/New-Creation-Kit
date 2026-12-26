@@ -1,0 +1,17 @@
+[package]
+name = "ck-store"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+ck-format = { path = "../ck-format" }
+ck-masters = { path = "../ck-masters" }
+ck-keys = { path = "../ck-keys" }
+ck-io = { path = "../ck-io" }
+ck-decode = { path = "../ck-decode" }
+ck-prep = { path = "../ck-prep" }
+ck-fields = { path = "../ck-fields" }
+
+[dev-dependencies]
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
