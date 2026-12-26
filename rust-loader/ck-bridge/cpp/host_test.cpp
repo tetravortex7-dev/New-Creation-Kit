@@ -411,6 +411,151 @@ void test_cpp_adapter_modes_and_single_open_read() {
     std::remove(foreign_path.c_str());
 }
 
+CkBridgeFirstChunkOutput make_sentinel_output() {
+    CkBridgeFirstChunkOutput out{};
+    out.abi_version = 0x11223344u;
+    out.struct_size = sizeof(CkBridgeFirstChunkOutput);
+    out.status = 0x55667788u;
+    out.detail = 0x99AABBCCu;
+    out.raw_flags = 0xDEADBEEFu;
+    out.known_flags = 0x13572468u;
+    out.unknown_flags = 0x86427531u;
+    out.bytes_consumed = 0xCAFEBABEu;
+    out.tag[0] = 0xA1u;
+    out.tag[1] = 0xB2u;
+    out.tag[2] = 0xC3u;
+    out.tag[3] = 0xD4u;
+    out.is_tes4_tag = 0x71u;
+    out.has_esm_flag = 0x72u;
+    out.has_esl_flag = 0x73u;
+    out.has_localized_flag = 0x74u;
+    return out;
+}
+
+void test_overlap_regression_unchanged_buffers() {
+    CkBridgeFirstChunkOutput out = make_sentinel_output();
+    const CkBridgeFirstChunkOutput expected = out;
+    const auto* out_bytes = reinterpret_cast<const std::uint8_t*>(&out);
+
+    CkBridgeFirstChunkInput bad_ver{};
+    bad_ver.abi_version = CK_BRIDGE_ABI_VERSION + 5u;
+    bad_ver.struct_size = sizeof(CkBridgeFirstChunkInput);
+    bad_ver.bytes = out_bytes;
+    bad_ver.bytes_len = 24u;
+    EXPECT(ck_bridge_read_first_chunk_flags(&bad_ver, &out) == CK_BRIDGE_STATUS_INVALID_ARGUMENT);
+    EXPECT(std::memcmp(&out, &expected, sizeof(out)) == 0);
+
+    CkBridgeFirstChunkInput bad_res{};
+    bad_res.abi_version = CK_BRIDGE_ABI_VERSION;
+    bad_res.struct_size = sizeof(CkBridgeFirstChunkInput);
+    bad_res.bytes = out_bytes;
+    bad_res.bytes_len = 24u;
+    bad_res.reserved = 0x55u;
+    EXPECT(ck_bridge_read_first_chunk_flags(&bad_res, &out) == CK_BRIDGE_STATUS_INVALID_ARGUMENT);
+    EXPECT(std::memcmp(&out, &expected, sizeof(out)) == 0);
+
+    CkBridgeFirstChunkInput bad_req{};
+    bad_req.abi_version = CK_BRIDGE_ABI_VERSION;
+    bad_req.struct_size = sizeof(CkBridgeFirstChunkInput);
+    bad_req.bytes = out_bytes;
+    bad_req.bytes_len = 24u;
+    bad_req.request_flags = 0x01u;
+    EXPECT(ck_bridge_read_first_chunk_flags(&bad_req, &out) == CK_BRIDGE_STATUS_INVALID_ARGUMENT);
+    EXPECT(std::memcmp(&out, &expected, sizeof(out)) == 0);
+
+    CkBridgeFirstChunkInput huge_overlap{};
+    huge_overlap.abi_version = CK_BRIDGE_ABI_VERSION;
+    huge_overlap.struct_size = sizeof(CkBridgeFirstChunkInput);
+    huge_overlap.bytes = out_bytes;
+    huge_overlap.bytes_len = UINT64_MAX;
+    EXPECT(ck_bridge_read_first_chunk_flags(&huge_overlap, &out) == CK_BRIDGE_STATUS_INVALID_ARGUMENT);
+    EXPECT(std::memcmp(&out, &expected, sizeof(out)) == 0);
+
+    CkBridgeFirstChunkInput tail_overlap{};
+    tail_overlap.abi_version = CK_BRIDGE_ABI_VERSION;
+    tail_overlap.struct_size = sizeof(CkBridgeFirstChunkInput);
+    tail_overlap.bytes = out_bytes + sizeof(CkBridgeFirstChunkOutput) - 1u;
+    tail_overlap.bytes_len = 1u;
+    EXPECT(ck_bridge_read_first_chunk_flags(&tail_overlap, &out) == CK_BRIDGE_STATUS_INVALID_ARGUMENT);
+    EXPECT(std::memcmp(&out, &expected, sizeof(out)) == 0);
+
+    struct AdjacentInOut {
+        CkBridgeFirstChunkInput input;
+        CkBridgeFirstChunkOutput output;
+    };
+    AdjacentInOut adj{};
+    adj.input.abi_version = CK_BRIDGE_ABI_VERSION;
+    adj.input.struct_size = sizeof(CkBridgeFirstChunkInput) + 8u;
+    adj.output = make_sentinel_output();
+    const CkBridgeFirstChunkOutput adj_expected = adj.output;
+    EXPECT(ck_bridge_read_first_chunk_flags(&adj.input, &adj.output) == CK_BRIDGE_STATUS_INVALID_ARGUMENT);
+    EXPECT(std::memcmp(&adj.output, &adj_expected, sizeof(adj.output)) == 0);
+
+    CkBridgeSessionHandle invalid_handle{ 0u, 0u };
+    EXPECT(ck_bridge_session_read_first_chunk_flags(invalid_handle, &bad_ver, &out) == CK_BRIDGE_STATUS_INVALID_ARGUMENT);
+    EXPECT(std::memcmp(&out, &expected, sizeof(out)) == 0);
+
+    CkBridgeSessionConfig disabled_cfg{};
+    disabled_cfg.abi_version = CK_BRIDGE_ABI_VERSION;
+    disabled_cfg.struct_size = sizeof(CkBridgeSessionConfig);
+    disabled_cfg.mode = CK_BRIDGE_MODE_DISABLED;
+    CkBridgeSessionHandle disabled_handle{};
+    EXPECT(ck_bridge_session_open(&disabled_cfg, &disabled_handle) == CK_BRIDGE_STATUS_OK);
+    EXPECT(ck_bridge_session_read_first_chunk_flags(disabled_handle, &tail_overlap, &out) == CK_BRIDGE_STATUS_INVALID_ARGUMENT);
+    EXPECT(std::memcmp(&out, &expected, sizeof(out)) == 0);
+    EXPECT(ck_bridge_session_close(disabled_handle) == CK_BRIDGE_STATUS_OK);
+
+    EXPECT(ck_bridge_session_read_first_chunk_flags(disabled_handle, &tail_overlap, &out) == CK_BRIDGE_STATUS_INVALID_ARGUMENT);
+    EXPECT(std::memcmp(&out, &expected, sizeof(out)) == 0);
+
+    CkBridgeSessionConfig consume_cfg = disabled_cfg;
+    consume_cfg.mode = CK_BRIDGE_MODE_CONSUME;
+    CkBridgeSessionHandle active_handle{};
+    EXPECT(ck_bridge_session_open(&consume_cfg, &active_handle) == CK_BRIDGE_STATUS_OK);
+    bool foreign_unchanged = false;
+    std::thread foreign_worker([&]() {
+        CkBridgeFirstChunkOutput w_out = make_sentinel_output();
+        const CkBridgeFirstChunkOutput w_expected = w_out;
+        CkBridgeFirstChunkInput w_in{};
+        w_in.abi_version = CK_BRIDGE_ABI_VERSION;
+        w_in.struct_size = sizeof(CkBridgeFirstChunkInput);
+        w_in.bytes = reinterpret_cast<const std::uint8_t*>(&w_out);
+        w_in.bytes_len = 24u;
+        const std::uint32_t st = ck_bridge_session_read_first_chunk_flags(active_handle, &w_in, &w_out);
+        foreign_unchanged = (st == CK_BRIDGE_STATUS_INVALID_ARGUMENT) && (std::memcmp(&w_out, &w_expected, sizeof(w_out)) == 0);
+    });
+    foreign_worker.join();
+    EXPECT(foreign_unchanged);
+    EXPECT(ck_bridge_session_close(active_handle) == CK_BRIDGE_STATUS_OK);
+
+    union ConfigOrHandle {
+        CkBridgeSessionConfig cfg;
+        CkBridgeSessionHandle hdl;
+    };
+    ConfigOrHandle aliased{};
+    aliased.cfg.abi_version = 0x99990000u;
+    aliased.cfg.struct_size = sizeof(CkBridgeSessionConfig);
+    aliased.cfg.mode = 77u;
+    aliased.cfg.reserved = 123u;
+    const CkBridgeSessionConfig before_cfg = aliased.cfg;
+    EXPECT(ck_bridge_session_open(&aliased.cfg, &aliased.hdl) == CK_BRIDGE_STATUS_INVALID_ARGUMENT);
+    EXPECT(std::memcmp(&aliased.cfg, &before_cfg, sizeof(before_cfg)) == 0);
+
+    struct AdjacentCfgHandle {
+        CkBridgeSessionConfig cfg;
+        CkBridgeSessionHandle hdl;
+    };
+    AdjacentCfgHandle adj_cfg{};
+    adj_cfg.cfg.abi_version = CK_BRIDGE_ABI_VERSION;
+    adj_cfg.cfg.struct_size = sizeof(CkBridgeSessionConfig) + 4u;
+    adj_cfg.cfg.mode = CK_BRIDGE_MODE_CONSUME;
+    adj_cfg.hdl.slot = 0xAAAABBBBu;
+    adj_cfg.hdl.generation = 0xCCCCDDDDu;
+    const CkBridgeSessionHandle before_hdl = adj_cfg.hdl;
+    EXPECT(ck_bridge_session_open(&adj_cfg.cfg, &adj_cfg.hdl) == CK_BRIDGE_STATUS_INVALID_ARGUMENT);
+    EXPECT(std::memcmp(&adj_cfg.hdl, &before_hdl, sizeof(before_hdl)) == 0);
+}
+
 }
 
 int main() {
@@ -420,6 +565,7 @@ int main() {
     test_abi_misuse_and_overlap_and_error_preservation();
     test_session_lifecycle_and_threads();
     test_cpp_adapter_modes_and_single_open_read();
+    test_overlap_regression_unchanged_buffers();
 
     std::printf(
         "ck-bridge MSVC host test: passed=%d failed=%d\n",

@@ -18,17 +18,19 @@ fn is_aligned<T>(ptr: *const T) -> bool {
     (ptr as usize) % align_of::<T>() == 0
 }
 
-fn ranges_overlap(start_a: usize, len_a: usize, start_b: usize, len_b: usize) -> Option<bool> {
-    let end_a = start_a.checked_add(len_a)?;
-    let end_b = start_b.checked_add(len_b)?;
+fn ranges_overlap_u128(start_a: usize, len_a: u64, start_b: usize, len_b: usize) -> bool {
     if len_a == 0 || len_b == 0 {
-        return Some(false);
+        return false;
     }
-    Some(start_a < end_b && start_b < end_a)
+    let a0 = start_a as u128;
+    let a1 = a0 + (len_a as u128);
+    let b0 = start_b as u128;
+    let b1 = b0 + (len_b as u128);
+    a0 < b1 && b0 < a1
 }
 
 #[allow(unsafe_code)]
-fn validate_output_slot(output: *mut CkBridgeFirstChunkOutput) -> Result<(), u32> {
+unsafe fn validate_output_slot(output: *mut CkBridgeFirstChunkOutput) -> Result<(), u32> {
     if output.is_null() || !is_aligned(output) {
         return Err(CK_BRIDGE_STATUS_INVALID_ARGUMENT);
     }
@@ -39,124 +41,145 @@ fn validate_output_slot(output: *mut CkBridgeFirstChunkOutput) -> Result<(), u32
     Ok(())
 }
 
-fn check_input_output_disjoint(
-    input: *const CkBridgeFirstChunkInput,
-    output: *mut CkBridgeFirstChunkOutput,
-) -> Result<(), u32> {
-    if input.is_null() {
-        return Ok(());
-    }
-    match ranges_overlap(
-        input as usize,
-        size_of::<CkBridgeFirstChunkInput>(),
-        output as usize,
-        size_of::<CkBridgeFirstChunkOutput>(),
-    ) {
-        Some(false) => Ok(()),
-        Some(true) | None => Err(CK_BRIDGE_STATUS_INVALID_ARGUMENT),
-    }
-}
-
 #[allow(unsafe_code)]
-fn write_output(output: *mut CkBridgeFirstChunkOutput, value: CkBridgeFirstChunkOutput) -> u32 {
+unsafe fn write_output(
+    output: *mut CkBridgeFirstChunkOutput,
+    value: CkBridgeFirstChunkOutput,
+) -> u32 {
     unsafe {
         output.write(value);
     }
     value.status
 }
 
+enum PreparedRead {
+    Ready(CkBridgeFirstChunkInput),
+    WritableError { status: u32, detail: u32 },
+}
+
 #[allow(unsafe_code)]
-fn read_first_chunk_flags_checked(
+unsafe fn prepare_read_request(
     input: *const CkBridgeFirstChunkInput,
     output: *mut CkBridgeFirstChunkOutput,
-) -> u32 {
-    if let Err(status) = validate_output_slot(output) {
-        return status;
-    }
-    if let Err(status) = check_input_output_disjoint(input, output) {
-        return status;
-    }
+) -> Result<PreparedRead, u32> {
+    unsafe { validate_output_slot(output) }?;
 
     if input.is_null() {
-        return write_output(
-            output,
-            CkBridgeFirstChunkOutput::with_error(
-                CK_BRIDGE_STATUS_INVALID_ARGUMENT,
-                CK_BRIDGE_DETAIL_NULL_INPUT,
-            ),
-        );
-    }
-    if !is_aligned(input) {
-        return write_output(
-            output,
-            CkBridgeFirstChunkOutput::with_error(
-                CK_BRIDGE_STATUS_INVALID_ARGUMENT,
-                CK_BRIDGE_DETAIL_MISALIGNED_POINTER,
-            ),
-        );
+        return Ok(PreparedRead::WritableError {
+            status: CK_BRIDGE_STATUS_INVALID_ARGUMENT,
+            detail: CK_BRIDGE_DETAIL_NULL_INPUT,
+        });
     }
 
+    let input_addr = input as usize;
     let output_addr = output as usize;
+    let input_len = size_of::<CkBridgeFirstChunkInput>() as u64;
     let output_len = size_of::<CkBridgeFirstChunkOutput>();
+
+    if ranges_overlap_u128(input_addr, input_len, output_addr, output_len) {
+        return Err(CK_BRIDGE_STATUS_INVALID_ARGUMENT);
+    }
+
+    if !is_aligned(input) {
+        return Ok(PreparedRead::WritableError {
+            status: CK_BRIDGE_STATUS_INVALID_ARGUMENT,
+            detail: CK_BRIDGE_DETAIL_MISALIGNED_POINTER,
+        });
+    }
+
+    let declared_in_size = unsafe { (*input).struct_size };
+    if (declared_in_size as u64) > input_len
+        && ranges_overlap_u128(input_addr, declared_in_size as u64, output_addr, output_len)
+    {
+        return Err(CK_BRIDGE_STATUS_INVALID_ARGUMENT);
+    }
+    if declared_in_size != input_len as u32 {
+        return Ok(PreparedRead::WritableError {
+            status: CK_BRIDGE_STATUS_ABI_MISMATCH,
+            detail: CK_BRIDGE_DETAIL_INPUT_SIZE_MISMATCH,
+        });
+    }
+
     let input_val = unsafe { *input };
 
-    if input_val.abi_version != CK_BRIDGE_ABI_VERSION {
-        return write_output(
-            output,
-            CkBridgeFirstChunkOutput::with_error(
-                CK_BRIDGE_STATUS_ABI_MISMATCH,
-                CK_BRIDGE_DETAIL_ABI_VERSION_MISMATCH,
-            ),
-        );
+    if !input_val.bytes.is_null()
+        && input_val.bytes_len > 0
+        && ranges_overlap_u128(
+            input_val.bytes as usize,
+            input_val.bytes_len,
+            output_addr,
+            output_len,
+        )
+    {
+        return Err(CK_BRIDGE_STATUS_INVALID_ARGUMENT);
     }
-    if input_val.struct_size != size_of::<CkBridgeFirstChunkInput>() as u32 {
-        return write_output(
-            output,
-            CkBridgeFirstChunkOutput::with_error(
-                CK_BRIDGE_STATUS_ABI_MISMATCH,
-                CK_BRIDGE_DETAIL_INPUT_SIZE_MISMATCH,
-            ),
-        );
+
+    Ok(PreparedRead::Ready(input_val))
+}
+
+#[allow(unsafe_code)]
+unsafe fn execute_validated_read(
+    input_val: CkBridgeFirstChunkInput,
+    output: *mut CkBridgeFirstChunkOutput,
+) -> u32 {
+    if input_val.abi_version != CK_BRIDGE_ABI_VERSION {
+        return unsafe {
+            write_output(
+                output,
+                CkBridgeFirstChunkOutput::with_error(
+                    CK_BRIDGE_STATUS_ABI_MISMATCH,
+                    CK_BRIDGE_DETAIL_ABI_VERSION_MISMATCH,
+                ),
+            )
+        };
     }
     if input_val.reserved != 0 {
-        return write_output(
-            output,
-            CkBridgeFirstChunkOutput::with_error(
-                CK_BRIDGE_STATUS_INVALID_ARGUMENT,
-                CK_BRIDGE_DETAIL_RESERVED_NONZERO,
-            ),
-        );
+        return unsafe {
+            write_output(
+                output,
+                CkBridgeFirstChunkOutput::with_error(
+                    CK_BRIDGE_STATUS_INVALID_ARGUMENT,
+                    CK_BRIDGE_DETAIL_RESERVED_NONZERO,
+                ),
+            )
+        };
     }
     if input_val.request_flags != 0 {
-        return write_output(
-            output,
-            CkBridgeFirstChunkOutput::with_error(
-                CK_BRIDGE_STATUS_UNSUPPORTED,
-                CK_BRIDGE_DETAIL_UNSUPPORTED_FLAGS,
-            ),
-        );
+        return unsafe {
+            write_output(
+                output,
+                CkBridgeFirstChunkOutput::with_error(
+                    CK_BRIDGE_STATUS_UNSUPPORTED,
+                    CK_BRIDGE_DETAIL_UNSUPPORTED_FLAGS,
+                ),
+            )
+        };
     }
 
     if input_val.bytes_len > isize::MAX as u64 {
-        return write_output(
-            output,
-            CkBridgeFirstChunkOutput::with_error(
-                CK_BRIDGE_STATUS_INVALID_ARGUMENT,
-                CK_BRIDGE_DETAIL_LENGTH_OVERFLOW,
-            ),
-        );
-    }
-
-    let total_len = match usize::try_from(input_val.bytes_len) {
-        Ok(len) => len,
-        Err(_) => {
-            return write_output(
+        return unsafe {
+            write_output(
                 output,
                 CkBridgeFirstChunkOutput::with_error(
                     CK_BRIDGE_STATUS_INVALID_ARGUMENT,
                     CK_BRIDGE_DETAIL_LENGTH_OVERFLOW,
                 ),
-            );
+            )
+        };
+    }
+
+    let total_len = match usize::try_from(input_val.bytes_len) {
+        Ok(len) => len,
+        Err(_) => {
+            return unsafe {
+                write_output(
+                    output,
+                    CkBridgeFirstChunkOutput::with_error(
+                        CK_BRIDGE_STATUS_INVALID_ARGUMENT,
+                        CK_BRIDGE_DETAIL_LENGTH_OVERFLOW,
+                    ),
+                )
+            };
         }
     };
 
@@ -164,51 +187,54 @@ fn read_first_chunk_flags_checked(
         &[]
     } else {
         if input_val.bytes.is_null() {
-            return write_output(
-                output,
-                CkBridgeFirstChunkOutput::with_error(
-                    CK_BRIDGE_STATUS_INVALID_ARGUMENT,
-                    CK_BRIDGE_DETAIL_NULL_BYTES_WITH_NONZERO_LEN,
-                ),
-            );
+            return unsafe {
+                write_output(
+                    output,
+                    CkBridgeFirstChunkOutput::with_error(
+                        CK_BRIDGE_STATUS_INVALID_ARGUMENT,
+                        CK_BRIDGE_DETAIL_NULL_BYTES_WITH_NONZERO_LEN,
+                    ),
+                )
+            };
         }
         let bytes_addr = input_val.bytes as usize;
-        match ranges_overlap(bytes_addr, total_len, output_addr, output_len) {
-            Some(false) => {}
-            Some(true) => return CK_BRIDGE_STATUS_INVALID_ARGUMENT,
-            None => {
-                return write_output(
+        if bytes_addr.checked_add(total_len).is_none() {
+            return unsafe {
+                write_output(
                     output,
                     CkBridgeFirstChunkOutput::with_error(
                         CK_BRIDGE_STATUS_INVALID_ARGUMENT,
                         CK_BRIDGE_DETAIL_LENGTH_OVERFLOW,
                     ),
-                );
-            }
+                )
+            };
         }
         let read_len = total_len.min(CK_BRIDGE_FIRST_CHUNK_SIZE as usize);
         unsafe { slice::from_raw_parts(input_val.bytes, read_len) }
     };
 
     let result = extract_first_chunk_flags(chunk_slice);
-    write_output(output, result)
+    unsafe { write_output(output, result) }
 }
 
-pub fn run_catching_output<F>(output: *mut CkBridgeFirstChunkOutput, f: F) -> u32
+#[allow(unsafe_code)]
+pub unsafe fn run_catching_output<F>(output: *mut CkBridgeFirstChunkOutput, f: F) -> u32
 where
     F: FnOnce() -> u32,
 {
     match catch_unwind(AssertUnwindSafe(f)) {
         Ok(status) => status,
         Err(_) => {
-            if validate_output_slot(output).is_ok() {
-                write_output(
-                    output,
-                    CkBridgeFirstChunkOutput::with_error(
-                        CK_BRIDGE_STATUS_FAULT,
-                        CK_BRIDGE_DETAIL_PANIC_CAUGHT,
-                    ),
-                )
+            if unsafe { validate_output_slot(output) }.is_ok() {
+                unsafe {
+                    write_output(
+                        output,
+                        CkBridgeFirstChunkOutput::with_error(
+                            CK_BRIDGE_STATUS_FAULT,
+                            CK_BRIDGE_DETAIL_PANIC_CAUGHT,
+                        ),
+                    )
+                }
             } else {
                 CK_BRIDGE_STATUS_FAULT
             }
@@ -218,7 +244,7 @@ where
 
 #[allow(unsafe_code)]
 #[no_mangle]
-pub extern "C" fn ck_bridge_query_abi(out_info: *mut CkBridgeAbiInfo) -> u32 {
+pub unsafe extern "C" fn ck_bridge_query_abi(out_info: *mut CkBridgeAbiInfo) -> u32 {
     match catch_unwind(AssertUnwindSafe(|| {
         if out_info.is_null() || !is_aligned(out_info) {
             return CK_BRIDGE_STATUS_INVALID_ARGUMENT;
@@ -239,16 +265,31 @@ pub extern "C" fn ck_bridge_query_abi(out_info: *mut CkBridgeAbiInfo) -> u32 {
 
 #[allow(unsafe_code)]
 #[no_mangle]
-pub extern "C" fn ck_bridge_read_first_chunk_flags(
+pub unsafe extern "C" fn ck_bridge_read_first_chunk_flags(
     input: *const CkBridgeFirstChunkInput,
     output: *mut CkBridgeFirstChunkOutput,
 ) -> u32 {
-    run_catching_output(output, || read_first_chunk_flags_checked(input, output))
+    let prepared = match catch_unwind(AssertUnwindSafe(|| unsafe {
+        prepare_read_request(input, output)
+    })) {
+        Ok(Ok(req)) => req,
+        Ok(Err(status)) => return status,
+        Err(_) => return CK_BRIDGE_STATUS_FAULT,
+    };
+
+    unsafe {
+        run_catching_output(output, || match prepared {
+            PreparedRead::WritableError { status, detail } => {
+                write_output(output, CkBridgeFirstChunkOutput::with_error(status, detail))
+            }
+            PreparedRead::Ready(input_val) => execute_validated_read(input_val, output),
+        })
+    }
 }
 
 #[allow(unsafe_code)]
 #[no_mangle]
-pub extern "C" fn ck_bridge_session_open(
+pub unsafe extern "C" fn ck_bridge_session_open(
     config: *const CkBridgeSessionConfig,
     out_handle: *mut CkBridgeSessionHandle,
 ) -> u32 {
@@ -256,21 +297,41 @@ pub extern "C" fn ck_bridge_session_open(
         if out_handle.is_null() || !is_aligned(out_handle) {
             return CK_BRIDGE_STATUS_INVALID_ARGUMENT;
         }
-        if config.is_null() || !is_aligned(config) {
+        if config.is_null() {
             unsafe {
                 out_handle.write(CkBridgeSessionHandle::invalid());
             }
             return CK_BRIDGE_STATUS_INVALID_ARGUMENT;
         }
-        match ranges_overlap(
-            config as usize,
-            size_of::<CkBridgeSessionConfig>(),
-            out_handle as usize,
-            size_of::<CkBridgeSessionHandle>(),
-        ) {
-            Some(false) => {}
-            Some(true) | None => return CK_BRIDGE_STATUS_INVALID_ARGUMENT,
+
+        let cfg_addr = config as usize;
+        let out_addr = out_handle as usize;
+        let cfg_len = size_of::<CkBridgeSessionConfig>() as u64;
+        let out_len = size_of::<CkBridgeSessionHandle>();
+
+        if ranges_overlap_u128(cfg_addr, cfg_len, out_addr, out_len) {
+            return CK_BRIDGE_STATUS_INVALID_ARGUMENT;
         }
+        if !is_aligned(config) {
+            unsafe {
+                out_handle.write(CkBridgeSessionHandle::invalid());
+            }
+            return CK_BRIDGE_STATUS_INVALID_ARGUMENT;
+        }
+
+        let declared_cfg_size = unsafe { (*config).struct_size };
+        if (declared_cfg_size as u64) > cfg_len
+            && ranges_overlap_u128(cfg_addr, declared_cfg_size as u64, out_addr, out_len)
+        {
+            return CK_BRIDGE_STATUS_INVALID_ARGUMENT;
+        }
+        if declared_cfg_size != cfg_len as u32 {
+            unsafe {
+                out_handle.write(CkBridgeSessionHandle::invalid());
+            }
+            return CK_BRIDGE_STATUS_ABI_MISMATCH;
+        }
+
         let cfg = unsafe { *config };
         match global_sessions().open(cfg) {
             Ok(handle) => {
@@ -294,29 +355,38 @@ pub extern "C" fn ck_bridge_session_open(
 
 #[allow(unsafe_code)]
 #[no_mangle]
-pub extern "C" fn ck_bridge_session_read_first_chunk_flags(
+pub unsafe extern "C" fn ck_bridge_session_read_first_chunk_flags(
     handle: CkBridgeSessionHandle,
     input: *const CkBridgeFirstChunkInput,
     output: *mut CkBridgeFirstChunkOutput,
 ) -> u32 {
-    run_catching_output(output, || {
-        if let Err(status) = validate_output_slot(output) {
-            return status;
-        }
-        if let Err(status) = check_input_output_disjoint(input, output) {
-            return status;
-        }
-        let _lease = match global_sessions().enter_call(handle) {
-            Ok(lease) => lease,
-            Err(err) => {
-                return write_output(
-                    output,
-                    CkBridgeFirstChunkOutput::with_error(err.status, err.detail),
-                );
+    let prepared = match catch_unwind(AssertUnwindSafe(|| unsafe {
+        prepare_read_request(input, output)
+    })) {
+        Ok(Ok(req)) => req,
+        Ok(Err(status)) => return status,
+        Err(_) => return CK_BRIDGE_STATUS_FAULT,
+    };
+
+    unsafe {
+        run_catching_output(output, || {
+            let _lease = match global_sessions().enter_call(handle) {
+                Ok(lease) => lease,
+                Err(err) => {
+                    return write_output(
+                        output,
+                        CkBridgeFirstChunkOutput::with_error(err.status, err.detail),
+                    );
+                }
+            };
+            match prepared {
+                PreparedRead::WritableError { status, detail } => {
+                    write_output(output, CkBridgeFirstChunkOutput::with_error(status, detail))
+                }
+                PreparedRead::Ready(input_val) => execute_validated_read(input_val, output),
             }
-        };
-        read_first_chunk_flags_checked(input, output)
-    })
+        })
+    }
 }
 
 #[allow(unsafe_code)]

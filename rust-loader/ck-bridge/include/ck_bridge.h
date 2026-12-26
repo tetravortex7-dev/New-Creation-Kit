@@ -112,6 +112,19 @@ typedef struct CkBridgeSessionHandle {
     uint32_t generation;
 } CkBridgeSessionHandle;
 
+/*
+ * ABI safety preconditions (see CONTRACT.md for full specification):
+ * - Validity & alignment: every non-null struct pointer must point to caller-owned
+ *   memory valid for at least struct_size bytes and aligned to its C alignof.
+ *   Pre-initialize out_info->struct_size / output->struct_size before calling.
+ * - Lifetime & exclusivity: input pointers and input->bytes[0..min(bytes_len, 24)]
+ *   must remain immutable for the synchronous call; output pointers must have
+ *   exclusive write access for the call. Rust retains no caller pointers.
+ * - Non-aliasing / overlap: output must not overlap input or input->bytes, and
+ *   out_handle must not overlap config. Any detected overlap returns
+ *   CK_BRIDGE_STATUS_INVALID_ARGUMENT without modifying output / out_handle.
+ * - Ownership: zero cross-boundary allocation or free; sessions are thread-bound.
+ */
 uint32_t ck_bridge_query_abi(CkBridgeAbiInfo* out_info);
 uint32_t ck_bridge_read_first_chunk_flags(
     const CkBridgeFirstChunkInput* input,

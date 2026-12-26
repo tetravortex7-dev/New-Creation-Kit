@@ -55,11 +55,37 @@ ABI version: `CK_BRIDGE_ABI_VERSION = 0x0001_0000` (major `1`, minor `0`). All s
 
 ## Pointer, Overlap, Ownership, and Error-State Rules
 
-1. **Caller initialization**: Before calling `ck_bridge_query_abi`, caller sets `out_info->struct_size = sizeof(CkBridgeAbiInfo)`. Before calling `ck_bridge_*read_first_chunk_flags`, caller sets `output->struct_size = sizeof(CkBridgeFirstChunkOutput)`.
-2. **Pre-write safety**: If `output` is null, misaligned, has a wrong `struct_size`, or overlaps `[input, input + sizeof(CkBridgeFirstChunkInput))` or `[bytes, bytes + bytes_len)`, Rust returns the error status immediately **without writing to `output`** (preventing out-of-bounds writes or input clobbering).
-3. **Deterministic error output**: For all other errors (null `input`, version/size mismatch, non-zero `reserved`, unsupported `request_flags`, null `bytes` with nonzero length, length overflow, short chunk `< 24`, invalid/disabled/foreign/re-entrant session handle, caught panic), Rust writes a deterministic `CkBridgeFirstChunkOutput` with `abi_version = CK_BRIDGE_ABI_VERSION`, `struct_size = 40`, exact `status` and `detail`, and all flag/tag/count fields zeroed (`raw_flags = 0`).
-4. **Input lifetime**: Caller guarantees `input` and `input->bytes[0..min(bytes_len, 24)]` remain valid and immutable for the synchronous duration of the call. Rust never retains any caller pointer after returning.
-5. **Session ownership**: Each opened session binds to the creating OS thread (`ThreadId`), enforces single-threaded non-reentrant access via an active call lease guard (`Drop`-safe), rejects double close and stale generations, and permanently retires a slot if `generation == u32::MAX`.
+### Rust FFI Safety Signatures
+
+All pointer-taking exported entry points are marked `pub unsafe extern "C" fn` (identical C ABI; explicit Rust safety boundary):
+
+- `pub unsafe extern "C" fn ck_bridge_query_abi(out_info: *mut CkBridgeAbiInfo) -> u32`
+- `pub unsafe extern "C" fn ck_bridge_read_first_chunk_flags(input: *const CkBridgeFirstChunkInput, output: *mut CkBridgeFirstChunkOutput) -> u32`
+- `pub unsafe extern "C" fn ck_bridge_session_open(config: *const CkBridgeSessionConfig, out_handle: *mut CkBridgeSessionHandle) -> u32`
+- `pub unsafe extern "C" fn ck_bridge_session_read_first_chunk_flags(handle: CkBridgeSessionHandle, input: *const CkBridgeFirstChunkInput, output: *mut CkBridgeFirstChunkOutput) -> u32`
+- `pub extern "C" fn ck_bridge_session_close(handle: CkBridgeSessionHandle) -> u32` (takes by-value handle only, no pointers)
+- `pub unsafe fn run_catching_output<F>(output: *mut CkBridgeFirstChunkOutput, f: F) -> u32` (internal/test panic-catch helper; requires `output` to be either null/misaligned/wrong-sized or an exclusively writable, non-overlapping `CkBridgeFirstChunkOutput` slot)
+
+### Caller Safety Preconditions (Validity, Alignment, Lifetime, Aliasing, Exclusivity)
+
+1. **Validity & initialization**:
+   - Every non-null `out_info` / `output` / `out_handle` pointer must point to writable caller-owned memory valid for at least its `sizeof` (`32` / `40` / `8` bytes). Before calling `ck_bridge_query_abi`, caller must initialize `out_info->struct_size = sizeof(CkBridgeAbiInfo)`. Before calling `ck_bridge_*read_first_chunk_flags`, caller must initialize `output->struct_size = sizeof(CkBridgeFirstChunkOutput)`.
+   - Every non-null `input` / `config` pointer must point to readable, initialized caller-owned memory valid for at least `struct_size` bytes (`32` / `16` bytes for ABI v1.0).
+   - When `input->bytes_len > 0` and `input->bytes != NULL`, `input->bytes` must point to at least `min(bytes_len, 24)` initialized readable bytes.
+2. **Alignment**:
+   - Struct pointers must satisfy their natural C `alignof` (`4` for `CkBridgeAbiInfo`, `CkBridgeFirstChunkOutput`, `CkBridgeSessionConfig`, `CkBridgeSessionHandle`; `8` for `CkBridgeFirstChunkInput`). Misaligned pointers are rejected defensively (`CK_BRIDGE_STATUS_INVALID_ARGUMENT`) without dereferencing.
+3. **Lifetime & exclusivity**:
+   - All input structs and `input->bytes[0..min(bytes_len, 24)]` must remain valid and immutable for the entire synchronous duration of the call (no concurrent mutation from another thread).
+   - Output structs (`out_info`, `output`, `out_handle`) must be exclusively accessible (no concurrent read or write from another thread) for the duration of the call.
+   - Rust never retains any caller pointer after returning.
+4. **Consolidated pre-write overlap & non-aliasing guarantee**:
+   - Before **any** write to `output` (including ABI-version/reserved/request_flags error writes, session invalid/disabled/foreign/re-entrant error writes, and `catch_unwind` panic-output writes), `prepare_read_request` checks `output` non-null/alignment/`struct_size`, disjointness of `[input, input + max(sizeof(CkBridgeFirstChunkInput), input->struct_size))` from `output`, and (when `input->struct_size == 32`, `input->bytes != NULL`, `input->bytes_len > 0`) `u128`-checked disjointness of `[input->bytes, input->bytes + input->bytes_len)` from `output`.
+   - Likewise, `ck_bridge_session_open` checks `out_handle` non-null/alignment and disjointness of `[config, config + max(sizeof(CkBridgeSessionConfig), config->struct_size))` from `out_handle` before **any** write to `out_handle` (including misaligned or invalid config writes).
+   - If any aliasing/overlap is detected, the function returns `CK_BRIDGE_STATUS_INVALID_ARGUMENT` immediately and leaves `output` / `out_handle` byte-for-byte **unchanged**.
+5. **Deterministic error output (non-overlapping paths)**:
+   - Once `output` is proven valid, aligned, exact size 40, and disjoint from all inputs, every subsequent failure (null/misaligned `input`, version/size mismatch, non-zero `reserved`, unsupported `request_flags`, null `bytes` with nonzero length, length overflow, short chunk `< 24`, invalid/disabled/foreign/re-entrant session handle, or caught panic) writes a deterministic `CkBridgeFirstChunkOutput` with `abi_version = CK_BRIDGE_ABI_VERSION`, `struct_size = 40`, exact `status` and `detail`, and all flag/tag/count fields zeroed (`raw_flags = 0`).
+6. **Session ownership**:
+   - Each opened session binds to the creating OS thread (`ThreadId`), enforces single-threaded non-reentrant access via an active call lease guard (`Drop`-safe), rejects double close and stale generations, and permanently retires a slot if `generation == u32::MAX`.
 
 ## Narrow Flags Contract Parity with `TESFile::GetTypeFile`
 
