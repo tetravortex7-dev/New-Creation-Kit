@@ -93,6 +93,51 @@ impl RecordDecoder {
         self.retained_original.release();
     }
 
+    fn prepare_buffers(
+        &mut self,
+        output_len: u64,
+        retained_len: u64,
+        offset: u64,
+        binding: &RecordBinding,
+    ) -> Result<(), DecodeError> {
+        let output_cap = self.effective_buffer_cap();
+        let retain_cap = self
+            .limits
+            .max_compressed_stream_bytes
+            .saturating_add(COMPRESSED_PREFIX_SIZE);
+        let prepare = |decoder: &mut Self| {
+            decoder
+                .output
+                .prepare(output_len, output_cap, offset, binding)?;
+            if retained_len != 0 {
+                decoder.retained_original.prepare(
+                    retained_len,
+                    retain_cap,
+                    binding.payload_span.offset,
+                    binding,
+                )?;
+            }
+            Ok(())
+        };
+        match prepare(self) {
+            Err(DecodeError {
+                kind: DecodeErrorKind::Source(ck_io::SourceError::BudgetExceeded { .. }),
+                ..
+            }) if self.output.capacity() as u64 > output_len
+                || self.retained_original.capacity() as u64 > retained_len =>
+            {
+                if self.output.capacity() as u64 > output_len {
+                    self.output.release();
+                }
+                if self.retained_original.capacity() as u64 > retained_len {
+                    self.retained_original.release();
+                }
+                prepare(self)
+            }
+            result => result,
+        }
+    }
+
     pub fn decode_from_memory_source<'a>(
         &'a mut self,
         source: &'a MemorySource,
@@ -339,9 +384,7 @@ impl RecordDecoder {
         cancel: Option<&CancelToken>,
     ) -> Result<DecodedRecordView<'a>, DecodeError> {
         let len_u64 = binding.payload_span.len;
-        let cap_limit = self.effective_buffer_cap();
-        self.output
-            .prepare(len_u64, cap_limit, binding.payload_span.offset, &binding)?;
+        self.prepare_buffers(len_u64, 0, binding.payload_span.offset, &binding)?;
         let len_usize = len_u64 as usize;
         if let Err(err) = read_exact_at(
             source,
@@ -398,9 +441,7 @@ impl RecordDecoder {
         self.check_compressed_limits(&binding, env, stream_len)?;
 
         let expected_u64 = env.declared_uncompressed_size as u64;
-        let cap_limit = self.effective_buffer_cap();
-        self.output
-            .prepare(expected_u64, cap_limit, env.stream_span.offset, &binding)?;
+        self.prepare_buffers(expected_u64, 0, env.stream_span.offset, &binding)?;
         let expected_usize = expected_u64 as usize;
 
         let outcome = match self.zlib.inflate_slice(
@@ -486,24 +527,17 @@ impl RecordDecoder {
         self.check_compressed_limits(&binding, env, stream_len)?;
 
         let expected_u64 = env.declared_uncompressed_size as u64;
-        let cap_limit = self.effective_buffer_cap();
-        self.output
-            .prepare(expected_u64, cap_limit, env.stream_span.offset, &binding)?;
+        let retain = self.limits.retain_streamed_compressed_original;
+        self.prepare_buffers(
+            expected_u64,
+            if retain { binding.payload_span.len } else { 0 },
+            env.stream_span.offset,
+            &binding,
+        )?;
         let expected_usize = expected_u64 as usize;
 
-        let retain = self.limits.retain_streamed_compressed_original;
         let retained_total = binding.payload_span.len as usize;
         if retain {
-            let retain_cap = self
-                .limits
-                .max_compressed_stream_bytes
-                .saturating_add(COMPRESSED_PREFIX_SIZE);
-            self.retained_original.prepare(
-                binding.payload_span.len,
-                retain_cap,
-                binding.payload_span.offset,
-                &binding,
-            )?;
             self.retained_original.as_mut_slice(retained_total)[..4].copy_from_slice(&prefix_bytes);
         }
 

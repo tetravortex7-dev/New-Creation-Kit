@@ -222,7 +222,7 @@ fn cancellation_including_final_read_and_pre_callback_and_stale_source_fail_clos
 
     let mid_cancel = CancelToken::new();
     let cancel_src = ControlledSource::new_strong(plugin_c.clone(), 601, 16)
-        .with_cancel_after_reads(5, mid_cancel.clone());
+        .with_cancel_after_reads(6, mid_cancel.clone());
     let env_cancel = VerifiedRecordEnvelope::from_source(&cancel_src, &parsed_c[1], None).unwrap();
     let mut dec_mid = RecordDecoder::new(DecodeLimits {
         stream_chunk_bytes: 16,
@@ -234,6 +234,7 @@ fn cancellation_including_final_read_and_pre_callback_and_stale_source_fail_clos
         .decode_from_source(&cancel_src, &mut win, &env_cancel, Some(&mid_cancel))
         .unwrap_err();
     assert_eq!(err_mid.category, DecodeErrorCategory::Cancelled);
+    assert!(matches!(err_mid.kind, DecodeErrorKind::Cancelled { consumed } if consumed > 0));
 
     let ok_after = dec_mid
         .decode_from_memory_source(&mem, &env_mem, None)

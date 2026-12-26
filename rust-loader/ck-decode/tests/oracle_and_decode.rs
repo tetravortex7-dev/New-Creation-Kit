@@ -1,7 +1,5 @@
 mod common;
 
-use std::io::Read;
-
 use ck_decode::{
     walk_and_decode_source, walk_and_decode_source_for_publication, DecodeErrorCategory,
     DecodeErrorKind, DecodeLimits, DecodedPayloadKind, DecodedSubrecordLayout, OriginalPayload,
@@ -17,14 +15,10 @@ use common::{
     make_sample_subrecord_body, make_subrecord, wrap_records_in_plugin, ControlledSource,
     TempFileGuard,
 };
-use flate2::read::ZlibDecoder as OracleZlibDecoder;
 use flate2::Compression;
 
 fn oracle_inflate(stream: &[u8]) -> Vec<u8> {
-    let mut dec = OracleZlibDecoder::new(stream);
-    let mut out = Vec::new();
-    dec.read_to_end(&mut out).unwrap();
-    out
+    miniz_oxide::inflate::decompress_to_vec_zlib(stream).unwrap()
 }
 
 #[test]
@@ -77,6 +71,11 @@ fn raw_rfc1950_byte_oracle_empty_stored_and_fixed_huffman() {
         Some(&hello_stored[..])
     );
     assert_eq!(v1.reconstruct_held_original(1024).unwrap(), r1);
+    assert_eq!(
+        v1.reconstruct_original_from_memory_source(&mem, 1024)
+            .unwrap(),
+        r1
+    );
 
     let v2 = decoder.decode_from_memory_source(&mem, &e2, None).unwrap();
     assert_eq!(v2.body(), b"hello");
@@ -86,6 +85,11 @@ fn raw_rfc1950_byte_oracle_empty_stored_and_fixed_huffman() {
         Some(&hello_fixed[..])
     );
     assert_eq!(v2.reconstruct_held_original(1024).unwrap(), r2);
+    assert_eq!(
+        v2.reconstruct_original_from_memory_source(&mem, 1024)
+            .unwrap(),
+        r2
+    );
 }
 
 #[test]
@@ -113,6 +117,12 @@ fn uncompressed_zero_copy_borrow_slice_and_window_proof() {
     );
     assert_eq!(v_empty.stats().decoder_output_capacity, 0);
     assert_eq!(v_empty.reconstruct_held_original(1024).unwrap(), r_empty);
+    assert_eq!(
+        v_empty
+            .reconstruct_original_from_memory_source(&mem, 1024)
+            .unwrap(),
+        r_empty
+    );
     assert_eq!(decoder.output_capacity(), 0);
 
     let expected_slice_ptr = mem.as_slice()[records[2].payload_span.offset as usize..].as_ptr();
@@ -132,6 +142,12 @@ fn uncompressed_zero_copy_borrow_slice_and_window_proof() {
     );
     assert_eq!(v_slice.stats().decoder_output_capacity, 0);
     assert_eq!(v_slice.reconstruct_held_original(4096).unwrap(), r_full);
+    assert_eq!(
+        v_slice
+            .reconstruct_original_from_memory_source(&mem, 4096)
+            .unwrap(),
+        r_full
+    );
     assert_eq!(decoder.output_capacity(), 0);
 
     let mut window = ReadWindow::new(4096, &WindowBudget::default_autonomous()).unwrap();
@@ -141,6 +157,7 @@ fn uncompressed_zero_copy_borrow_slice_and_window_proof() {
     assert!(v_win.is_zero_copy());
     assert_eq!(v_win.body(), body_nonempty.as_slice());
     assert_eq!(v_win.stats().decoder_output_capacity, 0);
+    assert_eq!(v_win.reconstruct_held_original(4096).unwrap(), r_full);
     let win_body_ptr = v_win.body().as_ptr();
     assert_eq!(
         v_win
@@ -190,6 +207,12 @@ fn compressed_levels_cross_oracle_and_exact_original_reconstruction() {
         assert_eq!(subs[2].tag.0, *b"BIGN");
         assert_eq!(subs[2].data_span.len, 70_000);
 
+        assert_eq!(
+            &view
+                .reconstruct_original_from_memory_source(&mem, 256 * 1024)
+                .unwrap(),
+            expected_raw_rec
+        );
         let stream_bytes = view.original().borrowed_compressed_stream().unwrap();
         assert_eq!(oracle_inflate(stream_bytes), big_body);
 
@@ -477,6 +500,10 @@ fn decoder_reuses_buffer_and_tracks_single_dynamic_lease_and_working_memory() {
             tracker.in_use_bytes(),
             ZLIB_DECODER_WORKING_BYTES + cap1 as u64
         );
+        assert_eq!(
+            decoder.leased_bytes(),
+            ZLIB_DECODER_WORKING_BYTES + cap1 as u64
+        );
 
         let v2 = decoder
             .decode_from_memory_source(&mem, &e_med, None)
@@ -486,6 +513,10 @@ fn decoder_reuses_buffer_and_tracks_single_dynamic_lease_and_working_memory() {
         assert!(cap2 >= med_body.len());
         assert_eq!(
             tracker.in_use_bytes(),
+            ZLIB_DECODER_WORKING_BYTES + cap2 as u64
+        );
+        assert_eq!(
+            decoder.leased_bytes(),
             ZLIB_DECODER_WORKING_BYTES + cap2 as u64
         );
 
@@ -499,6 +530,10 @@ fn decoder_reuses_buffer_and_tracks_single_dynamic_lease_and_working_memory() {
             tracker.in_use_bytes(),
             ZLIB_DECODER_WORKING_BYTES + cap3 as u64
         );
+        assert_eq!(
+            decoder.leased_bytes(),
+            ZLIB_DECODER_WORKING_BYTES + cap3 as u64
+        );
 
         let v4 = decoder
             .decode_from_memory_source(&mem, &e_small, None)
@@ -507,6 +542,10 @@ fn decoder_reuses_buffer_and_tracks_single_dynamic_lease_and_working_memory() {
         assert_eq!(decoder.output_capacity(), cap3);
         assert_eq!(
             tracker.in_use_bytes(),
+            ZLIB_DECODER_WORKING_BYTES + cap3 as u64
+        );
+        assert_eq!(
+            decoder.leased_bytes(),
             ZLIB_DECODER_WORKING_BYTES + cap3 as u64
         );
 
@@ -557,4 +596,66 @@ fn subrecord_policy_distinguishes_opaque_from_zlib_error() {
         err.kind,
         DecodeErrorKind::SubrecordValidationFailed(_)
     ));
+}
+
+#[test]
+fn budget_reuses_only_capacity_that_fits_next_record() {
+    let large_body = vec![b'A'; 60 * 1024];
+    let medium_body = vec![b'B'; 30 * 1024];
+    let excessive = vec![b'C'; 35 * 1024];
+    let recs = [
+        make_compressed_record(b"MISC", 1, &large_body, Compression::best()),
+        make_compressed_record(b"MISC", 2, &medium_body, Compression::none()),
+        make_compressed_record(b"MISC", 3, &excessive, Compression::none()),
+    ];
+    let plugin = wrap_records_in_plugin(&recs);
+    let parsed = extract_records(&plugin);
+    let source = ControlledSource::new_strong(plugin, 6700, 4096);
+    let envs: Vec<_> = parsed[1..]
+        .iter()
+        .map(|e| VerifiedRecordEnvelope::from_source(&source, e, None).unwrap())
+        .collect();
+    let tracker = WindowBudgetTracker::new(ZLIB_DECODER_WORKING_BYTES + 64 * 1024 + 13);
+    let other = tracker.try_reserve(13).unwrap();
+    let limits = DecodeLimits {
+        retain_streamed_compressed_original: true,
+        ..DecodeLimits::load_lab_default()
+    };
+    for order in [[0, 1], [1, 0]] {
+        let mut decoder = RecordDecoder::with_budget_tracker(limits, tracker.clone()).unwrap();
+        let mut window = ReadWindow::new(1, &WindowBudget::default_autonomous()).unwrap();
+        for i in order {
+            let v = decoder
+                .decode_from_source(&source, &mut window, &envs[i], None)
+                .unwrap();
+            assert_eq!(v.body(), [&large_body, &medium_body][i]);
+            assert_eq!(v.reconstruct_held_original(65536).unwrap(), recs[i]);
+            assert_eq!(tracker.in_use_bytes(), decoder.leased_bytes() + 13);
+            assert!(tracker.in_use_bytes() <= tracker.limit_bytes());
+        }
+        let err = decoder
+            .decode_from_source(&source, &mut window, &envs[2], None)
+            .unwrap_err();
+        assert!(matches!(
+            err.kind,
+            DecodeErrorKind::Source(SourceError::BudgetExceeded { .. })
+        ));
+        let i = order[0];
+        assert_eq!(
+            decoder
+                .decode_from_source(&source, &mut window, &envs[i], None)
+                .unwrap()
+                .body(),
+            [&large_body, &medium_body][i]
+        );
+        if i == 0 {
+            decoder.release_output_buffer();
+            assert_eq!(decoder.leased_bytes(), ZLIB_DECODER_WORKING_BYTES);
+            assert_eq!(tracker.in_use_bytes(), ZLIB_DECODER_WORKING_BYTES + 13);
+        }
+        drop(decoder);
+        assert_eq!(tracker.in_use_bytes(), 13);
+    }
+    drop(other);
+    assert_eq!(tracker.in_use_bytes(), 0);
 }

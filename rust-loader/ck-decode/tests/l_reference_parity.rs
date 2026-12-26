@@ -209,7 +209,7 @@ fn reference_sequential_decode(
 }
 
 #[test]
-fn w1_descriptors_order_tes4_and_exact_bytes_match_l_sequential_reference() {
+fn w1_descriptors_order_tes4_and_exact_bytes_match_source_model() {
     let (plugin, expected_items, fixture_digest) = build_l_parity_fixture();
     let ref_digest = reference_sequential_decode(&plugin, &expected_items);
     assert_eq!(ref_digest.record_count, fixture_digest.record_count);
@@ -308,7 +308,7 @@ fn w1_descriptors_order_tes4_and_exact_bytes_match_l_sequential_reference() {
 }
 
 #[test]
-fn l_zlib_runtime_error_status_mapping_parity() {
+fn rust_errors_follow_l_source_contract() {
     let raw = b"ZlibRuntimeParityPayload0123456789";
     let comp = zlib_compress_level(raw, Compression::default());
 
@@ -369,4 +369,52 @@ fn l_zlib_runtime_error_status_mapping_parity() {
 
     let e5 = VerifiedRecordEnvelope::from_memory_source(&mem, &parsed[5]).unwrap();
     assert!(dec.decode_from_memory_source(&mem, &e5, None).is_err());
+}
+
+#[test]
+fn w1_matches_native_l_descriptors_and_every_payload_byte() {
+    use std::fmt::Write;
+    let bytes = include_bytes!("fixtures/l-w1/plugin.bin");
+    let source = MemorySource::from_vec(bytes.to_vec(), SourceGeneration::new(911));
+    let mut window = ReadWindow::new(48, &WindowBudget::default_autonomous()).unwrap();
+    let mut decoder = RecordDecoder::new(DecodeLimits::strict_subrecords()).unwrap();
+    let mut actual = String::new();
+    walk_and_decode_source(
+        &source,
+        &mut window,
+        &mut decoder,
+        Limits::load_lab_default(),
+        SubrecordPolicy::Deferred,
+        None,
+        |v| {
+            let b = v.binding();
+            write!(
+                actual,
+                "{} {} {} {} {} {} {} {} {}:",
+                b.record_seq,
+                b.header_span.offset,
+                b.payload_span.offset,
+                b.header.record_type.to_u32_le(),
+                b.header.form_id,
+                b.header.flags,
+                b.header.data_size,
+                b.compressed_envelope
+                    .map_or(b.header.data_size, |e| e.declared_uncompressed_size),
+                u8::from(b.is_compressed())
+            )
+            .unwrap();
+            for byte in v.body() {
+                write!(actual, "{byte:02x}").unwrap();
+            }
+            actual.push('\n');
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        actual.lines().collect::<Vec<_>>(),
+        include_str!("fixtures/l-w1/expected.txt")
+            .lines()
+            .collect::<Vec<_>>()
+    );
 }
