@@ -3,9 +3,9 @@ use std::sync::Arc;
 
 use ck_io::{
     compare_snapshots, read_exact_at, validate_for_publication, validate_path_against_identity,
-    ByteSource, CancelToken, FileObjectIdentity, FileSource, ImmutabilityGuarantee, PalErrorKind,
-    ShareMode, SourceError, SourceGeneration, SourceGenerationCounter, SourceIdentity,
-    SourceInstanceId,
+    ByteSource, CancelToken, FileObjectIdentity, FileSource, ImmutabilityGuarantee, PalError,
+    PalErrorKind, ShareMode, SourceError, SourceGeneration, SourceGenerationCounter,
+    SourceIdentity, SourceInstanceId,
 };
 
 use crate::ba2_types::{Ba2FormatType, Ba2VerificationStatus, Ba2Version};
@@ -187,13 +187,18 @@ impl LooseDirectoryRoot {
         let len = file_source.len();
         let identity = file_source.identity().clone();
         let file_identity = file_source.file_identity().clone();
+        let exact_match = if path.policy() == PathPolicyVersion::ExactAsciiBackslashV1 {
+            Some(Self::check_exact_disk_path_case(&full_path, path))
+        } else {
+            None
+        };
         file_source.close();
         let immutability = file_source.guarantee();
 
-        if path.policy() == PathPolicyVersion::ExactAsciiBackslashV1
-            && !disk_path_matches_exact_segments(&full_path, path)
-        {
-            return Ok(None);
+        if let Some(res) = exact_match {
+            if !res? {
+                return Ok(None);
+            }
         }
 
         let range = VerifiedByteRange {
@@ -221,6 +226,27 @@ impl LooseDirectoryRoot {
     ) -> Result<(), ResourceError> {
         let _ = validate_path_against_identity(expected, fs_path)?;
         Ok(())
+    }
+
+    pub fn check_exact_disk_path_case(
+        full_path: &Path,
+        expected: &ResourcePath,
+    ) -> Result<bool, ResourceError> {
+        let canonical = std::fs::canonicalize(full_path)
+            .map_err(|err| ResourceError::from(SourceError::Pal(PalError::from_io_error(&err))))?;
+        let expected_segments: Vec<&str> = expected.canonical().split('\\').collect();
+        let mut actual_segments = Vec::with_capacity(expected_segments.len());
+        for comp in canonical.components().rev().take(expected_segments.len()) {
+            match comp.as_os_str().to_str() {
+                Some(s) => actual_segments.push(s),
+                None => return Ok(false),
+            }
+        }
+        if actual_segments.len() != expected_segments.len() {
+            return Ok(false);
+        }
+        actual_segments.reverse();
+        Ok(actual_segments == expected_segments)
     }
 
     pub fn read_disk_file(
@@ -416,24 +442,4 @@ pub(crate) fn read_uncompressed_from_source(
     }
 
     Ok(buf)
-}
-
-fn disk_path_matches_exact_segments(full_path: &Path, expected: &ResourcePath) -> bool {
-    let canonical = match std::fs::canonicalize(full_path) {
-        Ok(p) => p,
-        Err(_) => return false,
-    };
-    let expected_segments: Vec<&str> = expected.canonical().split('\\').collect();
-    let mut actual_segments = Vec::with_capacity(expected_segments.len());
-    for comp in canonical.components().rev().take(expected_segments.len()) {
-        match comp.as_os_str().to_str() {
-            Some(s) => actual_segments.push(s),
-            None => return false,
-        }
-    }
-    if actual_segments.len() != expected_segments.len() {
-        return false;
-    }
-    actual_segments.reverse();
-    actual_segments == expected_segments
 }

@@ -1,15 +1,15 @@
 mod common;
 
 use ck_io::{
-    CancelToken, FileSource, ImmutabilityGuarantee, MemorySource, ShareMode, SourceError,
-    SourceGeneration, UnprovenReason,
+    CancelToken, FileSource, ImmutabilityGuarantee, MemorySource, PalErrorKind, ShareMode,
+    SourceError, SourceGeneration, UnprovenReason,
 };
 use ck_resources::{
     read_explicit_stream, resolve_explicit_stream, Ba2Archive, Ba2SupportPolicy, ConfigVersion,
-    EntryCompression, ExplicitStreamId, LanguageScope, LanguageTag, MalformedArchiveKind,
-    PathPolicyVersion, PolicyProvenance, ReadOptions, ResourceCatalog, ResourceDomain,
-    ResourceErrorKind, ResourceLimits, ResourceLookupOutcome, ResourceOperation, ResourcePath,
-    ResourceRequest, TexturePolicy,
+    EntryCompression, ExplicitStreamId, LanguageScope, LanguageTag, LooseDirectoryRoot,
+    MalformedArchiveKind, PathPolicyVersion, PolicyProvenance, ReadOptions, ResourceCatalog,
+    ResourceDomain, ResourceErrorKind, ResourceLimits, ResourceLookupOutcome, ResourceOperation,
+    ResourcePath, ResourceRequest, TexturePolicy,
 };
 use common::{
     build_synthetic_ba2, zlib_compress, ShortReadInterruptSource, SyntheticBa2Entry, TempTestDir,
@@ -460,5 +460,33 @@ fn exact_ascii_disk_loose_root_distinguishes_on_disk_case() {
             .resolve(&wrong_case_req)
             .expect("resolve mismatched case"),
         ResourceLookupOutcome::NotFound(_)
+    ));
+}
+
+#[test]
+fn exact_ascii_case_check_propagates_canonicalize_error_distinct_from_mismatch() {
+    let dir = TempTestDir::new("exact_case_canonicalize_err");
+    let existing = dir.write_file("Data\\Present.bin", b"OK");
+
+    assert_eq!(
+        LooseDirectoryRoot::check_exact_disk_path_case(&existing, &path_exact("Data\\Present.bin"))
+            .expect("exact match returns Ok(true)"),
+        true
+    );
+    assert_eq!(
+        LooseDirectoryRoot::check_exact_disk_path_case(&existing, &path_exact("data\\present.bin"))
+            .expect("confirmed case mismatch returns Ok(false)"),
+        false
+    );
+
+    let missing_path = dir.path().join("Data").join("Missing.bin");
+    let err = LooseDirectoryRoot::check_exact_disk_path_case(
+        &missing_path,
+        &path_exact("Data\\Missing.bin"),
+    )
+    .expect_err("canonicalize failure must return Err, not Ok(false)");
+    assert!(matches!(
+        err.kind,
+        ResourceErrorKind::SourceIo(SourceError::Pal(pal)) if pal.kind == PalErrorKind::NotFound
     ));
 }
