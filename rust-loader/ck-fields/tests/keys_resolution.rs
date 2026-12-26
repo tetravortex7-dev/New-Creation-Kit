@@ -3,9 +3,8 @@ mod common;
 use ck_decode::{DecodeLimits, RecordDecoder, VerifiedRecordEnvelope};
 use ck_fields::{
     extract_record_view, reconstruct_body_from_view, Cardinality, FieldErrorKind, FieldKind,
-    FieldPath, FieldRule, OrderConstraint, RecordExtractContext, RecordSchema, RemapSafety,
-    SchemaCoverage, SchemaRegistry, VersionSpec, FALLOUT4_INTERNAL_VERSION, FOURCC_EDID,
-    FOURCC_LCTN,
+    FieldPath, FieldRule, OrderConstraint, RecordSchema, RemapSafety, SchemaCoverage,
+    SchemaRegistry, VersionSpec, FALLOUT4_INTERNAL_VERSION, FOURCC_EDID, FOURCC_LCTN,
 };
 use ck_format::{
     walk_plugin, FourCc, Limits, SubrecordPolicy, WalkEvent, FILE_FLAG_ESL, FILE_FLAG_ESM,
@@ -21,6 +20,7 @@ const FOURCC_KWDA: FourCc = FourCc(*b"KWDA");
 fn form_ref_test_schema() -> SchemaRegistry {
     SchemaRegistry::builder()
         .with_fallout4_proven()
+        .unwrap()
         .with_schema(RecordSchema::new(
             FourCc(*b"TST1"),
             VersionSpec::Exact(FALLOUT4_INTERNAL_VERSION),
@@ -87,7 +87,7 @@ fn form_id_resolution_distinguishes_raw_stable_session_and_handles_esl_rules() {
         &common::subrecord(FOURCC_EDID, b"OwnLightForm\0"),
     ));
 
-    let (session, keys) = common::build_session(
+    let bundle = common::build_bundle(
         &[
             ("Fallout4.esm", 10, &base_esm),
             ("Patch.esl", 20, &light_esl),
@@ -95,8 +95,11 @@ fn form_id_resolution_distinguishes_raw_stable_session_and_handles_esl_rules() {
         SessionGeneration::new(1),
         KeyProfile::fallout4_candidate_conservative(),
     );
-    let resolver = session.plugin_resolver(&keys[1]).unwrap();
-    let source = common::memory_source(light_esl.clone(), 20);
+    let ctx = bundle
+        .trusted
+        .plugin_context(&bundle.session, &bundle.keys[1])
+        .unwrap();
+    let source = &bundle.sources[1];
     let registry = form_ref_test_schema();
     let mut decoder = RecordDecoder::new(DecodeLimits::strict_subrecords()).unwrap();
 
@@ -106,31 +109,27 @@ fn form_id_resolution_distinguishes_raw_stable_session_and_handles_esl_rules() {
         SubrecordPolicy::Deferred,
         |ev| {
             if let WalkEvent::Record(rec) = ev {
-                let env = VerifiedRecordEnvelope::from_memory_source(&source, &rec).unwrap();
+                let env = VerifiedRecordEnvelope::from_memory_source(source, &rec).unwrap();
                 let view = decoder
-                    .decode_from_memory_source(&source, &env, None)
+                    .decode_from_memory_source(source, &env, None)
                     .unwrap();
-                let facts = extract_record_view(
-                    &registry,
-                    &session,
-                    resolver,
-                    &view,
-                    RecordExtractContext::new(false, &[]),
-                )
-                .unwrap();
+                let facts = extract_record_view(&registry, ctx, &view, &[]).unwrap();
 
                 if rec.seq == 1 {
                     let def = facts.form_id.as_form().unwrap();
                     assert_eq!(def.raw_u32(), 0x0012_3456);
                     assert_eq!(def.raw.context().role, RawFormRole::RecordDefinition);
-                    assert_eq!(def.source_slot, session.plugin_slot(&keys[1]).unwrap());
+                    assert_eq!(
+                        def.source_slot,
+                        bundle.session.plugin_slot(&bundle.keys[1]).unwrap()
+                    );
                     assert_eq!(def.source_slot.class(), FormNamespaceClass::Light);
 
                     let resolved_def = def.resolution.as_resolved().unwrap();
                     assert_eq!(
                         resolved_def.stable_key,
                         StableFormKey::new(
-                            keys[0].clone(),
+                            bundle.keys[0].clone(),
                             LocalFormNumber::from_regular_24(0x12_3456).unwrap()
                         )
                     );
@@ -155,7 +154,7 @@ fn form_id_resolution_distinguishes_raw_stable_session_and_handles_esl_rules() {
                     assert_eq!(
                         refs[0].1.stable_key().unwrap(),
                         &StableFormKey::new(
-                            keys[0].clone(),
+                            bundle.keys[0].clone(),
                             LocalFormNumber::from_regular_24(0x12_3456).unwrap()
                         )
                     );
@@ -164,7 +163,7 @@ fn form_id_resolution_distinguishes_raw_stable_session_and_handles_esl_rules() {
                     assert_eq!(
                         refs[1].1.stable_key().unwrap(),
                         &StableFormKey::new(
-                            keys[1].clone(),
+                            bundle.keys[1].clone(),
                             LocalFormNumber::from_light_12(0x801).unwrap()
                         )
                     );
@@ -205,7 +204,7 @@ fn form_id_resolution_distinguishes_raw_stable_session_and_handles_esl_rules() {
                     assert_eq!(
                         refs[6].1.resolution.unresolved_status(),
                         Some(&UnresolvedStatus::ZeroLocalInNonNullFormId {
-                            target_plugin: keys[1].clone(),
+                            target_plugin: bundle.keys[1].clone(),
                             raw_index: 1
                         })
                     );
@@ -229,7 +228,10 @@ fn form_id_resolution_distinguishes_raw_stable_session_and_handles_esl_rules() {
                     let resolved = def.resolution.as_resolved().unwrap();
                     assert_eq!(resolved.relation, NamespaceRelation::SelfPlugin);
                     assert_eq!(resolved.provenance.kind, ProvenanceKind::OwnDefinition);
-                    assert_eq!(resolved.provenance.defining_plugin, Some(keys[1].clone()));
+                    assert_eq!(
+                        resolved.provenance.defining_plugin,
+                        Some(bundle.keys[1].clone())
+                    );
                 }
             }
             Ok(())
@@ -255,13 +257,16 @@ fn light_plugin_upper_bits_rejected_before_masking() {
         &common::subrecord(FOURCC_EDID, b"BadLightBits\0"),
     ));
 
-    let (session, keys) = common::build_session(
+    let bundle = common::build_bundle(
         &[("Fallout4.esm", 1, &base_esm), ("Bad.esl", 2, &bad_esl)],
         SessionGeneration::new(1),
         KeyProfile::fallout4_candidate_conservative(),
     );
-    let resolver = session.plugin_resolver(&keys[1]).unwrap();
-    let source = common::memory_source(bad_esl.clone(), 2);
+    let ctx = bundle
+        .trusted
+        .plugin_context(&bundle.session, &bundle.keys[1])
+        .unwrap();
+    let source = &bundle.sources[1];
     let registry = SchemaRegistry::fallout4_proven();
     let mut decoder = RecordDecoder::new(DecodeLimits::strict_subrecords()).unwrap();
 
@@ -272,18 +277,11 @@ fn light_plugin_upper_bits_rejected_before_masking() {
         |ev| {
             if let WalkEvent::Record(rec) = ev {
                 if rec.seq == 1 {
-                    let env = VerifiedRecordEnvelope::from_memory_source(&source, &rec).unwrap();
+                    let env = VerifiedRecordEnvelope::from_memory_source(source, &rec).unwrap();
                     let view = decoder
-                        .decode_from_memory_source(&source, &env, None)
+                        .decode_from_memory_source(source, &env, None)
                         .unwrap();
-                    let err = extract_record_view(
-                        &registry,
-                        &session,
-                        resolver,
-                        &view,
-                        RecordExtractContext::new(false, &[]),
-                    )
-                    .unwrap_err();
+                    let err = extract_record_view(&registry, ctx, &view, &[]).unwrap_err();
                     assert!(matches!(
                         err.kind,
                         FieldErrorKind::Key(KeyError::LocalIdExceedsNamespaceWidth {
@@ -324,7 +322,7 @@ fn permuting_independent_plugins_preserves_stable_key_and_changes_session_slot()
         &common::subrecord(FOURCC_EDID, b"PermutedLoc\0"),
     ));
 
-    let (s1, k1) = common::build_session(
+    let b1 = common::build_bundle(
         &[
             ("Fallout4.esm", 1, &base_esm),
             ("ModA.esp", 2, &mod_a),
@@ -333,7 +331,7 @@ fn permuting_independent_plugins_preserves_stable_key_and_changes_session_slot()
         SessionGeneration::new(1),
         KeyProfile::fallout4_candidate_conservative(),
     );
-    let (s2, k2) = common::build_session(
+    let b2 = common::build_bundle(
         &[
             ("Fallout4.esm", 1, &base_esm),
             ("ModB.esp", 3, &mod_b),
@@ -344,8 +342,9 @@ fn permuting_independent_plugins_preserves_stable_key_and_changes_session_slot()
     );
 
     let registry = SchemaRegistry::fallout4_proven();
-    let source = common::memory_source(mod_b.clone(), 3);
     let mut decoder = RecordDecoder::new(DecodeLimits::strict_subrecords()).unwrap();
+    let ctx1 = b1.trusted.plugin_context(&b1.session, &b1.keys[2]).unwrap();
+    let ctx2 = b2.trusted.plugin_context(&b2.session, &b2.keys[1]).unwrap();
 
     let mut form_s1 = None;
     let mut form_s2 = None;
@@ -356,27 +355,20 @@ fn permuting_independent_plugins_preserves_stable_key_and_changes_session_slot()
         |ev| {
             if let WalkEvent::Record(rec) = ev {
                 if rec.seq == 1 {
-                    let env = VerifiedRecordEnvelope::from_memory_source(&source, &rec).unwrap();
-                    let view = decoder
-                        .decode_from_memory_source(&source, &env, None)
+                    let env1 =
+                        VerifiedRecordEnvelope::from_memory_source(&b1.sources[2], &rec).unwrap();
+                    let v1 = decoder
+                        .decode_from_memory_source(&b1.sources[2], &env1, None)
                         .unwrap();
-                    let f1 = extract_record_view(
-                        &registry,
-                        &s1,
-                        s1.plugin_resolver(&k1[2]).unwrap(),
-                        &view,
-                        RecordExtractContext::new(false, &[]),
-                    )
-                    .unwrap();
-                    let f2 = extract_record_view(
-                        &registry,
-                        &s2,
-                        s2.plugin_resolver(&k2[1]).unwrap(),
-                        &view,
-                        RecordExtractContext::new(false, &[]),
-                    )
-                    .unwrap();
+                    let f1 = extract_record_view(&registry, ctx1, &v1, &[]).unwrap();
                     form_s1 = Some(f1.form_id.as_form().unwrap().clone());
+
+                    let env2 =
+                        VerifiedRecordEnvelope::from_memory_source(&b2.sources[1], &rec).unwrap();
+                    let v2 = decoder
+                        .decode_from_memory_source(&b2.sources[1], &env2, None)
+                        .unwrap();
+                    let f2 = extract_record_view(&registry, ctx2, &v2, &[]).unwrap();
                     form_s2 = Some(f2.form_id.as_form().unwrap().clone());
                 }
             }
@@ -420,13 +412,16 @@ fn xxxx_form_id_array_exceeding_64kib_resolves_offsets_and_roundtrips() {
         &body,
     ));
 
-    let (session, keys) = common::build_session(
+    let bundle = common::build_bundle(
         &[("Fallout4.esm", 1, &plugin)],
         SessionGeneration::new(1),
         KeyProfile::fallout4_candidate_conservative(),
     );
-    let resolver = session.plugin_resolver(&keys[0]).unwrap();
-    let source = common::memory_source(plugin.clone(), 1);
+    let ctx = bundle
+        .trusted
+        .plugin_context(&bundle.session, &bundle.keys[0])
+        .unwrap();
+    let source = &bundle.sources[0];
     let registry = form_ref_test_schema();
     let mut decoder = RecordDecoder::new(DecodeLimits::strict_subrecords()).unwrap();
 
@@ -437,18 +432,11 @@ fn xxxx_form_id_array_exceeding_64kib_resolves_offsets_and_roundtrips() {
         |ev| {
             if let WalkEvent::Record(rec) = ev {
                 if rec.seq == 1 {
-                    let env = VerifiedRecordEnvelope::from_memory_source(&source, &rec).unwrap();
+                    let env = VerifiedRecordEnvelope::from_memory_source(source, &rec).unwrap();
                     let view = decoder
-                        .decode_from_memory_source(&source, &env, None)
+                        .decode_from_memory_source(source, &env, None)
                         .unwrap();
-                    let facts = extract_record_view(
-                        &registry,
-                        &session,
-                        resolver,
-                        &view,
-                        RecordExtractContext::new(false, &[]),
-                    )
-                    .unwrap();
+                    let facts = extract_record_view(&registry, ctx, &view, &[]).unwrap();
                     assert_eq!(facts.remap_safety, RemapSafety::SchemaCovered);
                     assert_eq!(facts.entries().len(), 1);
                     assert!(facts.entries()[0].framing().has_extended_size());

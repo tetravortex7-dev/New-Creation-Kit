@@ -12,6 +12,35 @@ use ck_masters::{PluginKey, SourceRevision};
 use crate::schema::{LocalizedTableKind, SchemaCoverage};
 
 pub const MAX_FIELD_PATH_DEPTH: usize = 4;
+pub const DEFAULT_MAX_FIELDS_PER_RECORD: usize = 65_536;
+pub const DEFAULT_MAX_FORM_REFS_PER_RECORD: usize = 262_144;
+pub const DEFAULT_MAX_FORM_REFS_PER_ARRAY: usize = 262_144;
+pub const DEFAULT_MAX_GROUP_DEPTH: usize = 32;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExtractLimits {
+    pub max_fields_per_record: usize,
+    pub max_form_refs_per_record: usize,
+    pub max_form_refs_per_array: usize,
+    pub max_group_depth: usize,
+}
+
+impl ExtractLimits {
+    pub const fn default_limits() -> Self {
+        Self {
+            max_fields_per_record: DEFAULT_MAX_FIELDS_PER_RECORD,
+            max_form_refs_per_record: DEFAULT_MAX_FORM_REFS_PER_RECORD,
+            max_form_refs_per_array: DEFAULT_MAX_FORM_REFS_PER_ARRAY,
+            max_group_depth: DEFAULT_MAX_GROUP_DEPTH,
+        }
+    }
+}
+
+impl Default for ExtractLimits {
+    fn default() -> Self {
+        Self::default_limits()
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct FieldPathSegment {
@@ -221,15 +250,19 @@ pub struct GroupFrame {
     pub header: GroupHeader,
     pub label_kind: GroupLabelKind,
     pub parent_form_id: Option<FormIdFact>,
+    pub source_generation: SourceGeneration,
+    pub source_instance: SourceInstanceId,
+    pub source_slot: SessionPluginSlot,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OpaqueBlockReason {
+    OpaqueNonSubrecordBody,
     UnknownRecordType,
     UnknownRecordVersion { internal_version: u16 },
-    PartialRecordSchema,
     OpaqueFieldPresent,
-    OpaqueNonSubrecordBody,
+    PartialRecordSchema,
+    UnresolvedFormIdPresent,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

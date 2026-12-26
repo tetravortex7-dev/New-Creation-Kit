@@ -267,11 +267,13 @@ impl SchemaRegistry {
     }
 
     pub fn fallout4_proven() -> Self {
-        Self::builder()
-            .with_schema(Self::tes4_physical_schema())
-            .expect("proven TES4 schema must be valid")
-            .with_schema(Self::lctn_v131_proven_schema())
-            .expect("proven LCTN v131 schema must be valid")
+        SchemaRegistryBuilder::from_fallout4_proven().build()
+    }
+
+    pub fn fallout4_proven_with_experimental_lctn() -> Self {
+        SchemaRegistryBuilder::from_fallout4_proven()
+            .with_schema(Self::experimental_lctn_v131_edid_schema())
+            .expect("experimental LCTN v131 schema must be valid")
             .build()
     }
 
@@ -304,7 +306,7 @@ impl SchemaRegistry {
         )
     }
 
-    pub fn lctn_v131_proven_schema() -> RecordSchema {
+    pub fn experimental_lctn_v131_edid_schema() -> RecordSchema {
         RecordSchema::new(
             FOURCC_LCTN,
             VersionSpec::Exact(FALLOUT4_INTERNAL_VERSION),
@@ -341,11 +343,14 @@ pub struct SchemaRegistryBuilder {
 }
 
 impl SchemaRegistryBuilder {
-    pub fn with_fallout4_proven(self) -> Self {
-        let base = SchemaRegistry::fallout4_proven();
-        Self {
-            by_type: base.by_type,
-        }
+    pub fn from_fallout4_proven() -> Self {
+        Self::default()
+            .with_schema(SchemaRegistry::tes4_physical_schema())
+            .expect("proven TES4 schema must be valid")
+    }
+
+    pub fn with_fallout4_proven(self) -> Result<Self, FieldError> {
+        self.with_schema(SchemaRegistry::tes4_physical_schema())
     }
 
     pub fn with_schema(mut self, schema: RecordSchema) -> Result<Self, FieldError> {

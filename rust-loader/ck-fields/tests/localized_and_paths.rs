@@ -4,8 +4,8 @@ use ck_decode::{DecodeLimits, RecordDecoder, VerifiedRecordEnvelope};
 use ck_fields::{
     extract_record_view, reconstruct_body_from_view, Cardinality, FieldEntryView, FieldErrorKind,
     FieldKind, FieldPath, FieldPathSegment, FieldRule, FieldValueView, LocalizedStringView,
-    LocalizedTableKind, OrderConstraint, RecordExtractContext, RecordSchema, RemapSafety,
-    SchemaCoverage, SchemaRegistry, VersionSpec, FALLOUT4_INTERNAL_VERSION,
+    LocalizedTableKind, OrderConstraint, RecordSchema, SchemaCoverage, SchemaRegistry, VersionSpec,
+    FALLOUT4_INTERNAL_VERSION,
 };
 use ck_format::{
     walk_plugin, FourCc, Limits, SubrecordPolicy, WalkEvent, FILE_FLAG_ESM, FILE_FLAG_LOCALIZED,
@@ -20,6 +20,8 @@ const FOURCC_CHLD: FourCc = FourCc(*b"CHLD");
 
 fn localized_test_schema() -> SchemaRegistry {
     SchemaRegistry::builder()
+        .with_fallout4_proven()
+        .unwrap()
         .with_schema(RecordSchema::new(
             FourCc(*b"LOC1"),
             VersionSpec::Exact(FALLOUT4_INTERNAL_VERSION),
@@ -75,12 +77,15 @@ fn explicit_localized_schema_distinguishes_inline_and_declared_string_id_tables(
         &inline_body,
     ));
 
-    let (s_in, k_in) = common::build_session(
+    let b_in = common::build_bundle(
         &[("Inline.esm", 11, &inline_plugin)],
         SessionGeneration::new(1),
         KeyProfile::fallout4_candidate_conservative(),
     );
-    let src_in = common::memory_source(inline_plugin.clone(), 11);
+    let ctx_in = b_in
+        .trusted
+        .plugin_context(&b_in.session, &b_in.keys[0])
+        .unwrap();
     walk_plugin(
         &inline_plugin,
         Limits::load_lab_default(),
@@ -88,18 +93,12 @@ fn explicit_localized_schema_distinguishes_inline_and_declared_string_id_tables(
         |ev| {
             if let WalkEvent::Record(rec) = ev {
                 if rec.seq == 1 {
-                    let env = VerifiedRecordEnvelope::from_memory_source(&src_in, &rec).unwrap();
+                    let env =
+                        VerifiedRecordEnvelope::from_memory_source(&b_in.sources[0], &rec).unwrap();
                     let view = decoder
-                        .decode_from_memory_source(&src_in, &env, None)
+                        .decode_from_memory_source(&b_in.sources[0], &env, None)
                         .unwrap();
-                    let facts = extract_record_view(
-                        &registry,
-                        &s_in,
-                        s_in.plugin_resolver(&k_in[0]).unwrap(),
-                        &view,
-                        RecordExtractContext::new(false, &[]),
-                    )
-                    .unwrap();
+                    let facts = extract_record_view(&registry, ctx_in, &view, &[]).unwrap();
                     assert!(matches!(
                         facts.entries()[0],
                         FieldEntryView::Known {
@@ -137,12 +136,15 @@ fn explicit_localized_schema_distinguishes_inline_and_declared_string_id_tables(
         &loc_body,
     ));
 
-    let (s_loc, k_loc) = common::build_session(
+    let b_loc = common::build_bundle(
         &[("Localized.esm", 22, &loc_plugin)],
         SessionGeneration::new(2),
         KeyProfile::fallout4_candidate_conservative(),
     );
-    let src_loc = common::memory_source(loc_plugin.clone(), 22);
+    let ctx_loc = b_loc
+        .trusted
+        .plugin_context(&b_loc.session, &b_loc.keys[0])
+        .unwrap();
     walk_plugin(
         &loc_plugin,
         Limits::load_lab_default(),
@@ -150,18 +152,12 @@ fn explicit_localized_schema_distinguishes_inline_and_declared_string_id_tables(
         |ev| {
             if let WalkEvent::Record(rec) = ev {
                 if rec.seq == 1 {
-                    let env = VerifiedRecordEnvelope::from_memory_source(&src_loc, &rec).unwrap();
-                    let view = decoder
-                        .decode_from_memory_source(&src_loc, &env, None)
+                    let env = VerifiedRecordEnvelope::from_memory_source(&b_loc.sources[0], &rec)
                         .unwrap();
-                    let facts = extract_record_view(
-                        &registry,
-                        &s_loc,
-                        s_loc.plugin_resolver(&k_loc[0]).unwrap(),
-                        &view,
-                        RecordExtractContext::new(true, &[]),
-                    )
-                    .unwrap();
+                    let view = decoder
+                        .decode_from_memory_source(&b_loc.sources[0], &env, None)
+                        .unwrap();
+                    let facts = extract_record_view(&registry, ctx_loc, &view, &[]).unwrap();
                     assert!(matches!(
                         &facts.entries()[0],
                         FieldEntryView::Known {
@@ -218,12 +214,15 @@ fn explicit_localized_schema_distinguishes_inline_and_declared_string_id_tables(
         FALLOUT4_INTERNAL_VERSION,
         &bad_loc_body,
     ));
-    let (s_bad, k_bad) = common::build_session(
+    let b_bad = common::build_bundle(
         &[("BadLoc.esm", 33, &bad_loc)],
         SessionGeneration::new(3),
         KeyProfile::fallout4_candidate_conservative(),
     );
-    let src_bad = common::memory_source(bad_loc.clone(), 33);
+    let ctx_bad = b_bad
+        .trusted
+        .plugin_context(&b_bad.session, &b_bad.keys[0])
+        .unwrap();
     walk_plugin(
         &bad_loc,
         Limits::load_lab_default(),
@@ -231,18 +230,12 @@ fn explicit_localized_schema_distinguishes_inline_and_declared_string_id_tables(
         |ev| {
             if let WalkEvent::Record(rec) = ev {
                 if rec.seq == 1 {
-                    let env = VerifiedRecordEnvelope::from_memory_source(&src_bad, &rec).unwrap();
-                    let view = decoder
-                        .decode_from_memory_source(&src_bad, &env, None)
+                    let env = VerifiedRecordEnvelope::from_memory_source(&b_bad.sources[0], &rec)
                         .unwrap();
-                    let err = extract_record_view(
-                        &registry,
-                        &s_bad,
-                        s_bad.plugin_resolver(&k_bad[0]).unwrap(),
-                        &view,
-                        RecordExtractContext::new(true, &[]),
-                    )
-                    .unwrap_err();
+                    let view = decoder
+                        .decode_from_memory_source(&b_bad.sources[0], &env, None)
+                        .unwrap();
+                    let err = extract_record_view(&registry, ctx_bad, &view, &[]).unwrap_err();
                     assert_eq!(
                         err.kind,
                         FieldErrorKind::FieldLengthMismatch {
@@ -261,6 +254,8 @@ fn explicit_localized_schema_distinguishes_inline_and_declared_string_id_tables(
 #[test]
 fn repeating_parent_child_subrecord_paths_and_missing_required_child() {
     let registry = SchemaRegistry::builder()
+        .with_fallout4_proven()
+        .unwrap()
         .with_schema(RecordSchema::new(
             FourCc(*b"GRP1"),
             VersionSpec::Exact(FALLOUT4_INTERNAL_VERSION),
@@ -301,13 +296,15 @@ fn repeating_parent_child_subrecord_paths_and_missing_required_child() {
         &ok_body,
     ));
 
-    let (session, keys) = common::build_session(
+    let bundle = common::build_bundle(
         &[("GroupTest.esm", 1, &plugin)],
         SessionGeneration::new(1),
         KeyProfile::fallout4_candidate_conservative(),
     );
-    let resolver = session.plugin_resolver(&keys[0]).unwrap();
-    let source = common::memory_source(plugin.clone(), 1);
+    let ctx = bundle
+        .trusted
+        .plugin_context(&bundle.session, &bundle.keys[0])
+        .unwrap();
     let mut decoder = RecordDecoder::new(DecodeLimits::strict_subrecords()).unwrap();
 
     walk_plugin(
@@ -317,18 +314,12 @@ fn repeating_parent_child_subrecord_paths_and_missing_required_child() {
         |ev| {
             if let WalkEvent::Record(rec) = ev {
                 if rec.seq == 1 {
-                    let env = VerifiedRecordEnvelope::from_memory_source(&source, &rec).unwrap();
-                    let view = decoder
-                        .decode_from_memory_source(&source, &env, None)
+                    let env = VerifiedRecordEnvelope::from_memory_source(&bundle.sources[0], &rec)
                         .unwrap();
-                    let facts = extract_record_view(
-                        &registry,
-                        &session,
-                        resolver,
-                        &view,
-                        RecordExtractContext::new(false, &[]),
-                    )
-                    .unwrap();
+                    let view = decoder
+                        .decode_from_memory_source(&bundle.sources[0], &env, None)
+                        .unwrap();
+                    let facts = extract_record_view(&registry, ctx, &view, &[]).unwrap();
                     let paths: Vec<FieldPath> = facts.entries().iter().map(|e| e.path()).collect();
                     assert_eq!(
                         paths,
@@ -372,12 +363,12 @@ fn repeating_parent_child_subrecord_paths_and_missing_required_child() {
         FALLOUT4_INTERNAL_VERSION,
         &missing_child_body,
     ));
-    let (s2, k2) = common::build_session(
+    let b2 = common::build_bundle(
         &[("GroupBad.esm", 2, &bad_plugin)],
         SessionGeneration::new(2),
         KeyProfile::fallout4_candidate_conservative(),
     );
-    let src2 = common::memory_source(bad_plugin.clone(), 2);
+    let ctx2 = b2.trusted.plugin_context(&b2.session, &b2.keys[0]).unwrap();
     walk_plugin(
         &bad_plugin,
         Limits::load_lab_default(),
@@ -385,18 +376,12 @@ fn repeating_parent_child_subrecord_paths_and_missing_required_child() {
         |ev| {
             if let WalkEvent::Record(rec) = ev {
                 if rec.seq == 1 {
-                    let env = VerifiedRecordEnvelope::from_memory_source(&src2, &rec).unwrap();
+                    let env =
+                        VerifiedRecordEnvelope::from_memory_source(&b2.sources[0], &rec).unwrap();
                     let view = decoder
-                        .decode_from_memory_source(&src2, &env, None)
+                        .decode_from_memory_source(&b2.sources[0], &env, None)
                         .unwrap();
-                    let err = extract_record_view(
-                        &registry,
-                        &s2,
-                        s2.plugin_resolver(&k2[0]).unwrap(),
-                        &view,
-                        RecordExtractContext::new(false, &[]),
-                    )
-                    .unwrap_err();
+                    let err = extract_record_view(&registry, ctx2, &view, &[]).unwrap_err();
                     assert_eq!(
                         err.kind,
                         FieldErrorKind::MissingRequiredField { tag: FOURCC_CHLD }
@@ -417,27 +402,43 @@ fn repeating_parent_child_subrecord_paths_and_missing_required_child() {
 }
 
 #[test]
-fn large_schema_exceeding_inline_counts_spills_cleanly_to_heap() {
+fn heavy_distinct_tags_spill_to_hash_map_preserving_exact_entry_order_and_occurrences() {
+    let distinct: usize = 512;
     let mut rules = Vec::new();
     let mut body = Vec::new();
-    for i in 0u8..20 {
-        let tag = FourCc([b'F', b'0' + (i / 10), b'0' + (i % 10), b'X']);
+    let mut expected_paths = Vec::with_capacity(distinct * 2);
+
+    for i in 0..20u8 {
+        let tag = FourCc([b'K', b'0' + (i / 10), b'0' + (i % 10), b'R']);
         rules.push(FieldRule::root(
             tag,
             FieldKind::U32,
             Cardinality::ZeroOrMore,
             OrderConstraint::Any,
         ));
-        body.extend_from_slice(&common::subrecord(tag, &(i as u32).to_le_bytes()));
     }
-    let last_tag = FourCc(*b"F19X");
-    body.extend_from_slice(&common::subrecord(last_tag, &99u32.to_le_bytes()));
+
+    for pass in 0u32..2 {
+        for i in 0..distinct {
+            let tag = if i < 20 {
+                FourCc([b'K', b'0' + (i as u8 / 10), b'0' + (i as u8 % 10), b'R'])
+            } else {
+                let lo = (i & 0xFF) as u8;
+                let hi = ((i >> 8) & 0xFF) as u8;
+                FourCc([b'U', b'T', hi, lo])
+            };
+            body.extend_from_slice(&common::subrecord(tag, &(i as u32).to_le_bytes()));
+            expected_paths.push(FieldPath::root(tag, pass));
+        }
+    }
 
     let registry = SchemaRegistry::builder()
+        .with_fallout4_proven()
+        .unwrap()
         .with_schema(RecordSchema::new(
             FourCc(*b"BIG1"),
             VersionSpec::Exact(FALLOUT4_INTERNAL_VERSION),
-            SchemaCoverage::Complete,
+            SchemaCoverage::Partial,
             rules,
         ))
         .unwrap()
@@ -452,12 +453,15 @@ fn large_schema_exceeding_inline_counts_spills_cleanly_to_heap() {
         &body,
     ));
 
-    let (session, keys) = common::build_session(
+    let bundle = common::build_bundle(
         &[("BigSchema.esm", 1, &plugin)],
         SessionGeneration::new(1),
         KeyProfile::fallout4_candidate_conservative(),
     );
-    let source = common::memory_source(plugin.clone(), 1);
+    let ctx = bundle
+        .trusted
+        .plugin_context(&bundle.session, &bundle.keys[0])
+        .unwrap();
     let mut decoder = RecordDecoder::new(DecodeLimits::strict_subrecords()).unwrap();
 
     walk_plugin(
@@ -467,23 +471,18 @@ fn large_schema_exceeding_inline_counts_spills_cleanly_to_heap() {
         |ev| {
             if let WalkEvent::Record(rec) = ev {
                 if rec.seq == 1 {
-                    let env = VerifiedRecordEnvelope::from_memory_source(&source, &rec).unwrap();
-                    let view = decoder
-                        .decode_from_memory_source(&source, &env, None)
+                    let env = VerifiedRecordEnvelope::from_memory_source(&bundle.sources[0], &rec)
                         .unwrap();
-                    let facts = extract_record_view(
-                        &registry,
-                        &session,
-                        session.plugin_resolver(&keys[0]).unwrap(),
-                        &view,
-                        RecordExtractContext::new(false, &[]),
-                    )
-                    .unwrap();
-                    assert_eq!(facts.remap_safety, RemapSafety::SchemaCovered);
-                    assert_eq!(facts.entries().len(), 21);
-                    assert_eq!(facts.entries()[19].path(), FieldPath::root(last_tag, 0));
-                    assert_eq!(facts.entries()[20].path(), FieldPath::root(last_tag, 1));
+                    let view = decoder
+                        .decode_from_memory_source(&bundle.sources[0], &env, None)
+                        .unwrap();
+                    let facts = extract_record_view(&registry, ctx, &view, &[]).unwrap();
+                    assert_eq!(facts.entries().len(), distinct * 2);
+                    let actual_paths: Vec<FieldPath> =
+                        facts.entries().iter().map(|e| e.path()).collect();
+                    assert_eq!(actual_paths, expected_paths);
                     assert_eq!(reconstruct_body_from_view(&facts), body);
+                    assert!(!facts.remap_safety.allows_remap());
                 }
             }
             Ok(())

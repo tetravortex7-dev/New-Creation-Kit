@@ -3,15 +3,14 @@ mod common;
 use ck_decode::DecodeLimits;
 use ck_fields::{
     materialize_record, reconstruct_body_from_owned, reconstruct_body_from_view, run_prep_fields,
-    run_prep_fields_with_session, FieldError, FieldErrorKind, FieldStreamEvent, MaterializeBudget,
-    OpaqueBlockReason, OpaqueRetention, PluginPrepBinding, PrepFieldsError, RecordFactsOwned,
+    run_prep_fields_with_session, ExtractLimits, FieldError, FieldErrorKind, FieldStreamEvent,
+    MaterializeBudget, OpaqueBlockReason, OpaqueRetention, PrepFieldsError, RecordFactsOwned,
     RemapSafety, SchemaRegistry, FALLOUT4_INTERNAL_VERSION, FOURCC_EDID, FOURCC_GRUP, FOURCC_LCTN,
 };
 use ck_format::{FourCc, GroupLabelKind, FILE_FLAG_ESL, FILE_FLAG_ESM, FILE_FLAG_LOCALIZED};
 use ck_keys::{
     FormNamespaceClass, KeyError, KeyProfile, LocalFormNumber, SessionGeneration, StableFormKey,
 };
-use ck_masters::{parse_plugin_key, NamePolicyVersion};
 use ck_prep::{Config, Failure, Position, Session as PrepSession};
 
 const NATIVE_L_PLUGIN: &[u8] = include_bytes!("../../ck-decode/tests/fixtures/l-w1/plugin.bin");
@@ -139,7 +138,7 @@ enum TraceEvent {
 #[test]
 fn prep_to_fields_pipeline_is_deterministic_across_workers_and_window_sizes() {
     let (base_esm, light_esl, regular_esp) = build_multi_plugin_fixture();
-    let (session, keys) = common::build_session(
+    let bundle = common::build_bundle(
         &[
             ("Fallout4.esm", 1, &base_esm),
             ("LightAddon.esl", 2, &light_esl),
@@ -148,15 +147,21 @@ fn prep_to_fields_pipeline_is_deterministic_across_workers_and_window_sizes() {
         SessionGeneration::new(1),
         KeyProfile::fallout4_candidate_conservative(),
     );
-    let src0 = common::memory_source(base_esm, 1);
-    let src1 = common::memory_source(light_esl, 2);
-    let src2 = common::memory_source(regular_esp, 3);
     let bindings = [
-        PluginPrepBinding::new(keys[0].clone(), &src0),
-        PluginPrepBinding::new(keys[1].clone(), &src1),
-        PluginPrepBinding::new(keys[2].clone(), &src2),
+        bundle
+            .trusted
+            .bind_source(&bundle.session, &bundle.keys[0], &bundle.sources[0])
+            .unwrap(),
+        bundle
+            .trusted
+            .bind_source(&bundle.session, &bundle.keys[1], &bundle.sources[1])
+            .unwrap(),
+        bundle
+            .trusted
+            .bind_source(&bundle.session, &bundle.keys[2], &bundle.sources[2])
+            .unwrap(),
     ];
-    let registry = SchemaRegistry::fallout4_proven();
+    let registry = SchemaRegistry::fallout4_proven_with_experimental_lctn();
 
     let mut baseline: Option<Vec<TraceEvent>> = None;
 
@@ -171,8 +176,12 @@ fn prep_to_fields_pipeline_is_deterministic_across_workers_and_window_sizes() {
             let mut budget = MaterializeBudget::new(64 * 1024);
             let mut trace = Vec::new();
 
-            let summary =
-                run_prep_fields_with_session(&prep_session, &registry, &session, &bindings, |ev| {
+            let summary = run_prep_fields_with_session(
+                &prep_session,
+                &registry,
+                &bindings,
+                ExtractLimits::default(),
+                |ev| {
                     match ev {
                         FieldStreamEvent::BeginGroup {
                             position,
@@ -224,8 +233,9 @@ fn prep_to_fields_pipeline_is_deterministic_across_workers_and_window_sizes() {
                         }
                     }
                     Ok(true)
-                })
-                .unwrap();
+                },
+            )
+            .unwrap();
 
             assert_eq!(prep_session.reserved_bytes(), 0);
             assert_eq!(summary.stats.files, 3);
@@ -253,7 +263,7 @@ fn prep_to_fields_pipeline_is_deterministic_across_workers_and_window_sizes() {
                 assert_eq!(
                     world_group,
                     Some(StableFormKey::new(
-                        keys[1].clone(),
+                        bundle.keys[1].clone(),
                         LocalFormNumber::from_light_12(0x805).unwrap()
                     ))
                 );
@@ -301,7 +311,7 @@ fn prep_to_fields_pipeline_is_deterministic_across_workers_and_window_sizes() {
                         .stable_key()
                         .unwrap(),
                     &StableFormKey::new(
-                        keys[0].clone(),
+                        bundle.keys[0].clone(),
                         LocalFormNumber::from_regular_24(0x800).unwrap()
                     )
                 );
@@ -318,13 +328,15 @@ fn prep_to_fields_pipeline_is_deterministic_across_workers_and_window_sizes() {
 
 #[test]
 fn native_l_w1_fixture_flows_through_07_to_08_preserving_every_byte() {
-    let (session, keys) = common::build_session(
+    let bundle = common::build_bundle(
         &[("NativeL.esp", 7, NATIVE_L_PLUGIN)],
         SessionGeneration::new(1),
         KeyProfile::fallout4_candidate_conservative(),
     );
-    let source = common::memory_source(NATIVE_L_PLUGIN.to_vec(), 7);
-    let bindings = [PluginPrepBinding::new(keys[0].clone(), &source)];
+    let bindings = [bundle
+        .trusted
+        .bind_source(&bundle.session, &bundle.keys[0], &bundle.sources[0])
+        .unwrap()];
     let registry = SchemaRegistry::fallout4_proven();
 
     for workers in [1, 2, 4] {
@@ -338,7 +350,6 @@ fn native_l_w1_fixture_flows_through_07_to_08_preserving_every_byte() {
                 ..Config::default()
             },
             &registry,
-            &session,
             &bindings,
             |ev| {
                 if let FieldStreamEvent::Record { facts, decoded, .. } = ev {
@@ -375,104 +386,18 @@ fn native_l_w1_fixture_flows_through_07_to_08_preserving_every_byte() {
 }
 
 #[test]
-fn prep_fields_rejects_mismatched_plugin_binding_hedr_or_masters() {
-    let base_a = common::tes4_record(FILE_FLAG_ESM, common::default_hedr(0, 0x800), &[], &[]);
-    let base_b = common::tes4_record(FILE_FLAG_ESM, common::default_hedr(0, 0x800), &[], &[]);
-    let mod_plan = common::tes4_record(
-        0,
-        common::default_hedr(1, 0x801),
-        &[(b"BaseA.esm\0", Some(0)), (b"BaseB.esm\0", Some(0))],
-        &[],
-    );
-    let mod_swapped_masters = common::tes4_record(
-        0,
-        common::default_hedr(1, 0x801),
-        &[(b"BaseB.esm\0", Some(0)), (b"BaseA.esm\0", Some(0))],
-        &[],
-    );
-    let mod_wrong_hedr = common::tes4_record(
-        0,
-        common::default_hedr(99, 0x801),
-        &[(b"BaseA.esm\0", Some(0)), (b"BaseB.esm\0", Some(0))],
-        &[],
-    );
-
-    let (session, keys) = common::build_session(
-        &[
-            ("BaseA.esm", 1, &base_a),
-            ("BaseB.esm", 2, &base_b),
-            ("Mod.esp", 3, &mod_plan),
-        ],
-        SessionGeneration::new(1),
-        KeyProfile::fallout4_candidate_conservative(),
-    );
-    let registry = SchemaRegistry::fallout4_proven();
-
-    let src_swapped = common::memory_source(mod_swapped_masters, 3);
-    let err_masters = run_prep_fields(
-        Config::default(),
-        &registry,
-        &session,
-        &[PluginPrepBinding::new(keys[2].clone(), &src_swapped)],
-        |_| Ok(true),
-    )
-    .unwrap_err();
-    assert!(matches!(
-        err_masters,
-        PrepFieldsError::Field(FieldError {
-            kind: FieldErrorKind::PluginBindingMismatch { .. },
-            ..
-        })
-    ));
-
-    let src_hedr = common::memory_source(mod_wrong_hedr, 3);
-    let err_hedr = run_prep_fields(
-        Config::default(),
-        &registry,
-        &session,
-        &[PluginPrepBinding::new(keys[2].clone(), &src_hedr)],
-        |_| Ok(true),
-    )
-    .unwrap_err();
-    assert!(matches!(
-        err_hedr,
-        PrepFieldsError::Field(FieldError {
-            kind: FieldErrorKind::PluginBindingMismatch { .. },
-            ..
-        })
-    ));
-
-    let missing_key =
-        parse_plugin_key(b"Ghost.esp", NamePolicyVersion::AsciiCaseInsensitiveV1).unwrap();
-    let src_ok = common::memory_source(mod_plan, 3);
-    let err_missing = run_prep_fields(
-        Config::default(),
-        &registry,
-        &session,
-        &[PluginPrepBinding::new(missing_key, &src_ok)],
-        |_| Ok(true),
-    )
-    .unwrap_err();
-    assert!(matches!(
-        err_missing,
-        PrepFieldsError::Field(FieldError {
-            kind: FieldErrorKind::Key(KeyError::PluginNotInSession { .. }),
-            ..
-        })
-    ));
-}
-
-#[test]
-fn prep_fields_handles_consumer_stop_field_error_and_cancellation_cleanly() {
+fn prep_fields_handles_consumer_stop_callback_error_position_and_cancellation_cleanly() {
     let (base_esm, _, _) = build_multi_plugin_fixture();
-    let (session, keys) = common::build_session(
+    let bundle = common::build_bundle(
         &[("Fallout4.esm", 1, &base_esm)],
         SessionGeneration::new(1),
         KeyProfile::fallout4_candidate_conservative(),
     );
-    let source = common::memory_source(base_esm, 1);
-    let bindings = [PluginPrepBinding::new(keys[0].clone(), &source)];
-    let registry = SchemaRegistry::fallout4_proven();
+    let bindings = [bundle
+        .trusted
+        .bind_source(&bundle.session, &bundle.keys[0], &bundle.sources[0])
+        .unwrap()];
+    let registry = SchemaRegistry::fallout4_proven_with_experimental_lctn();
 
     for workers in [1, 2, 4] {
         let prep_stop = PrepSession::new(Config {
@@ -484,8 +409,8 @@ fn prep_fields_handles_consumer_stop_field_error_and_cancellation_cleanly() {
         let err_stop = run_prep_fields_with_session(
             &prep_stop,
             &registry,
-            &session,
             &bindings,
+            ExtractLimits::default(),
             |ev| match ev {
                 FieldStreamEvent::Record { facts, .. } if facts.record_seq == 1 => Ok(false),
                 _ => Ok(true),
@@ -506,16 +431,21 @@ fn prep_fields_handles_consumer_stop_field_error_and_cancellation_cleanly() {
             decode: DecodeLimits::strict_subrecords(),
             ..Config::default()
         });
-        let err_cancel =
-            run_prep_fields_with_session(&prep_cancel, &registry, &session, &bindings, |ev| {
+        let err_cancel = run_prep_fields_with_session(
+            &prep_cancel,
+            &registry,
+            &bindings,
+            ExtractLimits::default(),
+            |ev| {
                 if let FieldStreamEvent::Record { facts, .. } = ev {
                     if facts.record_seq == 0 {
                         prep_cancel.cancel();
                     }
                 }
                 Ok(true)
-            })
-            .unwrap_err();
+            },
+        )
+        .unwrap_err();
         assert!(matches!(
             err_cancel,
             PrepFieldsError::Prep(ref e) if e.failure == Failure::Cancelled
@@ -529,8 +459,12 @@ fn prep_fields_handles_consumer_stop_field_error_and_cancellation_cleanly() {
             ..Config::default()
         });
         let mut zero_budget = MaterializeBudget::new(0);
-        let err_field =
-            run_prep_fields_with_session(&prep_budget, &registry, &session, &bindings, |ev| {
+        let err_field = run_prep_fields_with_session(
+            &prep_budget,
+            &registry,
+            &bindings,
+            ExtractLimits::default(),
+            |ev| {
                 if let FieldStreamEvent::Record { facts, .. } = ev {
                     if facts.record_seq == 1 {
                         let _ = materialize_record(
@@ -541,12 +475,14 @@ fn prep_fields_handles_consumer_stop_field_error_and_cancellation_cleanly() {
                     }
                 }
                 Ok(true)
-            })
-            .unwrap_err();
+            },
+        )
+        .unwrap_err();
         assert!(matches!(
             err_field,
             PrepFieldsError::Field(FieldError {
                 kind: FieldErrorKind::MaterializeBudgetExceeded { .. },
+                position: Some(Position { file: 0, event: 2 }),
                 ..
             })
         ));
@@ -566,20 +502,23 @@ fn prep_fields_rejects_invalid_light_parent_form_id_in_group_label() {
     );
     bad_esl.extend_from_slice(&bad_group);
 
-    let (session, keys) = common::build_session(
+    let bundle = common::build_bundle(
         &[("Base.esm", 1, &base), ("BadGroup.esl", 2, &bad_esl)],
         SessionGeneration::new(1),
         KeyProfile::fallout4_candidate_conservative(),
     );
-    let src = common::memory_source(bad_esl, 2);
+    let binding = bundle
+        .trusted
+        .bind_source(&bundle.session, &bundle.keys[1], &bundle.sources[1])
+        .unwrap();
     let registry = SchemaRegistry::fallout4_proven();
     let prep = PrepSession::new(Config::default());
 
     let err = run_prep_fields_with_session(
         &prep,
         &registry,
-        &session,
-        &[PluginPrepBinding::new(keys[1].clone(), &src)],
+        &[binding],
+        ExtractLimits::default(),
         |_| Ok(true),
     )
     .unwrap_err();

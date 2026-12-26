@@ -2,77 +2,87 @@
 
 Controlling architecture specification: `ASTRA-FINAL-PLAN.md` (§3.2, §4.1, §4.2, §5.2, §6.1, §6.2, §6.4).
 
-## Scope and Ownership
+## Scope, Dependencies, and Ownership
 
-- **Library (`ck-fields`)**: pure safe Rust (`#![forbid(unsafe_code)]`), zero third-party runtime dependencies, built directly on `ck-format` (01), `ck-masters` (02), `ck-keys` (03), `ck-io` (05), `ck-decode` (06), and `ck-prep` (07).
+- **Library (`ck-fields`)**: safe Rust (`#![forbid(unsafe_code)]`) with direct workspace dependencies on `ck-format` (01), `ck-masters` (02), `ck-keys` (03), `ck-io` (05), `ck-decode` (06), and `ck-prep` (07). Direct dependencies are local crates only; transitive runtime dependencies come from `ck-decode` (`flate2` / `zlib-rs` pure-Rust RFC 1950 inflate) and `ck-io` (`ck-pal` audited Win32 file-identity FFI).
 - **Inputs**:
   - Explicit `SchemaRegistry` keyed by `(record_type: FourCc, VersionSpec)`.
-  - Validated `ck_keys::KeySession` and per-plugin `PluginKeyResolver` context.
-  - Ordered `ck_prep::Event<'_>` stream (via `run_prep_fields` / `run_prep_fields_with_session`) or synchronous `DecodedRecordView<'_>` (via `extract_record_view`).
+  - `TrustedPlanSnapshot` constructed from `LoadOrderPlan`, `KeySession`, `MastNulPolicy`, and per-source `PluginSourceSnapshot`s (`inspect_plugin_source`), tying each plugin's `SourceIdentity` (`SourceGeneration`, `SourceInstanceId`, `byte_len`, `ObjectIdentity`), explicit `Option<SourceRevision>` (never equated numerically to `SourceGeneration`), exact `TES4` flags (`ESM`, `ESL`, `LOCALIZED`, unknown bits), `HEDR`, and exact ordered raw `MAST`/`DATA` bytes + NUL policy to one `KeySession`.
+  - Ordered `ck_prep::Event<'_>` stream via `run_prep_fields` / `run_prep_fields_with_session` (accepting `PluginPrepBinding` validated against `TrustedPlanSnapshot`), or direct synchronous extraction via `extract_record_view` / `extract_record_view_with_limits` accepting a single coherent `BoundPluginContext<'a>` and validated `group_path`.
 - **Outputs**:
-  - Synchronous zero-copy `RecordFactsView<'a>` / `FieldStreamEvent<'a>` borrowing payload bytes directly from `DecodedRecordView<'a>` and group ancestry from the active `GroupStack`.
-  - Optional bounded materialization (`materialize_record` with `MaterializeBudget` and `OpaqueRetention::SpanOnly | CopyWithinBudget`) into `RecordFactsOwned`.
-  - Exact byte-for-byte body reconstruction (`reconstruct_body_from_view` / `reconstruct_body_from_owned`) preserving `XXXX` markers, `raw_short_len`, field order, repetitions, and opaque bytes.
+  - Synchronous zero-copy `RecordFactsView<'a>` / `FieldStreamEvent<'a>` borrowing payload bytes directly from `DecodedRecordView<'a>` and group ancestry from the validated `GroupFrame` slice.
+  - Bounded owned materialization (`materialize_record`) enforcing separate copied-bytes and structural-overhead limits (`MaterializeBudget`) with pre-flight checked arithmetic, `try_reserve_exact`, and atomic rollback of both counters on error.
+  - Byte-exact **decoded body** reconstruction (`reconstruct_body_from_view` / `reconstruct_body_from_owned`) preserving `XXXX` markers, `raw_short_len`, field order, repetitions, and opaque bytes. Reconstructing the **original compressed on-disk record** remains the contract of Module 06 (`DecodedRecordView::reconstruct_held_original` when `retain_streamed_compressed_original = true`, or `reconstruct_original_from_source` against the live validated source); streamed compressed originals are optional and not retained by default.
 - **Explicit non-goals for Module 08**:
   - Autonomous form registry / override stacks / `FormHandle` (Module 09).
   - Loose/BA2 resource catalogs (Module 10) or `.STRINGS`/`.DLSTRINGS`/`.ILSTRINGS` table decoding (Module 11).
   - Cross-form reference graph / forward-ref resolution (Module 12).
   - Edit overlays (Module 17), plugin saving/remapping (Module 18), or native CK/C++ integration.
 
-## Schema Model and Proven Built-In Coverage
+## Trusted Binding & Anti-Substitution Rules
 
-Every schema rule is explicitly keyed by `(record_type: FourCc, VersionSpec)` and tracks:
-- `FieldPath`: inline stack-allocated path of `FieldPathSegment { tag, occurrence }` (depth up to `MAX_FIELD_PATH_DEPTH = 4`), supporting root fields (`EDID[0]`, `MAST[1]`) and parent-scoped child fields (`MAST[0]/DATA[0]`).
-- `Cardinality` (`ZeroOrOne`, `ExactlyOne`, `ZeroOrMore`, `OneOrMore`) and `OrderConstraint` (`Any`, `MustBeFirst`, `ImmediatelyAfter(FourCc)`).
-- `SchemaCoverage` (`Partial` vs `Complete`) and `RemapSafety` (`SchemaCovered` vs `OpaqueBlocked(OpaqueBlockReason)`). Any unknown record type, unknown record version, partial schema, opaque field, or opaque non-subrecord body sets `RemapSafety::OpaqueBlocked`, blocking unsafe FormID remapping downstream (§6.4).
+1. **Plan-to-source binding (`inspect_plugin_source` + `TrustedPlanSnapshot::build`)**:
+   - Inspects each `ByteSource` with `validate_for_publication` before and after reading `TES4`, capturing `SourceIdentity` and `PluginMetadata` in `PluginSourceSnapshot` (usable directly to build `PluginCatalog` via `to_catalog_candidate()` without parsing `TES4` twice).
+   - `TrustedPlanSnapshot::build` cross-checks `LoadOrderPlan`, `KeySession`, `MastNulPolicy`, and every `PluginSourceSnapshot` on `PluginKey`, `plan_index`, `SourceRevision`, `FormNamespaceClass`, `PluginHeaderFlags` (`ESM`/`ESL`/`LOCALIZED`/unknown bits), `HEDR`, exact raw `MAST` bytes, `MastNulPolicy`, `target_key`, and exact `DATA` presence/`u64` value.
+   - `TrustedPlanSnapshot::bind_source` verifies `validate_for_publication(source)` and exact `SourceIdentity` equality (`generation`, `instance_id`, `byte_len`, `object`). Swapping in another `ByteSource` with identical `HEDR`/`MAST`/`DATA`/`flags` fails closed with `SourceIdentityMismatch` before any FormID resolution.
+2. **Single coherent context on direct `extract_record_view`**:
+   - Accepts ONE `BoundPluginContext<'a>` carrying one `PluginKeyResolver<'a>` (whose owning `&'a KeySession` is exposed via `PluginKeyResolver::session()`) and authoritative `TrustedPluginEntry`. Mixing two `KeySession`s is impossible by construction.
+   - Verifies `view.binding().verify_source_identity(ctx.source_identity())`, derives `file_localized` exclusively from trusted `TES4` flags (never an unverified caller `bool`), re-validates `TES4` headers/masters when `record_type == TES4`, and validates every `GroupFrame` in `group_path` against `view.binding()` (`depth`, `parent_group_id`, `source_generation`, `source_instance`, `source_slot`, chain integrity, and `SessionGeneration`).
 
-### `SchemaRegistry::fallout4_proven()` — Confirmed Set & Explicit Limitations
+## Schema Model, Proven Coverage, and Opaque Precedence
 
-Only schemas and fields directly proven by the workspace contracts and architecture plans are registered in `SchemaRegistry::fallout4_proven()`:
+### Built-In Proven vs. Experimental Schemas
 
-| Record Type | Version | Coverage | Confirmed Fields | Opaque / Unproven Limitation |
-|---|---|---|---|---|
-| `TES4` | `VersionSpec::Any` (physical container contract §4.1) | `Partial` | `HEDR[0]` (`Short(12)`, `MustBeFirst`, `ExactlyOne`), `MAST[i]` (`ZeroOrMore`), paired `MAST[i]/DATA[0]` (8-byte `u64`, `ZeroOrOne`, `ImmediatelyAfter(MAST)`) | `CNAM`, `SNAM`, `ONAM`, `INTV`, `INCC`, and any other `TES4` subrecords remain opaque with exact spans and bytes; `RemapSafety::OpaqueBlocked`. |
-| `LCTN` | `VersionSpec::Exact(131)` (`FALLOUT4_INTERNAL_VERSION`) | `Partial` | Physical record header + `FormIdFact` definition + enclosing `GroupFrame` ancestry + `EDID[0]` (inline non-localized raw byte string, `ZeroOrOne`) | Per `ASTRA-FINAL-PLAN.md` §6.1, `BGSLocation.h` class layout does not prove on-disk subrecord serialization. Unverified `LCTN` fields (`FULL`, `PNAM`, `MNAM`, `RNAM`, `CNAM`, `KWDA`, `KSIZ`, `LCPR`, `LCEC`, `ACPR`, `ACEC`, `ACUN`, `LCSR`, `LCUN`, `NAM1`, etc.) remain strictly opaque without fabricated FormID references or localized table origins. Any `LCTN` with `internal_version != 131` yields `UnknownRecordVersion` and stays completely opaque. |
-| All other record types | Any | Unknown | Physical header, `FormIdFact` definition, `GroupFrame` ancestry, exact body spans/bytes | `OpaqueRecord(UnknownRecordType)`; zero subrecord schema extraction, zero fabricated references. |
+| Profile / Schema | Record Type | Version | Coverage | Fields | Status & Limitation |
+|---|---|---|---|---|---|
+| `SchemaRegistry::fallout4_proven()` (default) | `TES4` | `VersionSpec::Any` (physical container contract §4.1) | `Partial` | `HEDR[0]` (`Short(12)`, `MustBeFirst`, `ExactlyOne`), `MAST[i]` (`ZeroOrMore`), paired `MAST[i]/DATA[0]` (`u64`, `ZeroOrOne`, `ImmediatelyAfter(MAST)`) | Proven by §4.1 and `ck-format` real fixtures. `CNAM`, `SNAM`, `ONAM`, `INTV`, `INCC`, and other `TES4` subrecords remain opaque. |
+| `SchemaRegistry::fallout4_proven()` (default) | `LCTN` & all other types | Any | Unknown | Physical header, `FormIdFact` definition, `GroupFrame` ancestry, exact spans/bytes | No unverified `LCTN` subrecord serialization or `EDID` cardinality is claimed without independent real `LCTN` binary serialization evidence. All `LCTN` bodies stay strictly opaque under `fallout4_proven()`. |
+| `SchemaRegistry::fallout4_proven_with_experimental_lctn()` (opt-in experimental) | `LCTN` | `VersionSpec::Exact(131)` | `Partial` | `EDID[0]` (inline non-localized raw byte string, `ZeroOrOne`) | Explicitly marked experimental candidate pending real `Fallout4.esm`/CK `LCTN` binary proof. All other `LCTN` subrecords (`FULL`, `PNAM`, `MNAM`, `RNAM`, `CNAM`, `KWDA`, etc.) and any `internal_version != 131` stay opaque without fabricated references or localized table origins. |
 
-Additional confirmed schemas and field kinds (`FormIdRef`, `FormIdArray`, `LocalizedString { table }`, `U32`, `FixedBytes`, grouped parent/child paths) are supported by the general `SchemaRegistry::builder()` engine for future per-family evidence branches (e.g. `feat/rust-loader-fields-lctn`) without fabricating unverified fields in `fallout4_proven()`.
+`SchemaRegistryBuilder::with_fallout4_proven` merges proven schemas into the builder without discarding previously added schemas (failing on overlap); `SchemaRegistryBuilder::from_fallout4_proven` initializes a builder from the proven set.
 
-## Identity, Spans, Localization, and 07 → 08 Integration
+### Opaque Reason & `RemapSafety` Priority Order
 
-1. **FormID separation (`ck-keys`)**:
-   - `FormIdFact` keeps `raw: RawFormId` (bound to source `PluginKey`, `SourceRevision`, `MastTableVersion`, `RawFormContext`), `source_slot: SessionPluginSlot`, `resolution: RawResolution` (carrying `StableFormKey` and `FormProvenance` when resolved, or explicit `Null` / `UnresolvedStatus`), and `session_key: Option<SessionFormKey>` strictly separate. `RuntimeFormId` is never produced here.
-   - Light namespace width violations (`KeyError::LocalIdExceedsNamespaceWidth`, etc.) fail closed as `FieldErrorKind::Key`; unresolved statuses (`Null`, `0xFF`, `0xFE`, `i > M`, zero local, unconfirmed light lower bound) are preserved explicitly without false `self` mapping.
-   - `GRUP` headers with `GroupLabelKind::ParentFormId(raw)` bind their parent FormID through `ck-keys`; `GroupType::Unknown(_)` keeps `GroupLabelKind::Opaque` with `parent_form_id = None`.
-2. **Coordinate spaces (`SpanSpace`)**:
-   - Uncompressed records report `SpanSpace::SourceFile` (file-absolute spans bound to `(SourceGeneration, SourceInstanceId)`).
-   - Compressed records report `SpanSpace::DecodedBody { record_seq, .. }` (0-based offsets within the decoded body), while `DecodedRecordView` retains original compressed spans/bytes for lossless reconstruction.
-3. **Localization discipline (§6.2)**:
-   - `EDID` is always inline raw bytes regardless of `FILE_FLAG_LOCALIZED`.
-   - `FieldKind::LocalizedString { table }` requires the schema to declare an explicit `LocalizedTableKind` (`Strings`, `DlStrings`, `IlStrings`); `FILE_FLAG_LOCALIZED` switches between inline raw bytes and 4-byte `u32` `StringId` carrying `(id, table, source_plugin, source_revision, raw_bytes)`. No table kind is guessed from a subrecord tag alone.
-4. **07 → 08 ordered pipeline (`run_prep_fields` / `run_prep_fields_with_session`)**:
-   - Consumes `ck_prep::Session::run` across W=1/2/4 without duplicating parsing, decompression, or key logic.
-   - Verifies each file's `TES4` (`HEDR` and exact ordered `MAST` keys) against `KeySession` before extracting subsequent records, failing closed on mismatch.
-   - Preserves `ck-prep` cancellation, consumer early-stop, and zero lingering budget reservations (`reserved_bytes() == 0`).
+When a record cannot be safely remapped, `RemapSafety::OpaqueBlocked(reason)` follows this exact precedence:
+1. `OpaqueBlockReason::OpaqueNonSubrecordBody`: decoded payload failed subrecord framing under `AllowOpaque`.
+2. `OpaqueBlockReason::UnknownRecordType`: record `FourCc` has no registered schema.
+3. `OpaqueBlockReason::UnknownRecordVersion { internal_version }`: record `FourCc` is registered, but not for this `internal_version`.
+4. `OpaqueBlockReason::OpaqueFieldPresent`: known schema, at least one unknown subrecord present.
+5. `OpaqueBlockReason::PartialRecordSchema`: known schema declared `SchemaCoverage::Partial`.
+6. `OpaqueBlockReason::UnresolvedFormIdPresent`: known `SchemaCoverage::Complete` schema with no opaque fields, but header `form_id` or a `FormIdRef`/`FormIdArray` element resolved to `RawResolution::Unresolved { .. }`. (`RawResolution::Null` is a known `0x0000_0000` reference and does not block remap.)
+
+Only a `SchemaCoverage::Complete` record with zero opaque fields and zero `Unresolved` FormIDs yields `RemapSafety::SchemaCovered`.
+
+## Bounds, Budgets, Coordinate Spaces, and Error Context
+
+1. **Extraction bounds (`ExtractLimits`) & cooperative cancellation**:
+   - `max_fields_per_record` (default `65_536`), `max_form_refs_per_record` (default `262_144`), `max_form_refs_per_array` (default `262_144`), `max_group_depth` (default `32`).
+   - Checks Module 06's verified `DecodedSubrecordLayout::Subrecords { count }` before allocating `entries` or scanning subrecords, and validates `FormIdArray` lengths before `try_reserve_exact` or resolving elements.
+   - Polls `CancelToken` (forwarded from `ck_prep::Session::cancel_token()` in `07 -> 08`) across subrecords and every 256 elements of `FormIdArray`.
+2. **Materialization budgets (`MaterializeBudget`)**:
+   - Separate `max_copied_bytes` (raw byte copies: `EDID`, `MasterName`, `FixedBytes`, inline localized strings, and opaque bytes under `CopyWithinBudget`) and `max_structural_bytes` (default `16 MiB`: `RecordFactsOwned`, `GroupFrame`s, `FieldEntryOwned`s, `FormIdFact` arrays/nested `PluginKey` heap strings, and `Vec` excess capacity; shared `Arc<[PluginKey]>` `MastTableVersion` is not double-counted).
+   - Pre-flights both budgets with checked `u64` arithmetic before allocating, uses `try_reserve_exact`, and rolls back both counters atomically on failure.
+3. **Error coordinates and callback positions (`FieldError`)**:
+   - Carries `span_space: Option<SpanSpace>` (`SourceFile` for headers, `GRUP`s, and uncompressed subrecords; `DecodedBody { record_seq, .. }` for subrecords inside compressed records).
+   - `run_prep_fields_with_session` attaches the exact `ck_prep::Position` to downstream callback errors when `err.position.is_none()`.
+
+## Minimal Additive Extensions to Prior Modules
+
+- **`ck-keys` (`PluginKeyResolver`)**: added `session(&self) -> &'a KeySession` and `stable_to_session(&self, &StableFormKey)` (with unit test) so Module 08 takes one coherent resolver/session handle with zero possibility of cross-session mixing.
+- **`ck-prep` (`Session`)**: added `cancel_token(&self) -> CancelToken` (with unit test) so Module 08 polls the session's live cancel token during large record extraction.
 
 ## Local Optimizations Applied and Deferred Hypotheses
 
 ### Applied Locally (Module 08)
 
-1. **Inline `Copy` `FieldPath` (`[FieldPathSegment; 4]`)**: Eliminates per-field heap allocations for path representation during synchronous extraction.
-2. **Inline stack counters (`RuleCounts` / `TagCounts`, capacity 16 with heap spill)**: Eliminates four temporary `Vec` heap allocations per parsed record for typical schemas (`TES4`, `LCTN`, and schemas with ≤16 rules/distinct tags).
-3. **Zero-allocation `form_references()` iterator**: Uses `std::slice::from_ref` instead of `Box<dyn Iterator>` per field entry.
-4. **Exact capacity pre-reservation in `reconstruct_body_from_view` / `reconstruct_body_from_owned`**: Sums exact subrecord `total_span()` lengths once to avoid `Vec` growth reallocations.
-5. **Atomic `MaterializeBudget` rollback**: Restores `used_bytes` if mid-record materialization exceeds budget.
+1. **Inline `Copy` `FieldPath` (`[FieldPathSegment; 4]`)**: Zero heap allocation per field path.
+2. **Inline stack counters (`RuleCounts` / `TagCounts`, cap 16) with O(1) `HashMap` tag spill**: Zero heap allocation for typical schemas/records (≤ 16 rules / distinct tags), O(1) expected SipHash-resistant spill with `try_reserve` when a record exceeds 16 distinct tags while preserving exact subrecord `entries` order.
+3. **Pre-reserved `entries` from Module 06's verified `count`**: Eliminates repeated `Vec` growth reallocations and rejects over-limit records before scanning.
+4. **Zero-allocation `form_references()` iterator** via `std::slice::from_ref` and exact capacity pre-reservation in `reconstruct_body_from_*`.
+5. **Single-pass `PluginSourceSnapshot::to_catalog_candidate()`**: Reuses `TES4` metadata inspected from `ByteSource` directly for `PluginCatalog` without double parsing.
 
 ### Deferred Optimization Hypotheses (For Integrated Review — Unmeasured)
 
-1. **Callback-driven zero-`Vec` field visitor (`visit_record_fields`)**:
-   - *Hypothesis*: Streaming `FieldEntryView<'a>` directly to a closure instead of collecting `Vec<FieldEntryView<'a>>` inside `RecordFactsView` would remove the last per-record heap allocation when Module 09 (`registry`) / Module 12 (`links`) only project specific fields (e.g. `EDID` + FormID refs).
-   - *Trade-off*: Required-field checks (`MissingRequiredField`) happen at end of record, so a streaming visitor must either buffer or allow callers to discard staged facts on error.
-2. **Pre-indexed `FourCc` dispatch table inside `RecordSchema`**:
-   - *Hypothesis*: For future large schemas with 30–80 field rules (e.g., `NPC_`, `WEAP`, `CELL`), replacing linear rule scan (`find_root_rule` / `find_child_rule`) with a sorted slice binary search or tiny open-addressed `u32` tag table could reduce per-subrecord rule lookup cost.
-   - *Trade-off*: Unnecessary for 1–8 rule schemas (`TES4`, `LCTN`); benchmark against real `Fallout4.esm` once larger schemas are proven.
-3. **Reusable extraction scratch buffer across records in `StreamProcessor`**:
-   - *Hypothesis*: Reusing a single `Vec<FieldEntryView>` (via lifetime-safe scratch or index arena) across synchronous `FieldStreamEvent::Record` callbacks in `run_prep_fields` could amortize entry-vector capacity across 1.5M records without retaining slabs.
-   - *Trade-off*: Adds lifetime complexity around borrowed slices; evaluate in the §10 cross-module review together with `ck-store` (09).
+1. **Callback-driven zero-`Vec` field visitor (`visit_record_fields`)**: Avoid collecting `Vec<FieldEntryView<'a>>` when Modules 09/12 only project `EDID` and FormID references (trade-off: `MissingRequiredField` is only known at end of record).
+2. **Pre-indexed `FourCc` dispatch table inside `RecordSchema`**: Replace linear rule scan with sorted binary search or compact tag index once schemas with 30–80 rules (`NPC_`, `CELL`) are proven.
+3. **Reusable `Vec<FieldEntryView>` scratch across `StreamProcessor` callbacks**: Amortize entry-vector allocation across ~1.55M records in the §10 integrated review with `ck-store` (09).

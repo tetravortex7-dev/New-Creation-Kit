@@ -697,5 +697,14 @@ fn cancellation_during_pressure_drain_never_admits_the_waiting_record() {
     });
 }
 
+#[test]
+fn session_cancel_token_reflects_cancel_state() {
+    let session = Session::new(Config::default());
+    let token = session.cancel_token();
+    assert!(!token.is_cancelled());
+    session.cancel();
+    assert!(token.is_cancelled());
+}
+
 #[path = "pipeline/review.rs"]
 mod review;

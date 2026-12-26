@@ -1,11 +1,12 @@
 use std::fmt;
 
 use ck_format::{FormatError, FourCc};
-use ck_keys::KeyError;
+use ck_io::SourceError;
+use ck_keys::{KeyError, SessionGeneration};
 use ck_masters::PluginKey;
 use ck_prep::{Error as PrepError, Position};
 
-use crate::types::FieldPath;
+use crate::types::{FieldPath, SpanSpace};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FieldErrorKind {
@@ -13,11 +14,19 @@ pub enum FieldErrorKind {
         reason: &'static str,
     },
     Format(FormatError),
+    Source(SourceError),
     Key(KeyError),
     MissingDecodedRecordView,
     PluginBindingMismatch {
         expected: PluginKey,
         reason: &'static str,
+    },
+    SourceIdentityMismatch {
+        plugin: PluginKey,
+    },
+    SessionGenerationMismatch {
+        expected: SessionGeneration,
+        actual: SessionGeneration,
     },
     UnexpectedTes4Record {
         record_seq: u64,
@@ -28,6 +37,9 @@ pub enum FieldErrorKind {
         actual_parent: Option<u64>,
         expected_depth: u32,
         actual_depth: u32,
+    },
+    GroupContextMismatch {
+        reason: &'static str,
     },
     GroupCloseMismatch {
         expected_group_id: Option<u64>,
@@ -42,6 +54,18 @@ pub enum FieldErrorKind {
     },
     FieldPathDepthExceeded {
         max_depth: usize,
+    },
+    FieldCountLimitExceeded {
+        count: usize,
+        limit: usize,
+    },
+    FormRefLimitExceeded {
+        count: usize,
+        limit: usize,
+    },
+    GroupDepthLimitExceeded {
+        depth: usize,
+        limit: usize,
     },
     FieldLengthMismatch {
         expected: u64,
@@ -66,9 +90,14 @@ pub enum FieldErrorKind {
         requested: u64,
         limit: u64,
     },
+    StructuralBudgetExceeded {
+        requested: u64,
+        limit: u64,
+    },
     AllocationFailed {
         requested: usize,
     },
+    Cancelled,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,6 +108,7 @@ pub struct FieldError {
     pub record_type: Option<FourCc>,
     pub field_path: Option<FieldPath>,
     pub offset: Option<u64>,
+    pub span_space: Option<SpanSpace>,
 }
 
 impl FieldError {
@@ -90,6 +120,7 @@ impl FieldError {
             record_type: None,
             field_path: None,
             offset: None,
+            span_space: None,
         }
     }
 
@@ -114,6 +145,11 @@ impl FieldError {
         self.offset = Some(offset);
         self
     }
+
+    pub const fn with_span_space(mut self, span_space: SpanSpace) -> Self {
+        self.span_space = Some(span_space);
+        self
+    }
 }
 
 impl fmt::Display for FieldError {
@@ -133,6 +169,9 @@ impl fmt::Display for FieldError {
         }
         if let Some(off) = self.offset {
             write!(f, " offset={}", off)?;
+        }
+        if let Some(space) = self.span_space {
+            write!(f, " space={:?}", space)?;
         }
         Ok(())
     }

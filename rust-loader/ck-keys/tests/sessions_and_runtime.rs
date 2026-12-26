@@ -677,3 +677,28 @@ fn max_regular_fd_and_max_light_fff_boundary_slots_and_overflows() {
         })
     ));
 }
+
+#[test]
+fn plugin_key_resolver_exposes_consistent_owning_session() {
+    let policy = MasterPolicy::fallout4_default();
+    let profile = KeyProfile::fallout4_candidate_conservative();
+    let plan = build_standalone_plan(
+        vec![esm("Base.esm", &[], 1), esp("Mod.esp", &["Base.esm"], 2)],
+        &["Mod.esp"],
+        &policy,
+    );
+    let session = build_session(&plan, 42, profile);
+    let mod_key = make_key("Mod.esp");
+    let resolver = session.plugin_resolver(&mod_key).expect("resolver");
+    assert_eq!(resolver.session().generation(), SessionGeneration::new(42));
+    assert!(std::ptr::eq(resolver.session(), &session));
+
+    let stable = StableFormKey::new(
+        make_key("Base.esm"),
+        LocalFormNumber::from_regular_24(0x0000_0801).expect("local"),
+    );
+    assert_eq!(
+        resolver.stable_to_session(&stable).expect("from resolver"),
+        session.stable_to_session(&stable).expect("from session")
+    );
+}

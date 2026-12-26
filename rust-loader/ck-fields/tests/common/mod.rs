@@ -2,6 +2,9 @@
 
 use std::io::Write;
 
+use ck_fields::{
+    inspect_plugin_source, PluginSourceSnapshot, TrustedPlanSnapshot, FALLOUT4_INTERNAL_VERSION,
+};
 use ck_format::{
     FourCc, HedrFields, Limits, FOURCC_DATA, FOURCC_GRUP, FOURCC_HEDR, FOURCC_MAST, FOURCC_TES4,
     FOURCC_XXXX, RECORD_FLAG_COMPRESSED,
@@ -9,12 +12,20 @@ use ck_format::{
 use ck_io::{MemorySource, SourceGeneration};
 use ck_keys::{KeyProfile, KeySession, SessionGeneration};
 use ck_masters::{
-    extract_plugin_metadata_from_bytes, parse_plugin_key, resolve_standalone, CatalogCandidate,
-    MasterPolicy, NamePolicyVersion, PluginCatalog, PluginKey, PluginSelection, SelectionEntry,
-    SourceRevision,
+    parse_plugin_key, resolve_standalone, LoadOrderPlan, MastNulPolicy, MasterPolicy,
+    NamePolicyVersion, PluginCatalog, PluginKey, PluginSelection, SelectionEntry, SourceRevision,
 };
 use flate2::write::ZlibEncoder;
 use flate2::Compression;
+
+pub struct TrustedBundle {
+    pub sources: Vec<MemorySource>,
+    pub snapshots: Vec<PluginSourceSnapshot>,
+    pub plan: LoadOrderPlan,
+    pub session: KeySession,
+    pub trusted: TrustedPlanSnapshot,
+    pub keys: Vec<PluginKey>,
+}
 
 pub fn subrecord(tag: FourCc, data: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(6 + data.len());
@@ -108,7 +119,7 @@ pub fn tes4_record(
         }
     }
     body.extend_from_slice(extra_subrecords);
-    record(FOURCC_TES4, flags, 0, 131, &body)
+    record(FOURCC_TES4, flags, 0, FALLOUT4_INTERNAL_VERSION, &body)
 }
 
 pub fn default_hedr(num_records: u32, next_form_id: u32) -> HedrFields {
@@ -119,24 +130,52 @@ pub fn default_hedr(num_records: u32, next_form_id: u32) -> HedrFields {
     }
 }
 
-pub fn build_session(
+pub fn memory_source(bytes: Vec<u8>, gen: u64) -> MemorySource {
+    MemorySource::from_vec(bytes, SourceGeneration::new(gen))
+}
+
+pub fn build_bundle(
     plugins: &[(&str, u64, &[u8])],
     generation: SessionGeneration,
     profile: KeyProfile,
-) -> (KeySession, Vec<PluginKey>) {
-    let policy = MasterPolicy::default();
+) -> TrustedBundle {
+    build_bundle_with_policy(
+        plugins,
+        generation,
+        profile,
+        MastNulPolicy::RequireSingleTrailingNul,
+    )
+}
+
+pub fn build_bundle_with_policy(
+    plugins: &[(&str, u64, &[u8])],
+    generation: SessionGeneration,
+    profile: KeyProfile,
+    mast_nul: MastNulPolicy,
+) -> TrustedBundle {
+    let mut policy = MasterPolicy::default();
+    policy.mast_nul_policy = mast_nul;
+    let mut sources = Vec::with_capacity(plugins.len());
+    let mut snapshots = Vec::with_capacity(plugins.len());
     let mut candidates = Vec::with_capacity(plugins.len());
     let mut entries = Vec::with_capacity(plugins.len());
     let mut keys = Vec::with_capacity(plugins.len());
 
-    for &(name, rev, bytes) in plugins {
+    for (idx, &(name, rev, bytes)) in plugins.iter().enumerate() {
+        let src = memory_source(bytes.to_vec(), 1000 + (idx as u64) * 17);
+        let snap = inspect_plugin_source(
+            &src,
+            name.as_bytes(),
+            Some(SourceRevision(rev)),
+            Limits::load_lab_default(),
+        )
+        .expect("inspect plugin source");
         let key = parse_plugin_key(name.as_bytes(), NamePolicyVersion::AsciiCaseInsensitiveV1)
             .expect("valid plugin name");
-        let meta = extract_plugin_metadata_from_bytes(bytes, Limits::load_lab_default())
-            .expect("valid TES4 metadata");
-        candidates
-            .push(CatalogCandidate::new(name.as_bytes(), meta).with_revision(SourceRevision(rev)));
+        candidates.push(snap.to_catalog_candidate());
         entries.push(SelectionEntry::selected(name.as_bytes()));
+        sources.push(src);
+        snapshots.push(snap);
         keys.push(key);
     }
 
@@ -145,9 +184,15 @@ pub fn build_session(
     let selection = PluginSelection::new(entries);
     let plan = resolve_standalone(&catalog, &selection, &policy).expect("load order plan");
     let session = KeySession::build(&plan, generation, profile).expect("key session");
-    (session, keys)
-}
+    let trusted =
+        TrustedPlanSnapshot::build(&plan, &session, mast_nul, &snapshots).expect("trusted plan");
 
-pub fn memory_source(bytes: Vec<u8>, gen: u64) -> MemorySource {
-    MemorySource::from_vec(bytes, SourceGeneration::new(gen))
+    TrustedBundle {
+        sources,
+        snapshots,
+        plan,
+        session,
+        trusted,
+        keys,
+    }
 }

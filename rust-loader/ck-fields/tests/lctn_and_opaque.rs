@@ -3,9 +3,10 @@ mod common;
 use ck_decode::{DecodeLimits, RecordDecoder, VerifiedRecordEnvelope};
 use ck_fields::{
     extract_record_view, materialize_record, reconstruct_body_from_owned,
-    reconstruct_body_from_view, FieldEntryView, FieldPath, FieldPathSegment, FieldValueView,
-    MaterializeBudget, OpaqueBlockReason, OpaqueRetention, RecordBodyView, RecordExtractContext,
-    RecordFormIdFact, RemapSafety, SchemaCoverage, SchemaMatch, SchemaRegistry, SpanSpace,
+    reconstruct_body_from_view, Cardinality, FieldEntryView, FieldErrorKind, FieldKind, FieldPath,
+    FieldPathSegment, FieldRule, FieldValueView, MaterializeBudget, OpaqueBlockReason,
+    OpaqueRetention, OrderConstraint, RecordBodyView, RecordFormIdFact, RecordSchema, RemapSafety,
+    SchemaCoverage, SchemaMatch, SchemaRegistry, SchemaRegistryBuilder, SpanSpace, VersionSpec,
     FALLOUT4_INTERNAL_VERSION, FOURCC_DATA, FOURCC_EDID, FOURCC_HEDR, FOURCC_LCTN, FOURCC_MAST,
     FOURCC_TES4,
 };
@@ -26,16 +27,18 @@ fn extract_all_direct(
     registry: &SchemaRegistry,
     decode_limits: DecodeLimits,
 ) -> Vec<(Vec<u8>, ck_fields::RecordFactsOwned)> {
-    let (session, keys) = common::build_session(
+    let bundle = common::build_bundle(
         &[(plugin_name, 1, bytes)],
         SessionGeneration::new(1),
         KeyProfile::fallout4_candidate_conservative(),
     );
-    let resolver = session.plugin_resolver(&keys[0]).unwrap();
-    let source = common::memory_source(bytes.to_vec(), 10);
+    let ctx = bundle
+        .trusted
+        .plugin_context(&bundle.session, &bundle.keys[0])
+        .unwrap();
+    let source = &bundle.sources[0];
     let mut decoder = RecordDecoder::new(decode_limits).unwrap();
     let mut budget = MaterializeBudget::new(1024 * 1024);
-    let mut file_localized = false;
     let mut out = Vec::new();
 
     walk_plugin(
@@ -44,18 +47,11 @@ fn extract_all_direct(
         SubrecordPolicy::Deferred,
         |event| {
             if let WalkEvent::Record(rec) = event {
-                if rec.seq == 0 {
-                    file_localized = (rec.header.flags & FILE_FLAG_LOCALIZED) != 0;
-                }
-                let env = VerifiedRecordEnvelope::from_memory_source(&source, &rec).unwrap();
+                let env = VerifiedRecordEnvelope::from_memory_source(source, &rec).unwrap();
                 let view = decoder
-                    .decode_from_memory_source(&source, &env, None)
+                    .decode_from_memory_source(source, &env, None)
                     .unwrap();
-                let mut ctx = RecordExtractContext::new(file_localized, &[]);
-                if let Some(tes4) = rec.tes4.as_deref() {
-                    ctx = ctx.with_tes4(tes4);
-                }
-                let facts = extract_record_view(registry, &session, resolver, &view, ctx).unwrap();
+                let facts = extract_record_view(registry, ctx, &view, &[]).unwrap();
                 assert_eq!(reconstruct_body_from_view(&facts), view.body());
                 let owned =
                     materialize_record(&facts, OpaqueRetention::CopyWithinBudget, &mut budget)
@@ -72,39 +68,120 @@ fn extract_all_direct(
 }
 
 #[test]
-fn proven_registry_contains_only_verified_tes4_and_lctn_v131() {
-    let registry = SchemaRegistry::fallout4_proven();
-    assert_eq!(registry.schema_count(), 2);
+fn default_proven_registry_claims_only_tes4_and_keeps_lctn_opaque_while_experimental_is_explicit() {
+    let proven = SchemaRegistry::fallout4_proven();
+    assert_eq!(proven.schema_count(), 1);
 
     assert!(matches!(
-        registry.lookup(FOURCC_TES4, 131),
+        proven.lookup(FOURCC_TES4, 131),
         SchemaMatch::Known(s) if s.coverage == SchemaCoverage::Partial
     ));
     assert!(matches!(
-        registry.lookup(FOURCC_TES4, 0),
+        proven.lookup(FOURCC_TES4, 0),
         SchemaMatch::Known(_)
     ));
+    assert_eq!(
+        proven.lookup(FOURCC_LCTN, FALLOUT4_INTERNAL_VERSION),
+        SchemaMatch::UnknownRecordType
+    );
+    assert_eq!(
+        proven.lookup(FOURCC_MISC, 131),
+        SchemaMatch::UnknownRecordType
+    );
 
+    let experimental = SchemaRegistry::fallout4_proven_with_experimental_lctn();
+    assert_eq!(experimental.schema_count(), 2);
     assert!(matches!(
-        registry.lookup(FOURCC_LCTN, FALLOUT4_INTERNAL_VERSION),
+        experimental.lookup(FOURCC_LCTN, FALLOUT4_INTERNAL_VERSION),
         SchemaMatch::Known(s) if s.coverage == SchemaCoverage::Partial && s.rules.len() == 1
     ));
     assert_eq!(
-        registry.lookup(FOURCC_LCTN, 130),
+        experimental.lookup(FOURCC_LCTN, 130),
         SchemaMatch::UnknownRecordVersion {
             internal_version: 130
         }
     );
     assert_eq!(
-        registry.lookup(FOURCC_LCTN, 132),
+        experimental.lookup(FOURCC_LCTN, 132),
         SchemaMatch::UnknownRecordVersion {
             internal_version: 132
         }
     );
-    assert_eq!(
-        registry.lookup(FOURCC_MISC, 131),
-        SchemaMatch::UnknownRecordType
+
+    let merged = SchemaRegistry::builder()
+        .with_schema(RecordSchema::new(
+            FOURCC_MISC,
+            VersionSpec::Exact(131),
+            SchemaCoverage::Partial,
+            vec![],
+        ))
+        .unwrap()
+        .with_fallout4_proven()
+        .unwrap()
+        .build();
+    assert_eq!(merged.schema_count(), 2);
+    assert!(matches!(
+        merged.lookup(FOURCC_MISC, 131),
+        SchemaMatch::Known(_)
+    ));
+    assert!(matches!(
+        merged.lookup(FOURCC_TES4, 131),
+        SchemaMatch::Known(_)
+    ));
+
+    let dup_proven = SchemaRegistryBuilder::from_fallout4_proven()
+        .with_fallout4_proven()
+        .unwrap_err();
+    assert!(matches!(
+        dup_proven.kind,
+        FieldErrorKind::InvalidSchema { .. }
+    ));
+}
+
+#[test]
+fn default_proven_registry_preserves_lctn_v131_physically_opaque_without_claiming_edid_cardinality()
+{
+    let body = [
+        common::subrecord(FOURCC_EDID, b"First\0"),
+        common::subrecord(FOURCC_EDID, b"Second\0"),
+        common::subrecord(FOURCC_PNAM, &0x0100_1801u32.to_le_bytes()),
+    ]
+    .concat();
+    let mut plugin = common::tes4_record(FILE_FLAG_ESM, common::default_hedr(1, 0x801), &[], &[]);
+    plugin.extend_from_slice(&common::record(
+        FOURCC_LCTN,
+        0,
+        0x0000_0800,
+        FALLOUT4_INTERNAL_VERSION,
+        &body,
+    ));
+
+    let records = extract_all_direct(
+        "Fallout4.esm",
+        &plugin,
+        &SchemaRegistry::fallout4_proven(),
+        DecodeLimits::strict_subrecords(),
     );
+    assert_eq!(records.len(), 2);
+    let (_, lctn) = &records[1];
+    assert_eq!(lctn.editor_id(), None);
+    assert_eq!(lctn.entries().len(), 0);
+    assert_eq!(lctn.form_references().count(), 0);
+    assert_eq!(
+        lctn.remap_safety,
+        RemapSafety::OpaqueBlocked(OpaqueBlockReason::UnknownRecordType)
+    );
+    assert_eq!(
+        lctn.form_id
+            .as_form()
+            .unwrap()
+            .stable_key()
+            .unwrap()
+            .local()
+            .raw(),
+        0x800
+    );
+    assert_eq!(reconstruct_body_from_owned(lctn).unwrap(), body);
 }
 
 #[test]
@@ -124,7 +201,7 @@ fn tes4_hedr_mast_data_and_unknown_subrecords_preserve_paths_spans_and_bytes() {
         &extra,
     );
 
-    let (session, keys) = common::build_session(
+    let bundle = common::build_bundle(
         &[
             ("Fallout4.esm", 1, &master_a),
             ("DLCRobot.esm", 2, &master_b),
@@ -133,8 +210,11 @@ fn tes4_hedr_mast_data_and_unknown_subrecords_preserve_paths_spans_and_bytes() {
         SessionGeneration::new(1),
         KeyProfile::fallout4_candidate_conservative(),
     );
-    let resolver = session.plugin_resolver(&keys[2]).unwrap();
-    let source = common::memory_source(plugin.clone(), 3);
+    let ctx = bundle
+        .trusted
+        .plugin_context(&bundle.session, &bundle.keys[2])
+        .unwrap();
+    let source = &bundle.sources[2];
     let registry = SchemaRegistry::fallout4_proven();
     let mut decoder = RecordDecoder::new(DecodeLimits::strict_subrecords()).unwrap();
 
@@ -144,13 +224,11 @@ fn tes4_hedr_mast_data_and_unknown_subrecords_preserve_paths_spans_and_bytes() {
         SubrecordPolicy::Deferred,
         |ev| {
             if let WalkEvent::Record(rec) = ev {
-                let env = VerifiedRecordEnvelope::from_memory_source(&source, &rec).unwrap();
+                let env = VerifiedRecordEnvelope::from_memory_source(source, &rec).unwrap();
                 let view = decoder
-                    .decode_from_memory_source(&source, &env, None)
+                    .decode_from_memory_source(source, &env, None)
                     .unwrap();
-                let ctx =
-                    RecordExtractContext::new(false, &[]).with_tes4(rec.tes4.as_deref().unwrap());
-                let facts = extract_record_view(&registry, &session, resolver, &view, ctx).unwrap();
+                let facts = extract_record_view(&registry, ctx, &view, &[]).unwrap();
 
                 assert_eq!(facts.form_id, RecordFormIdFact::FileHeader { raw: 0 });
                 assert_eq!(facts.hedr(), Some(hedr));
@@ -190,7 +268,8 @@ fn tes4_hedr_mast_data_and_unknown_subrecords_preserve_paths_spans_and_bytes() {
 }
 
 #[test]
-fn lctn_v131_extracts_edid_and_preserves_unverified_fields_opaque_without_false_refs() {
+fn experimental_lctn_v131_extracts_edid_and_preserves_unverified_fields_opaque_without_false_refs()
+{
     let mut lctn_body = Vec::new();
     lctn_body.extend_from_slice(&common::subrecord(FOURCC_EDID, b"Loc\0"));
     lctn_body.extend_from_slice(&common::subrecord(
@@ -225,7 +304,7 @@ fn lctn_v131_extracts_edid_and_preserves_unverified_fields_opaque_without_false_
         &lctn_body,
     ));
 
-    let registry = SchemaRegistry::fallout4_proven();
+    let registry = SchemaRegistry::fallout4_proven_with_experimental_lctn();
     let records = extract_all_direct(
         "Fallout4.esm",
         &plugin,
@@ -294,7 +373,7 @@ fn empty_lctn_v131_and_unknown_versions_and_types_preserve_exact_semantics() {
         &misc_body,
     ));
 
-    let registry = SchemaRegistry::fallout4_proven();
+    let registry = SchemaRegistry::fallout4_proven_with_experimental_lctn();
     let records = extract_all_direct(
         "Fallout4.esm",
         &plugin,
@@ -345,7 +424,7 @@ fn edid_edge_cases_preserve_exact_raw_bytes_and_flags() {
         (b"NormalEdid\0", b"NormalEdid", true, false),
     ];
 
-    let registry = SchemaRegistry::fallout4_proven();
+    let registry = SchemaRegistry::fallout4_proven_with_experimental_lctn();
     for (idx, &(raw, expected_text, expected_nul, expected_interior)) in cases.iter().enumerate() {
         let body = common::subrecord(FOURCC_EDID, raw);
         let mut plugin =
@@ -386,14 +465,17 @@ fn compressed_record_uses_decoded_body_span_space_and_preserves_original() {
     );
     plugin.extend_from_slice(&rec_bytes);
 
-    let (session, keys) = common::build_session(
+    let bundle = common::build_bundle(
         &[("Fallout4.esm", 1, &plugin)],
         SessionGeneration::new(1),
         KeyProfile::fallout4_candidate_conservative(),
     );
-    let resolver = session.plugin_resolver(&keys[0]).unwrap();
-    let source = common::memory_source(plugin.clone(), 9);
-    let registry = SchemaRegistry::fallout4_proven();
+    let ctx = bundle
+        .trusted
+        .plugin_context(&bundle.session, &bundle.keys[0])
+        .unwrap();
+    let source = &bundle.sources[0];
+    let registry = SchemaRegistry::fallout4_proven_with_experimental_lctn();
     let mut decoder = RecordDecoder::new(DecodeLimits::strict_subrecords()).unwrap();
 
     walk_plugin(
@@ -403,18 +485,11 @@ fn compressed_record_uses_decoded_body_span_space_and_preserves_original() {
         |ev| {
             if let WalkEvent::Record(rec) = ev {
                 if rec.seq == 1 {
-                    let env = VerifiedRecordEnvelope::from_memory_source(&source, &rec).unwrap();
+                    let env = VerifiedRecordEnvelope::from_memory_source(source, &rec).unwrap();
                     let view = decoder
-                        .decode_from_memory_source(&source, &env, None)
+                        .decode_from_memory_source(source, &env, None)
                         .unwrap();
-                    let facts = extract_record_view(
-                        &registry,
-                        &session,
-                        resolver,
-                        &view,
-                        RecordExtractContext::new(false, &[]),
-                    )
-                    .unwrap();
+                    let facts = extract_record_view(&registry, ctx, &view, &[]).unwrap();
                     assert!(facts.is_compressed);
                     assert_eq!(facts.header_span.offset, rec_offset);
                     assert!(matches!(
@@ -439,9 +514,9 @@ fn compressed_record_uses_decoded_body_span_space_and_preserves_original() {
 }
 
 #[test]
-fn opaque_non_subrecord_body_under_allow_opaque_stays_verbatim() {
+fn opaque_reason_priority_prefers_non_subrecord_body_over_unknown_type_and_version() {
     let opaque_payload = vec![0xDE, 0xAD, 0xBE, 0xEF, 0x01];
-    let mut plugin = common::tes4_record(FILE_FLAG_ESM, common::default_hedr(1, 0x801), &[], &[]);
+    let mut plugin = common::tes4_record(FILE_FLAG_ESM, common::default_hedr(3, 0x803), &[], &[]);
     plugin.extend_from_slice(&common::record(
         FOURCC_LCTN,
         0,
@@ -449,30 +524,47 @@ fn opaque_non_subrecord_body_under_allow_opaque_stays_verbatim() {
         FALLOUT4_INTERNAL_VERSION,
         &opaque_payload,
     ));
+    plugin.extend_from_slice(&common::record(
+        FOURCC_LCTN,
+        0,
+        0x0000_0801,
+        999,
+        &opaque_payload,
+    ));
+    plugin.extend_from_slice(&common::record(
+        FOURCC_MISC,
+        0,
+        0x0000_0802,
+        131,
+        &opaque_payload,
+    ));
 
-    let registry = SchemaRegistry::fallout4_proven();
+    let registry = SchemaRegistry::fallout4_proven_with_experimental_lctn();
     let records = extract_all_direct(
         "Fallout4.esm",
         &plugin,
         &registry,
         DecodeLimits::load_lab_default(),
     );
-    assert_eq!(records.len(), 2);
-    assert_eq!(
-        records[1].1.remap_safety,
-        RemapSafety::OpaqueBlocked(OpaqueBlockReason::OpaqueNonSubrecordBody)
-    );
-    assert_eq!(
-        reconstruct_body_from_owned(&records[1].1).unwrap(),
-        opaque_payload
-    );
+    assert_eq!(records.len(), 4);
+    for (_, rec) in &records[1..] {
+        assert_eq!(
+            rec.remap_safety,
+            RemapSafety::OpaqueBlocked(OpaqueBlockReason::OpaqueNonSubrecordBody)
+        );
+        assert_eq!(reconstruct_body_from_owned(rec).unwrap(), opaque_payload);
+    }
 
-    let (session, keys) = common::build_session(
+    let bundle = common::build_bundle(
         &[("Fallout4.esm", 1, &plugin)],
         SessionGeneration::new(1),
         KeyProfile::fallout4_candidate_conservative(),
     );
-    let source = common::memory_source(plugin.clone(), 1);
+    let ctx = bundle
+        .trusted
+        .plugin_context(&bundle.session, &bundle.keys[0])
+        .unwrap();
+    let source = &bundle.sources[0];
     let mut decoder = RecordDecoder::new(DecodeLimits::load_lab_default()).unwrap();
     let mut checked = false;
     walk_plugin(
@@ -482,18 +574,11 @@ fn opaque_non_subrecord_body_under_allow_opaque_stays_verbatim() {
         |e| {
             if let WalkEvent::Record(r) = e {
                 if r.seq == 1 {
-                    let env = VerifiedRecordEnvelope::from_memory_source(&source, &r).unwrap();
+                    let env = VerifiedRecordEnvelope::from_memory_source(source, &r).unwrap();
                     let view = decoder
-                        .decode_from_memory_source(&source, &env, None)
+                        .decode_from_memory_source(source, &env, None)
                         .unwrap();
-                    let facts = extract_record_view(
-                        &registry,
-                        &session,
-                        session.plugin_resolver(&keys[0]).unwrap(),
-                        &view,
-                        RecordExtractContext::new(false, &[]),
-                    )
-                    .unwrap();
+                    let facts = extract_record_view(&registry, ctx, &view, &[]).unwrap();
                     assert!(matches!(
                         facts.body,
                         RecordBodyView::OpaqueRecord {
@@ -509,4 +594,49 @@ fn opaque_non_subrecord_body_under_allow_opaque_stays_verbatim() {
     )
     .unwrap();
     assert!(checked);
+}
+
+#[test]
+fn opaque_field_takes_precedence_over_partial_schema_and_unresolved_form_id() {
+    let registry = SchemaRegistry::builder()
+        .with_fallout4_proven()
+        .unwrap()
+        .with_schema(RecordSchema::new(
+            FourCc(*b"PRIO"),
+            VersionSpec::Exact(FALLOUT4_INTERNAL_VERSION),
+            SchemaCoverage::Partial,
+            vec![FieldRule::root(
+                FOURCC_PNAM,
+                FieldKind::FormIdRef,
+                Cardinality::ZeroOrOne,
+                OrderConstraint::Any,
+            )],
+        ))
+        .unwrap()
+        .build();
+
+    let body = [
+        common::subrecord(FOURCC_PNAM, &0xFF00_0001u32.to_le_bytes()),
+        common::subrecord(FOURCC_MNAM, &[1, 2, 3, 4]),
+    ]
+    .concat();
+    let mut plugin = common::tes4_record(FILE_FLAG_ESM, common::default_hedr(1, 0x801), &[], &[]);
+    plugin.extend_from_slice(&common::record(
+        FourCc(*b"PRIO"),
+        0,
+        0x0000_0800,
+        FALLOUT4_INTERNAL_VERSION,
+        &body,
+    ));
+
+    let records = extract_all_direct(
+        "Fallout4.esm",
+        &plugin,
+        &registry,
+        DecodeLimits::strict_subrecords(),
+    );
+    assert_eq!(
+        records[1].1.remap_safety,
+        RemapSafety::OpaqueBlocked(OpaqueBlockReason::OpaqueFieldPresent)
+    );
 }

@@ -703,6 +703,17 @@ pub struct PluginKeyResolver<'a> {
 }
 
 impl<'a> PluginKeyResolver<'a> {
+    pub const fn session(&self) -> &'a KeySession {
+        self.session
+    }
+
+    pub fn stable_to_session(
+        &self,
+        stable_key: &StableFormKey,
+    ) -> Result<SessionFormKey, KeyError> {
+        self.session.stable_to_session(stable_key)
+    }
+
     pub fn plugin(&self) -> &'a PluginNamespace {
         &self.session.plugins[self.plugin_index]
     }

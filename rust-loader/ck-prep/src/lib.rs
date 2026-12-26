@@ -204,6 +204,10 @@ impl Session {
         self.shutdown(false);
     }
 
+    pub fn cancel_token(&self) -> CancelToken {
+        self.token.clone()
+    }
+
     fn check(&self) -> Result<(), Failure> {
         if self.token.is_cancelled() {
             Err(Failure::Cancelled)

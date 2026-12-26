@@ -1,4 +1,8 @@
+use std::collections::HashMap;
+
 use ck_format::FourCc;
+
+use crate::error::{FieldError, FieldErrorKind};
 
 const INLINE_COUNTS_CAP: usize = 16;
 
@@ -11,14 +15,19 @@ pub(crate) enum RuleCounts {
 }
 
 impl RuleCounts {
-    pub(crate) fn new(len: usize) -> Self {
+    pub(crate) fn new(len: usize) -> Result<Self, FieldError> {
         if len <= INLINE_COUNTS_CAP {
-            Self::Inline {
+            Ok(Self::Inline {
                 buf: [0; INLINE_COUNTS_CAP],
                 len,
-            }
+            })
         } else {
-            Self::Heap(vec![0; len])
+            let mut vec = Vec::new();
+            vec.try_reserve_exact(len).map_err(|_| {
+                FieldError::new(FieldErrorKind::AllocationFailed { requested: len })
+            })?;
+            vec.resize(len, 0);
+            Ok(Self::Heap(vec))
         }
     }
 
@@ -46,7 +55,7 @@ pub(crate) enum TagCounts {
         buf: [(FourCc, u32); INLINE_COUNTS_CAP],
         len: usize,
     },
-    Heap(Vec<(FourCc, u32)>),
+    Heap(HashMap<FourCc, u32>),
 }
 
 impl TagCounts {
@@ -57,37 +66,47 @@ impl TagCounts {
         }
     }
 
-    pub(crate) fn next_occurrence(&mut self, tag: FourCc) -> u32 {
+    pub(crate) fn next_occurrence(&mut self, tag: FourCc) -> Result<u32, FieldError> {
         match self {
             Self::Inline { buf, len } => {
                 for (existing, count) in &mut buf[..*len] {
                     if *existing == tag {
                         let current = *count;
-                        *count += 1;
-                        return current;
+                        *count = current.saturating_add(1);
+                        return Ok(current);
                     }
                 }
                 if *len < INLINE_COUNTS_CAP {
                     buf[*len] = (tag, 1);
                     *len += 1;
-                    return 0;
+                    return Ok(0);
                 }
-                let mut vec = Vec::with_capacity(INLINE_COUNTS_CAP + 8);
-                vec.extend_from_slice(&buf[..*len]);
-                vec.push((tag, 1));
-                *self = Self::Heap(vec);
-                0
+                let mut map = HashMap::new();
+                map.try_reserve(INLINE_COUNTS_CAP + 8).map_err(|_| {
+                    FieldError::new(FieldErrorKind::AllocationFailed {
+                        requested: INLINE_COUNTS_CAP + 8,
+                    })
+                })?;
+                for &(k, v) in &buf[..*len] {
+                    map.insert(k, v);
+                }
+                map.insert(tag, 1);
+                *self = Self::Heap(map);
+                Ok(0)
             }
-            Self::Heap(vec) => {
-                for (existing, count) in vec.iter_mut() {
-                    if *existing == tag {
-                        let current = *count;
-                        *count += 1;
-                        return current;
-                    }
+            Self::Heap(map) => {
+                if let Some(count) = map.get_mut(&tag) {
+                    let current = *count;
+                    *count = current.saturating_add(1);
+                    return Ok(current);
                 }
-                vec.push((tag, 1));
-                0
+                map.try_reserve(1).map_err(|_| {
+                    FieldError::new(FieldErrorKind::AllocationFailed {
+                        requested: map.len().saturating_add(1),
+                    })
+                })?;
+                map.insert(tag, 1);
+                Ok(0)
             }
         }
     }
@@ -95,7 +114,7 @@ impl TagCounts {
     pub(crate) fn clear(&mut self) {
         match self {
             Self::Inline { len, .. } => *len = 0,
-            Self::Heap(vec) => vec.clear(),
+            Self::Heap(map) => map.clear(),
         }
     }
 }
