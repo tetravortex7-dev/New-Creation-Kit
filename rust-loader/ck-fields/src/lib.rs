@@ -5,6 +5,7 @@ mod counts;
 mod decode_field;
 pub mod error;
 pub mod extract;
+mod groups;
 pub mod materialize;
 pub mod prep;
 pub mod reconstruct;

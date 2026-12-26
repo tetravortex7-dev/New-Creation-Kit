@@ -4,6 +4,7 @@ use ck_format::{
 };
 use ck_io::CancelToken;
 use ck_keys::{PluginKeyResolver, RawFormContext, RawResolution};
+use ck_prep::CancelObserver;
 
 use crate::error::{FieldError, FieldErrorKind};
 use crate::schema::{FieldKind, FieldRule};
@@ -13,6 +14,30 @@ use crate::types::{
 };
 
 const CANCEL_POLL_STRIDE: usize = 256;
+
+#[derive(Clone, Copy)]
+pub(crate) enum CancelProbe<'a> {
+    None,
+    Token(&'a CancelToken),
+    Prep(&'a CancelObserver),
+}
+
+impl<'a> CancelProbe<'a> {
+    pub(crate) fn from_opt_token(token: Option<&'a CancelToken>) -> Self {
+        match token {
+            Some(t) => Self::Token(t),
+            None => Self::None,
+        }
+    }
+
+    pub(crate) fn is_cancelled(self) -> bool {
+        match self {
+            Self::None => false,
+            Self::Token(t) => t.is_cancelled(),
+            Self::Prep(o) => o.is_cancelled(),
+        }
+    }
+}
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn decode_field_value<'a>(
@@ -27,7 +52,7 @@ pub(crate) fn decode_field_value<'a>(
     preparsed_tes4: Option<&'a Tes4Header>,
     limits: ExtractLimits,
     form_ref_count: &mut usize,
-    cancel: Option<&CancelToken>,
+    cancel: CancelProbe<'_>,
 ) -> Result<(FieldValueView<'a>, bool), FieldError> {
     let data_offset = framing.data_span.offset;
     let actual_len = raw_bytes.len() as u64;
@@ -201,7 +226,7 @@ pub(crate) fn decode_field_value<'a>(
             })?;
             let mut any_unresolved = false;
             for (idx, chunk) in raw_bytes.chunks_exact(4).enumerate() {
-                if idx % CANCEL_POLL_STRIDE == 0 && cancel.is_some_and(CancelToken::is_cancelled) {
+                if idx % CANCEL_POLL_STRIDE == 0 && cancel.is_cancelled() {
                     return Err(FieldError::new(FieldErrorKind::Cancelled)
                         .with_record(record_seq, record_type)
                         .with_field(path, data_offset)

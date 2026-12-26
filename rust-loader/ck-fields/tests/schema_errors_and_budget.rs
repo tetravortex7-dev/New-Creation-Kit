@@ -180,7 +180,7 @@ fn duplicate_missing_order_length_and_compressed_error_span_space() {
     let ok_body = [
         common::subrecord(FOURCC_EDID, b"CompleteLoc\0"),
         common::subrecord(FOURCC_U32F, &42u32.to_le_bytes()),
-        common::subrecord(FOURCC_PNAM, &0x0000_0000u32.to_le_bytes()),
+        common::subrecord(FOURCC_PNAM, &0x0000_0801u32.to_le_bytes()),
         common::subrecord(FOURCC_FIXD, &[1, 2, 3, 4, 5, 6]),
         common::subrecord(FOURCC_KWDA, &0x0000_0802u32.to_le_bytes()),
     ]
@@ -198,6 +198,24 @@ fn duplicate_missing_order_length_and_compressed_error_span_space() {
     assert_eq!(ok.remap_safety, RemapSafety::SchemaCovered);
     assert!(ok.remap_safety.allows_remap());
     assert_eq!(reconstruct_body_from_owned(&ok).unwrap(), ok_body);
+
+    let null_pnam_body = [
+        common::subrecord(FOURCC_EDID, b"NullRefLoc\0"),
+        common::subrecord(FOURCC_PNAM, &0x0000_0000u32.to_le_bytes()),
+    ]
+    .concat();
+    let ok_null = extract_rec1_result(
+        &custom,
+        FOURCC_LCTN,
+        0x0000_0800,
+        &null_pnam_body,
+        false,
+        ExtractLimits::default(),
+        None,
+    )
+    .unwrap();
+    assert_eq!(ok_null.remap_safety, RemapSafety::SchemaCovered);
+    assert!(ok_null.remap_safety.allows_remap());
 
     let unresolved_ref_body = [
         common::subrecord(FOURCC_EDID, b"UnresolvedRef\0"),
@@ -623,4 +641,93 @@ fn extract_limits_and_cancel_reject_large_fields_and_arrays_before_useless_work(
     )
     .unwrap_err();
     assert_eq!(err_cancel.kind, FieldErrorKind::Cancelled);
+}
+
+#[test]
+fn compressed_record_materialize_budget_errors_report_source_file_span_space() {
+    let body = [
+        common::subrecord(FOURCC_EDID, b"CompressedBudget\0"),
+        common::subrecord(FOURCC_PNAM, &[0xCC; 64]),
+    ]
+    .concat();
+    let mut plugin = common::tes4_record(FILE_FLAG_ESM, common::default_hedr(1, 0x801), &[], &[]);
+    plugin.extend_from_slice(&common::compressed_record(
+        FOURCC_LCTN,
+        0,
+        0x0000_0800,
+        FALLOUT4_INTERNAL_VERSION,
+        &body,
+    ));
+
+    let bundle = common::build_bundle(
+        &[("CompressedBudget.esm", 1, &plugin)],
+        SessionGeneration::new(1),
+        KeyProfile::fallout4_candidate_conservative(),
+    );
+    let ctx = bundle
+        .trusted
+        .plugin_context(&bundle.session, &bundle.keys[0])
+        .unwrap();
+    let source = &bundle.sources[0];
+    let registry = SchemaRegistry::fallout4_proven_with_experimental_lctn();
+    let mut decoder = RecordDecoder::new(DecodeLimits::strict_subrecords()).unwrap();
+    let mut checked = false;
+
+    walk_plugin(
+        &plugin,
+        Limits::load_lab_default(),
+        SubrecordPolicy::Deferred,
+        |ev| {
+            if let WalkEvent::Record(rec) = ev {
+                if rec.seq == 1 {
+                    let env = VerifiedRecordEnvelope::from_memory_source(source, &rec).unwrap();
+                    let view = decoder
+                        .decode_from_memory_source(source, &env, None)
+                        .unwrap();
+                    let facts = extract_record_view(&registry, ctx, &view, &[]).unwrap();
+                    assert!(matches!(
+                        facts.span_space,
+                        SpanSpace::DecodedBody { record_seq: 1, .. }
+                    ));
+                    let expected_space = SpanSpace::SourceFile {
+                        source_generation: view.binding().source_generation,
+                        source_instance: view.binding().source_instance,
+                    };
+
+                    let mut tight_copied = MaterializeBudget::new(20);
+                    let err_copied = materialize_record(
+                        &facts,
+                        OpaqueRetention::CopyWithinBudget,
+                        &mut tight_copied,
+                    )
+                    .unwrap_err();
+                    assert!(matches!(
+                        err_copied.kind,
+                        FieldErrorKind::MaterializeBudgetExceeded { limit: 20, .. }
+                    ));
+                    assert_eq!(err_copied.offset, Some(facts.payload_span.offset));
+                    assert_eq!(err_copied.span_space, Some(expected_space));
+                    assert_eq!(tight_copied.used_bytes(), 0);
+                    assert_eq!(tight_copied.used_structural_bytes(), 0);
+
+                    let mut tight_struct = MaterializeBudget::with_limits(1024, 64);
+                    let err_struct =
+                        materialize_record(&facts, OpaqueRetention::SpanOnly, &mut tight_struct)
+                            .unwrap_err();
+                    assert!(matches!(
+                        err_struct.kind,
+                        FieldErrorKind::StructuralBudgetExceeded { limit: 64, .. }
+                    ));
+                    assert_eq!(err_struct.offset, Some(facts.payload_span.offset));
+                    assert_eq!(err_struct.span_space, Some(expected_space));
+                    assert_eq!(tight_struct.used_bytes(), 0);
+                    assert_eq!(tight_struct.used_structural_bytes(), 0);
+                    checked = true;
+                }
+            }
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert!(checked);
 }

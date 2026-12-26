@@ -158,6 +158,17 @@ impl From<DecodeError> for Failure {
     }
 }
 
+#[derive(Clone, Debug)]
+pub struct CancelObserver {
+    token: CancelToken,
+}
+
+impl CancelObserver {
+    pub fn is_cancelled(&self) -> bool {
+        self.token.is_cancelled()
+    }
+}
+
 pub struct Session {
     config: Config,
     tracker: WindowBudgetTracker,
@@ -204,8 +215,14 @@ impl Session {
         self.shutdown(false);
     }
 
-    pub fn cancel_token(&self) -> CancelToken {
-        self.token.clone()
+    pub fn is_cancelled(&self) -> bool {
+        self.token.is_cancelled()
+    }
+
+    pub fn cancel_observer(&self) -> CancelObserver {
+        CancelObserver {
+            token: self.token.clone(),
+        }
     }
 
     fn check(&self) -> Result<(), Failure> {

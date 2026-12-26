@@ -2,7 +2,7 @@ use std::fmt;
 
 use ck_format::{FormatError, FourCc};
 use ck_io::SourceError;
-use ck_keys::{KeyError, SessionGeneration};
+use ck_keys::{KeyError, SessionGeneration, SessionInstanceId};
 use ck_masters::PluginKey;
 use ck_prep::{Error as PrepError, Position};
 
@@ -28,6 +28,11 @@ pub enum FieldErrorKind {
         expected: SessionGeneration,
         actual: SessionGeneration,
     },
+    SessionIdentityMismatch {
+        expected: SessionInstanceId,
+        actual: SessionInstanceId,
+    },
+    MixedSessionOrPlanBindings,
     UnexpectedTes4Record {
         record_seq: u64,
     },

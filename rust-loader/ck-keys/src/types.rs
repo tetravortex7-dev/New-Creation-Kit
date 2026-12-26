@@ -1,6 +1,7 @@
 use std::cmp::Ordering;
 use std::fmt;
 use std::hash::{Hash, Hasher};
+use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 use std::sync::Arc;
 
 use ck_format::FourCc;
@@ -9,6 +10,21 @@ use ck_masters::{NamePolicyVersion, PluginKey, ResolvedPlugin, SourceRevision};
 use crate::error::KeyError;
 use crate::profile::{FormNamespaceClass, KeyProfile, LocalValidationOutcome};
 use crate::{LIGHT_LOCAL_MAX, REGULAR_LOCAL_MAX};
+
+static NEXT_SESSION_INSTANCE_ID: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SessionInstanceId(u64);
+
+impl SessionInstanceId {
+    pub(crate) fn allocate() -> Self {
+        Self(NEXT_SESSION_INSTANCE_ID.fetch_add(1, AtomicOrdering::Relaxed))
+    }
+
+    pub const fn raw(self) -> u64 {
+        self.0
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SessionGeneration(u64);

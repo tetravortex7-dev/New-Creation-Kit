@@ -4,8 +4,8 @@ use ck_decode::{DecodeLimits, RecordDecoder, VerifiedRecordEnvelope};
 use ck_fields::{
     extract_record_view, reconstruct_body_from_view, Cardinality, FieldEntryView, FieldErrorKind,
     FieldKind, FieldPath, FieldPathSegment, FieldRule, FieldValueView, LocalizedStringView,
-    LocalizedTableKind, OrderConstraint, RecordSchema, SchemaCoverage, SchemaRegistry, VersionSpec,
-    FALLOUT4_INTERNAL_VERSION,
+    LocalizedTableKind, OrderConstraint, RecordSchema, RemapSafety, SchemaCoverage, SchemaRegistry,
+    VersionSpec, FALLOUT4_INTERNAL_VERSION,
 };
 use ck_format::{
     walk_plugin, FourCc, Limits, SubrecordPolicy, WalkEvent, FILE_FLAG_ESM, FILE_FLAG_LOCALIZED,
@@ -483,6 +483,81 @@ fn heavy_distinct_tags_spill_to_hash_map_preserving_exact_entry_order_and_occurr
                     assert_eq!(actual_paths, expected_paths);
                     assert_eq!(reconstruct_body_from_view(&facts), body);
                     assert!(!facts.remap_safety.allows_remap());
+                }
+            }
+            Ok(())
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn large_schema_exceeding_inline_counts_spills_cleanly_to_heap() {
+    let mut rules = Vec::new();
+    let mut body = Vec::new();
+    for i in 0u8..20 {
+        let tag = FourCc([b'F', b'0' + (i / 10), b'0' + (i % 10), b'X']);
+        rules.push(FieldRule::root(
+            tag,
+            FieldKind::U32,
+            Cardinality::ZeroOrMore,
+            OrderConstraint::Any,
+        ));
+        body.extend_from_slice(&common::subrecord(tag, &(i as u32).to_le_bytes()));
+    }
+    let last_tag = FourCc(*b"F19X");
+    body.extend_from_slice(&common::subrecord(last_tag, &99u32.to_le_bytes()));
+
+    let registry = SchemaRegistry::builder()
+        .with_fallout4_proven()
+        .unwrap()
+        .with_schema(RecordSchema::new(
+            FourCc(*b"BIG1"),
+            VersionSpec::Exact(FALLOUT4_INTERNAL_VERSION),
+            SchemaCoverage::Complete,
+            rules,
+        ))
+        .unwrap()
+        .build();
+
+    let mut plugin = common::tes4_record(FILE_FLAG_ESM, common::default_hedr(1, 0x810), &[], &[]);
+    plugin.extend_from_slice(&common::record(
+        FourCc(*b"BIG1"),
+        0,
+        0x0000_0800,
+        FALLOUT4_INTERNAL_VERSION,
+        &body,
+    ));
+
+    let bundle = common::build_bundle(
+        &[("BigComplete.esm", 1, &plugin)],
+        SessionGeneration::new(1),
+        KeyProfile::fallout4_candidate_conservative(),
+    );
+    let ctx = bundle
+        .trusted
+        .plugin_context(&bundle.session, &bundle.keys[0])
+        .unwrap();
+    let mut decoder = RecordDecoder::new(DecodeLimits::strict_subrecords()).unwrap();
+
+    walk_plugin(
+        &plugin,
+        Limits::load_lab_default(),
+        SubrecordPolicy::Deferred,
+        |ev| {
+            if let WalkEvent::Record(rec) = ev {
+                if rec.seq == 1 {
+                    let env = VerifiedRecordEnvelope::from_memory_source(&bundle.sources[0], &rec)
+                        .unwrap();
+                    let view = decoder
+                        .decode_from_memory_source(&bundle.sources[0], &env, None)
+                        .unwrap();
+                    let facts = extract_record_view(&registry, ctx, &view, &[]).unwrap();
+                    assert_eq!(facts.remap_safety, RemapSafety::SchemaCovered);
+                    assert_eq!(facts.entries().len(), 21);
+                    assert_eq!(facts.entries()[19].path(), FieldPath::root(last_tag, 0));
+                    assert_eq!(facts.entries()[20].path(), FieldPath::root(last_tag, 1));
+                    assert_eq!(reconstruct_body_from_view(&facts), body);
                 }
             }
             Ok(())

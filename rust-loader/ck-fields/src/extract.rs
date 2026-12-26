@@ -6,8 +6,9 @@ use ck_prep::Position;
 
 use crate::binding::{verify_tes4_against_bound_context, BoundPluginContext};
 use crate::counts::{RuleCounts, TagCounts};
-use crate::decode_field::{decode_field_value, resolve_form_id_u32};
+use crate::decode_field::{decode_field_value, resolve_form_id_u32, CancelProbe};
 use crate::error::{FieldError, FieldErrorKind};
+use crate::groups::verify_group_path;
 use crate::schema::{
     FieldRule, OrderConstraint, RecordSchema, SchemaCoverage, SchemaMatch, SchemaRegistry,
 };
@@ -41,7 +42,16 @@ pub fn extract_record_view_with_limits<'a>(
     limits: ExtractLimits,
     cancel: Option<&CancelToken>,
 ) -> Result<RecordFactsView<'a>, FieldError> {
-    extract_record_view_inner(registry, ctx, view, group_path, None, None, limits, cancel)
+    extract_record_view_inner(
+        registry,
+        ctx,
+        view,
+        group_path,
+        None,
+        None,
+        limits,
+        CancelProbe::from_opt_token(cancel),
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -53,7 +63,7 @@ pub(crate) fn extract_record_view_inner<'a>(
     preparsed_tes4: Option<&'a Tes4Header>,
     position: Option<Position>,
     limits: ExtractLimits,
-    cancel: Option<&CancelToken>,
+    cancel: CancelProbe<'_>,
 ) -> Result<RecordFactsView<'a>, FieldError> {
     let binding = view.binding();
     let header = binding.header;
@@ -75,7 +85,7 @@ pub(crate) fn extract_record_view_inner<'a>(
         source_space
     };
 
-    if cancel.is_some_and(CancelToken::is_cancelled) {
+    if cancel.is_cancelled() {
         return Err(
             with_opt_pos(FieldError::new(FieldErrorKind::Cancelled), position)
                 .with_record(record_seq, header.record_type)
@@ -248,97 +258,6 @@ pub(crate) fn extract_record_view_inner<'a>(
     })
 }
 
-fn verify_group_path(
-    group_path: &[GroupFrame],
-    binding: &ck_decode::RecordBinding,
-    resolver: PluginKeyResolver<'_>,
-    max_group_depth: usize,
-    position: Option<Position>,
-    source_space: SpanSpace,
-) -> Result<(), FieldError> {
-    let header = binding.header;
-    let record_seq = binding.record_seq;
-    let attach = |err: FieldError| {
-        with_opt_pos(err, position)
-            .with_record(record_seq, header.record_type)
-            .with_offset(binding.header_span.offset)
-            .with_span_space(source_space)
-    };
-
-    if group_path.len() > max_group_depth {
-        return Err(attach(FieldError::new(
-            FieldErrorKind::GroupDepthLimitExceeded {
-                depth: group_path.len(),
-                limit: max_group_depth,
-            },
-        )));
-    }
-
-    let expected_parent = group_path.last().map(|g| g.group_id);
-    let expected_depth = group_path.len() as u32;
-    if binding.parent_group_id != expected_parent || binding.depth != expected_depth {
-        return Err(attach(FieldError::new(
-            FieldErrorKind::GroupNestingMismatch {
-                expected_parent,
-                actual_parent: binding.parent_group_id,
-                expected_depth,
-                actual_depth: binding.depth,
-            },
-        )));
-    }
-
-    let plugin_slot = resolver.plugin().slot;
-    let session_gen = resolver.session().generation();
-    let mut prev_group_id: Option<u64> = None;
-
-    for (idx, frame) in group_path.iter().enumerate() {
-        if frame.source_generation != binding.source_generation
-            || frame.source_instance != binding.source_instance
-        {
-            return Err(attach(FieldError::new(
-                FieldErrorKind::GroupContextMismatch {
-                    reason: "group frame belongs to a different source identity",
-                },
-            )));
-        }
-        if frame.source_slot != plugin_slot {
-            return Err(attach(FieldError::new(
-                FieldErrorKind::GroupContextMismatch {
-                    reason: "group frame belongs to a different plugin slot or session",
-                },
-            )));
-        }
-        if frame.depth != idx as u32 || frame.parent_group_id != prev_group_id {
-            return Err(attach(FieldError::new(
-                FieldErrorKind::GroupContextMismatch {
-                    reason: "group path chain depth or parent_group_id is inconsistent",
-                },
-            )));
-        }
-        if let Some(pf) = &frame.parent_form_id {
-            if pf.source_slot != plugin_slot {
-                return Err(attach(FieldError::new(
-                    FieldErrorKind::GroupContextMismatch {
-                        reason: "group parent_form_id belongs to a different plugin slot",
-                    },
-                )));
-            }
-            if let Some(sk) = pf.session_key {
-                if sk.generation() != session_gen {
-                    return Err(attach(FieldError::new(
-                        FieldErrorKind::GroupContextMismatch {
-                            reason: "group parent_form_id belongs to a different session",
-                        },
-                    )));
-                }
-            }
-        }
-        prev_group_id = Some(frame.group_id);
-    }
-
-    Ok(())
-}
-
 #[allow(clippy::too_many_arguments)]
 fn opaque_record_view<'a>(
     plugin: &ck_keys::PluginNamespace,
@@ -383,7 +302,7 @@ fn extract_known_subrecords<'a>(
     file_localized: bool,
     preparsed_tes4: Option<&'a Tes4Header>,
     limits: ExtractLimits,
-    cancel: Option<&CancelToken>,
+    cancel: CancelProbe<'_>,
 ) -> Result<ExtractedSubrecords<'a>, FieldError> {
     let header = view.header();
     let record_seq = view.record_seq();
@@ -429,7 +348,7 @@ fn extract_known_subrecords<'a>(
     let mut has_unresolved_form_id = false;
 
     for sub_res in view.subrecords() {
-        if cancel.is_some_and(CancelToken::is_cancelled) {
+        if cancel.is_cancelled() {
             return Err(FieldError::new(FieldErrorKind::Cancelled)
                 .with_record(record_seq, header.record_type)
                 .with_offset(base_offset)

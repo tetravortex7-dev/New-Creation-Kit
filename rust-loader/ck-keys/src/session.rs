@@ -8,10 +8,12 @@ use crate::profile::{
     FormNamespaceClass, KeyProfile, LocalValidationOutcome, RuntimeEncodingPolicy,
     RuntimeOrderAuthority,
 };
+pub use crate::resolver::PluginKeyResolver;
 use crate::types::{
     FormProvenance, LocalFormNumber, MastTableVersion, NamespaceRelation, RawFormContext,
     RawFormId, RawFormRole, RawResolution, ResolvedFormRef, RuntimeFormId, SessionFormKey,
-    SessionGeneration, SessionPluginSlot, StableFormKey, UnconfirmedRuleKind, UnresolvedStatus,
+    SessionGeneration, SessionInstanceId, SessionPluginSlot, StableFormKey, UnconfirmedRuleKind,
+    UnresolvedStatus,
 };
 use crate::{
     DYNAMIC_RUNTIME_PREFIX, LIGHT_LOCAL_MAX, LIGHT_RUNTIME_PREFIX, MAX_PERSISTENT_MASTER_COUNT,
@@ -41,6 +43,7 @@ impl PluginNamespace {
 
 #[derive(Debug, Clone)]
 pub struct KeySession {
+    instance_id: SessionInstanceId,
     generation: SessionGeneration,
     profile: KeyProfile,
     name_policy: NamePolicyVersion,
@@ -201,6 +204,7 @@ impl KeySession {
         }
 
         Ok(Self {
+            instance_id: SessionInstanceId::allocate(),
             generation,
             profile,
             name_policy: plan.policy_name_version,
@@ -210,6 +214,10 @@ impl KeySession {
             regular_slots,
             light_slots,
         })
+    }
+
+    pub const fn instance_id(&self) -> SessionInstanceId {
+        self.instance_id
     }
 
     pub const fn generation(&self) -> SessionGeneration {
@@ -464,7 +472,11 @@ impl KeySession {
         Ok(())
     }
 
-    fn lookup_plugin_index(&self, key: &PluginKey) -> Result<usize, KeyError> {
+    pub(crate) fn plugin_unchecked(&self, idx: usize) -> &PluginNamespace {
+        &self.plugins[idx]
+    }
+
+    pub(crate) fn lookup_plugin_index(&self, key: &PluginKey) -> Result<usize, KeyError> {
         if key.policy() != self.name_policy {
             return Err(KeyError::PolicyMismatch {
                 session_policy: self.name_policy,
@@ -509,7 +521,7 @@ impl KeySession {
         }
     }
 
-    fn require_valid_local(
+    pub(crate) fn require_valid_local(
         &self,
         local_raw: u32,
         target: &PluginNamespace,
@@ -535,7 +547,7 @@ impl KeySession {
         }
     }
 
-    fn validate_raw_context_for_plugin(
+    pub(crate) fn validate_raw_context_for_plugin(
         &self,
         source_idx: usize,
         raw_id: &RawFormId,
@@ -563,7 +575,7 @@ impl KeySession {
         Ok(())
     }
 
-    fn resolve_in_plugin_index(
+    pub(crate) fn resolve_in_plugin_index(
         &self,
         source_idx: usize,
         raw_id: RawFormId,
@@ -693,103 +705,5 @@ impl KeySession {
                 }))
             }
         }
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub struct PluginKeyResolver<'a> {
-    session: &'a KeySession,
-    plugin_index: usize,
-}
-
-impl<'a> PluginKeyResolver<'a> {
-    pub const fn session(&self) -> &'a KeySession {
-        self.session
-    }
-
-    pub fn stable_to_session(
-        &self,
-        stable_key: &StableFormKey,
-    ) -> Result<SessionFormKey, KeyError> {
-        self.session.stable_to_session(stable_key)
-    }
-
-    pub fn plugin(&self) -> &'a PluginNamespace {
-        &self.session.plugins[self.plugin_index]
-    }
-
-    pub fn make_raw_id(&self, raw: u32, context: RawFormContext) -> RawFormId {
-        let plugin = self.plugin();
-        RawFormId::new(
-            raw,
-            plugin.key.clone(),
-            plugin.revision,
-            plugin.mast_version.clone(),
-            context,
-        )
-    }
-
-    pub fn resolve_u32(
-        &self,
-        raw: u32,
-        context: RawFormContext,
-    ) -> Result<RawResolution, KeyError> {
-        let raw_id = self.make_raw_id(raw, context);
-        self.session
-            .resolve_in_plugin_index(self.plugin_index, raw_id)
-    }
-
-    pub fn resolve_raw(&self, raw_id: &RawFormId) -> Result<RawResolution, KeyError> {
-        self.session
-            .validate_raw_context_for_plugin(self.plugin_index, raw_id)?;
-        self.session
-            .resolve_in_plugin_index(self.plugin_index, raw_id.clone())
-    }
-
-    pub fn encode_stable(
-        &self,
-        stable_key: &StableFormKey,
-        context: RawFormContext,
-    ) -> Result<RawFormId, KeyError> {
-        if !matches!(
-            context.role,
-            RawFormRole::RecordDefinition | RawFormRole::FieldReference
-        ) {
-            return Err(KeyError::InvalidEncodeContext { role: context.role });
-        }
-        let source = self.plugin();
-        if stable_key.namespace().policy() != self.session.name_policy {
-            return Err(KeyError::PolicyMismatch {
-                session_policy: self.session.name_policy,
-                requested_policy: stable_key.namespace().policy(),
-            });
-        }
-
-        let target_idx = self.session.lookup_plugin_index(stable_key.namespace())?;
-        let target = &self.session.plugins[target_idx];
-        self.session
-            .require_valid_local(stable_key.local().raw(), target)?;
-
-        let high_byte: u8 = if target_idx == self.plugin_index {
-            source.master_plan_indices.len() as u8
-        } else {
-            let Some(mast_pos) = source
-                .master_plan_indices
-                .iter()
-                .position(|&idx| idx == target_idx)
-            else {
-                return Err(KeyError::TargetPluginNotInMasterTable {
-                    source_plugin: source.key.clone(),
-                    target_plugin: target.key.clone(),
-                });
-            };
-            mast_pos as u8
-        };
-
-        let raw = ((high_byte as u32) << 24) | stable_key.local().raw();
-        if raw == 0 {
-            return Err(KeyError::NullEncodedFormId);
-        }
-        Ok(self.make_raw_id(raw, context))
     }
 }

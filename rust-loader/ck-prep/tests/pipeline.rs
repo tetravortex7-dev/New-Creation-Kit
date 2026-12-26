@@ -698,12 +698,30 @@ fn cancellation_during_pressure_drain_never_admits_the_waiting_record() {
 }
 
 #[test]
-fn session_cancel_token_reflects_cancel_state() {
-    let session = Session::new(Config::default());
-    let token = session.cancel_token();
-    assert!(!token.is_cancelled());
-    session.cancel();
-    assert!(token.is_cancelled());
+fn session_cancel_observer_is_read_only_and_reflects_cancel_across_workers() {
+    timed(|| {
+        for w in [1, 2, 4] {
+            let session = Session::new(config(w, 16));
+            let observer = session.cancel_observer();
+            assert!(!session.is_cancelled());
+            assert!(!observer.is_cancelled());
+            let source = memory(plugin(16, &PLUGIN[90..105]));
+            let err = session
+                .run(&[&source], |ev| {
+                    if ev.position.event == 1 {
+                        assert!(!observer.is_cancelled());
+                        session.cancel();
+                        assert!(observer.is_cancelled());
+                        assert!(session.is_cancelled());
+                    }
+                    true
+                })
+                .unwrap_err();
+            assert_eq!(err.failure, Failure::Cancelled);
+            assert!(observer.is_cancelled());
+            assert_eq!(session.reserved_bytes(), 0);
+        }
+    });
 }
 
 #[path = "pipeline/review.rs"]

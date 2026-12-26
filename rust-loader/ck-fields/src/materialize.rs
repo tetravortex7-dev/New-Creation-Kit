@@ -7,7 +7,7 @@ use crate::error::{FieldError, FieldErrorKind};
 use crate::types::{
     EditorIdOwned, FieldEntryOwned, FieldEntryView, FieldValueOwned, FieldValueView, FormIdFact,
     GroupFrame, LocalizedStringOwned, LocalizedStringView, OpaqueFieldOwned, RecordBodyOwned,
-    RecordBodyView, RecordFactsOwned, RecordFactsView, RecordFormIdFact,
+    RecordBodyView, RecordFactsOwned, RecordFactsView, RecordFormIdFact, SpanSpace,
 };
 
 pub const DEFAULT_MAX_STRUCTURAL_BYTES: u64 = 16 * 1024 * 1024;
@@ -364,11 +364,26 @@ fn materialize_record_inner(
     retention: OpaqueRetention,
     budget: &mut MaterializeBudget,
 ) -> Result<RecordFactsOwned, FieldError> {
+    let record_source_space = match view.span_space {
+        SpanSpace::SourceFile {
+            source_generation,
+            source_instance,
+        }
+        | SpanSpace::DecodedBody {
+            source_generation,
+            source_instance,
+            ..
+        } => SpanSpace::SourceFile {
+            source_generation,
+            source_instance,
+        },
+    };
+
     let (needed_copied, needed_structural) = estimate_requirements(view, retention, budget)
         .map_err(|err| {
             err.with_record(view.record_seq, view.header.record_type)
                 .with_offset(view.payload_span.offset)
-                .with_span_space(view.span_space)
+                .with_span_space(record_source_space)
         })?;
 
     let projected_copied = budget
@@ -381,7 +396,7 @@ fn materialize_record_inner(
             })
             .with_record(view.record_seq, view.header.record_type)
             .with_offset(view.payload_span.offset)
-            .with_span_space(view.span_space)
+            .with_span_space(record_source_space)
         })?;
     if projected_copied > budget.max_copied_bytes {
         return Err(FieldError::new(FieldErrorKind::MaterializeBudgetExceeded {
@@ -390,13 +405,13 @@ fn materialize_record_inner(
         })
         .with_record(view.record_seq, view.header.record_type)
         .with_offset(view.payload_span.offset)
-        .with_span_space(view.span_space));
+        .with_span_space(record_source_space));
     }
 
     budget.charge_structural(needed_structural).map_err(|err| {
         err.with_record(view.record_seq, view.header.record_type)
             .with_offset(view.payload_span.offset)
-            .with_span_space(view.span_space)
+            .with_span_space(record_source_space)
     })?;
 
     let mut owned_groups = Vec::new();
@@ -408,7 +423,7 @@ fn materialize_record_inner(
             })
             .with_record(view.record_seq, view.header.record_type)
             .with_offset(view.header_span.offset)
-            .with_span_space(view.span_space)
+            .with_span_space(record_source_space)
         })?;
     let group_excess = owned_groups
         .capacity()
@@ -418,7 +433,7 @@ fn materialize_record_inner(
         budget.charge_structural(group_excess).map_err(|err| {
             err.with_record(view.record_seq, view.header.record_type)
                 .with_offset(view.header_span.offset)
-                .with_span_space(view.span_space)
+                .with_span_space(record_source_space)
         })?;
     }
     owned_groups.extend_from_slice(view.group_path);
@@ -431,7 +446,7 @@ fn materialize_record_inner(
                     Some(budget.copy_slice(raw_body).map_err(|err| {
                         err.with_record(view.record_seq, view.header.record_type)
                             .with_offset(view.payload_span.offset)
-                            .with_span_space(view.span_space)
+                            .with_span_space(record_source_space)
                     })?)
                 }
             };
@@ -453,7 +468,7 @@ fn materialize_record_inner(
                     })
                     .with_record(view.record_seq, view.header.record_type)
                     .with_offset(view.payload_span.offset)
-                    .with_span_space(view.span_space)
+                    .with_span_space(record_source_space)
                 })?;
             let entries_excess = owned_entries.capacity().saturating_sub(entries.len()) as u64
                 * size_of::<FieldEntryOwned>() as u64;
@@ -461,7 +476,7 @@ fn materialize_record_inner(
                 budget.charge_structural(entries_excess).map_err(|err| {
                     err.with_record(view.record_seq, view.header.record_type)
                         .with_offset(view.payload_span.offset)
-                        .with_span_space(view.span_space)
+                        .with_span_space(record_source_space)
                 })?;
             }
 

@@ -2,15 +2,21 @@ mod common;
 
 use ck_decode::DecodeLimits;
 use ck_fields::{
-    materialize_record, reconstruct_body_from_owned, reconstruct_body_from_view, run_prep_fields,
-    run_prep_fields_with_session, ExtractLimits, FieldError, FieldErrorKind, FieldStreamEvent,
-    MaterializeBudget, OpaqueBlockReason, OpaqueRetention, PrepFieldsError, RecordFactsOwned,
-    RemapSafety, SchemaRegistry, FALLOUT4_INTERNAL_VERSION, FOURCC_EDID, FOURCC_GRUP, FOURCC_LCTN,
+    inspect_plugin_source, materialize_record, reconstruct_body_from_owned,
+    reconstruct_body_from_view, run_prep_fields, run_prep_fields_with_session, Cardinality,
+    ExtractLimits, FieldError, FieldErrorKind, FieldKind, FieldRule, FieldStreamEvent,
+    MaterializeBudget, OpaqueBlockReason, OpaqueRetention, OrderConstraint, PrepFieldsError,
+    RecordFactsOwned, RecordSchema, RemapSafety, SchemaCoverage, SchemaRegistry,
+    TrustedPlanSnapshot, VersionSpec, FALLOUT4_INTERNAL_VERSION, FOURCC_EDID, FOURCC_GRUP,
+    FOURCC_LCTN,
 };
-use ck_format::{FourCc, GroupLabelKind, FILE_FLAG_ESL, FILE_FLAG_ESM, FILE_FLAG_LOCALIZED};
+use ck_format::{
+    FourCc, GroupLabelKind, Limits, FILE_FLAG_ESL, FILE_FLAG_ESM, FILE_FLAG_LOCALIZED,
+};
 use ck_keys::{
     FormNamespaceClass, KeyError, KeyProfile, LocalFormNumber, SessionGeneration, StableFormKey,
 };
+use ck_masters::{parse_plugin_key, MastNulPolicy, NamePolicyVersion, SourceRevision};
 use ck_prep::{Config, Failure, Position, Session as PrepSession};
 
 const NATIVE_L_PLUGIN: &[u8] = include_bytes!("../../ck-decode/tests/fixtures/l-w1/plugin.bin");
@@ -537,4 +543,186 @@ fn prep_fields_rejects_invalid_light_parent_form_id_in_group_label() {
         other => panic!("unexpected error: {:?}", other),
     }
     assert_eq!(prep.reserved_bytes(), 0);
+}
+
+#[test]
+fn prep_fields_rejects_mismatched_plugin_binding_hedr_or_masters() {
+    let base_a = common::tes4_record(FILE_FLAG_ESM, common::default_hedr(0, 0x800), &[], &[]);
+    let base_b = common::tes4_record(FILE_FLAG_ESM, common::default_hedr(0, 0x800), &[], &[]);
+    let mod_plan = common::tes4_record(
+        0,
+        common::default_hedr(1, 0x801),
+        &[(b"BaseA.esm\0", Some(0)), (b"BaseB.esm\0", Some(0))],
+        &[],
+    );
+    let mod_swapped_masters = common::tes4_record(
+        0,
+        common::default_hedr(1, 0x801),
+        &[(b"BaseB.esm\0", Some(0)), (b"BaseA.esm\0", Some(0))],
+        &[],
+    );
+    let mod_wrong_hedr = common::tes4_record(
+        0,
+        common::default_hedr(99, 0x801),
+        &[(b"BaseA.esm\0", Some(0)), (b"BaseB.esm\0", Some(0))],
+        &[],
+    );
+
+    let bundle = common::build_bundle(
+        &[
+            ("BaseA.esm", 1, &base_a),
+            ("BaseB.esm", 2, &base_b),
+            ("Mod.esp", 3, &mod_plan),
+        ],
+        SessionGeneration::new(1),
+        KeyProfile::fallout4_candidate_conservative(),
+    );
+
+    let src_swapped = common::memory_source(mod_swapped_masters, 30);
+    let snap_swapped = inspect_plugin_source(
+        &src_swapped,
+        b"Mod.esp",
+        Some(SourceRevision(3)),
+        Limits::load_lab_default(),
+    )
+    .unwrap();
+    let err_masters = TrustedPlanSnapshot::build(
+        &bundle.plan,
+        &bundle.session,
+        MastNulPolicy::RequireSingleTrailingNul,
+        &[
+            bundle.snapshots[0].clone(),
+            bundle.snapshots[1].clone(),
+            snap_swapped,
+        ],
+    )
+    .unwrap_err();
+    assert!(matches!(
+        err_masters.kind,
+        FieldErrorKind::PluginBindingMismatch { .. }
+    ));
+
+    let src_hedr = common::memory_source(mod_wrong_hedr, 31);
+    let snap_hedr = inspect_plugin_source(
+        &src_hedr,
+        b"Mod.esp",
+        Some(SourceRevision(3)),
+        Limits::load_lab_default(),
+    )
+    .unwrap();
+    let err_hedr = TrustedPlanSnapshot::build(
+        &bundle.plan,
+        &bundle.session,
+        MastNulPolicy::RequireSingleTrailingNul,
+        &[
+            bundle.snapshots[0].clone(),
+            bundle.snapshots[1].clone(),
+            snap_hedr,
+        ],
+    )
+    .unwrap_err();
+    assert!(matches!(
+        err_hedr.kind,
+        FieldErrorKind::PluginBindingMismatch { .. }
+    ));
+
+    let missing_key =
+        parse_plugin_key(b"Ghost.esp", NamePolicyVersion::AsciiCaseInsensitiveV1).unwrap();
+    let err_missing = bundle
+        .trusted
+        .bind_source(&bundle.session, &missing_key, &bundle.sources[2])
+        .err()
+        .expect("Ghost.esp must be rejected");
+    assert!(matches!(
+        err_missing.kind,
+        FieldErrorKind::PluginBindingMismatch { .. }
+    ));
+    assert!(matches!(
+        bundle.session.plugin_resolver(&missing_key),
+        Err(KeyError::PluginNotInSession { .. })
+    ));
+}
+
+#[test]
+fn prep_fields_observes_session_cancel_across_w2_and_w4_on_large_records() {
+    let kwda = FourCc(*b"KWDA");
+    let rec_tag = FourCc(*b"CNC1");
+    let registry = SchemaRegistry::builder()
+        .with_fallout4_proven()
+        .unwrap()
+        .with_schema(RecordSchema::new(
+            rec_tag,
+            VersionSpec::Exact(FALLOUT4_INTERNAL_VERSION),
+            SchemaCoverage::Complete,
+            vec![FieldRule::root(
+                kwda,
+                FieldKind::FormIdArray,
+                Cardinality::ExactlyOne,
+                OrderConstraint::Any,
+            )],
+        ))
+        .unwrap()
+        .build();
+
+    let mut ids = Vec::with_capacity(2048 * 4);
+    for i in 0u32..2048 {
+        ids.extend_from_slice(&(0x0000_0800 + i).to_le_bytes());
+    }
+    let body = common::subrecord(kwda, &ids);
+    let mut plugin = common::tes4_record(FILE_FLAG_ESM, common::default_hedr(12, 0x3000), &[], &[]);
+    for i in 0u32..12 {
+        plugin.extend_from_slice(&common::compressed_record(
+            rec_tag,
+            0,
+            0x0000_0800 + i,
+            FALLOUT4_INTERNAL_VERSION,
+            &body,
+        ));
+    }
+
+    let bundle = common::build_bundle(
+        &[("CancelLoad.esm", 1, &plugin)],
+        SessionGeneration::new(1),
+        KeyProfile::fallout4_candidate_conservative(),
+    );
+    let binding = bundle
+        .trusted
+        .bind_source(&bundle.session, &bundle.keys[0], &bundle.sources[0])
+        .unwrap();
+
+    for workers in [2, 4] {
+        let prep = PrepSession::new(Config {
+            workers,
+            window_bytes: 64,
+            decode: DecodeLimits::strict_subrecords(),
+            ..Config::default()
+        });
+        let observer = prep.cancel_observer();
+        assert!(!observer.is_cancelled());
+        let mut seen = 0u64;
+        let err = run_prep_fields_with_session(
+            &prep,
+            &registry,
+            &[binding],
+            ExtractLimits::default(),
+            |ev| {
+                if let FieldStreamEvent::Record { facts, .. } = ev {
+                    seen += 1;
+                    if facts.record_seq == 2 {
+                        prep.cancel();
+                        assert!(observer.is_cancelled());
+                    }
+                }
+                Ok(true)
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(
+            err,
+            PrepFieldsError::Prep(ref e) if e.failure == Failure::Cancelled
+        ));
+        assert!(seen <= 3);
+        assert!(observer.is_cancelled());
+        assert_eq!(prep.reserved_bytes(), 0);
+    }
 }

@@ -1,12 +1,13 @@
 use ck_decode::DecodedRecordView;
 use ck_format::{EndGroupEvent, GroupLabelKind, WalkEvent, FOURCC_GRUP, FOURCC_TES4};
-use ck_io::CancelToken;
 use ck_keys::RawFormContext;
 use ck_masters::PluginKey;
-use ck_prep::{Config, Event, Failure, Position, Session as PrepSession, Source, Summary};
+use ck_prep::{
+    CancelObserver, Config, Event, Failure, Position, Session as PrepSession, Source, Summary,
+};
 
 use crate::binding::{BoundPluginContext, PluginPrepBinding};
-use crate::decode_field::resolve_form_id_u32;
+use crate::decode_field::{resolve_form_id_u32, CancelProbe};
 use crate::error::{FieldError, FieldErrorKind, PrepFieldsError};
 use crate::extract::extract_record_view_inner;
 use crate::schema::SchemaRegistry;
@@ -68,7 +69,7 @@ struct StreamProcessor<'a> {
     registry: &'a SchemaRegistry,
     contexts: Vec<BoundPluginContext<'a>>,
     limits: ExtractLimits,
-    cancel: CancelToken,
+    cancel: CancelObserver,
     active: Option<FileState>,
     stats: PrepFieldsStats,
 }
@@ -78,17 +79,33 @@ impl<'a> StreamProcessor<'a> {
         registry: &'a SchemaRegistry,
         bindings: &[PluginPrepBinding<'a>],
         limits: ExtractLimits,
-        cancel: CancelToken,
-    ) -> Self {
+        cancel: CancelObserver,
+    ) -> Result<Self, FieldError> {
+        if let Some(first) = bindings.first() {
+            let expected_plan = first.context().plan_snapshot_id();
+            let expected_session = first.context().session_instance_id();
+            for (idx, binding) in bindings.iter().enumerate().skip(1) {
+                let ctx = binding.context();
+                if ctx.plan_snapshot_id() != expected_plan
+                    || ctx.session_instance_id() != expected_session
+                {
+                    return Err(FieldError::new(FieldErrorKind::MixedSessionOrPlanBindings)
+                        .with_position(Position {
+                            file: idx,
+                            event: 0,
+                        }));
+                }
+            }
+        }
         let contexts = bindings.iter().map(|b| b.context()).collect();
-        Self {
+        Ok(Self {
             registry,
             contexts,
             limits,
             cancel,
             active: None,
             stats: PrepFieldsStats::default(),
-        }
+        })
     }
 
     fn finish_active_file(&mut self) -> Result<(), FieldError> {
@@ -333,7 +350,7 @@ impl<'a> StreamProcessor<'a> {
                     rec.tes4.as_deref(),
                     Some(pos),
                     limits,
-                    Some(&self.cancel),
+                    CancelProbe::Prep(&self.cancel),
                 )?;
 
                 self.stats.records += 1;
@@ -389,7 +406,8 @@ pub fn run_prep_fields_with_session<'a>(
     mut consumer: impl FnMut(FieldStreamEvent<'_>) -> Result<bool, FieldError>,
 ) -> Result<PrepFieldSummary, PrepFieldsError> {
     let mut processor =
-        StreamProcessor::new(registry, bindings, limits, prep_session.cancel_token());
+        StreamProcessor::new(registry, bindings, limits, prep_session.cancel_observer())
+            .map_err(PrepFieldsError::Field)?;
     let sources: Vec<Source<'a>> = bindings.iter().map(|b| b.source()).collect();
     let mut field_error: Option<FieldError> = None;
 

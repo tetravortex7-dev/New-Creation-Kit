@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use ck_decode::DecodedRecordView;
 use ck_format::{
@@ -6,7 +7,10 @@ use ck_format::{
     FOURCC_TES4, RECORD_HEADER_SIZE, TES4_MIN_PAYLOAD_SIZE,
 };
 use ck_io::{read_exact_at, validate_for_publication, ByteSource, SourceIdentity};
-use ck_keys::{FormNamespaceClass, KeySession, PluginKeyResolver, SessionGeneration};
+use ck_keys::{
+    FormNamespaceClass, KeyProfile, KeySession, PluginKeyResolver, SessionGeneration,
+    SessionInstanceId,
+};
 use ck_masters::{
     extract_plugin_metadata_from_bytes, parse_master_key, parse_plugin_key, CatalogCandidate,
     LoadOrderPlan, MastNulPolicy, NamePolicyVersion, OrderProvenance, PluginHeaderFlags, PluginKey,
@@ -175,9 +179,14 @@ pub(crate) struct TrustedPluginEntry {
     pub masters: Vec<TrustedMasterEntry>,
 }
 
+static NEXT_PLAN_SNAPSHOT_ID: AtomicU64 = AtomicU64::new(1);
+
 #[derive(Debug, Clone)]
 pub struct TrustedPlanSnapshot {
+    snapshot_id: u64,
+    session_instance_id: SessionInstanceId,
     session_generation: SessionGeneration,
+    profile: KeyProfile,
     name_policy: NamePolicyVersion,
     provenance: OrderProvenance,
     mast_nul_policy: MastNulPolicy,
@@ -333,13 +342,20 @@ impl TrustedPlanSnapshot {
         }
 
         Ok(Self {
+            snapshot_id: NEXT_PLAN_SNAPSHOT_ID.fetch_add(1, Ordering::Relaxed),
+            session_instance_id: key_session.instance_id(),
             session_generation: key_session.generation(),
+            profile: *key_session.profile(),
             name_policy: plan.policy_name_version,
             provenance: plan.provenance,
             mast_nul_policy,
             plugins,
             by_key,
         })
+    }
+
+    pub const fn session_instance_id(&self) -> SessionInstanceId {
+        self.session_instance_id
     }
 
     pub const fn session_generation(&self) -> SessionGeneration {
@@ -369,12 +385,21 @@ impl TrustedPlanSnapshot {
                 actual: key_session.generation(),
             }));
         }
-        if key_session.name_policy() != self.name_policy
+        if key_session.instance_id() != self.session_instance_id {
+            return Err(FieldError::new(FieldErrorKind::SessionIdentityMismatch {
+                expected: self.session_instance_id,
+                actual: key_session.instance_id(),
+            }));
+        }
+        if key_session.profile() != &self.profile
+            || key_session.name_policy() != self.name_policy
             || key_session.plan_provenance() != self.provenance
+            || key_session.plugin_count() != self.plugins.len()
         {
             return Err(FieldError::new(FieldErrorKind::PluginBindingMismatch {
                 expected: plugin_key.clone(),
-                reason: "KeySession policy or provenance does not match TrustedPlanSnapshot",
+                reason:
+                    "KeySession profile, policy, or plugin count does not match TrustedPlanSnapshot",
             }));
         }
         let Some(&idx) = self.by_key.get(plugin_key) else {
@@ -408,6 +433,7 @@ impl TrustedPlanSnapshot {
             }
         }
         Ok(BoundPluginContext {
+            plan_snapshot_id: self.snapshot_id,
             resolver,
             entry,
             mast_nul_policy: self.mast_nul_policy,
@@ -436,12 +462,21 @@ impl TrustedPlanSnapshot {
 
 #[derive(Clone, Copy)]
 pub struct BoundPluginContext<'a> {
+    pub(crate) plan_snapshot_id: u64,
     pub(crate) resolver: PluginKeyResolver<'a>,
     pub(crate) entry: &'a TrustedPluginEntry,
     pub(crate) mast_nul_policy: MastNulPolicy,
 }
 
 impl<'a> BoundPluginContext<'a> {
+    pub const fn plan_snapshot_id(&self) -> u64 {
+        self.plan_snapshot_id
+    }
+
+    pub const fn session_instance_id(&self) -> SessionInstanceId {
+        self.resolver.session().instance_id()
+    }
+
     pub fn plugin_key(&self) -> &'a PluginKey {
         &self.entry.key
     }

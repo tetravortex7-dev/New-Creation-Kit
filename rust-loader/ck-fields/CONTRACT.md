@@ -23,11 +23,12 @@ Controlling architecture specification: `ASTRA-FINAL-PLAN.md` (§3.2, §4.1, §4
 
 1. **Plan-to-source binding (`inspect_plugin_source` + `TrustedPlanSnapshot::build`)**:
    - Inspects each `ByteSource` with `validate_for_publication` before and after reading `TES4`, capturing `SourceIdentity` and `PluginMetadata` in `PluginSourceSnapshot` (usable directly to build `PluginCatalog` via `to_catalog_candidate()` without parsing `TES4` twice).
-   - `TrustedPlanSnapshot::build` cross-checks `LoadOrderPlan`, `KeySession`, `MastNulPolicy`, and every `PluginSourceSnapshot` on `PluginKey`, `plan_index`, `SourceRevision`, `FormNamespaceClass`, `PluginHeaderFlags` (`ESM`/`ESL`/`LOCALIZED`/unknown bits), `HEDR`, exact raw `MAST` bytes, `MastNulPolicy`, `target_key`, and exact `DATA` presence/`u64` value.
+   - `TrustedPlanSnapshot::build` cross-checks `LoadOrderPlan`, `KeySession`, `MastNulPolicy`, and every `PluginSourceSnapshot` on `PluginKey`, `plan_index`, `SourceRevision`, `FormNamespaceClass`, `PluginHeaderFlags` (`ESM`/`ESL`/`LOCALIZED`/unknown bits), `HEDR`, exact raw `MAST` bytes, `MastNulPolicy`, `target_key`, and exact `DATA` presence/`u64` value, and pins the concrete `KeySession::instance_id()`, `SessionGeneration`, `KeyProfile`, and unique snapshot ID.
    - `TrustedPlanSnapshot::bind_source` verifies `validate_for_publication(source)` and exact `SourceIdentity` equality (`generation`, `instance_id`, `byte_len`, `object`). Swapping in another `ByteSource` with identical `HEDR`/`MAST`/`DATA`/`flags` fails closed with `SourceIdentityMismatch` before any FormID resolution.
+   - `run_prep_fields` / `run_prep_fields_with_session` verify that every `PluginPrepBinding` belongs to the exact same `TrustedPlanSnapshot` and concrete `KeySession` instance before starting `ck-prep` (07).
 2. **Single coherent context on direct `extract_record_view`**:
-   - Accepts ONE `BoundPluginContext<'a>` carrying one `PluginKeyResolver<'a>` (whose owning `&'a KeySession` is exposed via `PluginKeyResolver::session()`) and authoritative `TrustedPluginEntry`. Mixing two `KeySession`s is impossible by construction.
-   - Verifies `view.binding().verify_source_identity(ctx.source_identity())`, derives `file_localized` exclusively from trusted `TES4` flags (never an unverified caller `bool`), re-validates `TES4` headers/masters when `record_type == TES4`, and validates every `GroupFrame` in `group_path` against `view.binding()` (`depth`, `parent_group_id`, `source_generation`, `source_instance`, `source_slot`, chain integrity, and `SessionGeneration`).
+   - Accepts ONE `BoundPluginContext<'a>` carrying one `PluginKeyResolver<'a>` (whose owning `&'a KeySession` is exposed via `PluginKeyResolver::session()`) and authoritative `TrustedPluginEntry`. Mixing two `KeySession`s (even with equal `SessionGeneration`) is rejected via `SessionIdentityMismatch`.
+   - Verifies `view.binding().verify_source_identity(ctx.source_identity())`, derives `file_localized` exclusively from trusted `TES4` flags (never an unverified caller `bool`), re-validates `TES4` headers/masters when `record_type == TES4`, and validates every `GroupFrame` in `group_path` against `view.binding()` (`depth`, `parent_group_id`, `source_generation`, `source_instance`, `source_slot`, `header_span`/`total_span`/`header.size`, `header.typed_label()`, required/forbidden `parent_form_id` re-verified against `resolver`, parent-child span containment, and record span containment inside the innermost group).
 
 ## Schema Model, Proven Coverage, and Opaque Precedence
 
@@ -58,18 +59,18 @@ Only a `SchemaCoverage::Complete` record with zero opaque fields and zero `Unres
 1. **Extraction bounds (`ExtractLimits`) & cooperative cancellation**:
    - `max_fields_per_record` (default `65_536`), `max_form_refs_per_record` (default `262_144`), `max_form_refs_per_array` (default `262_144`), `max_group_depth` (default `32`).
    - Checks Module 06's verified `DecodedSubrecordLayout::Subrecords { count }` before allocating `entries` or scanning subrecords, and validates `FormIdArray` lengths before `try_reserve_exact` or resolving elements.
-   - Polls `CancelToken` (forwarded from `ck_prep::Session::cancel_token()` in `07 -> 08`) across subrecords and every 256 elements of `FormIdArray`.
+   - Polls read-only `ck_prep::CancelObserver` (from `ck_prep::Session::cancel_observer()` in `07 -> 08`, so `Session::cancel()` remains the sole mutating cancellation path waking condvars) or `Option<&CancelToken>` in direct `extract_record_view_with_limits`, across subrecords and every 256 elements of `FormIdArray`.
 2. **Materialization budgets (`MaterializeBudget`)**:
    - Separate `max_copied_bytes` (raw byte copies: `EDID`, `MasterName`, `FixedBytes`, inline localized strings, and opaque bytes under `CopyWithinBudget`) and `max_structural_bytes` (default `16 MiB`: `RecordFactsOwned`, `GroupFrame`s, `FieldEntryOwned`s, `FormIdFact` arrays/nested `PluginKey` heap strings, and `Vec` excess capacity; shared `Arc<[PluginKey]>` `MastTableVersion` is not double-counted).
    - Pre-flights both budgets with checked `u64` arithmetic before allocating, uses `try_reserve_exact`, and rolls back both counters atomically on failure.
 3. **Error coordinates and callback positions (`FieldError`)**:
-   - Carries `span_space: Option<SpanSpace>` (`SourceFile` for headers, `GRUP`s, and uncompressed subrecords; `DecodedBody { record_seq, .. }` for subrecords inside compressed records).
+   - Carries `span_space: Option<SpanSpace>`: record-level errors carrying file-absolute `header_span`/`payload_span` offsets (including compressed-record materialization budget failures) report `SpanSpace::SourceFile`; field/subrecord errors report `framing.space` (`DecodedBody { record_seq, .. }` for compressed records, `SourceFile` for uncompressed).
    - `run_prep_fields_with_session` attaches the exact `ck_prep::Position` to downstream callback errors when `err.position.is_none()`.
 
 ## Minimal Additive Extensions to Prior Modules
 
-- **`ck-keys` (`PluginKeyResolver`)**: added `session(&self) -> &'a KeySession` and `stable_to_session(&self, &StableFormKey)` (with unit test) so Module 08 takes one coherent resolver/session handle with zero possibility of cross-session mixing.
-- **`ck-prep` (`Session`)**: added `cancel_token(&self) -> CancelToken` (with unit test) so Module 08 polls the session's live cancel token during large record extraction.
+- **`ck-keys` (`KeySession`, `PluginKeyResolver`)**: added monotonic `SessionInstanceId` (`KeySession::instance_id()`) plus `PluginKeyResolver::session(&self)` and `stable_to_session(&self, &StableFormKey)` (with unit test) so Module 08 pins concrete `KeySession` identity (even across equal `SessionGeneration`) and eliminates cross-session mixing.
+- **`ck-prep` (`Session`, `CancelObserver`)**: added read-only `CancelObserver` (`Session::cancel_observer()` / `Session::is_cancelled()`) (with W=1/2/4 test) so Module 08 observes session cancellation without exposing mutating `CancelToken::cancel()` bypassing condvar wakeups.
 
 ## Local Optimizations Applied and Deferred Hypotheses
 

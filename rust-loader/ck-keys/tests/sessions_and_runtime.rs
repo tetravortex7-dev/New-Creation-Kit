@@ -688,9 +688,14 @@ fn plugin_key_resolver_exposes_consistent_owning_session() {
         &policy,
     );
     let session = build_session(&plan, 42, profile);
+    let session_same_gen = build_session(&plan, 42, profile);
+    assert_ne!(session.instance_id(), session_same_gen.instance_id());
+    assert_eq!(session.instance_id(), session.clone().instance_id());
+
     let mod_key = make_key("Mod.esp");
     let resolver = session.plugin_resolver(&mod_key).expect("resolver");
     assert_eq!(resolver.session().generation(), SessionGeneration::new(42));
+    assert_eq!(resolver.session().instance_id(), session.instance_id());
     assert!(std::ptr::eq(resolver.session(), &session));
 
     let stable = StableFormKey::new(

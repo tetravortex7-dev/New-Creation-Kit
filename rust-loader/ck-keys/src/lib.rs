@@ -3,6 +3,7 @@
 pub mod capacity;
 pub mod error;
 pub mod profile;
+mod resolver;
 pub mod session;
 pub mod types;
 
@@ -19,8 +20,8 @@ pub use session::{KeySession, PluginKeyResolver, PluginNamespace};
 pub use types::{
     FormProvenance, LocalFormNumber, MastTableVersion, NamespaceRelation, ProvenanceKind,
     RawFormContext, RawFormId, RawFormRole, RawResolution, ResolvedFormRef, RuntimeFormId,
-    SessionFormKey, SessionGeneration, SessionPluginSlot, StableFormKey, UnconfirmedRuleKind,
-    UnresolvedStatus,
+    SessionFormKey, SessionGeneration, SessionInstanceId, SessionPluginSlot, StableFormKey,
+    UnconfirmedRuleKind, UnresolvedStatus,
 };
 
 pub const REGULAR_LOCAL_BITS: u8 = 24;
