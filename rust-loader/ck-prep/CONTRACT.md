@@ -1,0 +1,31 @@
+# ck-prep (07)
+
+This autonomous Rust crate implements ASTRA-FINAL-PLAN §5.2 for a single synchronous consumer (08). It has no CK hooks or native callbacks.
+
+## Use and lifetime
+
+Create one `Session` per load and call `run(&[&source_a, &source_b], consumer)` once. Inputs are borrowed, immutable, positional `ByteSource + Sync` implementations. The caller owns source storage, snapshots and handles. The session opens no files. Module 05 checks publication coherence before and after each file and rechecks earlier inputs before success. Its source and path limitations still apply.
+
+The caller selects W=1 (default), 2 or 4 according to CPU, memory and expected compression work. W=1 runs inline. W=2/4 starts one scoped pool for the whole load. An insufficient startup budget or a spawn error fails before delivery. There is no implicit replay or automatic tuning.
+
+The callback runs on the calling thread in ascending zero-based (file, event) order, including TES4 and both group boundaries. Each record also has its own file-local L sequence. `framing` is the module 01 event under Deferred policy. For records use `record` for the module 06 validated layout, decoded body, original spans and source binding. Offsets within inflated bodies start at zero. Views are confined to the call. Copy only durable data to separately budgeted storage or keep stable revision-bound spans. Returning false aborts the session.
+
+Stage results privately and publish only on `Ok`. Earlier callbacks can have run before a later data or coherence failure. There is no rollback of callback side effects. Errors preserve the earliest invalid event among ordered input, budget and decode errors. Cancellation, spawn failures and unwinding panics can terminate the session globally. Global panic positions use the origin. Concurrent cancellation is cooperative. A callback or synchronous source read in progress must return. No worker or callback survives return from `run`.
+
+## Progress and memory
+
+- The calling thread drives `PluginParser::next_step`. Module 05's convenience walk requires each parser request to fit its window. Here a 24-byte scratch array handles split headers and prefixes. The parser's contiguous TES4 payload can use one tracked temporary window. Other bodies go directly to module 06. Large plain bodies use its output buffer as the only stitch. Large compressed bodies stream through its stack chunk. Optional original retention is charged separately.
+- Each ring position has a dedicated worker, window, reusable decoder and completion cell. Admission follows file order. The caller reserves all buffers and verifies the envelope before scheduling. A worker fills its own cell without waiting for other results. The complete position is checked at consumption. No mutex is held across source I/O, decoding or callback. Group events are ready immediately.
+- The sole additive change to module 06 is `decoder::DecoderSlot`. Existing decoder methods allocate on decode and return a borrowed, non-Send view. The slot reserves through the existing decoder before dispatch, moves the owner through the ring and lends the validated view again on the consumer thread. Its test reserves every remaining credit between reserve and decode. Existing 01 and 05 code and all previous tests are unchanged.
+- A full ring drains the head. On a shared buffer budget refusal the caller releases idle capacities, drains predecessors and retries with all reusable buffers released. No later event bypasses the waiting event. An impossible contiguous output returns `BudgetExceeded` with position, offset, requested and available bytes. The session budget is the absolute limit. There is no extra oversize pool.
+- One module 05 tracker charges actual window and decoder buffer capacities, including retained surplus. Growth drops undersized buffers first. It charges the 48 KiB module 06 backend allowance per decoder, 1 MiB requested stack per spawned worker, the session structure, and 256 KiB for caller stack and control overhead including inline scratch. The parser's private group vector uses a conservative bound for the configured depth including overlapping growth. For TES4, reserve the possible master vector including growth, counting actual MAST entries with 01's iterator first when necessary, then shrink to actual capacity.
+- The 16 MiB default and `peak_reserved` describe credits. OS stack rounding, virtual memory, commit, RSS, allocator metadata, backend allocation failure, source storage and consumer allocations require separate verification. Recoverable allocation failures unwind the session. Process aborts, allocator aborts and stack overflow are outside Rust unwind recovery. This does not establish the hybrid CK process budget.
+- `cancel()` closes admission, signals module 05/06 and wakes the caller and all workers. Scope teardown also signals on partial startup, errors and unwinding. The scope joins before pending cells are dropped. `reserved_bytes()` returns zero after completion or failure.
+
+## Evidence and optimization hypotheses
+
+The golden tests read the unchanged 191-byte plugin and expected output from `../ck-decode/tests/fixtures/l-w1` (Load-Lab 2f3226e7c5f08819c28e2999430568d19ebfdb5d). They compare all nine descriptor fields and every body byte for all four records. Additional synthetic tests exercise repeated compressed records, tiny reads, large XXXX bodies, cancellation, ordering, pressure and failure cleanup. Spawn failure is injected before each worker creation. No CK or C++ build is involved.
+
+Verification uses the scanner's identity-bound window for header and prefix reads. With a full-fixture window, the counting source observes 2/3/4 reads for W=1/2/4. No elapsed-time claim follows from this count.
+
+For integrated measurements, compare batching consecutive small plain records against the current one-event handoff. Fewer wakeups could help, with greater cancellation latency and more accounting per batch. Compare sharing immutable input windows across workers against independent read-ahead. Less duplicated I/O may compensate for pinning and synchronization costs only if distinct retained windows remain fully charged and the head always has a free path. Measure the compression threshold for enabling parallelism against W=1 on representative files before choosing any automatic policy.

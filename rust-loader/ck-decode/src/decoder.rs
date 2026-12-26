@@ -786,3 +786,6 @@ fn validate_decoded_subrecords(
         },
     }
 }
+
+mod slot;
+pub use slot::DecoderSlot;
