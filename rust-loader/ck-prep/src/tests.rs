@@ -64,3 +64,60 @@ fn base_and_windows_and_worker_state_are_charged_before_admission() {
         assert_eq!(tight.reserved_bytes(), 0);
     }
 }
+
+#[test]
+fn waits_for_worker_tls_on_success_partial_start_and_unwinding() {
+    use std::sync::{atomic::AtomicUsize, mpsc};
+    use std::time::Duration;
+
+    static EXITS: AtomicUsize = AtomicUsize::new(0);
+    struct Exit;
+    impl Drop for Exit {
+        fn drop(&mut self) {
+            thread::sleep(Duration::from_millis(30));
+            EXITS.fetch_add(1, Ordering::Release);
+        }
+    }
+    thread_local! {static MARKER: Exit=const {Exit};}
+    let (tx, rx) = mpsc::channel();
+    let handle = thread::spawn(move || {
+        for (partial, unwind) in [
+            (Some(3), false),
+            (Some(1), false),
+            (None, true),
+            (None, false),
+        ] {
+            let mut session = Session::new(Config {
+                workers: 4,
+                ..Config::default()
+            });
+            session.fail_spawn = partial;
+            session.worker_start = Some(|| MARKER.with(|_| {}));
+            let before = EXITS.load(Ordering::Acquire);
+            let data = MemorySource::from_vec(
+                include_bytes!("../../ck-decode/tests/fixtures/l-w1/plugin.bin").to_vec(),
+                SourceGeneration::new(1),
+            );
+
+            let result = session.run(&[&data], |_| {
+                assert!(!unwind, "consumer panic");
+                true
+            });
+            assert_eq!(EXITS.load(Ordering::Acquire) - before, partial.unwrap_or(4));
+            assert_eq!(session.reserved_bytes(), 0);
+            if partial.is_some() {
+                assert!(matches!(result.unwrap_err().failure, Failure::Spawn { .. }));
+            } else if unwind {
+                assert_eq!(result.unwrap_err().failure, Failure::CallerPanic);
+            } else {
+                assert_eq!(result.unwrap().records, 4);
+            }
+        }
+        tx.send(()).unwrap();
+    });
+    assert!(!matches!(
+        rx.recv_timeout(Duration::from_secs(5)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    ));
+    handle.join().unwrap();
+}

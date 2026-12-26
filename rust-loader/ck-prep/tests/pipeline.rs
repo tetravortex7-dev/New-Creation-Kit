@@ -696,3 +696,6 @@ fn cancellation_during_pressure_drain_never_admits_the_waiting_record() {
         assert_eq!(session.reserved_bytes(), 0);
     });
 }
+
+#[path = "pipeline/review.rs"]
+mod review;

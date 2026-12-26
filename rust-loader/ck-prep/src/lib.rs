@@ -145,11 +145,14 @@ impl From<DecodeError> for Failure {
                 other => other,
             },
             DecodeErrorKind::Cancelled { .. } => Self::Cancelled,
-            DecodeErrorKind::OutputBudgetExceeded { requested, limit } => Self::BudgetExceeded {
-                requested,
-                available: limit,
-                offset: e.offset,
-            },
+            DecodeErrorKind::OutputBudgetExceeded { requested, limit }
+            | DecodeErrorKind::CompressedStreamBudgetExceeded { requested, limit } => {
+                Self::BudgetExceeded {
+                    requested,
+                    available: limit,
+                    offset: e.offset,
+                }
+            }
             _ => Self::Decode(e),
         }
     }
@@ -166,6 +169,8 @@ pub struct Session {
     ready: Condvar,
     #[cfg(test)]
     fail_spawn: Option<usize>,
+    #[cfg(test)]
+    worker_start: Option<fn()>,
 }
 
 impl Session {
@@ -181,6 +186,8 @@ impl Session {
             ready: Condvar::new(),
             #[cfg(test)]
             fail_spawn: None,
+            #[cfg(test)]
+            worker_start: None,
         }
     }
 
@@ -233,7 +240,10 @@ impl Session {
                 return queue.run();
             }
             thread::scope(|scope| {
-                let _close = Shutdown(self);
+                let mut workers = Workers {
+                    session: self,
+                    handles: Default::default(),
+                };
                 for i in 0..threads {
                     self.check().map_err(|e| origin.error(e))?;
                     #[cfg(test)]
@@ -243,11 +253,18 @@ impl Session {
                             kind: std::io::ErrorKind::Other,
                         }));
                     }
-                    thread::Builder::new()
+                    let handle = thread::Builder::new()
                         .stack_size(WORKER_STACK)
                         .spawn_scoped(scope, move || {
-                            if catch_unwind(AssertUnwindSafe(|| self.worker(files, i))).is_err() {
+                            if let Err(payload) = catch_unwind(AssertUnwindSafe(|| {
+                                #[cfg(test)]
+                                if let Some(hook) = self.worker_start {
+                                    hook();
+                                }
+                                self.worker(files, i)
+                            })) {
                                 self.shutdown(true);
+                                drop_panic_payload(payload);
                             }
                         })
                         .map_err(|e| {
@@ -256,24 +273,51 @@ impl Session {
                                 kind: e.kind(),
                             })
                         })?;
+                    workers.handles[i] = Some(handle);
                 }
                 queue.run()
             })
         }));
-        let mut gate = self.lock();
-        gate.jobs = Default::default();
-        if gate.panicked {
-            return Err(origin.error(Failure::WorkerPanic));
+        let worker_panicked = {
+            let mut gate = self.lock();
+            gate.jobs = Default::default();
+            gate.panicked
+        };
+        let outcome = result.unwrap_or_else(|payload| {
+            self.cancel();
+            drop_panic_payload(payload);
+            Err(origin.error(Failure::CallerPanic))
+        });
+        if worker_panicked {
+            Err(origin.error(Failure::WorkerPanic))
+        } else {
+            outcome
         }
-        result.unwrap_or_else(|_| Err(origin.error(Failure::CallerPanic)))
     }
 }
 
-struct Shutdown<'a>(&'a Session);
+fn drop_panic_payload(payload: Box<dyn std::any::Any + Send>) {
+    if let Err(nested) = catch_unwind(AssertUnwindSafe(|| drop(payload))) {
+        if !nested.is::<String>() && !nested.is::<&'static str>() {
+            std::mem::forget(nested);
+        }
+    }
+}
 
-impl Drop for Shutdown<'_> {
+struct Workers<'scope> {
+    session: &'scope Session,
+    handles: [Option<thread::ScopedJoinHandle<'scope, ()>>; 4],
+}
+
+impl Drop for Workers<'_> {
     fn drop(&mut self) {
-        self.0.cancel();
+        self.session.cancel();
+        for handle in self.handles.iter_mut().filter_map(Option::take) {
+            if let Err(payload) = handle.join() {
+                self.session.shutdown(true);
+                drop_panic_payload(payload);
+            }
+        }
     }
 }
 

@@ -202,6 +202,7 @@ impl<'a> Queue<'a> {
                 }
             };
             if let Err(e) = slot.reserve(&env) {
+                self.session.sample();
                 if !matches!(
                     e.kind,
                     ck_decode::DecodeErrorKind::Source(ck_io::SourceError::BudgetExceeded { .. })

@@ -8,3 +8,6 @@ publish = false
 ck-format = { path = "../ck-format" }
 ck-io = { path = "../ck-io" }
 ck-decode = { path = "../ck-decode" }
+
+[dev-dependencies]
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
