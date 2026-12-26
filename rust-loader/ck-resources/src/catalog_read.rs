@@ -1,14 +1,33 @@
-use ck_io::{compare_snapshots, CancelToken, SourceError};
+use std::path::Path;
 
-use crate::catalog::ResourceCatalog;
+use ck_io::{
+    compare_snapshots, CancelToken, FileObjectIdentity, ImmutabilityGuarantee, SourceError,
+    UnprovenReason,
+};
+
+use crate::catalog::{AttachedArchiveSlot, ExplicitStreamSlot, LooseSourceSlot, ResourceCatalog};
 use crate::error::{InvalidationReason, ResourceError, ResourceErrorKind};
 use crate::provider::{
-    read_uncompressed_from_source, EntryCompression, LooseDirectoryRoot, ResourceOrigin,
+    read_uncompressed_from_source, ArchiveId, EntryCompression, LooseDirectoryRoot, ResourceOrigin,
 };
 use crate::resolve::{
     verify_live_source, verify_resolution_provenance, DefiniteAbsence, ReadOptions,
     ResolvedResource, ResourceLookupOutcome, ResourceRequest,
 };
+
+enum ValidatedTarget<'a> {
+    ExplicitStream(&'a ExplicitStreamSlot),
+    LooseSource(&'a LooseSourceSlot),
+    LooseDiskFile {
+        root: &'a LooseDirectoryRoot,
+        fs_path: &'a Path,
+        file_identity: &'a FileObjectIdentity,
+    },
+    ArchiveEntry {
+        slot: &'a AttachedArchiveSlot,
+        entry_index: u32,
+    },
+}
 
 impl ResourceCatalog {
     pub fn verify_resolution(
@@ -16,133 +35,8 @@ impl ResourceCatalog {
         resolution: &ResolvedResource,
         strict_publication: bool,
     ) -> Result<(), ResourceError> {
-        self.ensure_catalog_instance(resolution.stamp.catalog_instance_id)?;
-        self.validate_stamp(&resolution.stamp)?;
-        self.ensure_path_policy(resolution.request_path.policy())?;
-        verify_resolution_provenance(resolution, &self.precedence_policy)?;
-
-        match &resolution.origin {
-            ResourceOrigin::ExplicitStream {
-                stream_id, label, ..
-            } => {
-                let slot = self
-                    .explicit_streams
-                    .iter()
-                    .find(|s| s.stream_id == *stream_id)
-                    .ok_or_else(|| {
-                        ResourceError::new(ResourceErrorKind::SourceNotFoundInCatalog)
-                    })?;
-                if slot.label != *label || slot.path != resolution.request_path {
-                    return Err(ResourceError::new(ResourceErrorKind::RangeMismatch));
-                }
-                verify_full_uncompressed_range(&resolution.range, slot.source.len())?;
-                verify_live_source(slot.source.as_ref(), &resolution.range, strict_publication)
-            }
-            ResourceOrigin::LooseSource {
-                entry_id,
-                relative_path,
-                ..
-            } => {
-                let slot = self
-                    .loose_entries
-                    .iter()
-                    .find(|s| s.entry_id == *entry_id)
-                    .ok_or_else(|| {
-                        ResourceError::new(ResourceErrorKind::SourceNotFoundInCatalog)
-                    })?;
-                if slot.path != *relative_path || slot.path != resolution.request_path {
-                    return Err(ResourceError::new(ResourceErrorKind::RangeMismatch));
-                }
-                verify_full_uncompressed_range(&resolution.range, slot.source.len())?;
-                verify_live_source(slot.source.as_ref(), &resolution.range, strict_publication)?;
-                self.reverify_against_open_loose_roots(resolution)
-            }
-            ResourceOrigin::LooseDiskFile {
-                root_id,
-                relative_path,
-                fs_path,
-                file_identity,
-                identity,
-            } => {
-                let root = self
-                    .loose_roots
-                    .iter()
-                    .find(|r| r.root_id() == *root_id)
-                    .ok_or_else(|| {
-                        ResourceError::new(ResourceErrorKind::SourceNotFoundInCatalog)
-                    })?;
-                if *relative_path != resolution.request_path
-                    || *fs_path != root.root_path().join(relative_path.to_relative_path_buf())
-                    || !resolution.range.matches_source_identity(identity)
-                {
-                    return Err(ResourceError::new(ResourceErrorKind::RangeMismatch));
-                }
-                verify_full_uncompressed_range(&resolution.range, file_identity.snapshot.byte_len)?;
-                LooseDirectoryRoot::verify_disk_file(fs_path, file_identity)?;
-                if strict_publication {
-                    return Err(ResourceError::from(SourceError::ImmutabilityUnproven {
-                        reason: ck_io::UnprovenReason::HandleReleased,
-                        generation: file_identity.generation,
-                    }));
-                }
-                self.reverify_against_open_loose_roots(resolution)
-            }
-            ResourceOrigin::ArchiveEntry {
-                archive_id,
-                archive_name,
-                attach_index,
-                version,
-                format,
-                verification_status,
-                entry_index,
-                entry_raw_name,
-                ..
-            } => {
-                let (actual_idx, slot) = self
-                    .attached_archives
-                    .iter()
-                    .enumerate()
-                    .find(|(_, a)| a.archive_id == *archive_id)
-                    .ok_or_else(|| {
-                        ResourceError::new(ResourceErrorKind::SourceNotFoundInCatalog)
-                    })?;
-                self.ensure_path_policy(slot.archive.path_policy())?;
-                slot.archive.validate_freshness(strict_publication)?;
-                if !resolution
-                    .range
-                    .matches_source_identity(slot.archive.source_identity())
-                {
-                    return Err(ResourceError::new(ResourceErrorKind::StaleResult {
-                        reason: InvalidationReason::SourceIdentityChanged {
-                            recorded_generation: resolution.range.source_generation,
-                            current_generation: Some(slot.archive.source_identity().generation()),
-                        },
-                    }));
-                }
-                let header = slot.archive.header();
-                let meta = slot
-                    .archive
-                    .entry_meta(*entry_index)
-                    .ok_or_else(|| ResourceError::new(ResourceErrorKind::RangeMismatch))?;
-                let expected_range = slot
-                    .archive
-                    .verified_range_for_entry(*entry_index)
-                    .ok_or_else(|| ResourceError::new(ResourceErrorKind::RangeMismatch))?;
-                if actual_idx != *attach_index
-                    || slot.archive.archive_name() != archive_name
-                    || header.version != *version
-                    || header.format != *format
-                    || slot.archive.verification_status() != *verification_status
-                    || slot.archive.entry_raw_name(meta) != entry_raw_name
-                    || slot.archive.entry_canonical_name(meta)
-                        != resolution.request_path.canonical()
-                    || resolution.range != expected_range
-                {
-                    return Err(ResourceError::new(ResourceErrorKind::RangeMismatch));
-                }
-                self.reverify_against_open_loose_roots(resolution)
-            }
-        }
+        let _ = self.validate_resolution_core(resolution, true, strict_publication)?;
+        Ok(())
     }
 
     pub fn verify_negative_lookup(&self, absence: &DefiniteAbsence) -> Result<(), ResourceError> {
@@ -183,16 +77,66 @@ impl ResourceCatalog {
                 bytes_read: 0,
             }));
         }
+        let target = self.validate_resolution_core(
+            resolution,
+            options.verify_stamp,
+            options.strict_publication,
+        )?;
+
+        match target {
+            ValidatedTarget::ExplicitStream(slot) => read_uncompressed_from_source(
+                slot.source.as_ref(),
+                &resolution.range,
+                &self.limits,
+                cancel,
+                options.strict_publication,
+            ),
+            ValidatedTarget::LooseSource(slot) => read_uncompressed_from_source(
+                slot.source.as_ref(),
+                &resolution.range,
+                &self.limits,
+                cancel,
+                options.strict_publication,
+            ),
+            ValidatedTarget::LooseDiskFile {
+                root,
+                fs_path,
+                file_identity,
+            } => root.read_disk_file(
+                fs_path,
+                file_identity,
+                &resolution.range,
+                &self.limits,
+                cancel,
+                options.strict_publication,
+            ),
+            ValidatedTarget::ArchiveEntry { slot, entry_index } => slot.archive.read_entry_payload(
+                entry_index,
+                &self.limits,
+                cancel,
+                options.strict_publication,
+            ),
+        }
+    }
+
+    fn validate_resolution_core<'a>(
+        &'a self,
+        resolution: &'a ResolvedResource,
+        verify_stamp: bool,
+        strict_publication: bool,
+    ) -> Result<ValidatedTarget<'a>, ResourceError> {
         self.ensure_catalog_instance(resolution.stamp.catalog_instance_id)?;
-        self.ensure_path_policy(resolution.request_path.policy())?;
-        if options.verify_stamp {
+        if verify_stamp {
             self.validate_stamp(&resolution.stamp)?;
         }
+        self.ensure_path_policy(resolution.request_path.policy())?;
         verify_resolution_provenance(resolution, &self.precedence_policy)?;
 
-        match &resolution.origin {
+        let target = match &resolution.origin {
             ResourceOrigin::ExplicitStream {
-                stream_id, label, ..
+                stream_id,
+                label,
+                identity,
             } => {
                 let slot = self
                     .explicit_streams
@@ -203,25 +147,20 @@ impl ResourceCatalog {
                     })?;
                 if slot.label != *label
                     || slot.path != resolution.request_path
-                    || !resolution
-                        .range
-                        .matches_source_identity(slot.source.identity())
+                    || identity != slot.source.identity()
+                    || resolution.range.immutability != slot.source.guarantee()
                 {
                     return Err(ResourceError::new(ResourceErrorKind::RangeMismatch));
                 }
                 verify_full_uncompressed_range(&resolution.range, slot.source.len())?;
-                read_uncompressed_from_source(
-                    slot.source.as_ref(),
-                    &resolution.range,
-                    &self.limits,
-                    cancel,
-                    options.strict_publication,
-                )
+                verify_live_source(slot.source.as_ref(), &resolution.range, strict_publication)?;
+                self.confirm_current_winner(resolution)?;
+                ValidatedTarget::ExplicitStream(slot)
             }
             ResourceOrigin::LooseSource {
                 entry_id,
                 relative_path,
-                ..
+                identity,
             } => {
                 let slot = self
                     .loose_entries
@@ -232,28 +171,16 @@ impl ResourceCatalog {
                     })?;
                 if slot.path != *relative_path
                     || slot.path != resolution.request_path
-                    || !resolution
-                        .range
-                        .matches_source_identity(slot.source.identity())
+                    || identity != slot.source.identity()
+                    || resolution.range.immutability != slot.source.guarantee()
                 {
                     return Err(ResourceError::new(ResourceErrorKind::RangeMismatch));
                 }
                 verify_full_uncompressed_range(&resolution.range, slot.source.len())?;
-                if options.verify_stamp {
-                    verify_live_source(
-                        slot.source.as_ref(),
-                        &resolution.range,
-                        options.strict_publication,
-                    )?;
-                    self.reverify_against_open_loose_roots(resolution)?;
-                }
-                read_uncompressed_from_source(
-                    slot.source.as_ref(),
-                    &resolution.range,
-                    &self.limits,
-                    cancel,
-                    options.strict_publication,
-                )
+                verify_live_source(slot.source.as_ref(), &resolution.range, strict_publication)?;
+                self.validate_dependent_active_archives(None)?;
+                self.confirm_current_winner(resolution)?;
+                ValidatedTarget::LooseSource(slot)
             }
             ResourceOrigin::LooseDiskFile {
                 root_id,
@@ -269,25 +196,32 @@ impl ResourceCatalog {
                     .ok_or_else(|| {
                         ResourceError::new(ResourceErrorKind::SourceNotFoundInCatalog)
                     })?;
+                let expected_immutability = ImmutabilityGuarantee::MetadataOnlyUnproven {
+                    reason: UnprovenReason::HandleReleased,
+                };
                 if *relative_path != resolution.request_path
                     || *fs_path != root.root_path().join(relative_path.to_relative_path_buf())
+                    || identity.file_identity() != Some(file_identity)
                     || !resolution.range.matches_source_identity(identity)
+                    || resolution.range.immutability != expected_immutability
                 {
                     return Err(ResourceError::new(ResourceErrorKind::RangeMismatch));
                 }
                 verify_full_uncompressed_range(&resolution.range, file_identity.snapshot.byte_len)?;
-                if options.verify_stamp {
-                    LooseDirectoryRoot::verify_disk_file(fs_path, file_identity)?;
-                    self.reverify_against_open_loose_roots(resolution)?;
+                LooseDirectoryRoot::verify_disk_file(fs_path, file_identity)?;
+                if strict_publication {
+                    return Err(ResourceError::from(SourceError::ImmutabilityUnproven {
+                        reason: UnprovenReason::HandleReleased,
+                        generation: file_identity.generation,
+                    }));
                 }
-                root.read_disk_file(
-                    fs_path,
+                self.validate_dependent_active_archives(None)?;
+                self.confirm_current_winner(resolution)?;
+                ValidatedTarget::LooseDiskFile {
+                    root,
+                    fs_path: fs_path.as_path(),
                     file_identity,
-                    &resolution.range,
-                    &self.limits,
-                    cancel,
-                    options.strict_publication,
-                )
+                }
             }
             ResourceOrigin::ArchiveEntry {
                 archive_id,
@@ -298,7 +232,7 @@ impl ResourceCatalog {
                 verification_status,
                 entry_index,
                 entry_raw_name,
-                ..
+                identity,
             } => {
                 let (actual_idx, slot) = self
                     .attached_archives
@@ -309,16 +243,11 @@ impl ResourceCatalog {
                         ResourceError::new(ResourceErrorKind::SourceNotFoundInCatalog)
                     })?;
                 self.ensure_path_policy(slot.archive.path_policy())?;
-                if slot.archive.is_invalidated() {
-                    return Err(ResourceError::new(
-                        ResourceErrorKind::ArchiveIndexInvalidated {
-                            archive_name: slot.archive.archive_name().to_string(),
-                        },
-                    ));
-                }
-                if !resolution
-                    .range
-                    .matches_source_identity(slot.archive.source_identity())
+                slot.archive.validate_freshness(strict_publication)?;
+                if identity != slot.archive.source_identity()
+                    || !resolution
+                        .range
+                        .matches_source_identity(slot.archive.source_identity())
                 {
                     return Err(ResourceError::new(ResourceErrorKind::RangeMismatch));
                 }
@@ -343,19 +272,36 @@ impl ResourceCatalog {
                 {
                     return Err(ResourceError::new(ResourceErrorKind::RangeMismatch));
                 }
-                if options.verify_stamp {
-                    slot.archive
-                        .validate_freshness(options.strict_publication)?;
-                    self.reverify_against_open_loose_roots(resolution)?;
+                self.validate_dependent_active_archives(Some(*archive_id))?;
+                self.confirm_current_winner(resolution)?;
+                ValidatedTarget::ArchiveEntry {
+                    slot,
+                    entry_index: *entry_index,
                 }
-                slot.archive.read_entry_payload(
-                    *entry_index,
-                    &self.limits,
-                    cancel,
-                    options.strict_publication,
-                )
             }
+        };
+
+        Ok(target)
+    }
+
+    fn validate_dependent_active_archives(
+        &self,
+        skip_archive_id: Option<ArchiveId>,
+    ) -> Result<(), ResourceError> {
+        for slot in &self.attached_archives {
+            if Some(slot.archive_id) == skip_archive_id {
+                continue;
+            }
+            if slot.is_texture_archive && self.texture_policy().blocks_texture_archives() {
+                continue;
+            }
+            if !slot.language_scope.matches(self.active_language()) {
+                continue;
+            }
+            self.ensure_path_policy(slot.archive.path_policy())?;
+            slot.archive.validate_freshness(false)?;
         }
+        Ok(())
     }
 
     fn ensure_catalog_instance(
@@ -386,18 +332,12 @@ impl ResourceCatalog {
         Ok(())
     }
 
-    fn reverify_against_open_loose_roots(
-        &self,
-        recorded: &ResolvedResource,
-    ) -> Result<(), ResourceError> {
-        if self.loose_roots.is_empty() {
-            return Ok(());
-        }
+    fn confirm_current_winner(&self, recorded: &ResolvedResource) -> Result<(), ResourceError> {
         let req = ResourceRequest::new(
             recorded.domain.clone(),
             recorded.operation,
             recorded.request_path.clone(),
-            recorded.stamp.language.clone(),
+            self.active_language().clone(),
         );
         let outcome = self.resolve(&req)?;
         match outcome {
@@ -406,17 +346,23 @@ impl ResourceCatalog {
                     || fresh.candidate_count != recorded.candidate_count
                     || !same_winning_origin(&recorded.origin, &fresh.origin)
                 {
-                    return Err(ResourceError::new(ResourceErrorKind::StaleResult {
-                        reason: InvalidationReason::OpenLooseRootWinnerChanged,
-                    }));
+                    return Err(self.winner_mismatch_error());
                 }
                 Ok(())
             }
             ResourceLookupOutcome::Ambiguous(_) | ResourceLookupOutcome::NotFound(_) => {
-                Err(ResourceError::new(ResourceErrorKind::StaleResult {
-                    reason: InvalidationReason::OpenLooseRootWinnerChanged,
-                }))
+                Err(self.winner_mismatch_error())
             }
+        }
+    }
+
+    fn winner_mismatch_error(&self) -> ResourceError {
+        if !self.loose_roots.is_empty() {
+            ResourceError::new(ResourceErrorKind::StaleResult {
+                reason: InvalidationReason::OpenLooseRootWinnerChanged,
+            })
+        } else {
+            ResourceError::new(ResourceErrorKind::ProvenanceMismatch)
         }
     }
 }

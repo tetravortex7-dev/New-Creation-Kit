@@ -413,3 +413,52 @@ fn multi_chunk_zlib_stream_over_8192_compressed_bytes_decodes_and_detects_errors
         )
     ));
 }
+
+#[test]
+fn exact_ascii_disk_loose_root_distinguishes_on_disk_case() {
+    let dir = TempTestDir::new("exact_case_disk");
+    dir.write_file("Data\\CaseCheck.bin", b"EXACT-CASE-BYTES");
+
+    let mut catalog = ResourceCatalog::new(
+        PathPolicyVersion::ExactAsciiBackslashV1,
+        en_lang(),
+        ConfigVersion::new(1),
+        TexturePolicy::AllowAll,
+        ResourceLimits::default(),
+    );
+    catalog.add_loose_directory_root(
+        dir.path(),
+        ShareMode::AutonomousReadOnly,
+        LanguageScope::Any,
+    );
+
+    let exact_req = ResourceRequest::new(
+        ResourceDomain::General,
+        ResourceOperation::ReadPayload,
+        path_exact("Data\\CaseCheck.bin"),
+        en_lang(),
+    );
+    let found = match catalog.resolve(&exact_req).expect("resolve exact case") {
+        ResourceLookupOutcome::Found(r) => r,
+        other => panic!("expected Found for exact case, got {:?}", other),
+    };
+    assert_eq!(
+        catalog
+            .read_resolved(&found, ReadOptions::default(), None)
+            .expect("read exact case file"),
+        b"EXACT-CASE-BYTES"
+    );
+
+    let wrong_case_req = ResourceRequest::new(
+        ResourceDomain::General,
+        ResourceOperation::ReadPayload,
+        path_exact("data\\casecheck.bin"),
+        en_lang(),
+    );
+    assert!(matches!(
+        catalog
+            .resolve(&wrong_case_req)
+            .expect("resolve mismatched case"),
+        ResourceLookupOutcome::NotFound(_)
+    ));
+}

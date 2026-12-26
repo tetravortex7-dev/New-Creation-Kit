@@ -1,16 +1,21 @@
 mod common;
 
+use std::fs;
+
 use ck_format::Limits;
-use ck_io::{FileSource, MemorySource, ShareMode, SourceGeneration};
+use ck_io::{
+    FileSource, ImmutabilityGuarantee, MemorySource, ShareMode, SourceError, SourceGeneration,
+    StaleReason, UnprovenReason,
+};
 use ck_masters::{
     extract_plugin_metadata_from_bytes, resolve_standalone, CatalogCandidate, MasterPolicy,
     NamePolicyVersion, PluginCatalog, PluginSelection, SelectionEntry, SourceRevision,
 };
 use ck_resources::{
     AmbiguityReason, ArchiveId, ArchiveTieOrder, Ba2Archive, Ba2SupportPolicy, ConfigVersion,
-    InvalidationReason, LanguageScope, LanguageTag, PathPolicyVersion, PrecedencePolicy,
-    ReadOptions, ResourceCatalog, ResourceDomain, ResourceErrorKind, ResourceLimits,
-    ResourceLookupOutcome, ResourceOperation, ResourcePath, ResourceRequest,
+    InvalidationReason, LanguageScope, LanguageTag, PathPolicyVersion, PolicyProvenance,
+    PrecedencePolicy, ReadOptions, ResourceCatalog, ResourceDomain, ResourceErrorKind,
+    ResourceLimits, ResourceLookupOutcome, ResourceOperation, ResourcePath, ResourceRequest,
     StandalonePrecedencePolicy, StandaloneSourceOrder, TexturePolicy,
 };
 use common::{build_minimal_tes4, build_synthetic_ba2, SyntheticBa2Entry, TempTestDir};
@@ -296,6 +301,22 @@ fn open_loose_root_invalidates_stale_archive_winner_and_preserves_ambiguity() {
             }
         )
     ));
+    assert!(matches!(
+        catalog.read_resolved(
+            &initial_archive_res,
+            ReadOptions {
+                strict_publication: false,
+                verify_stamp: false,
+            },
+            None,
+        ),
+        Err(err) if matches!(
+            err.kind,
+            ResourceErrorKind::StaleResult {
+                reason: InvalidationReason::OpenLooseRootWinnerChanged
+            }
+        )
+    ));
     match catalog
         .resolve(&req)
         .expect("re-resolve after loose appears")
@@ -524,5 +545,230 @@ fn unknown_mutation_invalidates_mutable_shared_ba2_index_until_reattached() {
             )
             .expect("read re-attached autonomous archive"),
         b"MUTABLE-V1"
+    );
+}
+
+#[test]
+fn dependent_non_matching_mutable_archive_change_invalidates_prior_winner() {
+    let dir = TempTestDir::new("dependent_non_matching_ba2");
+    let non_matching_bytes = build_synthetic_ba2(
+        1,
+        *b"GNRL",
+        &[SyntheticBa2Entry {
+            path: "Scripts\\Unrelated.pex",
+            payload: b"UNRELATED-DATA",
+            compress: false,
+        }],
+    );
+    let non_matching_path = dir.write_file("Other - Main.ba2", &non_matching_bytes);
+
+    let mut catalog = ResourceCatalog::new(
+        PathPolicyVersion::AsciiCaseInsensitiveBackslashV1,
+        en_lang(),
+        ConfigVersion::new(1),
+        TexturePolicy::AllowAll,
+        ResourceLimits::default(),
+    );
+    catalog.attach_archive(
+        open_mem_ba2(
+            "Winner - Main.ba2",
+            1,
+            PathPolicyVersion::AsciiCaseInsensitiveBackslashV1,
+            &[SyntheticBa2Entry {
+                path: "Meshes\\Target.nif",
+                payload: b"TARGET-BYTES",
+                compress: false,
+            }],
+        ),
+        LanguageScope::Any,
+        None,
+    );
+    let shared_other = FileSource::open_with_share_mode(
+        &non_matching_path,
+        ShareMode::SharedAll,
+        SourceGeneration::new(2),
+    )
+    .expect("open SharedAll non-matching ba2");
+    let other_ba2 = Ba2Archive::open(
+        "Other - Main.ba2",
+        Box::new(shared_other),
+        PathPolicyVersion::AsciiCaseInsensitiveBackslashV1,
+        Ba2SupportPolicy::GnrlV1AndV8,
+        &ResourceLimits::default(),
+        None,
+    )
+    .expect("open non-matching archive");
+    catalog.attach_archive(other_ba2, LanguageScope::Any, None);
+
+    let req = ResourceRequest::new(
+        ResourceDomain::Meshes,
+        ResourceOperation::ReadPayload,
+        path_ci("Meshes\\Target.nif"),
+        en_lang(),
+    );
+    let winner = match catalog.resolve(&req).expect("resolve winner") {
+        ResourceLookupOutcome::Found(r) => r,
+        other => panic!("expected Found winner, got {:?}", other),
+    };
+    assert_eq!(
+        catalog
+            .read_resolved(&winner, ReadOptions::default(), None)
+            .expect("read winner before non-matching archive mutates"),
+        b"TARGET-BYTES"
+    );
+
+    catalog.set_config_version(ConfigVersion::new(2));
+    assert_eq!(
+        catalog
+            .read_resolved(
+                &winner,
+                ReadOptions {
+                    strict_publication: false,
+                    verify_stamp: false,
+                },
+                None,
+            )
+            .expect("verify_stamp=false allows read when only config version changed"),
+        b"TARGET-BYTES"
+    );
+
+    {
+        let f = fs::OpenOptions::new()
+            .write(true)
+            .open(&non_matching_path)
+            .expect("open non-matching archive for truncate");
+        f.set_len(16).expect("truncate non-matching archive");
+    }
+
+    assert!(matches!(
+        catalog.read_resolved(
+            &winner,
+            ReadOptions {
+                strict_publication: false,
+                verify_stamp: false,
+            },
+            None,
+        ),
+        Err(err) if matches!(
+            err.kind,
+            ResourceErrorKind::SourceIo(SourceError::StaleSource {
+                reason: StaleReason::Truncated { .. },
+                ..
+            })
+        )
+    ));
+
+    let fresh_cat_stamp = catalog.current_stamp();
+    let mut winner_current_stamp = winner;
+    winner_current_stamp.stamp = fresh_cat_stamp;
+    assert!(matches!(
+        catalog.verify_resolution(&winner_current_stamp, false),
+        Err(err) if matches!(
+            err.kind,
+            ResourceErrorKind::SourceIo(SourceError::StaleSource {
+                reason: StaleReason::Truncated { .. },
+                ..
+            })
+        )
+    ));
+}
+
+#[test]
+fn provenance_immutability_and_uncontested_status_are_verified_against_live_catalog() {
+    let mut catalog = ResourceCatalog::new(
+        PathPolicyVersion::AsciiCaseInsensitiveBackslashV1,
+        en_lang(),
+        ConfigVersion::new(1),
+        TexturePolicy::AllowAll,
+        ResourceLimits::default(),
+    );
+    catalog.register_loose_source(
+        path_ci("Meshes\\Check.nif"),
+        LanguageScope::Any,
+        Box::new(MemorySource::from_vec(
+            b"LOOSE-CHECK".to_vec(),
+            SourceGeneration::new(1),
+        )),
+    );
+
+    let req = ResourceRequest::new(
+        ResourceDomain::Meshes,
+        ResourceOperation::ReadPayload,
+        path_ci("Meshes\\Check.nif"),
+        en_lang(),
+    );
+    let uncontested = match catalog.resolve(&req).expect("resolve single loose") {
+        ResourceLookupOutcome::Found(r) => r,
+        other => panic!("expected Found, got {:?}", other),
+    };
+    assert_eq!(
+        uncontested.policy_provenance,
+        PolicyProvenance::SingleCandidateUncontested
+    );
+
+    let mut bad_immut = uncontested.clone();
+    bad_immut.range.immutability = ImmutabilityGuarantee::MetadataOnlyUnproven {
+        reason: UnprovenReason::HandleReleased,
+    };
+    assert_eq!(
+        catalog
+            .verify_resolution(&bad_immut, false)
+            .expect_err("immutability mismatch must fail verify_resolution")
+            .kind,
+        ResourceErrorKind::RangeMismatch
+    );
+    assert_eq!(
+        catalog
+            .read_resolved(&bad_immut, ReadOptions::default(), None)
+            .expect_err("immutability mismatch must fail read_resolved")
+            .kind,
+        ResourceErrorKind::RangeMismatch
+    );
+
+    catalog.attach_archive(
+        open_mem_ba2(
+            "Second - Main.ba2",
+            2,
+            PathPolicyVersion::AsciiCaseInsensitiveBackslashV1,
+            &[SyntheticBa2Entry {
+                path: "Meshes\\Check.nif",
+                payload: b"ARCHIVE-CHECK",
+                compress: false,
+            }],
+        ),
+        LanguageScope::Any,
+        None,
+    );
+    catalog.set_precedence_policy(PrecedencePolicy::StandaloneNonCk(
+        StandalonePrecedencePolicy::new(
+            "loose-first",
+            1,
+            StandaloneSourceOrder::LooseBeforeArchives,
+            ArchiveTieOrder::FirstAttachedWins,
+        ),
+    ));
+
+    let mut stale_uncontested = uncontested;
+    stale_uncontested.stamp = catalog.current_stamp();
+    assert_eq!(
+        catalog
+            .verify_resolution(&stale_uncontested, false)
+            .expect_err("SingleCandidateUncontested must fail when catalog now has 2 candidates")
+            .kind,
+        ResourceErrorKind::ProvenanceMismatch
+    );
+    assert_eq!(
+        catalog
+            .read_resolved(
+                &stale_uncontested,
+                ReadOptions {
+                    strict_publication: false,
+                    verify_stamp: false,
+                },
+                None,
+            )
+            .expect_err("read_resolved must reject unconfirmed SingleCandidateUncontested")
+            .kind,
+        ResourceErrorKind::ProvenanceMismatch
     );
 }

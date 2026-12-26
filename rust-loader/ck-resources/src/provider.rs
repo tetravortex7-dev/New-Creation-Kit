@@ -12,8 +12,8 @@ use crate::ba2_types::{Ba2FormatType, Ba2VerificationStatus, Ba2Version};
 use crate::error::{ResourceError, ResourceErrorKind};
 use crate::resolve::ResolvedResource;
 use crate::types::{
-    LanguageScope, LookupStamp, PolicyProvenance, ResourceDomain, ResourceLimits,
-    ResourceOperation, ResourcePath,
+    LanguageScope, LookupStamp, PathPolicyVersion, PolicyProvenance, ResourceDomain,
+    ResourceLimits, ResourceOperation, ResourcePath,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -190,6 +190,12 @@ impl LooseDirectoryRoot {
         file_source.close();
         let immutability = file_source.guarantee();
 
+        if path.policy() == PathPolicyVersion::ExactAsciiBackslashV1
+            && !disk_path_matches_exact_segments(&full_path, path)
+        {
+            return Ok(None);
+        }
+
         let range = VerifiedByteRange {
             source_generation: identity.generation(),
             source_instance_id: identity.instance_id(),
@@ -339,7 +345,8 @@ pub fn read_explicit_stream(
     cancel: Option<&CancelToken>,
     strict_publication: bool,
 ) -> Result<Vec<u8>, ResourceError> {
-    if !range.matches_source_identity(source.identity()) {
+    if !range.matches_source_identity(source.identity()) || range.immutability != source.guarantee()
+    {
         return Err(ResourceError::new(ResourceErrorKind::RangeMismatch));
     }
     if range.compression != EntryCompression::Uncompressed || range.stored_len != range.logical_len
@@ -409,4 +416,24 @@ pub(crate) fn read_uncompressed_from_source(
     }
 
     Ok(buf)
+}
+
+fn disk_path_matches_exact_segments(full_path: &Path, expected: &ResourcePath) -> bool {
+    let canonical = match std::fs::canonicalize(full_path) {
+        Ok(p) => p,
+        Err(_) => return false,
+    };
+    let expected_segments: Vec<&str> = expected.canonical().split('\\').collect();
+    let mut actual_segments = Vec::with_capacity(expected_segments.len());
+    for comp in canonical.components().rev().take(expected_segments.len()) {
+        match comp.as_os_str().to_str() {
+            Some(s) => actual_segments.push(s),
+            None => return false,
+        }
+    }
+    if actual_segments.len() != expected_segments.len() {
+        return false;
+    }
+    actual_segments.reverse();
+    actual_segments == expected_segments
 }

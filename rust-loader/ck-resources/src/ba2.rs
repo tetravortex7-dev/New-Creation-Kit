@@ -603,12 +603,6 @@ impl Ba2Archive {
         Ok(&self.sorted_entry_indices[start..end])
     }
 
-    pub fn find_matching_entries(&self, path: &ResourcePath) -> Vec<u32> {
-        self.find_matching_entries_slice(path)
-            .map(|s| s.to_vec())
-            .unwrap_or_default()
-    }
-
     pub fn verified_range_for_entry(&self, entry_index: u32) -> Option<VerifiedByteRange> {
         if self.invalidated {
             return None;
