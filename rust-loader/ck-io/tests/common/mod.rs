@@ -63,6 +63,8 @@ pub struct MockByteSource {
     stale_handle: Arc<AtomicBool>,
     stale_path: Arc<AtomicBool>,
     calls: Arc<AtomicU64>,
+    validate_handle_calls: Arc<AtomicU64>,
+    validate_path_calls: Arc<AtomicU64>,
 }
 
 impl MockByteSource {
@@ -84,6 +86,8 @@ impl MockByteSource {
             stale_handle: Arc::new(AtomicBool::new(false)),
             stale_path: Arc::new(AtomicBool::new(false)),
             calls: Arc::new(AtomicU64::new(0)),
+            validate_handle_calls: Arc::new(AtomicU64::new(0)),
+            validate_path_calls: Arc::new(AtomicU64::new(0)),
         }
     }
 
@@ -132,6 +136,14 @@ impl MockByteSource {
 
     pub fn call_count(&self) -> u64 {
         self.calls.load(Ordering::Acquire)
+    }
+
+    pub fn validate_handle_calls(&self) -> u64 {
+        self.validate_handle_calls.load(Ordering::Acquire)
+    }
+
+    pub fn validate_path_calls(&self) -> u64 {
+        self.validate_path_calls.load(Ordering::Acquire)
     }
 }
 
@@ -182,6 +194,7 @@ impl ByteSource for MockByteSource {
     }
 
     fn validate_handle(&self) -> Result<(), SourceError> {
+        self.validate_handle_calls.fetch_add(1, Ordering::AcqRel);
         if self.stale_handle.load(Ordering::Acquire) {
             return Err(SourceError::StaleSource {
                 reason: StaleReason::Truncated {
@@ -195,6 +208,7 @@ impl ByteSource for MockByteSource {
     }
 
     fn validate_path_target(&self) -> Result<(), SourceError> {
+        self.validate_path_calls.fetch_add(1, Ordering::AcqRel);
         if self.stale_path.load(Ordering::Acquire) {
             return Err(SourceError::StaleSource {
                 reason: StaleReason::PathTargetReplaced,

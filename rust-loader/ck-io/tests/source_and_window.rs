@@ -2,8 +2,8 @@ mod common;
 
 use ck_io::{
     read_available_at, read_exact_at, snapshot_source_within_budget, ByteSource, CancelToken,
-    FileSource, MemorySource, ReadWindow, SourceError, SourceGeneration, SourceGenerationCounter,
-    WindowBudget, WindowBudgetTracker, MAX_CONSECUTIVE_INTERRUPTS,
+    FileSource, ImmutabilityGuarantee, MemorySource, ReadWindow, SourceError, SourceGeneration,
+    SourceGenerationCounter, WindowBudget, WindowBudgetTracker, MAX_CONSECUTIVE_INTERRUPTS,
 };
 use common::{MockByteSource, TempDirGuard};
 
@@ -213,12 +213,15 @@ fn short_reads_interrupts_premature_eof_and_protocol_violation() {
 fn window_reuse_overlap_slide_generation_isolation_and_budget_leases() {
     let data1: Vec<u8> = (0..256u16).map(|i| (i & 0xFF) as u8).collect();
     let data2: Vec<u8> = (0..256u16).map(|i| (255 - (i & 0xFF)) as u8).collect();
-    let src1 = MockByteSource::new(data1.clone(), SourceGeneration::new(10));
-    let src2 = MockByteSource::new(data2.clone(), SourceGeneration::new(11));
+    let src1 = MockByteSource::new(data1.clone(), SourceGeneration::new(10))
+        .with_guarantee(ImmutabilityGuarantee::StableHandleExcludedWriters);
+    let src2 = MockByteSource::new(data2.clone(), SourceGeneration::new(11))
+        .with_guarantee(ImmutabilityGuarantee::StableHandleExcludedWriters);
 
     let tracker = WindowBudgetTracker::new(128);
     let mut win1 = ReadWindow::new_tracked(64, &tracker, 64).unwrap();
     let win2 = ReadWindow::new_tracked(64, &tracker, 64).unwrap();
+    assert_eq!(win1.leased_bytes(), win1.allocated_capacity() as u64);
     assert_eq!(tracker.in_use_bytes(), 128);
     assert_eq!(tracker.remaining_bytes(), 0);
     assert!(matches!(
@@ -320,13 +323,9 @@ fn memory_source_keeps_backing_vec_without_second_allocation_or_copy() {
     assert_eq!(mem.backing_capacity(), cap_before);
     assert_eq!(mem.len(), 4096);
 
-    let mut backing2 = Vec::new();
-    backing2.try_reserve_exact(2048).unwrap();
-    backing2.resize(2048, 0x5A);
-    let ptr_before2 = backing2.as_ptr();
-    let mem2 = MemorySource::from_vec_with_origin(backing2, SourceGeneration::new(2), None);
-    assert_eq!(mem2.as_slice().as_ptr(), ptr_before2);
-    assert_eq!(mem2.backing_capacity(), 2048);
+    let from_slice = MemorySource::from_slice(&[0x5Au8; 2048], SourceGeneration::new(2)).unwrap();
+    assert_eq!(from_slice.len(), 2048);
+    assert_eq!(from_slice.backing_capacity(), 2048);
 
     let snap = snapshot_source_within_budget(&mem, 4096, SourceGeneration::new(3), None).unwrap();
     assert_eq!(snap.len(), 4096);
@@ -345,8 +344,10 @@ fn memory_source_keeps_backing_vec_without_second_allocation_or_copy() {
 fn ensure_range_zero_clears_old_source_and_enforces_unique_instance_binding() {
     let data_a: Vec<u8> = vec![0xAA; 128];
     let data_b: Vec<u8> = vec![0xBB; 128];
-    let src_a = MockByteSource::new(data_a.clone(), SourceGeneration::new(1));
-    let src_b = MockByteSource::new(data_b.clone(), SourceGeneration::new(2));
+    let src_a = MockByteSource::new(data_a.clone(), SourceGeneration::new(1))
+        .with_guarantee(ImmutabilityGuarantee::StableHandleExcludedWriters);
+    let src_b = MockByteSource::new(data_b.clone(), SourceGeneration::new(2))
+        .with_guarantee(ImmutabilityGuarantee::StableHandleExcludedWriters);
 
     let budget = WindowBudget::new(64, 64);
     let mut win = ReadWindow::new(64, &budget).unwrap();
@@ -374,8 +375,10 @@ fn ensure_range_zero_clears_old_source_and_enforces_unique_instance_binding() {
     assert_eq!(win.source_instance(), Some(src_b.identity().instance_id()));
     assert_eq!(win.stats().read_ops, reads_after_a);
 
-    let dup_gen_x = MockByteSource::new(vec![0x11; 128], SourceGeneration::new(77));
-    let dup_gen_y = MockByteSource::new(vec![0x22; 128], SourceGeneration::new(77));
+    let dup_gen_x = MockByteSource::new(vec![0x11; 128], SourceGeneration::new(77))
+        .with_guarantee(ImmutabilityGuarantee::StableHandleExcludedWriters);
+    let dup_gen_y = MockByteSource::new(vec![0x22; 128], SourceGeneration::new(77))
+        .with_guarantee(ImmutabilityGuarantee::StableHandleExcludedWriters);
     assert_ne!(
         dup_gen_x.identity().instance_id(),
         dup_gen_y.identity().instance_id()

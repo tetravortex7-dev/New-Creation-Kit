@@ -85,6 +85,11 @@ pub fn read_exact_at<S: ByteSource + ?Sized>(
         });
     }
 
+    let strong_guarantee = source.guarantee().is_strong_for_reuse();
+    if !strong_guarantee {
+        source.validate_handle()?;
+    }
+
     if dst.is_empty() {
         return Ok(());
     }
@@ -143,6 +148,10 @@ pub fn read_exact_at<S: ByteSource + ?Sized>(
         }
     }
 
+    if !strong_guarantee {
+        source.validate_handle()?;
+    }
+
     Ok(())
 }
 
@@ -194,13 +203,21 @@ pub fn read_available_at<S: ByteSource + ?Sized>(
     Ok(to_read)
 }
 
-pub fn validate_for_publication<S: ByteSource + ?Sized>(
+pub(crate) fn validate_source_metadata<S: ByteSource + ?Sized>(
     source: &S,
 ) -> Result<ImmutabilityGuarantee, SourceError> {
     source.ensure_open()?;
     source.validate_handle()?;
     source.validate_path_target()?;
     Ok(source.guarantee())
+}
+
+pub fn validate_for_publication<S: ByteSource + ?Sized>(
+    source: &S,
+) -> Result<ImmutabilityGuarantee, SourceError> {
+    let guarantee = validate_source_metadata(source)?;
+    source.validate_publication_coherence()?;
+    Ok(guarantee)
 }
 
 pub fn snapshot_source_within_budget<S: ByteSource + ?Sized>(
@@ -296,7 +313,6 @@ pub fn snapshot_coherent_within_budget<S: ByteSource + ?Sized>(
     cancel: Option<&CancelToken>,
 ) -> Result<MemorySource, SourceError> {
     let _ = validate_for_publication(source)?;
-    source.validate_publication_coherence()?;
     let mem = snapshot_source_within_budget(source, max_bytes, snapshot_generation, cancel)?;
     mem.validate_publication_coherence()?;
     Ok(mem)
@@ -372,7 +388,7 @@ pub fn prepare_reusable_source<'a, S: ByteSource + ?Sized>(
     snapshot_generation: SourceGeneration,
     cancel: Option<&CancelToken>,
 ) -> Result<ReusableSource<'a, S>, SourceError> {
-    let guarantee = validate_for_publication(source)?;
+    let guarantee = validate_source_metadata(source)?;
     match policy {
         ReusePolicy::AlwaysBoundedSnapshot { max_snapshot_bytes } => {
             let mem = snapshot_source_within_budget(
@@ -474,20 +490,7 @@ impl MemorySource {
         Ok(Self::from_vec(owned, generation))
     }
 
-    pub fn from_vec_with_origin(
-        data: Vec<u8>,
-        generation: SourceGeneration,
-        origin: Option<FileObjectIdentity>,
-    ) -> Self {
-        Self::from_vec_with_origin_and_coherence(
-            data,
-            generation,
-            origin,
-            SnapshotCoherence::CoherentSource,
-        )
-    }
-
-    pub fn from_vec_with_origin_and_coherence(
+    fn from_vec_with_origin_and_coherence(
         data: Vec<u8>,
         generation: SourceGeneration,
         origin: Option<FileObjectIdentity>,

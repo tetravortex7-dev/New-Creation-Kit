@@ -20,7 +20,7 @@ pub struct SourceReconstructStats {
     pub opaque_payloads_emitted: u64,
 }
 
-pub fn walk_source<S, F>(
+fn walk_source_inner<S, F>(
     source: &S,
     window: &mut ReadWindow,
     limits: Limits,
@@ -32,17 +32,6 @@ where
     S: ByteSource + ?Sized,
     F: FnMut(&WalkEvent, u64, &[u8]) -> Result<(), SourceWalkError>,
 {
-    if cancel.is_some_and(CancelToken::is_cancelled) {
-        return Err(SourceError::Cancelled {
-            offset: 0,
-            bytes_read: 0,
-        }
-        .into());
-    }
-
-    source.ensure_open()?;
-    source.validate_handle()?;
-
     let total_len = source.len();
     if !window.same_source_binding(source.identity()) {
         window.reset();
@@ -76,8 +65,6 @@ where
         }
     }
 
-    source.validate_handle()?;
-
     let tes4 = tes4_out.ok_or_else(|| FormatError::malformed(ErrorKind::InvalidTes4Header, 0))?;
 
     Ok(WalkSummary {
@@ -94,6 +81,35 @@ where
     })
 }
 
+pub fn walk_source<S, F>(
+    source: &S,
+    window: &mut ReadWindow,
+    limits: Limits,
+    policy: SubrecordPolicy,
+    cancel: Option<&CancelToken>,
+    on_event: F,
+) -> Result<WalkSummary, SourceWalkError>
+where
+    S: ByteSource + ?Sized,
+    F: FnMut(&WalkEvent, u64, &[u8]) -> Result<(), SourceWalkError>,
+{
+    if cancel.is_some_and(CancelToken::is_cancelled) {
+        return Err(SourceError::Cancelled {
+            offset: 0,
+            bytes_read: 0,
+        }
+        .into());
+    }
+
+    source.ensure_open()?;
+    source.validate_handle()?;
+
+    let summary = walk_source_inner(source, window, limits, policy, cancel, on_event)?;
+
+    source.validate_handle()?;
+    Ok(summary)
+}
+
 pub fn walk_source_for_publication<S, F>(
     source: &S,
     window: &mut ReadWindow,
@@ -106,14 +122,17 @@ where
     S: ByteSource + ?Sized,
     F: FnMut(&WalkEvent, u64, &[u8]) -> Result<(), SourceWalkError>,
 {
+    if cancel.is_some_and(CancelToken::is_cancelled) {
+        return Err(SourceError::Cancelled {
+            offset: 0,
+            bytes_read: 0,
+        }
+        .into());
+    }
+
     let _ = validate_for_publication(source)?;
-    source.validate_publication_coherence()?;
-
-    let summary = walk_source(source, window, limits, policy, cancel, on_event)?;
-
+    let summary = walk_source_inner(source, window, limits, policy, cancel, on_event)?;
     let _ = validate_for_publication(source)?;
-    source.validate_publication_coherence()?;
-
     Ok(summary)
 }
 
@@ -151,6 +170,15 @@ pub fn reconstruct_source_bytes<S: ByteSource + ?Sized>(
     let mut out = Vec::new();
     out.try_reserve_exact(out_cap)
         .map_err(|_| SourceError::AllocationFailed { requested: out_cap })?;
+    let actual_out_cap = out.capacity() as u64;
+    if actual_out_cap > max_output_bytes {
+        return Err(SourceError::BudgetExceeded {
+            requested: actual_out_cap,
+            limit: max_output_bytes,
+            offset: 0,
+        }
+        .into());
+    }
 
     let mut chunk_buf = Vec::new();
     let chunk_cap = window.capacity().min(64 * 1024).max(1);
@@ -164,7 +192,7 @@ pub fn reconstruct_source_bytes<S: ByteSource + ?Sized>(
     let mut cursor: u64 = 0;
     let mut stats = SourceReconstructStats::default();
 
-    let summary = walk_source(
+    let summary = walk_source_inner(
         source,
         window,
         limits,
@@ -322,6 +350,8 @@ pub fn reconstruct_source_bytes<S: ByteSource + ?Sized>(
             }
         },
     )?;
+
+    source.validate_handle()?;
 
     if cursor != total_len || out.len() as u64 != total_len {
         return Err(

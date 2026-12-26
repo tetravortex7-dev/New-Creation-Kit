@@ -94,6 +94,11 @@ impl BudgetLease {
     pub const fn bytes(&self) -> u64 {
         self.bytes
     }
+
+    fn absorb(&mut self, mut other: BudgetLease) {
+        self.bytes = self.bytes.saturating_add(other.bytes);
+        other.bytes = 0;
+    }
 }
 
 impl Drop for BudgetLease {
@@ -119,22 +124,25 @@ pub struct ReadWindow {
     valid_len: usize,
     source_generation: Option<SourceGeneration>,
     source_instance: Option<SourceInstanceId>,
-    _lease: Option<BudgetLease>,
+    source_cacheable: bool,
+    lease: Option<BudgetLease>,
     stats: WindowStats,
 }
 
 impl ReadWindow {
     pub fn new(capacity: u64, budget: &WindowBudget) -> Result<Self, SourceError> {
+        let effective_limit = (budget.max_window_bytes as u64).min(budget.max_total_bytes);
         let cap_usize =
             validate_window_capacity(capacity, budget.max_window_bytes, budget.max_total_bytes)?;
-        let buf = allocate_zeroed_exact(cap_usize)?;
+        let buf = allocate_zeroed_bounded(cap_usize, effective_limit)?;
         Ok(Self {
             buf,
             start_offset: 0,
             valid_len: 0,
             source_generation: None,
             source_instance: None,
-            _lease: None,
+            source_cacheable: false,
+            lease: None,
             stats: WindowStats::default(),
         })
     }
@@ -144,23 +152,39 @@ impl ReadWindow {
         tracker: &WindowBudgetTracker,
         max_window_bytes: usize,
     ) -> Result<Self, SourceError> {
+        let effective_limit = (max_window_bytes as u64).min(tracker.limit_bytes());
         let cap_usize =
             validate_window_capacity(capacity, max_window_bytes, tracker.limit_bytes())?;
-        let lease = tracker.try_reserve(capacity)?;
-        let buf = allocate_zeroed_exact(cap_usize)?;
+        let mut lease = tracker.try_reserve(capacity)?;
+        let buf = allocate_zeroed_bounded(cap_usize, effective_limit)?;
+        let actual_cap = buf.capacity() as u64;
+        if actual_cap > capacity {
+            let delta = actual_cap - capacity;
+            let extra = tracker.try_reserve(delta)?;
+            lease.absorb(extra);
+        }
         Ok(Self {
             buf,
             start_offset: 0,
             valid_len: 0,
             source_generation: None,
             source_instance: None,
-            _lease: Some(lease),
+            source_cacheable: false,
+            lease: Some(lease),
             stats: WindowStats::default(),
         })
     }
 
     pub fn capacity(&self) -> usize {
         self.buf.len()
+    }
+
+    pub fn allocated_capacity(&self) -> usize {
+        self.buf.capacity()
+    }
+
+    pub fn leased_bytes(&self) -> u64 {
+        self.lease.as_ref().map_or(0, BudgetLease::bytes)
     }
 
     pub const fn window_start(&self) -> u64 {
@@ -196,6 +220,7 @@ impl ReadWindow {
         self.valid_len = 0;
         self.source_generation = None;
         self.source_instance = None;
+        self.source_cacheable = false;
     }
 
     pub const fn same_source_binding(&self, identity: &SourceIdentity) -> bool {
@@ -207,15 +232,8 @@ impl ReadWindow {
         }
     }
 
-    pub fn contains_range(&self, generation: SourceGeneration, offset: u64, len: u64) -> bool {
-        if self.source_generation != Some(generation) {
-            return false;
-        }
-        self.offset_bounds_cover(offset, len)
-    }
-
-    pub fn contains_source_range(&self, identity: &SourceIdentity, offset: u64, len: u64) -> bool {
-        if !self.same_source_binding(identity) {
+    pub fn contains_range(&self, identity: &SourceIdentity, offset: u64, len: u64) -> bool {
+        if !self.source_cacheable || !self.same_source_binding(identity) {
             return false;
         }
         self.offset_bounds_cover(offset, len)
@@ -235,21 +253,6 @@ impl ReadWindow {
 
     pub fn slice_range(
         &self,
-        generation: SourceGeneration,
-        offset: u64,
-        len: u64,
-    ) -> Result<Option<&[u8]>, SourceError> {
-        let end = offset
-            .checked_add(len)
-            .ok_or(SourceError::OffsetOverflow { offset, len })?;
-        if !self.contains_range(generation, offset, len) {
-            return Ok(None);
-        }
-        self.slice_checked(offset, end, len)
-    }
-
-    pub fn slice_source_range(
-        &self,
         identity: &SourceIdentity,
         offset: u64,
         len: u64,
@@ -257,7 +260,7 @@ impl ReadWindow {
         let end = offset
             .checked_add(len)
             .ok_or(SourceError::OffsetOverflow { offset, len })?;
-        if !self.contains_source_range(identity, offset, len) {
+        if !self.contains_range(identity, offset, len) {
             return Ok(None);
         }
         self.slice_checked(offset, end, len)
@@ -324,10 +327,23 @@ impl ReadWindow {
         let identity = source.identity();
         let generation = identity.generation();
         let instance = identity.instance_id();
+        let cacheable = source.guarantee().is_strong_for_reuse();
         let same_source = self.same_source_binding(identity);
 
+        if !cacheable {
+            self.valid_len = 0;
+            self.source_generation = None;
+            self.source_instance = None;
+            self.source_cacheable = false;
+            source.validate_handle()?;
+        }
+
         if min_bytes == 0 {
-            if same_source && self.offset_bounds_cover(offset, 0) {
+            if cacheable
+                && self.source_cacheable
+                && same_source
+                && self.offset_bounds_cover(offset, 0)
+            {
                 self.stats.cache_hits = self.stats.cache_hits.saturating_add(1);
                 return Ok(&[]);
             }
@@ -335,10 +351,15 @@ impl ReadWindow {
             self.valid_len = 0;
             self.source_generation = Some(generation);
             self.source_instance = Some(instance);
+            self.source_cacheable = cacheable;
             return Ok(&[]);
         }
 
-        if same_source && self.offset_bounds_cover(offset, min_bytes) {
+        if cacheable
+            && self.source_cacheable
+            && same_source
+            && self.offset_bounds_cover(offset, min_bytes)
+        {
             self.stats.cache_hits = self.stats.cache_hits.saturating_add(1);
             return Ok(&self.buf[..self.valid_len]);
         }
@@ -351,28 +372,30 @@ impl ReadWindow {
         })?;
 
         let win_end = self.start_offset.checked_add(self.valid_len as u64);
-        let overlap_keep = if same_source && self.valid_len > 0 {
-            match win_end {
-                Some(we) if offset >= self.start_offset && offset < we => {
-                    let rel = usize::try_from(offset - self.start_offset).map_err(|_| {
-                        SourceError::SizeConversionOverflow {
-                            value: offset - self.start_offset,
-                        }
-                    })?;
-                    let keep = (self.valid_len - rel).min(target_len);
-                    self.buf.copy_within(rel..rel + keep, 0);
-                    keep
+        let overlap_keep =
+            if cacheable && self.source_cacheable && same_source && self.valid_len > 0 {
+                match win_end {
+                    Some(we) if offset >= self.start_offset && offset < we => {
+                        let rel = usize::try_from(offset - self.start_offset).map_err(|_| {
+                            SourceError::SizeConversionOverflow {
+                                value: offset - self.start_offset,
+                            }
+                        })?;
+                        let keep = (self.valid_len - rel).min(target_len);
+                        self.buf.copy_within(rel..rel + keep, 0);
+                        keep
+                    }
+                    _ => 0,
                 }
-                _ => 0,
-            }
-        } else {
-            0
-        };
+            } else {
+                0
+            };
 
         self.start_offset = offset;
         self.valid_len = 0;
         self.source_generation = None;
         self.source_instance = None;
+        self.source_cacheable = false;
 
         let missing = target_len - overlap_keep;
         if missing > 0 {
@@ -400,6 +423,7 @@ impl ReadWindow {
         self.valid_len = target_len;
         self.source_generation = Some(generation);
         self.source_instance = Some(instance);
+        self.source_cacheable = cacheable;
         Ok(&self.buf[..self.valid_len])
     }
 
@@ -455,10 +479,26 @@ fn validate_window_capacity(
     usize::try_from(capacity).map_err(|_| SourceError::SizeConversionOverflow { value: capacity })
 }
 
-fn allocate_zeroed_exact(len: usize) -> Result<Vec<u8>, SourceError> {
+fn allocate_zeroed_bounded(len: usize, max_bytes: u64) -> Result<Vec<u8>, SourceError> {
     let mut buf = Vec::new();
     buf.try_reserve_exact(len)
         .map_err(|_| SourceError::AllocationFailed { requested: len })?;
+    let pre_cap = buf.capacity() as u64;
+    if pre_cap > max_bytes {
+        return Err(SourceError::BudgetExceeded {
+            requested: pre_cap,
+            limit: max_bytes,
+            offset: 0,
+        });
+    }
     buf.resize(len, 0);
+    let post_cap = buf.capacity() as u64;
+    if post_cap > max_bytes {
+        return Err(SourceError::BudgetExceeded {
+            requested: post_cap,
+            limit: max_bytes,
+            offset: 0,
+        });
+    }
     Ok(buf)
 }
