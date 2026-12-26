@@ -70,7 +70,7 @@ All pointer-taking exported entry points are marked `pub unsafe extern "C" fn` (
 
 1. **Validity & initialization**:
    - Every non-null `out_info` / `output` / `out_handle` pointer must point to writable caller-owned memory valid for at least its `sizeof` (`32` / `40` / `8` bytes). Before calling `ck_bridge_query_abi`, caller must initialize `out_info->struct_size = sizeof(CkBridgeAbiInfo)`. Before calling `ck_bridge_*read_first_chunk_flags`, caller must initialize `output->struct_size = sizeof(CkBridgeFirstChunkOutput)`.
-   - Every non-null `input` / `config` pointer must point to readable, initialized caller-owned memory valid for at least `struct_size` bytes (`32` / `16` bytes for ABI v1.0).
+   - Every non-null `input` / `config` pointer must point to readable, initialized caller-owned memory valid for at least the 8-byte ABI prefix (`abi_version` and `struct_size`), independently of the declared `struct_size`, and for at least the declared `struct_size` bytes (`32` / `16` bytes for ABI v1.0).
    - When `input->bytes_len > 0` and `input->bytes != NULL`, `input->bytes` must point to at least `min(bytes_len, 24)` initialized readable bytes.
 2. **Alignment**:
    - Struct pointers must satisfy their natural C `alignof` (`4` for `CkBridgeAbiInfo`, `CkBridgeFirstChunkOutput`, `CkBridgeSessionConfig`, `CkBridgeSessionHandle`; `8` for `CkBridgeFirstChunkInput`). Misaligned pointers are rejected defensively (`CK_BRIDGE_STATUS_INVALID_ARGUMENT`) without dereferencing.

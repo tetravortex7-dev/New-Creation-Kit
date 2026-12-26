@@ -115,7 +115,10 @@ typedef struct CkBridgeSessionHandle {
 /*
  * ABI safety preconditions (see CONTRACT.md for full specification):
  * - Validity & alignment: every non-null struct pointer must point to caller-owned
- *   memory valid for at least struct_size bytes and aligned to its C alignof.
+ *   memory aligned to its C alignof. Non-null input/config require a readable, initialized
+ *   8-byte ABI prefix regardless of declared struct_size, and at least struct_size
+ *   readable bytes. Non-null out_info/output/out_handle require their full sizeof
+ *   writable bytes.
  *   Pre-initialize out_info->struct_size / output->struct_size before calling.
  * - Lifetime & exclusivity: input pointers and input->bytes[0..min(bytes_len, 24)]
  *   must remain immutable for the synchronous call; output pointers must have
