@@ -127,23 +127,29 @@ impl PluginCatalog {
         &self.plugins[id.0]
     }
 
-    pub fn lookup_key(&self, key: &PluginKey) -> CatalogLookup {
+    pub fn lookup_key(&self, key: &PluginKey) -> Result<CatalogLookup, MasterError> {
+        if key.policy() != self.policy {
+            return Err(MasterError::new(MasterErrorKind::PolicyMismatch {
+                catalog_policy: self.policy,
+                requested_policy: key.policy(),
+            }));
+        }
         let folded = key.ascii_folded();
         let Some(&id) = self.by_ascii_folded.get(folded.as_ref()) else {
-            return CatalogLookup::NotFound;
+            return Ok(CatalogLookup::NotFound);
         };
         let entry = &self.plugins[id.0];
         if entry.key.raw_name() == key.raw_name() {
-            CatalogLookup::ExactMatch(id)
+            Ok(CatalogLookup::ExactMatch(id))
         } else {
             match self.policy {
-                NamePolicyVersion::AsciiCaseInsensitiveV1 => CatalogLookup::CaseFoldedMatch {
+                NamePolicyVersion::AsciiCaseInsensitiveV1 => Ok(CatalogLookup::CaseFoldedMatch {
                     id,
                     catalog_raw: entry.key.raw_name().to_owned(),
-                },
-                NamePolicyVersion::ExactAsciiV1 => CatalogLookup::CaseMismatch {
+                }),
+                NamePolicyVersion::ExactAsciiV1 => Ok(CatalogLookup::CaseMismatch {
                     catalog_raw: entry.key.raw_name().to_owned(),
-                },
+                }),
             }
         }
     }
@@ -155,6 +161,6 @@ impl PluginCatalog {
                 reason,
             })
         })?;
-        Ok(self.lookup_key(&key))
+        self.lookup_key(&key)
     }
 }

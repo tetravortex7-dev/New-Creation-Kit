@@ -73,14 +73,23 @@ fn has_extension_flag_mismatch(flags: PluginHeaderFlags, ext: PluginExtension) -
     }
 }
 
-fn stack_to_keys(
+const INLINE_DUP_SCAN_THRESHOLD: usize = 16;
+
+struct DfsFrame {
+    node_idx: usize,
+    next_mast_idx: usize,
+    seen_masters: Option<BTreeMap<CatalogPluginId, usize>>,
+    resolved_edges: Vec<ClosureEdge>,
+}
+
+fn frames_to_keys(
     catalog: &PluginCatalog,
     nodes: &[ClosureNode],
-    stack: &[usize],
+    frames: &[DfsFrame],
 ) -> Vec<PluginKey> {
-    stack
+    frames
         .iter()
-        .map(|&idx| catalog.get(nodes[idx].catalog_id).key.clone())
+        .map(|frame| catalog.get(nodes[frame.node_idx].catalog_id).key.clone())
         .collect()
 }
 
@@ -91,7 +100,7 @@ struct DfsContext<'a> {
     nodes: Vec<ClosureNode>,
     catalog_to_closure: Vec<Option<usize>>,
     visit_state: Vec<u8>,
-    stack: Vec<usize>,
+    frames: Vec<DfsFrame>,
     diagnostics: Vec<PlanDiagnostic>,
 }
 
@@ -120,40 +129,71 @@ impl<'a> DfsContext<'a> {
         idx
     }
 
-    fn visit(&mut self, node_idx: usize) -> Result<(), MasterError> {
-        if self.visit_state[node_idx] == 2 {
-            return Ok(());
-        }
-        self.visit_state[node_idx] = 1;
-        self.stack.push(node_idx);
-
+    fn enter_node(&mut self, node_idx: usize) -> Result<(), MasterError> {
         let cat_id = self.nodes[node_idx].catalog_id;
         let plugin = self.catalog.get(cat_id);
-        let masters = &plugin.metadata.masters;
+        let master_count = plugin.metadata.masters.len();
 
-        if masters.len() > self.policy.slot_limits.max_masters_per_plugin {
-            let path = stack_to_keys(self.catalog, &self.nodes, &self.stack);
+        self.visit_state[node_idx] = 1;
+        let seen_masters = if master_count > INLINE_DUP_SCAN_THRESHOLD {
+            Some(BTreeMap::new())
+        } else {
+            None
+        };
+        self.frames.push(DfsFrame {
+            node_idx,
+            next_mast_idx: 0,
+            seen_masters,
+            resolved_edges: Vec::with_capacity(master_count),
+        });
+
+        if master_count > self.policy.slot_limits.max_masters_per_plugin {
+            let path = frames_to_keys(self.catalog, &self.nodes, &self.frames);
             return Err(MasterError::with_path(
                 MasterErrorKind::MasterListLimitExceeded {
                     plugin: plugin.key.clone(),
-                    master_count: masters.len(),
+                    master_count,
                     limit: self.policy.slot_limits.max_masters_per_plugin,
                 },
                 path,
             ));
         }
 
-        let mut seen_masters: BTreeMap<CatalogPluginId, usize> = BTreeMap::new();
-        let mut resolved_edges = Vec::with_capacity(masters.len());
+        Ok(())
+    }
 
-        for mast in masters {
+    fn visit(&mut self, root_idx: usize) -> Result<(), MasterError> {
+        if self.visit_state[root_idx] == 2 {
+            return Ok(());
+        }
+        self.enter_node(root_idx)?;
+
+        while let Some((node_idx, next_mast_idx)) = self
+            .frames
+            .last()
+            .map(|frame| (frame.node_idx, frame.next_mast_idx))
+        {
+            let cat_id = self.nodes[node_idx].catalog_id;
+            let plugin = self.catalog.get(cat_id);
+            let masters = &plugin.metadata.masters;
+
+            if next_mast_idx == masters.len() {
+                let finished = self.frames.pop().unwrap();
+                self.nodes[finished.node_idx].edges = finished.resolved_edges;
+                self.visit_state[finished.node_idx] = 2;
+                continue;
+            }
+
+            self.frames.last_mut().unwrap().next_mast_idx += 1;
+            let mast = &masters[next_mast_idx];
+
             let (master_key, missing_nul) = parse_master_key(
                 &mast.raw_name,
                 self.policy.name_policy,
                 self.policy.mast_nul_policy,
             )
             .map_err(|reason| {
-                let path = stack_to_keys(self.catalog, &self.nodes, &self.stack);
+                let path = frames_to_keys(self.catalog, &self.nodes, &self.frames);
                 MasterError::with_path(
                     MasterErrorKind::InvalidMasterName {
                         plugin: plugin.key.clone(),
@@ -173,7 +213,7 @@ impl<'a> DfsContext<'a> {
                     });
             }
 
-            let target_cat_id = match self.catalog.lookup_key(&master_key) {
+            let target_cat_id = match self.catalog.lookup_key(&master_key)? {
                 CatalogLookup::ExactMatch(id) => id,
                 CatalogLookup::CaseFoldedMatch { id, catalog_raw } => {
                     self.diagnostics.push(PlanDiagnostic::MastCaseDifference {
@@ -185,7 +225,7 @@ impl<'a> DfsContext<'a> {
                     id
                 }
                 CatalogLookup::CaseMismatch { catalog_raw } => {
-                    let path = stack_to_keys(self.catalog, &self.nodes, &self.stack);
+                    let path = frames_to_keys(self.catalog, &self.nodes, &self.frames);
                     return Err(MasterError::with_path(
                         MasterErrorKind::MasterCaseMismatch {
                             plugin: plugin.key.clone(),
@@ -197,7 +237,7 @@ impl<'a> DfsContext<'a> {
                     ));
                 }
                 CatalogLookup::NotFound => {
-                    let path = stack_to_keys(self.catalog, &self.nodes, &self.stack);
+                    let path = frames_to_keys(self.catalog, &self.nodes, &self.frames);
                     return Err(MasterError::with_path(
                         MasterErrorKind::MissingMaster {
                             plugin: plugin.key.clone(),
@@ -210,7 +250,7 @@ impl<'a> DfsContext<'a> {
             };
 
             if target_cat_id == cat_id {
-                let path = stack_to_keys(self.catalog, &self.nodes, &self.stack);
+                let path = frames_to_keys(self.catalog, &self.nodes, &self.frames);
                 return Err(MasterError::with_path(
                     MasterErrorKind::SelfDependency {
                         plugin: plugin.key.clone(),
@@ -220,8 +260,26 @@ impl<'a> DfsContext<'a> {
                 ));
             }
 
-            if let Some(&first_mast_index) = seen_masters.get(&target_cat_id) {
-                let path = stack_to_keys(self.catalog, &self.nodes, &self.stack);
+            let duplicate_first_idx = {
+                let current_frame = self.frames.last_mut().unwrap();
+                if let Some(ref mut seen_map) = current_frame.seen_masters {
+                    if let Some(&first_idx) = seen_map.get(&target_cat_id) {
+                        Some(first_idx)
+                    } else {
+                        seen_map.insert(target_cat_id, mast.mast_index);
+                        None
+                    }
+                } else {
+                    current_frame
+                        .resolved_edges
+                        .iter()
+                        .find(|edge| edge.target_catalog_id == target_cat_id)
+                        .map(|edge| edge.mast_index)
+                }
+            };
+
+            if let Some(first_mast_index) = duplicate_first_idx {
+                let path = frames_to_keys(self.catalog, &self.nodes, &self.frames);
                 return Err(MasterError::with_path(
                     MasterErrorKind::DuplicateMaster {
                         plugin: plugin.key.clone(),
@@ -232,7 +290,6 @@ impl<'a> DfsContext<'a> {
                     path,
                 ));
             }
-            seen_masters.insert(target_cat_id, mast.mast_index);
 
             let target_plugin = self.catalog.get(target_cat_id);
             let target_in_explicit = self.catalog_to_closure[target_cat_id.0].is_some_and(|idx| {
@@ -246,7 +303,7 @@ impl<'a> DfsContext<'a> {
                 == ImplicitDependencyPolicy::RequireExplicitSelection
                 && !target_in_explicit
             {
-                let path = stack_to_keys(self.catalog, &self.nodes, &self.stack);
+                let path = frames_to_keys(self.catalog, &self.nodes, &self.frames);
                 return Err(MasterError::with_path(
                     MasterErrorKind::UnselectedMaster {
                         plugin: plugin.key.clone(),
@@ -261,7 +318,7 @@ impl<'a> DfsContext<'a> {
 
             if !self.nodes[target_idx].is_effective_master {
                 if !self.policy.allow_master_esp {
-                    let path = stack_to_keys(self.catalog, &self.nodes, &self.stack);
+                    let path = frames_to_keys(self.catalog, &self.nodes, &self.frames);
                     return Err(MasterError::with_path(
                         MasterErrorKind::NonMasterDependency {
                             plugin: plugin.key.clone(),
@@ -280,25 +337,29 @@ impl<'a> DfsContext<'a> {
                     });
             }
 
-            resolved_edges.push(ClosureEdge {
-                mast_index: mast.mast_index,
-                target_closure_idx: target_idx,
-                target_catalog_id: target_cat_id,
-                raw_name: mast.raw_name.clone(),
-                data: mast.data,
-            });
+            self.frames
+                .last_mut()
+                .unwrap()
+                .resolved_edges
+                .push(ClosureEdge {
+                    mast_index: mast.mast_index,
+                    target_closure_idx: target_idx,
+                    target_catalog_id: target_cat_id,
+                    raw_name: mast.raw_name.clone(),
+                    data: mast.data,
+                });
 
             match self.visit_state[target_idx] {
                 1 => {
                     let cycle_start = self
-                        .stack
+                        .frames
                         .iter()
-                        .position(|&s| s == target_idx)
+                        .position(|frame| frame.node_idx == target_idx)
                         .unwrap_or(0);
-                    let mut path = stack_to_keys(self.catalog, &self.nodes, &self.stack);
+                    let mut path = frames_to_keys(self.catalog, &self.nodes, &self.frames);
                     path.push(target_plugin.key.clone());
                     let mut cycle =
-                        stack_to_keys(self.catalog, &self.nodes, &self.stack[cycle_start..]);
+                        frames_to_keys(self.catalog, &self.nodes, &self.frames[cycle_start..]);
                     cycle.push(target_plugin.key.clone());
                     return Err(MasterError::with_path(
                         MasterErrorKind::DependencyCycle { cycle },
@@ -306,15 +367,12 @@ impl<'a> DfsContext<'a> {
                     ));
                 }
                 0 => {
-                    self.visit(target_idx)?;
+                    self.enter_node(target_idx)?;
                 }
                 _ => {}
             }
         }
 
-        self.nodes[node_idx].edges = resolved_edges;
-        self.stack.pop();
-        self.visit_state[node_idx] = 2;
         Ok(())
     }
 }
@@ -453,7 +511,7 @@ pub(crate) fn build_validated_closure(
             })
         })?;
 
-        let cat_id = match catalog.lookup_key(&parsed) {
+        let cat_id = match catalog.lookup_key(&parsed)? {
             CatalogLookup::ExactMatch(id) => id,
             CatalogLookup::CaseFoldedMatch { id, catalog_raw } => {
                 diagnostics.push(PlanDiagnostic::SelectionCaseDifference {
@@ -525,7 +583,7 @@ pub(crate) fn build_validated_closure(
         visit_state: vec![0; explicit_count],
         nodes,
         catalog_to_closure,
-        stack: Vec::new(),
+        frames: Vec::new(),
         diagnostics,
     };
 

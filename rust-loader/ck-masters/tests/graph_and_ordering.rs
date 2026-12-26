@@ -4,7 +4,8 @@ use ck_format::FILE_FLAG_ESM;
 use ck_masters::{
     resolve_standalone, validate_supplied_order_strs, ImplicitDependencyPolicy, MastNulPolicy,
     MasterErrorKind, MasterPolicy, NameError, NamePolicyVersion, OrderProvenance, PlanDiagnostic,
-    PluginCatalog, PluginSelection, SelectionEntry, SelectionOrigin,
+    PluginCatalog, PluginSelection, SelectionEntry, SelectionOrigin, SlotLimits,
+    DEFAULT_MAX_REGULAR_PLUGINS,
 };
 
 use common::{candidate_with_flags, esm_candidate, esp_candidate};
@@ -629,4 +630,106 @@ fn independent_plugin_permutation_preserves_stable_keys_and_mast_indices() {
 
     let esm_flag_check = candidate_with_flags("EsmFlagged.esp", FILE_FLAG_ESM, &[], None);
     assert!(esm_flag_check.metadata.flags.is_esm());
+}
+
+#[test]
+fn deep_dependency_chain_uses_iterative_dfs_without_stack_overflow() {
+    let depth: usize = 6_000;
+    let names: Vec<String> = (0..depth).map(|i| format!("Chain_{:04}.esm", i)).collect();
+
+    let mut acyclic_candidates = Vec::with_capacity(depth);
+    acyclic_candidates.push(esm_candidate(&names[0], &[]));
+    for i in 1..depth {
+        acyclic_candidates.push(esm_candidate(&names[i], &[names[i - 1].as_str()]));
+    }
+    let acyclic_catalog = PluginCatalog::build(
+        acyclic_candidates,
+        NamePolicyVersion::AsciiCaseInsensitiveV1,
+    )
+    .unwrap();
+    let root_sel = PluginSelection::from_names([names[depth - 1].as_str()]);
+
+    let default_err = resolve_standalone(
+        &acyclic_catalog,
+        &root_sel,
+        &MasterPolicy::fallout4_default(),
+    )
+    .unwrap_err();
+    assert_eq!(
+        default_err.kind,
+        MasterErrorKind::RegularSlotLimitExceeded {
+            count: depth,
+            limit: DEFAULT_MAX_REGULAR_PLUGINS,
+        }
+    );
+
+    let wide_policy = MasterPolicy::fallout4_default().with_slot_limits(SlotLimits {
+        max_regular_plugins: depth,
+        ..SlotLimits::fallout4_default()
+    });
+    let plan = resolve_standalone(&acyclic_catalog, &root_sel, &wide_policy).unwrap();
+    assert_eq!(plan.len(), depth);
+    assert_eq!(plan.ordered_plugins[0].key.raw_name(), names[0]);
+    assert_eq!(
+        plan.ordered_plugins[depth - 1].key.raw_name(),
+        names[depth - 1]
+    );
+
+    let mut cyclic_candidates = Vec::with_capacity(depth);
+    cyclic_candidates.push(esm_candidate(&names[0], &[names[depth - 1].as_str()]));
+    for i in 1..depth {
+        cyclic_candidates.push(esm_candidate(&names[i], &[names[i - 1].as_str()]));
+    }
+    let cyclic_catalog =
+        PluginCatalog::build(cyclic_candidates, NamePolicyVersion::AsciiCaseInsensitiveV1).unwrap();
+
+    let cycle_err = resolve_standalone(
+        &cyclic_catalog,
+        &root_sel,
+        &MasterPolicy::fallout4_default(),
+    )
+    .unwrap_err();
+    match &cycle_err.kind {
+        MasterErrorKind::DependencyCycle { cycle } => {
+            assert_eq!(cycle.len(), depth + 1);
+            assert_eq!(cycle[0].raw_name(), names[depth - 1]);
+            assert_eq!(cycle[depth - 1].raw_name(), names[0]);
+            assert_eq!(cycle[depth].raw_name(), names[depth - 1]);
+        }
+        other => panic!("expected DependencyCycle, got {:?}", other),
+    }
+    assert_eq!(cycle_err.dependency_path.len(), depth + 1);
+    assert_eq!(cycle_err.dependency_path[0].raw_name(), names[depth - 1]);
+    assert_eq!(
+        cycle_err.dependency_path[depth].raw_name(),
+        names[depth - 1]
+    );
+
+    let mut missing_candidates = Vec::with_capacity(depth);
+    missing_candidates.push(esm_candidate(&names[0], &["GhostLeaf.esm"]));
+    for i in 1..depth {
+        missing_candidates.push(esm_candidate(&names[i], &[names[i - 1].as_str()]));
+    }
+    let missing_catalog = PluginCatalog::build(
+        missing_candidates,
+        NamePolicyVersion::AsciiCaseInsensitiveV1,
+    )
+    .unwrap();
+    let missing_err = resolve_standalone(
+        &missing_catalog,
+        &root_sel,
+        &MasterPolicy::fallout4_default(),
+    )
+    .unwrap_err();
+    assert!(matches!(
+        missing_err.kind,
+        MasterErrorKind::MissingMaster {
+            mast_index: 0,
+            ref master_raw,
+            ..
+        } if master_raw == b"GhostLeaf.esm\0"
+    ));
+    assert_eq!(missing_err.dependency_path.len(), depth);
+    assert_eq!(missing_err.dependency_path[0].raw_name(), names[depth - 1]);
+    assert_eq!(missing_err.dependency_path[depth - 1].raw_name(), names[0]);
 }

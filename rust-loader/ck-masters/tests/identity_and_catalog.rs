@@ -411,3 +411,79 @@ fn header_only_extraction_matches_ck_format_and_preserves_raw_mast_sequence() {
         extract_plugin_metadata_from_bytes(truncated, Limits::load_lab_default()).unwrap_err();
     assert_eq!(trunc_err.kind, ErrorKind::TruncatedPayload);
 }
+
+#[test]
+fn lookup_key_rejects_mismatched_policy_even_for_identical_raw_name() {
+    let meta = PluginMetadata::synthetic(FILE_FLAG_ESM, default_hedr(), &[]);
+    let catalog_ci = PluginCatalog::build(
+        vec![CatalogCandidate::new(b"Fallout4.esm", meta.clone())],
+        NamePolicyVersion::AsciiCaseInsensitiveV1,
+    )
+    .unwrap();
+    let catalog_exact = PluginCatalog::build(
+        vec![CatalogCandidate::new(b"Fallout4.esm", meta)],
+        NamePolicyVersion::ExactAsciiV1,
+    )
+    .unwrap();
+
+    let key_ci_same =
+        parse_plugin_key(b"Fallout4.esm", NamePolicyVersion::AsciiCaseInsensitiveV1).unwrap();
+    let key_ci_lower =
+        parse_plugin_key(b"fallout4.esm", NamePolicyVersion::AsciiCaseInsensitiveV1).unwrap();
+    let key_exact_same =
+        parse_plugin_key(b"Fallout4.esm", NamePolicyVersion::ExactAsciiV1).unwrap();
+    let key_exact_lower =
+        parse_plugin_key(b"fallout4.esm", NamePolicyVersion::ExactAsciiV1).unwrap();
+    let key_exact_missing =
+        parse_plugin_key(b"Missing.esm", NamePolicyVersion::ExactAsciiV1).unwrap();
+
+    assert_ne!(key_ci_same, key_exact_same);
+
+    let err_ci_with_exact = catalog_ci.lookup_key(&key_exact_same).unwrap_err();
+    assert_eq!(
+        err_ci_with_exact.kind,
+        MasterErrorKind::PolicyMismatch {
+            catalog_policy: NamePolicyVersion::AsciiCaseInsensitiveV1,
+            requested_policy: NamePolicyVersion::ExactAsciiV1,
+        }
+    );
+
+    let err_exact_with_ci_same = catalog_exact.lookup_key(&key_ci_same).unwrap_err();
+    assert_eq!(
+        err_exact_with_ci_same.kind,
+        MasterErrorKind::PolicyMismatch {
+            catalog_policy: NamePolicyVersion::ExactAsciiV1,
+            requested_policy: NamePolicyVersion::AsciiCaseInsensitiveV1,
+        }
+    );
+
+    let err_exact_with_ci_lower = catalog_exact.lookup_key(&key_ci_lower).unwrap_err();
+    assert_eq!(
+        err_exact_with_ci_lower.kind,
+        MasterErrorKind::PolicyMismatch {
+            catalog_policy: NamePolicyVersion::ExactAsciiV1,
+            requested_policy: NamePolicyVersion::AsciiCaseInsensitiveV1,
+        }
+    );
+
+    assert!(matches!(
+        catalog_ci.lookup_key(&key_ci_same).unwrap(),
+        CatalogLookup::ExactMatch(_)
+    ));
+    assert!(matches!(
+        catalog_ci.lookup_key(&key_ci_lower).unwrap(),
+        CatalogLookup::CaseFoldedMatch { catalog_raw, .. } if catalog_raw == "Fallout4.esm"
+    ));
+    assert!(matches!(
+        catalog_exact.lookup_key(&key_exact_same).unwrap(),
+        CatalogLookup::ExactMatch(_)
+    ));
+    assert!(matches!(
+        catalog_exact.lookup_key(&key_exact_lower).unwrap(),
+        CatalogLookup::CaseMismatch { catalog_raw } if catalog_raw == "Fallout4.esm"
+    ));
+    assert_eq!(
+        catalog_exact.lookup_key(&key_exact_missing).unwrap(),
+        CatalogLookup::NotFound
+    );
+}

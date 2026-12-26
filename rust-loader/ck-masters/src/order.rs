@@ -155,7 +155,7 @@ pub fn validate_supplied_order(
             })
         })?;
 
-        let cat_id = match catalog.lookup_key(&parsed) {
+        let cat_id = match catalog.lookup_key(&parsed)? {
             CatalogLookup::ExactMatch(id) => id,
             CatalogLookup::CaseFoldedMatch { id, catalog_raw } => {
                 extra_diagnostics.push(PlanDiagnostic::SuppliedOrderCaseDifference {

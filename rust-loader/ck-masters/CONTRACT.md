@@ -27,6 +27,8 @@ Controlling architecture specification: `ASTRA-FINAL-PLAN.md` (§3.2, §4.2, §6
 - Non-ASCII bytes (`>= 0x80`), control bytes, interior NULs, path separators (`/` or `\`), empty names, and missing extensions are rejected explicitly as `InvalidPluginName` / `InvalidMasterName` rather than silently guessing codepage or locale case-folding.
 - Two physical catalog candidates with the same raw name fail with `DuplicateCatalogCandidate`.
 - Two physical catalog candidates differing only by ASCII case fail with `CatalogCaseCollision` under every name policy.
+- `PluginCatalog::lookup_key` explicitly enforces `key.policy() == catalog.policy()` and returns `MasterErrorKind::PolicyMismatch` on cross-policy keys.
+- Reachable closure expansion and cycle detection use an explicit heap-backed iterative DFS (`Vec<DfsFrame>`) with deterministic `MAST` traversal order, preventing call-stack overflow on arbitrarily deep dependency chains.
 
 ## Ordering Modes
 
