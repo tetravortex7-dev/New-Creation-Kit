@@ -137,6 +137,15 @@ impl MemoryAccounting {
         edid_bytes: u64,
         extra_index_bytes: u64,
     ) -> Result<(), RegistryError> {
+        self.charge_combined(0, edid_bytes, extra_index_bytes)
+    }
+
+    pub fn check_combined(
+        &self,
+        other_total_bytes: u64,
+        edid_bytes: u64,
+        extra_edid_index_bytes: u64,
+    ) -> Result<(u64, u64), RegistryError> {
         let next_edid = self
             .used_edid_bytes
             .checked_add(edid_bytes)
@@ -152,7 +161,15 @@ impl MemoryAccounting {
                 limit: self.max_edid_bytes,
             }));
         }
-        let delta_total = edid_bytes.checked_add(extra_index_bytes).ok_or_else(|| {
+        let edid_total = edid_bytes
+            .checked_add(extra_edid_index_bytes)
+            .ok_or_else(|| {
+                RegistryError::new(RegistryErrorKind::MemoryBudgetExceeded {
+                    requested: u64::MAX,
+                    limit: self.max_total_bytes,
+                })
+            })?;
+        let combined_delta = other_total_bytes.checked_add(edid_total).ok_or_else(|| {
             RegistryError::new(RegistryErrorKind::MemoryBudgetExceeded {
                 requested: u64::MAX,
                 limit: self.max_total_bytes,
@@ -160,7 +177,7 @@ impl MemoryAccounting {
         })?;
         let next_total = self
             .used_total_bytes
-            .checked_add(delta_total)
+            .checked_add(combined_delta)
             .ok_or_else(|| {
                 RegistryError::new(RegistryErrorKind::MemoryBudgetExceeded {
                     requested: u64::MAX,
@@ -175,6 +192,17 @@ impl MemoryAccounting {
                 },
             ));
         }
+        Ok((next_edid, next_total))
+    }
+
+    pub fn charge_combined(
+        &mut self,
+        other_total_bytes: u64,
+        edid_bytes: u64,
+        extra_edid_index_bytes: u64,
+    ) -> Result<(), RegistryError> {
+        let (next_edid, next_total) =
+            self.check_combined(other_total_bytes, edid_bytes, extra_edid_index_bytes)?;
         self.used_edid_bytes = next_edid;
         self.used_total_bytes = next_total;
         Ok(())

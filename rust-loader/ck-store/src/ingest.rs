@@ -113,6 +113,7 @@ impl FormRegistryBuilder {
 
         let header_span = input.header_span();
         let payload_span = input.payload_span();
+        let source_space = input.source_space();
         let header_end = header_span
             .checked_end()
             .ok_or_else(|| attach(RegistryError::new(RegistryErrorKind::OffsetOverflow)))?;
@@ -171,13 +172,34 @@ impl FormRegistryBuilder {
             }
             let hedr = input.hedr();
             let remap_safety = input.remap_safety();
-            let tes4_mem = size_of::<Tes4RecordSummary>() as u64;
-            self.memory.charge_total(tes4_mem)?;
-            let retained_fields = input
-                .into_retained(
+            let est_retained = input
+                .estimate_retained_bytes(self.limits.field_retention)
+                .map_err(attach)?;
+            if let Some(budget) = &self.retained_budget {
+                budget.check_can_charge(
+                    est_retained.0,
+                    est_retained.1,
+                    record_seq,
+                    header.record_type,
+                    payload_span.offset,
+                    source_space,
+                )?;
+            }
+            let retained_total = est_retained
+                .0
+                .checked_add(est_retained.1)
+                .ok_or_else(|| attach(RegistryError::new(RegistryErrorKind::OffsetOverflow)))?;
+            let tes4_mem = (size_of::<Tes4RecordSummary>() as u64)
+                .checked_add(retained_total)
+                .ok_or_else(|| attach(RegistryError::new(RegistryErrorKind::OffsetOverflow)))?;
+            self.memory.charge_total(tes4_mem).map_err(attach)?;
+            let (_, retained_fields) = input
+                .into_edids_and_retained(
+                    0,
                     self.limits.field_retention,
                     &mut self.retained_budget,
                     &mut self.memory,
+                    est_retained,
                 )
                 .map_err(attach)?;
             self.plugins[plugin_idx.as_usize()].tes4 = Some(Tes4RecordSummary {
@@ -271,7 +293,6 @@ impl FormRegistryBuilder {
         let span_space = input.span_space();
         let parse_state = input.parse_state();
         let remap_safety = input.remap_safety();
-        let editor_ids = input.extract_editor_ids().map_err(attach)?;
         let stream_order = self.next_stream_order;
 
         match expected_resolution {
@@ -344,16 +365,67 @@ impl FormRegistryBuilder {
                             },
                         )));
                     }
+                    if self.limits.max_versions_per_form == 0 {
+                        return Err(attach(RegistryError::new(
+                            RegistryErrorKind::VersionsPerFormLimitExceeded { count: 1, limit: 0 },
+                        )));
+                    }
+                }
+
+                let mut edid_raw_total: u64 = 0;
+                let mut edid_index_extra: u64 = 0;
+                let edid_count = input
+                    .visit_validated_edids(|edid_idx, raw_bytes, text| {
+                        edid_raw_total = edid_raw_total
+                            .checked_add(raw_bytes.len() as u64)
+                            .ok_or_else(|| RegistryError::new(RegistryErrorKind::OffsetOverflow))?;
+                        edid_index_extra = edid_index_extra
+                            .saturating_add((size_of::<VersionHandle>() as u64) * 2);
+                        if text.is_empty() {
+                            edid_index_extra =
+                                edid_index_extra.saturating_add(size_of::<VersionHandle>() as u64);
+                        }
+                        if !self.edid_exact.contains_key(text)
+                            && !input.edid_matches_earlier(edid_idx, text, false)
+                        {
+                            edid_index_extra = edid_index_extra
+                                .saturating_add(size_of::<(Box<[u8]>, Vec<VersionHandle>)>() as u64)
+                                .saturating_add(HASH_BUCKET_OVERHEAD_BYTES)
+                                .saturating_add(text.len() as u64);
+                        }
+                        let folded_exists = with_ascii_folded(text, |folded| {
+                            self.edid_ascii_ci.contains_key(folded)
+                        });
+                        if !folded_exists && !input.edid_matches_earlier(edid_idx, text, true) {
+                            edid_index_extra = edid_index_extra
+                                .saturating_add(size_of::<(Box<[u8]>, Vec<VersionHandle>)>() as u64)
+                                .saturating_add(HASH_BUCKET_OVERHEAD_BYTES)
+                                .saturating_add(text.len() as u64);
+                        }
+                        Ok(())
+                    })
+                    .map_err(attach)?;
+
+                let est_retained = input
+                    .estimate_retained_bytes(self.limits.field_retention)
+                    .map_err(attach)?;
+                if let Some(budget) = &self.retained_budget {
+                    budget.check_can_charge(
+                        est_retained.0,
+                        est_retained.1,
+                        record_seq,
+                        header.record_type,
+                        payload_span.offset,
+                        source_space,
+                    )?;
                 }
 
                 let type_bucket_exists = self.type_index.get(&header.record_type).copied();
                 let mut version_mem = (SlotTable::<VersionRecord>::slot_entry_size() as u64)
                     .saturating_add((size_of::<VersionHandle>() as u64) * 4)
-                    .saturating_add((editor_ids.capacity() as u64).saturating_mul(size_of::<
-                        ProvenEditorId,
-                    >(
-                    )
-                        as u64));
+                    .saturating_add(
+                        (edid_count as u64).saturating_mul(size_of::<ProvenEditorId>() as u64),
+                    );
                 if existing_form_handle.is_none() {
                     let ns_heap = plugin_key_heap_bytes(resolved.stable_key.namespace());
                     version_mem = version_mem
@@ -383,50 +455,15 @@ impl FormRegistryBuilder {
                 if parent_group.is_some() {
                     version_mem = version_mem.saturating_add(size_of::<GroupChildItem>() as u64);
                 }
-                self.memory.charge_total(version_mem)?;
-
-                let mut edid_raw_total: u64 = 0;
-                let mut edid_index_extra: u64 = 0;
-                for edid in &editor_ids {
-                    let text = edid.text_bytes();
-                    edid_raw_total = edid_raw_total
-                        .checked_add(edid.raw_bytes().len() as u64)
-                        .ok_or_else(|| {
-                            attach(RegistryError::new(RegistryErrorKind::OffsetOverflow))
-                        })?;
-                    edid_index_extra =
-                        edid_index_extra.saturating_add((size_of::<VersionHandle>() as u64) * 2);
-                    if text.is_empty() {
-                        edid_index_extra =
-                            edid_index_extra.saturating_add(size_of::<VersionHandle>() as u64);
-                    }
-                    if !self.edid_exact.contains_key(text) {
-                        edid_index_extra = edid_index_extra
-                            .saturating_add(size_of::<(Box<[u8]>, Vec<VersionHandle>)>() as u64)
-                            .saturating_add(HASH_BUCKET_OVERHEAD_BYTES)
-                            .saturating_add(text.len() as u64);
-                    }
-                    let folded_exists =
-                        with_ascii_folded(text, |folded| self.edid_ascii_ci.contains_key(folded));
-                    if !folded_exists {
-                        edid_index_extra = edid_index_extra
-                            .saturating_add(size_of::<(Box<[u8]>, Vec<VersionHandle>)>() as u64)
-                            .saturating_add(HASH_BUCKET_OVERHEAD_BYTES)
-                            .saturating_add(text.len() as u64);
-                    }
-                }
-                if edid_raw_total > 0 || edid_index_extra > 0 {
-                    self.memory
-                        .charge_edid(edid_raw_total, edid_index_extra)
-                        .map_err(attach)?;
-                }
-
-                let retained_fields = input
-                    .into_retained(
-                        self.limits.field_retention,
-                        &mut self.retained_budget,
-                        &mut self.memory,
-                    )
+                let retained_total = est_retained
+                    .0
+                    .checked_add(est_retained.1)
+                    .ok_or_else(|| attach(RegistryError::new(RegistryErrorKind::OffsetOverflow)))?;
+                let other_total = version_mem
+                    .checked_add(retained_total)
+                    .ok_or_else(|| attach(RegistryError::new(RegistryErrorKind::OffsetOverflow)))?;
+                self.memory
+                    .charge_combined(other_total, edid_raw_total, edid_index_extra)
                     .map_err(attach)?;
 
                 self.reserve_for_keyed_version(
@@ -434,9 +471,19 @@ impl FormRegistryBuilder {
                     existing_form_handle,
                     parent_group,
                     type_bucket_exists,
-                    editor_ids.len(),
+                    edid_count,
                 )
                 .map_err(attach)?;
+
+                let (editor_ids, retained_fields) = input
+                    .into_edids_and_retained(
+                        edid_count,
+                        self.limits.field_retention,
+                        &mut self.retained_budget,
+                        &mut self.memory,
+                        est_retained,
+                    )
+                    .map_err(attach)?;
 
                 let (contribution_kind, defining_plugin_idx, provenance_kind) = self
                     .classify_contribution(
@@ -581,37 +628,48 @@ impl FormRegistryBuilder {
                         },
                     )));
                 }
-                let fact_owned = fact_ref.clone();
+                let mut edid_raw_total: u64 = 0;
+                let edid_count = input
+                    .visit_validated_edids(|_, raw_bytes, _| {
+                        edid_raw_total = edid_raw_total
+                            .checked_add(raw_bytes.len() as u64)
+                            .ok_or_else(|| RegistryError::new(RegistryErrorKind::OffsetOverflow))?;
+                        Ok(())
+                    })
+                    .map_err(attach)?;
+
+                let est_retained = input
+                    .estimate_retained_bytes(self.limits.field_retention)
+                    .map_err(attach)?;
+                if let Some(budget) = &self.retained_budget {
+                    budget.check_can_charge(
+                        est_retained.0,
+                        est_retained.1,
+                        record_seq,
+                        header.record_type,
+                        payload_span.offset,
+                        source_space,
+                    )?;
+                }
+
                 let mut unkeyed_mem = (SlotTable::<UnkeyedRecord>::slot_entry_size() as u64)
                     .saturating_add((size_of::<UnkeyedRecordHandle>() as u64) * 2)
-                    .saturating_add(form_id_fact_heap_bytes(&fact_owned))
-                    .saturating_add((editor_ids.capacity() as u64).saturating_mul(size_of::<
-                        ProvenEditorId,
-                    >(
-                    )
-                        as u64));
+                    .saturating_add(form_id_fact_heap_bytes(fact_ref))
+                    .saturating_add(
+                        (edid_count as u64).saturating_mul(size_of::<ProvenEditorId>() as u64),
+                    );
                 if parent_group.is_some() {
                     unkeyed_mem = unkeyed_mem.saturating_add(size_of::<GroupChildItem>() as u64);
                 }
-                self.memory.charge_total(unkeyed_mem)?;
-                let mut edid_raw_total: u64 = 0;
-                for edid in &editor_ids {
-                    edid_raw_total = edid_raw_total
-                        .checked_add(edid.raw_bytes().len() as u64)
-                        .ok_or_else(|| {
-                            attach(RegistryError::new(RegistryErrorKind::OffsetOverflow))
-                        })?;
-                }
-                if edid_raw_total > 0 {
-                    self.memory.charge_edid(edid_raw_total, 0).map_err(attach)?;
-                }
-
-                let retained_fields = input
-                    .into_retained(
-                        self.limits.field_retention,
-                        &mut self.retained_budget,
-                        &mut self.memory,
-                    )
+                let retained_total = est_retained
+                    .0
+                    .checked_add(est_retained.1)
+                    .ok_or_else(|| attach(RegistryError::new(RegistryErrorKind::OffsetOverflow)))?;
+                let other_total = unkeyed_mem
+                    .checked_add(retained_total)
+                    .ok_or_else(|| attach(RegistryError::new(RegistryErrorKind::OffsetOverflow)))?;
+                self.memory
+                    .charge_combined(other_total, edid_raw_total, 0)
                     .map_err(attach)?;
 
                 self.unkeyed_order.try_reserve(1).map_err(|_| {
@@ -639,6 +697,17 @@ impl FormRegistryBuilder {
                             }))
                         })?;
                 }
+
+                let fact_owned = fact_ref.clone();
+                let (editor_ids, retained_fields) = input
+                    .into_edids_and_retained(
+                        edid_count,
+                        self.limits.field_retention,
+                        &mut self.retained_budget,
+                        &mut self.memory,
+                        est_retained,
+                    )
+                    .map_err(attach)?;
 
                 let raw_uh = self
                     .unkeyed_records

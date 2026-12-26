@@ -1,101 +1,19 @@
-use std::mem::size_of;
-
 use ck_fields::{
-    materialize_record, FieldEntryOwned, FieldEntryView, FieldError, FieldErrorKind,
-    FieldValueOwned, FieldValueView, FormIdFact, GroupFrame, LocalizedStringOwned,
-    MaterializeBudget, OpaqueRetention, RecordBodyOwned, RecordBodyView, RecordFactsOwned,
-    RecordFactsView, RecordFormIdFact, RemapSafety, SpanSpace,
+    materialize_record, FieldEntryOwned, FieldEntryView, FieldValueOwned, FieldValueView,
+    GroupFrame, MaterializeBudget, OpaqueRetention, RecordBodyOwned, RecordBodyView,
+    RecordFactsOwned, RecordFactsView, RecordFormIdFact, RemapSafety, SpanSpace,
 };
 use ck_format::{ByteSpan, FourCc, HedrFields, RecordHeader};
-use ck_keys::{RawResolution, SessionPluginSlot, UnconfirmedRuleKind, UnresolvedStatus};
+use ck_keys::SessionPluginSlot;
 use ck_masters::{PluginKey, SourceRevision};
 
 use crate::error::{RegistryError, RegistryErrorKind};
+pub(crate) use crate::estimate::{
+    estimate_owned_retained_bytes, estimate_view_retained_bytes, form_id_fact_heap_bytes,
+    plugin_key_heap_bytes, RetainedOwnedBudget,
+};
 use crate::limits::{FieldRetentionPolicy, MemoryAccounting};
-use crate::types::{FormTypeState, ProvenEditorId, VersionParseState};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct RetainedOwnedBudget {
-    max_copied_bytes: u64,
-    used_copied_bytes: u64,
-    max_structural_bytes: u64,
-    used_structural_bytes: u64,
-}
-
-impl RetainedOwnedBudget {
-    pub(crate) const fn from_materialize_budget(budget: MaterializeBudget) -> Self {
-        Self {
-            max_copied_bytes: budget.max_bytes(),
-            used_copied_bytes: budget.used_bytes(),
-            max_structural_bytes: budget.max_structural_bytes(),
-            used_structural_bytes: budget.used_structural_bytes(),
-        }
-    }
-
-    pub(crate) const fn remaining_copied(&self) -> u64 {
-        self.max_copied_bytes.saturating_sub(self.used_copied_bytes)
-    }
-
-    pub(crate) const fn remaining_structural(&self) -> u64 {
-        self.max_structural_bytes
-            .saturating_sub(self.used_structural_bytes)
-    }
-
-    pub(crate) fn charge(
-        &mut self,
-        copied: u64,
-        structural: u64,
-        record_seq: u64,
-        record_type: FourCc,
-        payload_offset: u64,
-        source_space: SpanSpace,
-    ) -> Result<(), RegistryError> {
-        let next_copied = self.used_copied_bytes.checked_add(copied).ok_or_else(|| {
-            FieldError::new(FieldErrorKind::MaterializeBudgetExceeded {
-                requested: u64::MAX,
-                limit: self.max_copied_bytes,
-            })
-            .with_record(record_seq, record_type)
-            .with_offset(payload_offset)
-            .with_span_space(source_space)
-        })?;
-        if next_copied > self.max_copied_bytes {
-            return Err(FieldError::new(FieldErrorKind::MaterializeBudgetExceeded {
-                requested: next_copied,
-                limit: self.max_copied_bytes,
-            })
-            .with_record(record_seq, record_type)
-            .with_offset(payload_offset)
-            .with_span_space(source_space)
-            .into());
-        }
-        let next_structural = self
-            .used_structural_bytes
-            .checked_add(structural)
-            .ok_or_else(|| {
-                FieldError::new(FieldErrorKind::StructuralBudgetExceeded {
-                    requested: u64::MAX,
-                    limit: self.max_structural_bytes,
-                })
-                .with_record(record_seq, record_type)
-                .with_offset(payload_offset)
-                .with_span_space(source_space)
-            })?;
-        if next_structural > self.max_structural_bytes {
-            return Err(FieldError::new(FieldErrorKind::StructuralBudgetExceeded {
-                requested: next_structural,
-                limit: self.max_structural_bytes,
-            })
-            .with_record(record_seq, record_type)
-            .with_offset(payload_offset)
-            .with_span_space(source_space)
-            .into());
-        }
-        self.used_copied_bytes = next_copied;
-        self.used_structural_bytes = next_structural;
-        Ok(())
-    }
-}
+use crate::types::{validate_raw_edid_fields, FormTypeState, ProvenEditorId, VersionParseState};
 
 pub(crate) enum RecordFactsInput<'a> {
     View(&'a RecordFactsView<'a>),
@@ -163,6 +81,23 @@ impl<'a> RecordFactsInput<'a> {
         match self {
             Self::View(v) => v.span_space,
             Self::Owned(o) => o.span_space,
+        }
+    }
+
+    pub(crate) fn source_space(&self) -> SpanSpace {
+        match self.span_space() {
+            SpanSpace::SourceFile {
+                source_generation,
+                source_instance,
+            }
+            | SpanSpace::DecodedBody {
+                source_generation,
+                source_instance,
+                ..
+            } => SpanSpace::SourceFile {
+                source_generation,
+                source_instance,
+            },
         }
     }
 
@@ -256,8 +191,11 @@ impl<'a> RecordFactsInput<'a> {
         }
     }
 
-    pub(crate) fn extract_editor_ids(&self) -> Result<Vec<ProvenEditorId>, RegistryError> {
-        let mut out = Vec::new();
+    pub(crate) fn visit_validated_edids(
+        &self,
+        mut f: impl FnMut(usize, &[u8], &[u8]) -> Result<(), RegistryError>,
+    ) -> Result<usize, RegistryError> {
+        let mut count: usize = 0;
         match self {
             Self::View(v) => {
                 for entry in v.entries() {
@@ -266,12 +204,19 @@ impl<'a> RecordFactsInput<'a> {
                         ..
                     } = entry
                     {
-                        out.try_reserve(1).map_err(|_| {
-                            RegistryError::new(RegistryErrorKind::AllocationFailed {
-                                requested: out.len().saturating_add(1),
-                            })
-                        })?;
-                        out.push(ProvenEditorId::from_view(*edid)?);
+                        let (expected_len, _, _) = validate_raw_edid_fields(
+                            edid.raw_bytes,
+                            edid.text_bytes.len(),
+                            edid.nul_terminated,
+                            edid.has_interior_nul,
+                        )?;
+                        if edid.text_bytes != &edid.raw_bytes[..expected_len] {
+                            return Err(RegistryError::new(RegistryErrorKind::InvalidEditorId {
+                                reason: "EditorIdView text_bytes diverges from raw_bytes prefix",
+                            }));
+                        }
+                        f(count, edid.raw_bytes, edid.text_bytes)?;
+                        count += 1;
                     }
                 }
             }
@@ -282,47 +227,170 @@ impl<'a> RecordFactsInput<'a> {
                         ..
                     } = entry
                     {
-                        out.try_reserve(1).map_err(|_| {
-                            RegistryError::new(RegistryErrorKind::AllocationFailed {
-                                requested: out.len().saturating_add(1),
-                            })
-                        })?;
-                        out.push(ProvenEditorId::from_owned(edid.clone())?);
+                        let (expected_len, _, _) = validate_raw_edid_fields(
+                            &edid.raw_bytes,
+                            edid.text_len,
+                            edid.nul_terminated,
+                            edid.has_interior_nul,
+                        )?;
+                        f(count, &edid.raw_bytes, &edid.raw_bytes[..expected_len])?;
+                        count += 1;
                     }
                 }
             }
         }
-        Ok(out)
+        Ok(count)
     }
 
-    pub(crate) fn into_retained(
+    pub(crate) fn edid_matches_earlier(
+        &self,
+        target_idx: usize,
+        text: &[u8],
+        ascii_ci: bool,
+    ) -> bool {
+        if target_idx == 0 {
+            return false;
+        }
+        let eq = |candidate: &[u8]| {
+            if ascii_ci {
+                candidate.eq_ignore_ascii_case(text)
+            } else {
+                candidate == text
+            }
+        };
+        let mut idx: usize = 0;
+        match self {
+            Self::View(v) => {
+                for entry in v.entries() {
+                    if let FieldEntryView::Known {
+                        value: FieldValueView::EditorId(edid),
+                        ..
+                    } = entry
+                    {
+                        if idx == target_idx {
+                            return false;
+                        }
+                        if eq(edid.text_bytes) {
+                            return true;
+                        }
+                        idx += 1;
+                    }
+                }
+            }
+            Self::Owned(o) => {
+                for entry in o.entries() {
+                    if let FieldEntryOwned::Known {
+                        value: FieldValueOwned::EditorId(edid),
+                        ..
+                    } = entry
+                    {
+                        if idx == target_idx {
+                            return false;
+                        }
+                        if eq(&edid.raw_bytes[..edid.text_len]) {
+                            return true;
+                        }
+                        idx += 1;
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    pub(crate) fn estimate_retained_bytes(
+        &self,
+        policy: FieldRetentionPolicy,
+    ) -> Result<(u64, u64), RegistryError> {
+        let FieldRetentionPolicy::RetainOwnedFields {
+            opaque_retention, ..
+        } = policy
+        else {
+            return Ok((0, 0));
+        };
+        match self {
+            Self::View(v) => estimate_view_retained_bytes(v, opaque_retention),
+            Self::Owned(o) => estimate_owned_retained_bytes(o, opaque_retention),
+        }
+    }
+
+    pub(crate) fn into_edids_and_retained(
         self,
+        edid_count: usize,
         policy: FieldRetentionPolicy,
         retained_budget: &mut Option<RetainedOwnedBudget>,
         memory: &mut MemoryAccounting,
-    ) -> Result<Option<Box<RecordFactsOwned>>, RegistryError> {
+        estimated_retained: (u64, u64),
+    ) -> Result<(Vec<ProvenEditorId>, Option<Box<RecordFactsOwned>>), RegistryError> {
+        let mut editor_ids = Vec::new();
+        if edid_count > 0 {
+            editor_ids.try_reserve_exact(edid_count).map_err(|_| {
+                RegistryError::new(RegistryErrorKind::AllocationFailed {
+                    requested: edid_count,
+                })
+            })?;
+        }
+
         match (self, policy) {
-            (_, FieldRetentionPolicy::CompactProvenSummary) => Ok(None),
+            (Self::View(v), FieldRetentionPolicy::CompactProvenSummary) => {
+                for entry in v.entries() {
+                    if let FieldEntryView::Known {
+                        value: FieldValueView::EditorId(edid),
+                        ..
+                    } = entry
+                    {
+                        editor_ids.push(ProvenEditorId::from_validated_slice(
+                            edid.raw_bytes,
+                            edid.text_bytes.len(),
+                            edid.nul_terminated,
+                            edid.has_interior_nul,
+                        )?);
+                    }
+                }
+                Ok((editor_ids, None))
+            }
+            (Self::Owned(o), FieldRetentionPolicy::CompactProvenSummary) => {
+                if let RecordBodyOwned::Parsed { entries, .. } = o.body {
+                    for entry in entries {
+                        if let FieldEntryOwned::Known {
+                            value: FieldValueOwned::EditorId(edid),
+                            ..
+                        } = entry
+                        {
+                            editor_ids.push(ProvenEditorId::from_owned(edid)?);
+                        }
+                    }
+                }
+                Ok((editor_ids, None))
+            }
             (
                 Self::View(v),
                 FieldRetentionPolicy::RetainOwnedFields {
                     opaque_retention, ..
                 },
             ) => {
+                for entry in v.entries() {
+                    if let FieldEntryView::Known {
+                        value: FieldValueView::EditorId(edid),
+                        ..
+                    } = entry
+                    {
+                        editor_ids.push(ProvenEditorId::from_validated_slice(
+                            edid.raw_bytes,
+                            edid.text_bytes.len(),
+                            edid.nul_terminated,
+                            edid.has_interior_nul,
+                        )?);
+                    }
+                }
                 let budget = retained_budget.as_mut().expect("retained budget");
                 let mut step = MaterializeBudget::with_limits(
                     budget.remaining_copied(),
                     budget.remaining_structural(),
                 );
                 let owned = materialize_record(v, opaque_retention, &mut step)?;
-                let delta_copied = step.used_bytes();
-                let delta_structural = step.used_structural_bytes();
-                let total_delta = delta_copied.checked_add(delta_structural).ok_or_else(|| {
-                    RegistryError::new(RegistryErrorKind::MemoryBudgetExceeded {
-                        requested: u64::MAX,
-                        limit: memory.max_total_bytes(),
-                    })
-                })?;
+                let actual_copied = step.used_bytes();
+                let actual_structural = step.used_structural_bytes();
                 let source_space = match v.span_space {
                     SpanSpace::SourceFile {
                         source_generation,
@@ -337,16 +405,21 @@ impl<'a> RecordFactsInput<'a> {
                         source_instance,
                     },
                 };
-                memory.charge_total(total_delta)?;
-                budget.charge(
-                    delta_copied,
-                    delta_structural,
+                let (next_copied, next_structural) = budget.check_can_charge(
+                    actual_copied,
+                    actual_structural,
                     v.record_seq,
                     v.header.record_type,
                     v.payload_span.offset,
                     source_space,
                 )?;
-                Ok(Some(Box::new(owned)))
+                let est_total = estimated_retained.0.saturating_add(estimated_retained.1);
+                let actual_total = actual_copied.saturating_add(actual_structural);
+                if actual_total > est_total {
+                    memory.charge_total(actual_total - est_total)?;
+                }
+                budget.commit(next_copied, next_structural);
+                Ok((editor_ids, Some(Box::new(owned))))
             }
             (
                 Self::Owned(mut o),
@@ -357,8 +430,21 @@ impl<'a> RecordFactsInput<'a> {
                 if opaque_retention == OpaqueRetention::SpanOnly {
                     strip_opaque_bytes_from_owned(&mut o);
                 }
+                for entry in o.entries() {
+                    if let FieldEntryOwned::Known {
+                        value: FieldValueOwned::EditorId(edid),
+                        ..
+                    } = entry
+                    {
+                        editor_ids.push(ProvenEditorId::from_validated_slice(
+                            &edid.raw_bytes,
+                            edid.text_len,
+                            edid.nul_terminated,
+                            edid.has_interior_nul,
+                        )?);
+                    }
+                }
                 let budget = retained_budget.as_mut().expect("retained budget");
-                let (copied, structural) = estimate_owned_record_copied_and_structural(&o)?;
                 let source_space = match o.span_space {
                     SpanSpace::SourceFile {
                         source_generation,
@@ -373,28 +459,16 @@ impl<'a> RecordFactsInput<'a> {
                         source_instance,
                     },
                 };
-                let total_delta = copied.checked_add(structural).ok_or_else(|| {
-                    RegistryError::new(RegistryErrorKind::MemoryBudgetExceeded {
-                        requested: u64::MAX,
-                        limit: memory.max_total_bytes(),
-                    })
-                })?;
-                let prev_copied = budget.used_copied_bytes;
-                let prev_structural = budget.used_structural_bytes;
-                budget.charge(
-                    copied,
-                    structural,
+                let (next_copied, next_structural) = budget.check_can_charge(
+                    estimated_retained.0,
+                    estimated_retained.1,
                     o.record_seq,
                     o.header.record_type,
                     o.payload_span.offset,
                     source_space,
                 )?;
-                if let Err(err) = memory.charge_total(total_delta) {
-                    budget.used_copied_bytes = prev_copied;
-                    budget.used_structural_bytes = prev_structural;
-                    return Err(err);
-                }
-                Ok(Some(Box::new(o)))
+                budget.commit(next_copied, next_structural);
+                Ok((editor_ids, Some(Box::new(o))))
             }
         }
     }
@@ -413,143 +487,6 @@ fn strip_opaque_bytes_from_owned(owned: &mut RecordFactsOwned) {
             }
         }
     }
-}
-
-pub(crate) fn plugin_key_heap_bytes(key: &PluginKey) -> u64 {
-    (key.raw_name().len() as u64).saturating_add(key.canonical_name().len() as u64)
-}
-
-pub(crate) fn form_id_fact_heap_bytes(fact: &FormIdFact) -> u64 {
-    let mut total = plugin_key_heap_bytes(fact.raw.source_plugin());
-    match &fact.resolution {
-        RawResolution::Resolved(resolved) => {
-            total = total
-                .saturating_add(plugin_key_heap_bytes(resolved.raw.source_plugin()))
-                .saturating_add(plugin_key_heap_bytes(resolved.stable_key.namespace()))
-                .saturating_add(plugin_key_heap_bytes(&resolved.provenance.id_namespace))
-                .saturating_add(plugin_key_heap_bytes(&resolved.provenance.layer_plugin));
-            if let Some(def) = &resolved.provenance.defining_plugin {
-                total = total.saturating_add(plugin_key_heap_bytes(def));
-            }
-        }
-        RawResolution::Null { raw } => {
-            total = total.saturating_add(plugin_key_heap_bytes(raw.source_plugin()));
-        }
-        RawResolution::Unresolved { raw, status } => {
-            total = total.saturating_add(plugin_key_heap_bytes(raw.source_plugin()));
-            match status {
-                UnresolvedStatus::ZeroLocalInNonNullFormId { target_plugin, .. } => {
-                    total = total.saturating_add(plugin_key_heap_bytes(target_plugin));
-                }
-                UnresolvedStatus::UnconfirmedRule {
-                    reason: UnconfirmedRuleKind::LightLowerBound { target_plugin, .. },
-                } => {
-                    total = total.saturating_add(plugin_key_heap_bytes(target_plugin));
-                }
-                _ => {}
-            }
-        }
-    }
-    total
-}
-
-fn checked_add(acc: &mut u64, delta: u64) -> Result<(), RegistryError> {
-    *acc = acc
-        .checked_add(delta)
-        .ok_or_else(|| RegistryError::new(RegistryErrorKind::OffsetOverflow))?;
-    Ok(())
-}
-
-fn charge_vec_bytes<T>(
-    copied: &mut u64,
-    structural: &mut u64,
-    v: &Vec<T>,
-    count_len_as_copied: bool,
-) -> Result<(), RegistryError> {
-    let elem = size_of::<T>() as u64;
-    let len_bytes = (v.len() as u64)
-        .checked_mul(elem)
-        .ok_or_else(|| RegistryError::new(RegistryErrorKind::OffsetOverflow))?;
-    let excess_bytes = (v.capacity().saturating_sub(v.len()) as u64)
-        .checked_mul(elem)
-        .ok_or_else(|| RegistryError::new(RegistryErrorKind::OffsetOverflow))?;
-    if count_len_as_copied {
-        checked_add(copied, len_bytes)?;
-        checked_add(structural, excess_bytes)?;
-    } else {
-        checked_add(structural, len_bytes)?;
-        checked_add(structural, excess_bytes)?;
-    }
-    Ok(())
-}
-
-fn estimate_owned_record_copied_and_structural(
-    owned: &RecordFactsOwned,
-) -> Result<(u64, u64), RegistryError> {
-    let mut copied: u64 = 0;
-    let mut structural: u64 = size_of::<RecordFactsOwned>() as u64;
-    checked_add(&mut structural, plugin_key_heap_bytes(&owned.plugin_key))?;
-    if let RecordFormIdFact::Form(fact) = &owned.form_id {
-        checked_add(&mut structural, form_id_fact_heap_bytes(fact))?;
-    }
-    charge_vec_bytes(&mut copied, &mut structural, &owned.group_path, false)?;
-    for frame in &owned.group_path {
-        if let Some(pf) = &frame.parent_form_id {
-            checked_add(&mut structural, form_id_fact_heap_bytes(pf))?;
-        }
-    }
-
-    match &owned.body {
-        RecordBodyOwned::OpaqueRecord { raw_body, .. } => {
-            if let Some(bytes) = raw_body {
-                charge_vec_bytes(&mut copied, &mut structural, bytes, true)?;
-            }
-        }
-        RecordBodyOwned::Parsed { entries, .. } => {
-            charge_vec_bytes(&mut copied, &mut structural, entries, false)?;
-            for entry in entries {
-                match entry {
-                    FieldEntryOwned::Opaque(opaque) => {
-                        if let Some(bytes) = &opaque.raw_bytes {
-                            charge_vec_bytes(&mut copied, &mut structural, bytes, true)?;
-                        }
-                    }
-                    FieldEntryOwned::Known { value, .. } => match value {
-                        FieldValueOwned::Hedr(_)
-                        | FieldValueOwned::U64(_)
-                        | FieldValueOwned::U32(_) => {}
-                        FieldValueOwned::EditorId(edid) => {
-                            charge_vec_bytes(&mut copied, &mut structural, &edid.raw_bytes, true)?;
-                        }
-                        FieldValueOwned::MasterName(b) | FieldValueOwned::FixedBytes(b) => {
-                            charge_vec_bytes(&mut copied, &mut structural, b, true)?;
-                        }
-                        FieldValueOwned::FormIdRef(fact) => {
-                            checked_add(&mut structural, form_id_fact_heap_bytes(fact))?;
-                        }
-                        FieldValueOwned::FormIdArray(arr) => {
-                            charge_vec_bytes(&mut copied, &mut structural, arr, false)?;
-                            for fact in arr {
-                                checked_add(&mut structural, form_id_fact_heap_bytes(fact))?;
-                            }
-                        }
-                        FieldValueOwned::LocalizedString(LocalizedStringOwned::Inline {
-                            raw_bytes,
-                        }) => {
-                            charge_vec_bytes(&mut copied, &mut structural, raw_bytes, true)?;
-                        }
-                        FieldValueOwned::LocalizedString(LocalizedStringOwned::StringId {
-                            source_plugin,
-                            ..
-                        }) => {
-                            checked_add(&mut structural, plugin_key_heap_bytes(source_plugin))?;
-                        }
-                    },
-                }
-            }
-        }
-    }
-    Ok((copied, structural))
 }
 
 pub(crate) fn update_form_type_state(state: &mut FormTypeState, next_type: FourCc) {

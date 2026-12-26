@@ -193,20 +193,46 @@ impl ProvenEditorId {
                 owned.nul_terminated,
                 owned.has_interior_nul,
             )?;
-        let mut exact = Vec::new();
-        exact
-            .try_reserve_exact(owned.raw_bytes.len())
-            .map_err(|_| {
-                RegistryError::new(RegistryErrorKind::AllocationFailed {
-                    requested: owned.raw_bytes.len(),
-                })
-            })?;
-        exact.extend_from_slice(&owned.raw_bytes);
+        let raw_bytes = if owned.raw_bytes.len() == owned.raw_bytes.capacity() {
+            owned.raw_bytes.into_boxed_slice()
+        } else {
+            let mut exact = Vec::new();
+            exact
+                .try_reserve_exact(owned.raw_bytes.len())
+                .map_err(|_| {
+                    RegistryError::new(RegistryErrorKind::AllocationFailed {
+                        requested: owned.raw_bytes.len(),
+                    })
+                })?;
+            exact.extend_from_slice(&owned.raw_bytes);
+            exact.into_boxed_slice()
+        };
         Ok(Self {
-            raw_bytes: exact.into_boxed_slice(),
+            raw_bytes,
             text_len: expected_text_len,
             nul_terminated: expected_nul_terminated,
             has_interior_nul: expected_has_interior_nul,
+        })
+    }
+
+    pub(crate) fn from_validated_slice(
+        raw_bytes: &[u8],
+        text_len: usize,
+        nul_terminated: bool,
+        has_interior_nul: bool,
+    ) -> Result<Self, RegistryError> {
+        let mut exact = Vec::new();
+        exact.try_reserve_exact(raw_bytes.len()).map_err(|_| {
+            RegistryError::new(RegistryErrorKind::AllocationFailed {
+                requested: raw_bytes.len(),
+            })
+        })?;
+        exact.extend_from_slice(raw_bytes);
+        Ok(Self {
+            raw_bytes: exact.into_boxed_slice(),
+            text_len,
+            nul_terminated,
+            has_interior_nul,
         })
     }
 
@@ -235,7 +261,7 @@ impl ProvenEditorId {
     }
 }
 
-fn validate_raw_edid_fields(
+pub(crate) fn validate_raw_edid_fields(
     raw_bytes: &[u8],
     text_len: usize,
     nul_terminated: bool,
@@ -246,10 +272,13 @@ fn validate_raw_edid_fields(
             reason: "EditorId text_len exceeds raw_bytes length",
         }));
     }
-    let first_nul = raw_bytes.iter().position(|&b| b == 0);
-    let expected_text_len = first_nul.unwrap_or(raw_bytes.len());
-    let expected_nul_terminated = raw_bytes.last().copied() == Some(0);
-    let expected_has_interior_nul = first_nul.is_some_and(|pos| pos + 1 < raw_bytes.len());
+    let expected_nul_terminated = raw_bytes.last() == Some(&0);
+    let expected_text_len = if expected_nul_terminated {
+        raw_bytes.len() - 1
+    } else {
+        raw_bytes.len()
+    };
+    let expected_has_interior_nul = raw_bytes[..expected_text_len].contains(&0);
     if text_len != expected_text_len
         || nul_terminated != expected_nul_terminated
         || has_interior_nul != expected_has_interior_nul

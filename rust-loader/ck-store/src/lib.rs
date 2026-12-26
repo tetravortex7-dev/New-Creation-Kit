@@ -2,6 +2,7 @@
 
 pub mod builder;
 pub mod error;
+mod estimate;
 mod finalize;
 mod groups;
 pub mod handle;
