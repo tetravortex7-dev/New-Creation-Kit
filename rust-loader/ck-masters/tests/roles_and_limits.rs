@@ -389,3 +389,84 @@ fn regular_light_and_per_plugin_master_limit_boundaries() {
         MasterErrorKind::MasterListLimitExceeded { limit: 1, .. }
     ));
 }
+
+#[test]
+fn large_rejected_mast_list_reports_full_nested_dependency_path() {
+    let oversized_count: usize = 5_000;
+    let fake_masters: Vec<String> = (0..oversized_count)
+        .map(|i| format!("Unresolved_{:04}.esm", i))
+        .collect();
+    let fake_refs: Vec<&str> = fake_masters.iter().map(String::as_str).collect();
+
+    let catalog = PluginCatalog::build(
+        vec![
+            esm_candidate("Overloaded.esm", &fake_refs),
+            esm_candidate("Mid.esm", &["Overloaded.esm"]),
+            esp_candidate("Root.esp", &["Mid.esm"]),
+        ],
+        NamePolicyVersion::AsciiCaseInsensitiveV1,
+    )
+    .unwrap();
+
+    let err = resolve_standalone(
+        &catalog,
+        &PluginSelection::new(vec![SelectionEntry::active("Root.esp")]),
+        &MasterPolicy::fallout4_default(),
+    )
+    .unwrap_err();
+
+    assert!(matches!(
+        err.kind,
+        MasterErrorKind::MasterListLimitExceeded {
+            ref plugin,
+            master_count,
+            limit,
+        } if plugin.raw_name() == "Overloaded.esm"
+            && master_count == oversized_count
+            && limit == DEFAULT_MAX_MASTERS_PER_PLUGIN
+    ));
+    let path: Vec<&str> = err.dependency_path.iter().map(|k| k.raw_name()).collect();
+    assert_eq!(path, vec!["Root.esp", "Mid.esm", "Overloaded.esm"]);
+}
+
+#[test]
+fn duplicate_master_detected_above_inline_scan_threshold() {
+    let base_count: usize = 24;
+    let mut candidates = Vec::with_capacity(base_count + 2);
+    let mut master_names: Vec<String> = Vec::with_capacity(base_count);
+    for i in 0..base_count {
+        let name = format!("Wide_{:03}.esm", i);
+        candidates.push(esm_candidate(&name, &[]));
+        master_names.push(name);
+    }
+
+    let mut wide_mast_list: Vec<String> = master_names[..20].to_vec();
+    wide_mast_list.push("wide_003.ESM".to_owned());
+    wide_mast_list.extend_from_slice(&master_names[20..]);
+    let wide_refs: Vec<&str> = wide_mast_list.iter().map(String::as_str).collect();
+
+    candidates.push(esm_candidate("WideMid.esm", &wide_refs));
+    candidates.push(esp_candidate("Root.esp", &["WideMid.esm"]));
+
+    let catalog =
+        PluginCatalog::build(candidates, NamePolicyVersion::AsciiCaseInsensitiveV1).unwrap();
+
+    let err = resolve_standalone(
+        &catalog,
+        &PluginSelection::new(vec![SelectionEntry::active("Root.esp")]),
+        &MasterPolicy::fallout4_default(),
+    )
+    .unwrap_err();
+
+    assert!(matches!(
+        err.kind,
+        MasterErrorKind::DuplicateMaster {
+            ref plugin,
+            ref master,
+            first_mast_index: 3,
+            duplicate_mast_index: 20,
+        } if plugin.raw_name() == "WideMid.esm" && master.raw_name() == "Wide_003.esm"
+    ));
+    let path: Vec<&str> = err.dependency_path.iter().map(|k| k.raw_name()).collect();
+    assert_eq!(path, vec!["Root.esp", "WideMid.esm"]);
+}

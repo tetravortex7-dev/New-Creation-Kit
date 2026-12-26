@@ -134,6 +134,19 @@ impl<'a> DfsContext<'a> {
         let plugin = self.catalog.get(cat_id);
         let master_count = plugin.metadata.masters.len();
 
+        if master_count > self.policy.slot_limits.max_masters_per_plugin {
+            let mut path = frames_to_keys(self.catalog, &self.nodes, &self.frames);
+            path.push(plugin.key.clone());
+            return Err(MasterError::with_path(
+                MasterErrorKind::MasterListLimitExceeded {
+                    plugin: plugin.key.clone(),
+                    master_count,
+                    limit: self.policy.slot_limits.max_masters_per_plugin,
+                },
+                path,
+            ));
+        }
+
         self.visit_state[node_idx] = 1;
         let seen_masters = if master_count > INLINE_DUP_SCAN_THRESHOLD {
             Some(BTreeMap::new())
@@ -146,18 +159,6 @@ impl<'a> DfsContext<'a> {
             seen_masters,
             resolved_edges: Vec::with_capacity(master_count),
         });
-
-        if master_count > self.policy.slot_limits.max_masters_per_plugin {
-            let path = frames_to_keys(self.catalog, &self.nodes, &self.frames);
-            return Err(MasterError::with_path(
-                MasterErrorKind::MasterListLimitExceeded {
-                    plugin: plugin.key.clone(),
-                    master_count,
-                    limit: self.policy.slot_limits.max_masters_per_plugin,
-                },
-                path,
-            ));
-        }
 
         Ok(())
     }
