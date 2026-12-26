@@ -36,8 +36,8 @@ Controlling architecture specification: `ASTRA-FINAL-PLAN.md` (§3.2, §4.2, §8
    - `i == 0xFF` -> `UnresolvedStatus::DynamicOrTemporaryRange`.
    - `i == 0xFE` (when `i > M`) -> `UnresolvedStatus::ReservedLightRuntimePrefix`.
    - `i > M` -> `UnresolvedStatus::MasterIndexOutOfRange` (never silently mapped to `self`).
-   - `i < M` -> targets `plugin.masters[i]` with `FormProvenance::unverified_master_target` (never infers injection merely because target records were not scanned).
-   - `i == M` -> targets `self` with `FormProvenance::own_definition`.
+   - `i < M` -> targets `plugin.masters[i]` with `FormProvenance::unverified_target` (`defining_plugin: None`, `ProvenanceKind::TargetPresenceUnverified`; never infers injection merely because target records were not scanned).
+   - `i == M` -> targets `self` (`NamespaceRelation::SelfPlugin`). `RawFormRole::RecordDefinition` yields `FormProvenance::own_definition` (`defining_plugin: Some(self)`, `ProvenanceKind::OwnDefinition`); `RawFormRole::FieldReference` yields `FormProvenance::unverified_target` (`defining_plugin: None`, `ProvenanceKind::TargetPresenceUnverified`) because a field reference does not establish target record existence.
 3. **Target-namespace width validation before masking**:
    - Regular target: 24-bit local ID (`0x0000_0000..=0x00FF_FFFF` default).
    - Candidate light target: 12-bit local ID (`0x000..=0xFFF` default); upper bits `0x00FF_F000` must be zero before masking, otherwise rejected with `KeyError::LocalIdExceedsNamespaceWidth`.
@@ -48,3 +48,9 @@ Controlling architecture specification: `ASTRA-FINAL-PLAN.md` (§3.2, §4.2, §8
    - Only `OrderProvenance::ValidatedSuppliedCkOrder` combined with an explicitly confirmed `RuntimeEncodingPolicy` permits `SessionFormKey <-> RuntimeFormId` conversion (`00..=FD` regular, `FE` + 12-bit slot + 12-bit local for light; `0x0000_0000` and `0xFFxxxxxx` rejected).
 5. **Namespace allocation capacity**:
    - `evaluate_namespace_capacity` counts free IDs strictly from the confirmed allocatable range minus own active, reserved, and (unless reuse is allowed) deleted own local IDs. Foreign overrides and groups never consume own slots, and `HEDR.num_records` is never subtracted from `0xFFF`.
+6. **Plan structural validation before allocation**:
+   - `KeySession::build` validates `KeyProfile`, checked sum of `plan.slot_counts`, exact match with actual regular/light plugin counts, profile slot limits, sequential `plan_index`, policy match, and per-plugin master count limits before allocating session containers.
+   - Per-plugin `MAST` tables are validated for sequential `mast_index`, topological precedence, matching `target_key`, and strict target uniqueness (`KeyError::DuplicateMasterInPlan`) so raw encode/decode mappings remain reversible.
+7. **Session generation uniqueness contract**:
+   - `KeySession::build` is pure and stateless and does not maintain a global generation counter.
+   - Callers MUST supply a strictly unique, monotonically increasing `SessionGeneration` (e.g., via `SessionGeneration::checked_next()`, failing closed on `KeyError::SessionGenerationExhausted`) for each distinct load session. Reusing the same `SessionGeneration` across two distinct `KeySession` instances violates this contract and prevents generation-mismatch rejection between those sessions.

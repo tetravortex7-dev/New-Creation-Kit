@@ -389,13 +389,17 @@ impl FormProvenance {
         }
     }
 
-    pub fn unverified_master_target(id_namespace: PluginKey, layer_plugin: PluginKey) -> Self {
+    pub fn unverified_target(id_namespace: PluginKey, layer_plugin: PluginKey) -> Self {
         Self {
             id_namespace,
             defining_plugin: None,
             layer_plugin,
             kind: ProvenanceKind::TargetPresenceUnverified,
         }
+    }
+
+    pub fn unverified_master_target(id_namespace: PluginKey, layer_plugin: PluginKey) -> Self {
+        Self::unverified_target(id_namespace, layer_plugin)
     }
 
     pub fn confirmed_override(id_namespace: PluginKey, layer_plugin: PluginKey) -> Self {

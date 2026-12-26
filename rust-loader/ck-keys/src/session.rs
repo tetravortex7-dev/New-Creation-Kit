@@ -60,16 +60,23 @@ impl KeySession {
         profile.validate()?;
 
         let plugin_count = plan.ordered_plugins.len();
-        if plan.slot_counts.total_count != plugin_count {
+        let declared_sum = plan
+            .slot_counts
+            .regular_count
+            .checked_add(plan.slot_counts.light_count)
+            .ok_or(KeyError::InvalidPlanStructure {
+                reason: "slot_counts regular_count + light_count overflow",
+            })?;
+        if plan.slot_counts.total_count != plugin_count || declared_sum != plugin_count {
             return Err(KeyError::InvalidPlanStructure {
-                reason: "slot_counts.total_count does not match ordered_plugins.len()",
+                reason: "slot_counts do not match ordered_plugins.len()",
             });
         }
 
-        let mut plugins = Vec::with_capacity(plugin_count);
-        let mut by_key = HashMap::with_capacity(plugin_count);
-        let mut regular_slots = Vec::with_capacity(plan.slot_counts.regular_count);
-        let mut light_slots = Vec::with_capacity(plan.slot_counts.light_count);
+        let max_regular_count = usize::from(profile.max_regular_slot) + 1;
+        let max_light_count = usize::from(profile.max_light_slot) + 1;
+        let mut actual_regular: usize = 0;
+        let mut actual_light: usize = 0;
 
         for (expected_idx, resolved) in plan.ordered_plugins.iter().enumerate() {
             if resolved.plan_index != expected_idx {
@@ -83,11 +90,6 @@ impl KeySession {
                     requested_policy: resolved.key.policy(),
                 });
             }
-            if by_key.contains_key(&resolved.key) {
-                return Err(KeyError::DuplicatePluginInPlan {
-                    plugin: resolved.key.clone(),
-                });
-            }
             if resolved.masters.len() > MAX_PERSISTENT_MASTER_COUNT {
                 return Err(KeyError::MasterTableExceedsRegularRange {
                     plugin: resolved.key.clone(),
@@ -95,28 +97,53 @@ impl KeySession {
                     max_allowed: MAX_PERSISTENT_MASTER_COUNT,
                 });
             }
+            match FormNamespaceClass::from(resolved.role.slot_class) {
+                FormNamespaceClass::Regular => actual_regular += 1,
+                FormNamespaceClass::Light => actual_light += 1,
+            }
+        }
+
+        if actual_regular != plan.slot_counts.regular_count
+            || actual_light != plan.slot_counts.light_count
+        {
+            return Err(KeyError::InvalidPlanStructure {
+                reason: "slot_counts regular/light totals do not match ordered_plugins",
+            });
+        }
+        if actual_regular > max_regular_count {
+            return Err(KeyError::RegularSlotLimitExceeded {
+                count: actual_regular,
+                max_slot: profile.max_regular_slot,
+            });
+        }
+        if actual_light > max_light_count {
+            return Err(KeyError::LightSlotLimitExceeded {
+                count: actual_light,
+                max_slot: profile.max_light_slot,
+            });
+        }
+
+        let mut plugins = Vec::with_capacity(plugin_count);
+        let mut by_key = HashMap::with_capacity(plugin_count);
+        let mut regular_slots = Vec::with_capacity(actual_regular);
+        let mut light_slots = Vec::with_capacity(actual_light);
+
+        for (expected_idx, resolved) in plan.ordered_plugins.iter().enumerate() {
+            if by_key.contains_key(&resolved.key) {
+                return Err(KeyError::DuplicatePluginInPlan {
+                    plugin: resolved.key.clone(),
+                });
+            }
 
             let class = FormNamespaceClass::from(resolved.role.slot_class);
             let slot_index = match class {
                 FormNamespaceClass::Regular => {
                     let next = regular_slots.len();
-                    if next > usize::from(profile.max_regular_slot) {
-                        return Err(KeyError::RegularSlotLimitExceeded {
-                            count: next + 1,
-                            max_slot: profile.max_regular_slot,
-                        });
-                    }
                     regular_slots.push(expected_idx);
                     next as u16
                 }
                 FormNamespaceClass::Light => {
                     let next = light_slots.len();
-                    if next > usize::from(profile.max_light_slot) {
-                        return Err(KeyError::LightSlotLimitExceeded {
-                            count: next + 1,
-                            max_slot: profile.max_light_slot,
-                        });
-                    }
                     light_slots.push(expected_idx);
                     next as u16
                 }
@@ -132,18 +159,11 @@ impl KeySession {
                 slot: SessionPluginSlot::new(generation, class, slot_index),
                 hedr: resolved.hedr,
                 mast_version,
-                master_plan_indices: Vec::with_capacity(resolved.masters.len()),
+                master_plan_indices: Vec::new(),
             });
         }
 
-        if regular_slots.len() != plan.slot_counts.regular_count
-            || light_slots.len() != plan.slot_counts.light_count
-        {
-            return Err(KeyError::InvalidPlanStructure {
-                reason: "slot_counts regular/light totals do not match ordered_plugins",
-            });
-        }
-
+        let mut seen_master: Vec<Option<(usize, usize)>> = vec![None; plugin_count];
         for (plan_idx, resolved) in plan.ordered_plugins.iter().enumerate() {
             let mut master_indices = Vec::with_capacity(resolved.masters.len());
             for (expected_mast_idx, mref) in resolved.masters.iter().enumerate() {
@@ -163,6 +183,18 @@ impl KeySession {
                         reason: "master target_plan_index does not match target_key",
                     });
                 }
+                if let Some((seen_plan_idx, first_mast_index)) = seen_master[mref.target_plan_index]
+                {
+                    if seen_plan_idx == plan_idx {
+                        return Err(KeyError::DuplicateMasterInPlan {
+                            plugin: plugins[plan_idx].key.clone(),
+                            master: target_plugin.key.clone(),
+                            first_mast_index,
+                            duplicate_mast_index: expected_mast_idx,
+                        });
+                    }
+                }
+                seen_master[mref.target_plan_index] = Some((plan_idx, expected_mast_idx));
                 master_indices.push(mref.target_plan_index);
             }
             plugins[plan_idx].master_plan_indices = master_indices;
@@ -640,14 +672,17 @@ impl KeySession {
             LocalValidationOutcome::Valid => {
                 let local = LocalFormNumber::from_validated_unchecked(raw_local);
                 let stable_key = StableFormKey::new(target.key.clone(), local);
-                let provenance = match relation {
-                    NamespaceRelation::SelfPlugin => {
+                let provenance = match (raw_id.context().role, relation) {
+                    (RawFormRole::RecordDefinition, NamespaceRelation::SelfPlugin) => {
                         FormProvenance::own_definition(source.key.clone())
                     }
-                    NamespaceRelation::Master { .. } => FormProvenance::unverified_master_target(
-                        target.key.clone(),
-                        source.key.clone(),
-                    ),
+                    (RawFormRole::FieldReference, NamespaceRelation::SelfPlugin) => {
+                        FormProvenance::unverified_target(source.key.clone(), source.key.clone())
+                    }
+                    (_, NamespaceRelation::Master { .. }) => {
+                        FormProvenance::unverified_target(target.key.clone(), source.key.clone())
+                    }
+                    _ => FormProvenance::unverified_target(target.key.clone(), source.key.clone()),
                 };
                 Ok(RawResolution::Resolved(ResolvedFormRef {
                     raw: raw_id,

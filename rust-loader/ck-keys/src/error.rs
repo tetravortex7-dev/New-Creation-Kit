@@ -16,6 +16,12 @@ pub enum KeyError {
     DuplicatePluginInPlan {
         plugin: PluginKey,
     },
+    DuplicateMasterInPlan {
+        plugin: PluginKey,
+        master: PluginKey,
+        first_mast_index: usize,
+        duplicate_mast_index: usize,
+    },
     MasterTableExceedsRegularRange {
         plugin: PluginKey,
         master_count: usize,
@@ -112,6 +118,16 @@ impl fmt::Display for KeyError {
             Self::DuplicatePluginInPlan { plugin } => {
                 write!(f, "duplicate plugin {} in load order plan", plugin)
             }
+            Self::DuplicateMasterInPlan {
+                plugin,
+                master,
+                first_mast_index,
+                duplicate_mast_index,
+            } => write!(
+                f,
+                "duplicate master {} in plugin {} at MAST indices {} and {}",
+                master, plugin, first_mast_index, duplicate_mast_index
+            ),
             Self::MasterTableExceedsRegularRange {
                 plugin,
                 master_count,

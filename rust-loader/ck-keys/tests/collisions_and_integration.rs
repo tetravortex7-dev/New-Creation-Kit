@@ -3,10 +3,12 @@ mod common;
 use std::collections::HashMap;
 use std::hash::{BuildHasher, Hasher};
 
-use ck_format::{walk_plugin, Limits, SubrecordPolicy, WalkEvent, FILE_FLAG_ESL, FILE_FLAG_ESM};
+use ck_format::{
+    walk_plugin, FourCc, Limits, SubrecordPolicy, WalkEvent, FILE_FLAG_ESL, FILE_FLAG_ESM,
+};
 use ck_keys::{
-    KeyError, KeyProfile, KeySession, LocalFormNumber, RawFormContext, RuntimeFormId,
-    SessionGeneration, StableFormKey, UnresolvedStatus,
+    KeyError, KeyProfile, KeySession, LocalFormNumber, NamespaceRelation, ProvenanceKind,
+    RawFormContext, RuntimeFormId, SessionGeneration, StableFormKey, UnresolvedStatus,
 };
 use ck_masters::{
     extract_plugin_metadata_from_bytes, CatalogCandidate, MasterPolicy, NamePolicyVersion,
@@ -14,8 +16,8 @@ use ck_masters::{
 };
 
 use common::{
-    build_session, build_standalone_plan, build_supplied_plan, esm, esp, hedr_v10, make_exact_key,
-    make_key,
+    build_session, build_standalone_plan, build_supplied_plan, esl, esm, esp, hedr_v10,
+    make_exact_key, make_key,
 };
 
 #[derive(Default)]
@@ -377,5 +379,217 @@ fn end_to_end_bytes_format_masters_keys_integration() {
             raw_index: 2,
             master_count: 1,
         })
+    );
+}
+
+#[test]
+fn mutated_slot_counts_overflow_mismatch_and_boundary_rejected_before_allocation() {
+    let policy = MasterPolicy::fallout4_default();
+    let profile = KeyProfile::fallout4_candidate_conservative();
+    let plan = build_standalone_plan(
+        vec![esm("Base.esm", &[], 1), esp("Mod.esp", &["Base.esm"], 2)],
+        &["Mod.esp"],
+        &policy,
+    );
+
+    let mut overflow_sum = plan.clone();
+    overflow_sum.slot_counts.regular_count = usize::MAX;
+    overflow_sum.slot_counts.light_count = 1;
+    assert!(matches!(
+        KeySession::build(&overflow_sum, SessionGeneration::new(1), profile),
+        Err(KeyError::InvalidPlanStructure { .. })
+    ));
+
+    let mut huge_regular = plan.clone();
+    huge_regular.slot_counts.regular_count = usize::MAX;
+    huge_regular.slot_counts.light_count = 0;
+    assert!(matches!(
+        KeySession::build(&huge_regular, SessionGeneration::new(2), profile),
+        Err(KeyError::InvalidPlanStructure { .. })
+    ));
+
+    let mut huge_light = plan.clone();
+    huge_light.slot_counts.regular_count = 0;
+    huge_light.slot_counts.light_count = usize::MAX;
+    assert!(matches!(
+        KeySession::build(&huge_light, SessionGeneration::new(3), profile),
+        Err(KeyError::InvalidPlanStructure { .. })
+    ));
+
+    let mut wrong_split = plan.clone();
+    wrong_split.slot_counts.regular_count = 1;
+    wrong_split.slot_counts.light_count = 1;
+    wrong_split.slot_counts.total_count = 2;
+    assert!(matches!(
+        KeySession::build(&wrong_split, SessionGeneration::new(4), profile),
+        Err(KeyError::InvalidPlanStructure { .. })
+    ));
+
+    let one_reg_plan = build_standalone_plan(vec![esm("Base.esm", &[], 1)], &["Base.esm"], &policy);
+    let max_zero_reg = profile.with_max_regular_slot(0);
+    assert_eq!(
+        KeySession::build(&one_reg_plan, SessionGeneration::new(5), max_zero_reg)
+            .expect("single regular slot 0 passes")
+            .regular_slot_count(),
+        1
+    );
+    assert_eq!(
+        KeySession::build(&plan, SessionGeneration::new(6), max_zero_reg).unwrap_err(),
+        KeyError::RegularSlotLimitExceeded {
+            count: 2,
+            max_slot: 0,
+        }
+    );
+
+    let two_light_plan = build_standalone_plan(
+        vec![esl("L0.esl", &[], 1), esl("L1.esl", &[], 2)],
+        &["L0.esl", "L1.esl"],
+        &policy,
+    );
+    let one_light_plan = build_standalone_plan(vec![esl("L0.esl", &[], 1)], &["L0.esl"], &policy);
+    let max_zero_light = profile.with_max_light_slot(0);
+    assert_eq!(
+        KeySession::build(&one_light_plan, SessionGeneration::new(7), max_zero_light)
+            .expect("single light slot 0 passes")
+            .light_slot_count(),
+        1
+    );
+    assert_eq!(
+        KeySession::build(&two_light_plan, SessionGeneration::new(8), max_zero_light).unwrap_err(),
+        KeyError::LightSlotLimitExceeded {
+            count: 2,
+            max_slot: 0,
+        }
+    );
+}
+
+#[test]
+fn duplicate_master_target_in_mutated_plan_rejected_for_reversibility() {
+    let policy = MasterPolicy::fallout4_default();
+    let profile = KeyProfile::fallout4_candidate_conservative();
+    let plan = build_standalone_plan(
+        vec![
+            esm("Base.esm", &[], 1),
+            esm("Dlc.esm", &["Base.esm"], 2),
+            esp("Mod.esp", &["Base.esm", "Dlc.esm"], 3),
+        ],
+        &["Mod.esp"],
+        &policy,
+    );
+
+    let mut adjacent_dup = plan.clone();
+    let mut dup_mref = adjacent_dup.ordered_plugins[2].masters[0].clone();
+    dup_mref.mast_index = 1;
+    adjacent_dup.ordered_plugins[2].masters[1] = dup_mref;
+    assert_eq!(
+        KeySession::build(&adjacent_dup, SessionGeneration::new(1), profile).unwrap_err(),
+        KeyError::DuplicateMasterInPlan {
+            plugin: make_key("Mod.esp"),
+            master: make_key("Base.esm"),
+            first_mast_index: 0,
+            duplicate_mast_index: 1,
+        }
+    );
+
+    let mut non_adjacent_dup = plan.clone();
+    let mut trailing_dup = non_adjacent_dup.ordered_plugins[2].masters[0].clone();
+    trailing_dup.mast_index = 2;
+    non_adjacent_dup.ordered_plugins[2]
+        .masters
+        .push(trailing_dup);
+    assert_eq!(
+        KeySession::build(&non_adjacent_dup, SessionGeneration::new(2), profile).unwrap_err(),
+        KeyError::DuplicateMasterInPlan {
+            plugin: make_key("Mod.esp"),
+            master: make_key("Base.esm"),
+            first_mast_index: 0,
+            duplicate_mast_index: 2,
+        }
+    );
+
+    let valid_session = build_session(&plan, 3, profile);
+    let mod_key = make_key("Mod.esp");
+    let ctx = RawFormContext::field_reference(
+        Some(FourCc(*b"WEAP")),
+        Some(FourCc(*b"KYWD")),
+        Some(1),
+        Some(32),
+    );
+    for (raw, expected_ns) in [
+        (0x0000_0801, make_key("Base.esm")),
+        (0x0100_0802, make_key("Dlc.esm")),
+        (0x0200_0803, mod_key.clone()),
+    ] {
+        let resolved = valid_session
+            .plugin_resolver(&mod_key)
+            .expect("resolver")
+            .resolve_u32(raw, ctx)
+            .expect("resolve");
+        let stable = resolved.stable_key().expect("stable");
+        assert_eq!(stable.namespace(), &expected_ns);
+        let reencoded = valid_session
+            .encode_raw(&mod_key, stable, ctx)
+            .expect("reencode");
+        assert_eq!(reencoded.raw(), raw);
+    }
+}
+
+#[test]
+fn self_namespace_field_reference_does_not_assert_own_definition() {
+    let policy = MasterPolicy::fallout4_default();
+    let plan = build_standalone_plan(
+        vec![esm("Base.esm", &[], 1), esp("Mod.esp", &["Base.esm"], 2)],
+        &["Mod.esp"],
+        &policy,
+    );
+    let session = build_session(&plan, 1, KeyProfile::fallout4_candidate_conservative());
+    let mod_key = make_key("Mod.esp");
+    let resolver = session.plugin_resolver(&mod_key).expect("resolver");
+
+    let self_ref_ctx = RawFormContext::field_reference(
+        Some(FourCc(*b"WEAP")),
+        Some(FourCc(*b"CNAM")),
+        Some(4),
+        Some(96),
+    );
+    let self_ref = resolver
+        .resolve_u32(0x0100_9999, self_ref_ctx)
+        .expect("self field reference");
+    let resolved_ref = self_ref.as_resolved().expect("resolved");
+    assert_eq!(resolved_ref.stable_key.namespace(), &mod_key);
+    assert_eq!(resolved_ref.stable_key.local().raw(), 0x0000_9999);
+    assert_eq!(resolved_ref.relation, NamespaceRelation::SelfPlugin);
+    assert_eq!(resolved_ref.provenance.id_namespace, mod_key);
+    assert_eq!(resolved_ref.provenance.layer_plugin, mod_key);
+    assert_eq!(resolved_ref.provenance.defining_plugin, None);
+    assert_eq!(
+        resolved_ref.provenance.kind,
+        ProvenanceKind::TargetPresenceUnverified
+    );
+
+    let self_def_ctx = RawFormContext::record_definition(Some(FourCc(*b"WEAP")), Some(5));
+    let self_def = resolver
+        .resolve_u32(0x0100_9999, self_def_ctx)
+        .expect("self record definition");
+    let resolved_def = self_def.as_resolved().expect("resolved def");
+    assert_eq!(resolved_def.relation, NamespaceRelation::SelfPlugin);
+    assert_eq!(
+        resolved_def.provenance.defining_plugin,
+        Some(mod_key.clone())
+    );
+    assert_eq!(resolved_def.provenance.kind, ProvenanceKind::OwnDefinition);
+
+    let master_ref = resolver
+        .resolve_u32(0x0000_0801, self_ref_ctx)
+        .expect("master field reference");
+    let resolved_master = master_ref.as_resolved().expect("resolved master");
+    assert_eq!(
+        resolved_master.relation,
+        NamespaceRelation::Master { mast_index: 0 }
+    );
+    assert_eq!(resolved_master.provenance.defining_plugin, None);
+    assert_eq!(
+        resolved_master.provenance.kind,
+        ProvenanceKind::TargetPresenceUnverified
     );
 }
