@@ -1,0 +1,450 @@
+mod common;
+
+use std::io::Read;
+
+use ck_decode::{
+    walk_and_decode_source, walk_and_decode_source_for_publication, DecodeErrorCategory,
+    DecodeErrorKind, DecodeLimits, DecodedPayloadKind, DecodedSubrecordLayout, OriginalPayload,
+    RecordDecoder, VerifiedRecordEnvelope,
+};
+use ck_format::{Limits, SubrecordPolicy};
+use ck_io::{
+    ByteSource, FileSource, MemorySource, ReadWindow, SourceGeneration, WindowBudget,
+    WindowBudgetTracker,
+};
+use common::{
+    extract_records, make_compressed_record, make_compressed_record_with_stream, make_record,
+    make_sample_subrecord_body, make_subrecord, wrap_records_in_plugin, ControlledSource,
+    TempFileGuard,
+};
+use flate2::read::ZlibDecoder as OracleZlibDecoder;
+use flate2::Compression;
+
+fn oracle_inflate(stream: &[u8]) -> Vec<u8> {
+    let mut dec = OracleZlibDecoder::new(stream);
+    let mut out = Vec::new();
+    dec.read_to_end(&mut out).unwrap();
+    out
+}
+
+#[test]
+fn raw_rfc1950_byte_oracle_empty_stored_and_fixed_huffman() {
+    let empty_zlib: [u8; 8] = [0x78, 0x9C, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01];
+    let hello_stored: [u8; 16] = [
+        0x78, 0x01, 0x01, 0x05, 0x00, 0xFA, 0xFF, b'h', b'e', b'l', b'l', b'o', 0x06, 0x2C, 0x02,
+        0x15,
+    ];
+    let hello_fixed: [u8; 13] = [
+        0x78, 0x9C, 0xCB, 0x48, 0xCD, 0xC9, 0xC9, 0x07, 0x00, 0x06, 0x2C, 0x02, 0x15,
+    ];
+
+    assert_eq!(oracle_inflate(&empty_zlib), b"");
+    assert_eq!(oracle_inflate(&hello_stored), b"hello");
+    assert_eq!(oracle_inflate(&hello_fixed), b"hello");
+
+    let r0 = make_compressed_record_with_stream(b"MISC", 0x1001, 0, &empty_zlib);
+    let r1 = make_compressed_record_with_stream(b"MISC", 0x1002, 5, &hello_stored);
+    let r2 = make_compressed_record_with_stream(b"MISC", 0x1003, 5, &hello_fixed);
+    let plugin = wrap_records_in_plugin(&[r0.clone(), r1.clone(), r2.clone()]);
+    let records = extract_records(&plugin);
+    let mem = MemorySource::from_vec(plugin.clone(), SourceGeneration::new(1));
+
+    let mut decoder = RecordDecoder::new(DecodeLimits::load_lab_default()).unwrap();
+
+    let v0 = decoder
+        .decode_from_slice(mem.identity(), mem.as_slice(), &records[1], None)
+        .unwrap();
+    assert_eq!(v0.body(), b"");
+    assert_eq!(v0.kind(), DecodedPayloadKind::Decompressed);
+    assert_eq!(v0.stats().consumed_stream_bytes, empty_zlib.len() as u64);
+    assert_eq!(v0.stats().produced_body_bytes, 0);
+    assert_eq!(v0.stats().decoder_output_capacity, 0);
+    assert_eq!(
+        v0.reconstruct_original_from_slice(mem.identity(), mem.as_slice(), 1024)
+            .unwrap(),
+        r0
+    );
+    assert_eq!(decoder.output_capacity(), 0);
+
+    let v1 = decoder
+        .decode_from_slice(mem.identity(), mem.as_slice(), &records[2], None)
+        .unwrap();
+    assert_eq!(v1.body(), b"hello");
+    assert_eq!(v1.stats().consumed_stream_bytes, hello_stored.len() as u64);
+    assert_eq!(
+        v1.original().borrowed_compressed_stream(),
+        Some(&hello_stored[..])
+    );
+    assert_eq!(
+        v1.reconstruct_original_from_slice(mem.identity(), mem.as_slice(), 1024)
+            .unwrap(),
+        r1
+    );
+
+    let v2 = decoder
+        .decode_from_slice(mem.identity(), mem.as_slice(), &records[3], None)
+        .unwrap();
+    assert_eq!(v2.body(), b"hello");
+    assert_eq!(v2.stats().consumed_stream_bytes, hello_fixed.len() as u64);
+    assert_eq!(
+        v2.original().borrowed_compressed_stream(),
+        Some(&hello_fixed[..])
+    );
+    assert_eq!(
+        v2.reconstruct_original_from_slice(mem.identity(), mem.as_slice(), 1024)
+            .unwrap(),
+        r2
+    );
+}
+
+#[test]
+fn uncompressed_zero_copy_borrow_slice_and_window_proof() {
+    let body_nonempty = make_sample_subrecord_body("ZeroCopyRec", 128);
+    let r_empty = make_record(b"MISC", 0, 0x2001, 1, 2, 131, 0, &[]);
+    let r_full = make_record(b"MISC", 0, 0x2002, 3, 4, 131, 9, &body_nonempty);
+    let plugin = wrap_records_in_plugin(&[r_empty.clone(), r_full.clone()]);
+    let records = extract_records(&plugin);
+    let mem = MemorySource::from_vec(plugin.clone(), SourceGeneration::new(2));
+
+    let mut decoder = RecordDecoder::new(DecodeLimits::strict_subrecords()).unwrap();
+
+    let v_empty = decoder
+        .decode_from_slice(mem.identity(), mem.as_slice(), &records[1], None)
+        .unwrap();
+    assert_eq!(v_empty.body(), b"");
+    assert!(v_empty.is_zero_copy());
+    assert_eq!(
+        v_empty.subrecord_layout(),
+        DecodedSubrecordLayout::Subrecords { count: 0 }
+    );
+    assert_eq!(v_empty.stats().decoder_output_capacity, 0);
+    assert_eq!(
+        v_empty
+            .reconstruct_original_from_slice(mem.identity(), mem.as_slice(), 1024)
+            .unwrap(),
+        r_empty
+    );
+    assert_eq!(decoder.output_capacity(), 0);
+
+    let expected_slice_ptr =
+        unsafe_free_ptr_at(mem.as_slice(), records[2].payload_span.offset as usize);
+    let v_slice = decoder
+        .decode_from_slice(mem.identity(), mem.as_slice(), &records[2], None)
+        .unwrap();
+    assert!(v_slice.is_zero_copy());
+    assert_eq!(v_slice.body(), body_nonempty.as_slice());
+    assert_eq!(v_slice.body().as_ptr(), expected_slice_ptr);
+    assert_eq!(
+        v_slice.subrecord_base_offset(),
+        records[2].payload_span.offset
+    );
+    assert_eq!(
+        v_slice.subrecord_layout(),
+        DecodedSubrecordLayout::Subrecords { count: 2 }
+    );
+    assert_eq!(v_slice.stats().decoder_output_capacity, 0);
+    assert_eq!(
+        v_slice
+            .reconstruct_original_from_slice(mem.identity(), mem.as_slice(), 4096)
+            .unwrap(),
+        r_full
+    );
+    assert_eq!(decoder.output_capacity(), 0);
+
+    let env = VerifiedRecordEnvelope::bind(mem.identity(), &records[2]).unwrap();
+    let mut window = ReadWindow::new(4096, &WindowBudget::default_autonomous()).unwrap();
+    let v_win = decoder
+        .decode_from_source(&mem, &mut window, &env, None)
+        .unwrap();
+    assert!(v_win.is_zero_copy());
+    assert_eq!(v_win.body(), body_nonempty.as_slice());
+    assert_eq!(v_win.stats().decoder_output_capacity, 0);
+    let win_body_ptr = v_win.body().as_ptr();
+    assert_eq!(
+        v_win
+            .reconstruct_original_from_source(&mem, None, 4096)
+            .unwrap(),
+        r_full
+    );
+    let win_start_ptr = window.as_slice().as_ptr();
+    assert_eq!(win_body_ptr, win_start_ptr);
+    assert_eq!(decoder.output_capacity(), 0);
+}
+
+fn unsafe_free_ptr_at(slice: &[u8], idx: usize) -> *const u8 {
+    slice[idx..].as_ptr()
+}
+
+#[test]
+fn compressed_levels_cross_oracle_and_exact_original_reconstruction() {
+    let mut big_body = make_sample_subrecord_body("MultiLevelRec", 4096);
+    let extended_payload = vec![0x5Au8; 70_000];
+    big_body.extend_from_slice(&make_subrecord(b"BIGN", &extended_payload));
+
+    let r_none = make_compressed_record(b"LCTN", 0x3001, &big_body, Compression::none());
+    let r_fast = make_compressed_record(b"LCTN", 0x3002, &big_body, Compression::fast());
+    let r_default = make_compressed_record(b"LCTN", 0x3003, &big_body, Compression::default());
+    let r_best = make_compressed_record(b"LCTN", 0x3004, &big_body, Compression::best());
+
+    assert_ne!(r_none, r_best);
+
+    let original_records = [r_none, r_fast, r_default, r_best];
+    let plugin = wrap_records_in_plugin(&original_records);
+    let parsed = extract_records(&plugin);
+    let mem = MemorySource::from_vec(plugin.clone(), SourceGeneration::new(3));
+
+    let mut decoder = RecordDecoder::new(DecodeLimits::strict_subrecords()).unwrap();
+    for (idx, expected_raw_rec) in original_records.iter().enumerate() {
+        let rec_ev = &parsed[idx + 1];
+        let view = decoder
+            .decode_from_slice(mem.identity(), mem.as_slice(), rec_ev, None)
+            .unwrap();
+        assert_eq!(view.kind(), DecodedPayloadKind::Decompressed);
+        assert_eq!(view.body(), big_body.as_slice());
+        assert_eq!(view.subrecord_base_offset(), 0);
+        assert_eq!(
+            view.subrecord_layout(),
+            DecodedSubrecordLayout::Subrecords { count: 3 }
+        );
+
+        let subs: Vec<_> = view.subrecords().map(|r| r.unwrap()).collect();
+        assert_eq!(subs.len(), 3);
+        assert_eq!(subs[0].tag.0, *b"EDID");
+        assert_eq!(subs[1].tag.0, *b"DATA");
+        assert_eq!(subs[2].tag.0, *b"BIGN");
+        assert_eq!(subs[2].data_span.len, 70_000);
+
+        let stream_bytes = view.original().borrowed_compressed_stream().unwrap();
+        assert_eq!(oracle_inflate(stream_bytes), big_body);
+
+        let reconstructed = view
+            .reconstruct_original_from_slice(mem.identity(), mem.as_slice(), 256 * 1024)
+            .unwrap();
+        assert_eq!(&reconstructed, expected_raw_rec);
+    }
+}
+
+#[test]
+fn chunked_tiny_windows_and_small_chunks_match_slice_decode_byte_for_byte() {
+    let mut body = Vec::new();
+    for i in 0..48_000usize {
+        let pattern = if i % 256 < 128 {
+            (i % 19) as u8
+        } else {
+            ((i * 131 + 7) & 0xFF) as u8
+        };
+        body.push(pattern);
+    }
+    let sub_body = make_subrecord(b"DATA", &body);
+    let r_uncomp = make_record(b"STAT", 0, 0x4001, 10, 20, 131, 0, &sub_body);
+    let r_comp = make_compressed_record(b"STAT", 0x4002, &sub_body, Compression::default());
+    let plugin = wrap_records_in_plugin(&[r_uncomp.clone(), r_comp.clone()]);
+    let parsed = extract_records(&plugin);
+
+    for &(win_cap, chunk_bytes, short_read) in &[
+        (1u64, 1usize, 1usize),
+        (2, 2, 1),
+        (7, 3, 2),
+        (23, 17, 5),
+        (24, 24, 7),
+        (25, 64, 13),
+        (512, 256, 37),
+    ] {
+        let source = ControlledSource::new_strong(plugin.clone(), 10 + win_cap, short_read);
+        let env_uncomp = VerifiedRecordEnvelope::bind(source.identity(), &parsed[1]).unwrap();
+        let env_comp = VerifiedRecordEnvelope::bind(source.identity(), &parsed[2]).unwrap();
+
+        let limits = DecodeLimits {
+            stream_chunk_bytes: chunk_bytes,
+            subrecord_policy: SubrecordPolicy::Strict,
+            ..DecodeLimits::load_lab_default()
+        };
+        let mut decoder = RecordDecoder::new(limits).unwrap();
+        let mut window = ReadWindow::new(win_cap, &WindowBudget::default_autonomous()).unwrap();
+
+        let v_u = decoder
+            .decode_from_source(&source, &mut window, &env_uncomp, None)
+            .unwrap();
+        assert_eq!(v_u.body(), sub_body.as_slice());
+        assert_eq!(v_u.kind(), DecodedPayloadKind::UncompressedBuffered);
+        assert_eq!(
+            v_u.reconstruct_original_from_source(&source, None, 256 * 1024)
+                .unwrap(),
+            r_uncomp
+        );
+
+        let v_c = decoder
+            .decode_from_source(&source, &mut window, &env_comp, None)
+            .unwrap();
+        assert_eq!(v_c.body(), sub_body.as_slice());
+        assert_eq!(v_c.kind(), DecodedPayloadKind::Decompressed);
+        assert!(matches!(
+            v_c.original(),
+            OriginalPayload::Compressed {
+                raw_payload: None,
+                ..
+            }
+        ));
+        assert_eq!(
+            v_c.reconstruct_original_from_source(&source, None, 256 * 1024)
+                .unwrap(),
+            r_comp
+        );
+    }
+}
+
+#[test]
+fn walk_and_decode_matches_across_memory_and_autonomous_file_source() {
+    let b1 = make_sample_subrecord_body("Alpha", 64);
+    let b2 = make_sample_subrecord_body("BetaCompressed", 2048);
+    let b3 = make_sample_subrecord_body("GammaOpaque", 33);
+    let r1 = make_record(b"MISC", 0, 0x5001, 1, 1, 131, 0, &b1);
+    let r2 = make_compressed_record(b"LCTN", 0x5002, &b2, Compression::best());
+    let r3 = make_record(b"MISC", 0, 0x5003, 2, 2, 131, 0, &b3);
+    let plugin = wrap_records_in_plugin(&[r1.clone(), r2.clone(), r3.clone()]);
+
+    let mem = MemorySource::from_vec(plugin.clone(), SourceGeneration::new(20));
+    let guard = TempFileGuard::write("walk_decode", &plugin);
+    let mut file_src = FileSource::open_autonomous(&guard.path, SourceGeneration::new(21)).unwrap();
+
+    let mut mem_bodies = Vec::new();
+    let mut mem_reconstructed = Vec::new();
+    let mut dec_mem = RecordDecoder::new(DecodeLimits::strict_subrecords()).unwrap();
+    let mut win_mem = ReadWindow::new(4096, &WindowBudget::default_autonomous()).unwrap();
+    let sum_mem = walk_and_decode_source_for_publication(
+        &mem,
+        &mut win_mem,
+        &mut dec_mem,
+        Limits::load_lab_default(),
+        SubrecordPolicy::Strict,
+        None,
+        |view| {
+            mem_bodies.push((
+                view.record_seq(),
+                view.is_compressed(),
+                view.body().to_vec(),
+            ));
+            mem_reconstructed.push(view.reconstruct_original_from_source(&mem, None, 65536)?);
+            Ok(())
+        },
+    )
+    .unwrap();
+
+    let mut file_bodies = Vec::new();
+    let mut file_reconstructed = Vec::new();
+    let mut dec_file = RecordDecoder::new(DecodeLimits::strict_subrecords()).unwrap();
+    let mut win_file = ReadWindow::new(512, &WindowBudget::default_autonomous()).unwrap();
+    let sum_file = walk_and_decode_source(
+        &file_src,
+        &mut win_file,
+        &mut dec_file,
+        Limits::load_lab_default(),
+        SubrecordPolicy::Strict,
+        None,
+        |view| {
+            file_bodies.push((
+                view.record_seq(),
+                view.is_compressed(),
+                view.body().to_vec(),
+            ));
+            file_reconstructed.push(view.reconstruct_original_from_source(&file_src, None, 65536)?);
+            Ok(())
+        },
+    )
+    .unwrap();
+
+    file_src.close();
+
+    assert_eq!(sum_mem.record_count, 4);
+    assert_eq!(sum_file.record_count, 4);
+    assert_eq!(mem_bodies, file_bodies);
+    assert_eq!(mem_reconstructed, file_reconstructed);
+    assert_eq!(mem_bodies[1].2, b1);
+    assert_eq!(mem_bodies[2].2, b2);
+    assert_eq!(mem_bodies[3].2, b3);
+    assert_eq!(mem_reconstructed[1], r1);
+    assert_eq!(mem_reconstructed[2], r2);
+    assert_eq!(mem_reconstructed[3], r3);
+}
+
+#[test]
+fn decoder_reuses_buffer_and_tracks_exact_budget_leases() {
+    let large_body = make_sample_subrecord_body("LargeLease", 16_384);
+    let small_body = make_sample_subrecord_body("SmallLease", 64);
+    let r_large = make_compressed_record(b"MISC", 0x6001, &large_body, Compression::fast());
+    let r_small = make_compressed_record(b"MISC", 0x6002, &small_body, Compression::fast());
+    let plugin = wrap_records_in_plugin(&[r_large, r_small]);
+    let parsed = extract_records(&plugin);
+    let mem = MemorySource::from_vec(plugin, SourceGeneration::new(30));
+
+    let tracker = WindowBudgetTracker::new(64 * 1024);
+    {
+        let mut decoder =
+            RecordDecoder::with_budget_tracker(DecodeLimits::strict_subrecords(), tracker.clone())
+                .unwrap();
+        assert_eq!(decoder.output_capacity(), 0);
+        assert_eq!(decoder.leased_bytes(), 0);
+
+        let v1 = decoder
+            .decode_from_slice(mem.identity(), mem.as_slice(), &parsed[1], None)
+            .unwrap();
+        assert_eq!(v1.body(), large_body.as_slice());
+        let cap_after_large = decoder.output_capacity();
+        assert!(cap_after_large >= large_body.len());
+        assert_eq!(decoder.leased_bytes(), cap_after_large as u64);
+        assert_eq!(tracker.in_use_bytes(), cap_after_large as u64);
+
+        let v2 = decoder
+            .decode_from_slice(mem.identity(), mem.as_slice(), &parsed[2], None)
+            .unwrap();
+        assert_eq!(v2.body(), small_body.as_slice());
+        assert_eq!(decoder.output_capacity(), cap_after_large);
+        assert_eq!(decoder.leased_bytes(), cap_after_large as u64);
+
+        decoder.release_output_buffer();
+        assert_eq!(decoder.output_capacity(), 0);
+        assert_eq!(decoder.leased_bytes(), 0);
+        assert_eq!(tracker.in_use_bytes(), 0);
+    }
+    assert_eq!(tracker.in_use_bytes(), 0);
+}
+
+#[test]
+fn subrecord_policy_distinguishes_opaque_from_zlib_error() {
+    let opaque_body = vec![0xDE, 0xAD, 0xBE, 0xEF, 0x01];
+    let r_opaque = make_compressed_record(b"MISC", 0x7001, &opaque_body, Compression::default());
+    let plugin = wrap_records_in_plugin(&[r_opaque]);
+    let parsed = extract_records(&plugin);
+    let mem = MemorySource::from_vec(plugin, SourceGeneration::new(40));
+
+    let mut dec_allow = RecordDecoder::new(DecodeLimits {
+        subrecord_policy: SubrecordPolicy::AllowOpaque,
+        ..DecodeLimits::load_lab_default()
+    })
+    .unwrap();
+    let v_allow = dec_allow
+        .decode_from_slice(mem.identity(), mem.as_slice(), &parsed[1], None)
+        .unwrap();
+    assert_eq!(v_allow.body(), opaque_body.as_slice());
+    assert_eq!(v_allow.subrecord_layout(), DecodedSubrecordLayout::Opaque);
+
+    let mut dec_deferred = RecordDecoder::new(DecodeLimits {
+        subrecord_policy: SubrecordPolicy::Deferred,
+        ..DecodeLimits::load_lab_default()
+    })
+    .unwrap();
+    let v_def = dec_deferred
+        .decode_from_slice(mem.identity(), mem.as_slice(), &parsed[1], None)
+        .unwrap();
+    assert_eq!(v_def.subrecord_layout(), DecodedSubrecordLayout::Unchecked);
+
+    let mut dec_strict = RecordDecoder::new(DecodeLimits::strict_subrecords()).unwrap();
+    let err = dec_strict
+        .decode_from_slice(mem.identity(), mem.as_slice(), &parsed[1], None)
+        .unwrap_err();
+    assert_eq!(err.category, DecodeErrorCategory::Malformed);
+    assert!(matches!(
+        err.kind,
+        DecodeErrorKind::SubrecordValidationFailed(_)
+    ));
+}
