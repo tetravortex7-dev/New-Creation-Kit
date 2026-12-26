@@ -485,8 +485,18 @@ fn concurrent_reads_writer_exclusion_cancellation_and_budget_race_semantics() {
     done.store(true, Ordering::Release);
     let writer_rejections = writer_thread.join().expect("writer thread clean");
     #[cfg(windows)]
-    assert!(writer_rejections > 0);
-    validate_for_publication(file.as_ref()).expect("still valid after concurrent reads");
+    {
+        assert!(writer_rejections > 0);
+        validate_for_publication(file.as_ref()).expect("still valid after concurrent reads");
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = writer_rejections;
+        assert!(matches!(
+            validate_for_publication(file.as_ref()),
+            Err(SourceError::ImmutabilityUnproven { .. })
+        ));
+    }
 
     let tracker = WindowBudgetTracker::new(256);
     let mut budget_threads = Vec::new();

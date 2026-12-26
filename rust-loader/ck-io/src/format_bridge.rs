@@ -33,7 +33,8 @@ where
     F: FnMut(&WalkEvent, u64, &[u8]) -> Result<(), SourceWalkError>,
 {
     let total_len = source.len();
-    if !window.same_source_binding(source.identity()) {
+    let strong_reuse = source.guarantee().is_strong_for_reuse();
+    if !strong_reuse || !window.same_source_binding(source.identity()) {
         window.reset();
     }
 
@@ -63,6 +64,10 @@ where
             }
             StepOutcome::Finished => break,
         }
+    }
+
+    if !strong_reuse {
+        window.reset();
     }
 
     let tes4 = tes4_out.ok_or_else(|| FormatError::malformed(ErrorKind::InvalidTes4Header, 0))?;

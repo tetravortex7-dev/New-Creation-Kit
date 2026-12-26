@@ -378,7 +378,26 @@ fn sliding_window_avoids_redundant_rereads_on_sequential_walk() {
     )
     .unwrap();
     assert_eq!(summary.input_bytes, plugin.len() as u64);
-    let stats = win.stats();
-    assert!(stats.bytes_fetched <= plugin.len() as u64);
-    assert!(stats.read_ops <= (plugin.len() as u64).div_ceil(win_cap) + 1);
+    #[cfg(windows)]
+    {
+        let stats = win.stats();
+        assert!(stats.bytes_fetched <= plugin.len() as u64);
+        assert!(stats.read_ops <= (plugin.len() as u64).div_ceil(win_cap) + 1);
+    }
+
+    let mem = MemorySource::from_vec(plugin.clone(), gen_counter.allocate().unwrap());
+    let mut mem_win = ReadWindow::new(win_cap, &WindowBudget::new(128, 128)).unwrap();
+    let mem_summary = walk_source(
+        &mem,
+        &mut mem_win,
+        Limits::load_lab_default(),
+        SubrecordPolicy::Deferred,
+        None,
+        |_, _, _| Ok(()),
+    )
+    .unwrap();
+    assert_eq!(mem_summary.input_bytes, plugin.len() as u64);
+    let mem_stats = mem_win.stats();
+    assert!(mem_stats.bytes_fetched <= plugin.len() as u64);
+    assert!(mem_stats.read_ops <= (plugin.len() as u64).div_ceil(win_cap) + 1);
 }
