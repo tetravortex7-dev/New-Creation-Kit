@@ -153,6 +153,7 @@ impl Reconstructor {
                             self.subrecords_emitted += 1;
                             continue;
                         }
+                        let mut emitted_master_data = false;
                         while master_cursor < tes4.masters.len() {
                             match tes4.masters[master_cursor].data {
                                 Some(d) if d.subrecord_index < sub.index => {
@@ -163,6 +164,7 @@ impl Reconstructor {
                                     self.advance(sub.data_span.len)?;
                                     self.subrecords_emitted += 1;
                                     master_cursor += 1;
+                                    emitted_master_data = true;
                                     break;
                                 }
                                 None => {
@@ -171,7 +173,7 @@ impl Reconstructor {
                                 _ => break,
                             }
                         }
-                        if self.cursor == sub.data_span.offset + sub.data_span.len {
+                        if emitted_master_data {
                             continue;
                         }
                     }

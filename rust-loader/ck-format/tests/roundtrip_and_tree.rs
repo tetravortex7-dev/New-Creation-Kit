@@ -703,3 +703,82 @@ fn disjoint_header_then_payload_windows_make_strict_monotonic_progress() {
     assert_eq!(got, expected);
     assert!(need_count >= 5);
 }
+
+#[test]
+fn tes4_zero_length_subrecords_counted_exactly_without_duplicate_bytes() {
+    let mut tes4_payload = Vec::new();
+    let mut hedr_bytes = Vec::new();
+    HedrFields {
+        version_bits: 1.0f32.to_bits(),
+        num_records: 1,
+        next_form_id: 0x801,
+    }
+    .write_to(&mut hedr_bytes);
+    append_subrecord(&mut tes4_payload, *b"HEDR", &hedr_bytes);
+    append_subrecord(&mut tes4_payload, *b"CNAM", &[]);
+    append_subrecord(&mut tes4_payload, *b"MAST", &[]);
+    append_subrecord(
+        &mut tes4_payload,
+        *b"DATA",
+        &0x1122_3344_5566_7788u64.to_le_bytes(),
+    );
+    append_subrecord(&mut tes4_payload, *b"MAST", b"Fallout4.esm\0");
+    append_subrecord(&mut tes4_payload, *b"SNAM", &[]);
+    append_subrecord(&mut tes4_payload, *b"MAST", b"XDI.esm\0");
+    append_subrecord(&mut tes4_payload, *b"DATA", &0u64.to_le_bytes());
+    append_subrecord(&mut tes4_payload, *b"TNAM", &[]);
+
+    let tes4 = make_record(
+        RecordHeader {
+            record_type: FOURCC_TES4,
+            data_size: 0,
+            flags: 0,
+            form_id: 0,
+            timestamp: 0,
+            version_control_info: 0,
+            internal_version: 131,
+            unknown: 0,
+        },
+        &tes4_payload,
+    );
+
+    let (recon_only, report_only) =
+        reconstruct_from_bytes(&tes4, Limits::default(), SubrecordPolicy::Strict).unwrap();
+    assert_eq!(recon_only, tes4);
+    assert_eq!(report_only.summary.tes4.subrecord_count, 9);
+    assert_eq!(report_only.subrecords_emitted, 9);
+    assert_eq!(report_only.summary.tes4.masters.len(), 3);
+    assert_eq!(
+        report_only.summary.tes4.masters[0].data.map(|d| d.value),
+        Some(0x1122_3344_5566_7788)
+    );
+    assert_eq!(report_only.summary.tes4.masters[1].data, None);
+    assert_eq!(
+        report_only.summary.tes4.masters[2].data.map(|d| d.value),
+        Some(0)
+    );
+
+    let mut rec_payload = Vec::new();
+    append_subrecord(&mut rec_payload, *b"EDID", &[]);
+    let extra_rec = make_record(
+        RecordHeader {
+            record_type: FourCc(*b"KYWD"),
+            data_size: 0,
+            flags: 0,
+            form_id: 0x800,
+            timestamp: 0,
+            version_control_info: 0,
+            internal_version: 131,
+            unknown: 0,
+        },
+        &rec_payload,
+    );
+    let mut file = tes4;
+    file.extend_from_slice(&extra_rec);
+
+    let (recon_full, report_full) =
+        reconstruct_from_bytes(&file, Limits::default(), SubrecordPolicy::Strict).unwrap();
+    assert_eq!(recon_full, file);
+    assert_eq!(report_full.records_emitted, 2);
+    assert_eq!(report_full.subrecords_emitted, 10);
+}

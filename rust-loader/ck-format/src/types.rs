@@ -70,13 +70,28 @@ impl ByteSpan {
     }
 
     pub fn slice<'a>(self, window_start: u64, window: &'a [u8]) -> Result<&'a [u8], FormatError> {
-        let rel_start = self
-            .offset
-            .checked_sub(window_start)
-            .ok_or_else(|| FormatError::malformed(ErrorKind::IndexOutOfRange, self.offset))?;
-        let rel_end = rel_start
-            .checked_add(self.len)
+        let span_end = self
+            .checked_end()
             .ok_or_else(|| FormatError::malformed(ErrorKind::OffsetOverflow, self.offset))?;
+        let window_len_u64 = u64::try_from(window.len())
+            .map_err(|_| FormatError::malformed(ErrorKind::OffsetOverflow, window_start))?;
+        let window_end = window_start
+            .checked_add(window_len_u64)
+            .ok_or_else(|| FormatError::malformed(ErrorKind::OffsetOverflow, window_start))?;
+        if self.offset < window_start || self.offset > window_end {
+            return Err(FormatError::malformed(
+                ErrorKind::IndexOutOfRange,
+                self.offset,
+            ));
+        }
+        if span_end > window_end {
+            return Err(
+                FormatError::malformed(ErrorKind::IndexOutOfRange, self.offset)
+                    .with_counts(self.len, window_end - self.offset),
+            );
+        }
+        let rel_start = self.offset - window_start;
+        let rel_end = span_end - window_start;
         let start_idx = usize::try_from(rel_start)
             .map_err(|_| FormatError::malformed(ErrorKind::IndexOutOfRange, self.offset))?;
         let end_idx = usize::try_from(rel_end)

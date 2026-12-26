@@ -557,3 +557,50 @@ fn quotas_are_distinct_limit_exceeded_errors() {
     )
     .is_ok());
 }
+
+#[test]
+fn byte_span_slice_rejects_overflowing_absolute_span_and_window_ends() {
+    let err_span_max = ByteSpan::new(u64::MAX, 1)
+        .slice(u64::MAX, &[0])
+        .unwrap_err();
+    assert_eq!(err_span_max.category, ErrorCategory::Malformed);
+    assert_eq!(err_span_max.kind, ErrorKind::OffsetOverflow);
+    assert_eq!(err_span_max.offset, u64::MAX);
+
+    let err_span_wrap = ByteSpan::new(u64::MAX - 1, 2)
+        .slice(u64::MAX - 1, &[1, 2])
+        .unwrap_err();
+    assert_eq!(err_span_wrap.kind, ErrorKind::OffsetOverflow);
+    assert_eq!(err_span_wrap.offset, u64::MAX - 1);
+
+    let err_win_max = ByteSpan::new(u64::MAX, 0)
+        .slice(u64::MAX, &[0])
+        .unwrap_err();
+    assert_eq!(err_win_max.kind, ErrorKind::OffsetOverflow);
+    assert_eq!(err_win_max.offset, u64::MAX);
+
+    let err_win_wrap = ByteSpan::new(u64::MAX - 2, 2)
+        .slice(u64::MAX - 2, &[1, 2, 3])
+        .unwrap_err();
+    assert_eq!(err_win_wrap.kind, ErrorKind::OffsetOverflow);
+    assert_eq!(err_win_wrap.offset, u64::MAX - 2);
+
+    assert_eq!(
+        ByteSpan::new(u64::MAX - 2, 2)
+            .slice(u64::MAX - 2, &[0xAA, 0xBB])
+            .unwrap(),
+        &[0xAA, 0xBB]
+    );
+    assert_eq!(
+        ByteSpan::new(u64::MAX, 0).slice(u64::MAX, &[]).unwrap(),
+        &[]
+    );
+
+    let err_oob_before = ByteSpan::new(9, 1).slice(10, &[1, 2, 3]).unwrap_err();
+    assert_eq!(err_oob_before.kind, ErrorKind::IndexOutOfRange);
+
+    let err_oob_after = ByteSpan::new(10, 5).slice(10, &[1, 2, 3]).unwrap_err();
+    assert_eq!(err_oob_after.kind, ErrorKind::IndexOutOfRange);
+    assert_eq!(err_oob_after.expected, Some(5));
+    assert_eq!(err_oob_after.available, Some(3));
+}
