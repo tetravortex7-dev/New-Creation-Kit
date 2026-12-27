@@ -1,0 +1,143 @@
+use crate::Error;
+use ck_edit::Editor;
+use ck_fields::{FieldEntryOwned, FieldValueOwned, RecordBodyOwned, SpanSpace};
+use ck_session::View;
+use ck_store::ContributionKind;
+use ck_validate::Scope;
+
+pub(crate) fn patches(e: &Editor<'_>, bytes: &[u8]) -> Result<Vec<(usize, u32)>, Error> {
+    let base = e.base();
+    let reg = base.registry();
+    let mut patches = Vec::with_capacity(e.changes().len());
+    for c in e.changes() {
+        let v = reg.version(c.version).map_err(|_| Error::InvalidChange)?;
+        let row = base
+            .forms()
+            .iter()
+            .position(|r| r.handle == c.form)
+            .ok_or(Error::InvalidChange)?;
+        let form = &base.forms()[row];
+        let slots = base.slots_at(row).ok_or(Error::InvalidChange)?;
+        if form.winner.active_version() != Some(c.version)
+            || v.form_handle != c.form
+            || reg
+                .form(c.form)
+                .map_err(|_| Error::InvalidChange)?
+                .versions
+                .as_slice()
+                != [c.version]
+            || v.contribution_kind != ContributionKind::InitialOwnDefinition
+            || v.plugin_idx != e.active_file()
+            || v.namespace_idx != e.active_file()
+            || form.scope != Scope::PartialFormList
+            || v.record_type().0 != *b"FLST"
+            || v.raw_header.internal_version != 131
+            || v.is_compressed
+            || v.raw_flags().raw() != 0
+            || slots.get(c.index) != Some(&c.before)
+            || !slots.contains(&c.after)
+            || e.projected_slot(c.form, c.index) != Ok(c.after)
+        {
+            return Err(Error::InvalidChange);
+        }
+        let facts = v.retained_fields.as_ref().ok_or(Error::InvalidChange)?;
+        let RecordBodyOwned::Parsed { entries, .. } = &facts.body else {
+            return Err(Error::InvalidChange);
+        };
+        let payload = usize::try_from(v.payload_span.offset).map_err(|_| Error::InvalidChange)?;
+        let limit = usize::try_from(v.payload_span.checked_end().ok_or(Error::InvalidChange)?)
+            .map_err(|_| Error::InvalidChange)?;
+        let body = bytes.get(payload..limit).ok_or(Error::InvalidChange)?;
+        let id = &reg
+            .plugin(e.active_file())
+            .ok_or(Error::Binding)?
+            .source_identity;
+        if slots.len() != entries.len() || slots.len().checked_mul(10) != Some(body.len()) {
+            return Err(Error::Unsupported);
+        }
+        for ((slot, entry), chunk) in slots.iter().zip(entries).zip(body.chunks_exact(10)) {
+            let FieldEntryOwned::Known {
+                framing,
+                value: FieldValueOwned::FormIdRef(value),
+                ..
+            } = entry
+            else {
+                return Err(Error::Unsupported);
+            };
+            if framing.tag.0 != *b"LNAM"
+                || framing.data_span.len != 4
+                || value.raw.raw() != slot.raw
+                || framing.space
+                    != (SpanSpace::SourceFile {
+                        source_instance: id.instance_id(),
+                        source_generation: id.generation(),
+                    })
+                || chunk[..6] != *b"LNAM\x04\0"
+                || chunk[6..] != slot.raw.to_le_bytes()
+            {
+                return Err(Error::Unsupported);
+            }
+        }
+        let offset = payload + c.index * 10 + 6;
+        let FieldEntryOwned::Known { framing, .. } = &entries[c.index] else {
+            return Err(Error::InvalidChange);
+        };
+        if offset as u64 != c.file_offset
+            || framing.data_span.offset != c.file_offset
+            || c.before.raw == c.after.raw
+        {
+            return Err(Error::InvalidChange);
+        }
+        patches.push((offset, c.after.raw));
+    }
+    patches.sort_unstable_by_key(|x| x.0);
+    if patches.windows(2).any(|p| p[0].0 + 4 > p[1].0) {
+        return Err(Error::InvalidChange);
+    }
+    Ok(patches)
+}
+
+pub(crate) fn projection(e: &Editor<'_>, out: &View) -> Result<(), Error> {
+    let before = e.base();
+    if before.forms().len() != out.forms().len() {
+        return Err(Error::Mismatch);
+    }
+    for (i, (a, b)) in before.forms().iter().zip(out.forms()).enumerate() {
+        let r = before.registry();
+        let s = out.registry();
+        let ka = r.form(a.handle).map_err(|_| Error::Mismatch)?;
+        let kb = s.form(b.handle).map_err(|_| Error::Mismatch)?;
+        if ka.stable_key != kb.stable_key
+            || a.scope != b.scope
+            || a.usage != b.usage
+            || ka.versions.len() != kb.versions.len()
+        {
+            return Err(Error::Mismatch);
+        }
+        let old = before.slots_at(i).ok_or(Error::Mismatch)?;
+        let new = out.slots_at(i).ok_or(Error::Mismatch)?;
+        if old.len() != new.len() {
+            return Err(Error::Mismatch);
+        }
+        for (idx, actual) in new.iter().enumerate() {
+            let want = e
+                .projected_slot(a.handle, idx)
+                .map_err(|_| Error::Mismatch)?;
+            let x = r.version(want.target).map_err(|_| Error::Mismatch)?;
+            let y = s.version(actual.target).map_err(|_| Error::Mismatch)?;
+            if want.raw != actual.raw
+                || x.plugin_idx != y.plugin_idx
+                || x.raw_form_id() != y.raw_form_id()
+                || r.form(x.form_handle)
+                    .map_err(|_| Error::Mismatch)?
+                    .stable_key
+                    != s.form(y.form_handle)
+                        .map_err(|_| Error::Mismatch)?
+                        .stable_key
+            {
+                return Err(Error::Mismatch);
+            }
+        }
+    }
+    Ok(())
+}

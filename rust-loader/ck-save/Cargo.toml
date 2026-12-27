@@ -1,0 +1,18 @@
+[package]
+name = "ck-save"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+ck-edit = { path = "../ck-edit" }
+ck-fields = { path = "../ck-fields" }
+ck-io = { path = "../ck-io" }
+ck-masters = { path = "../ck-masters" }
+ck-session = { path = "../ck-session" }
+ck-store = { path = "../ck-store" }
+ck-validate = { path = "../ck-validate" }
+
+[dev-dependencies]
+ck-format = { path = "../ck-format" }
+flate2 = "1"
