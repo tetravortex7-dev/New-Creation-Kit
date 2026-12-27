@@ -326,3 +326,76 @@ fn missing_events_require_authoritative_snapshot_before_replay_is_known() {
     add(&mut u, o, id(3));
     known(&u, o, &[row(id(3), 10)]);
 }
+
+#[test]
+fn indexed_usage_keeps_first_match_after_duplicate_removal_and_snapshot() {
+    let (mut u, o) = setup();
+    let c = id(1000);
+    let mut rows = (10..138).map(|n| row(id(n), 1)).collect::<Vec<_>>();
+    rows.insert(40, row(c, 1));
+    rows.push(row(c, 7));
+    u.apply(o, Snapshot(rows.clone())).unwrap();
+    add(&mut u, o, c);
+    rows[40].count = 2;
+    known(&u, o, &rows);
+    u.apply(o, RemoveOne { cell: c }).unwrap();
+    rows[40].count = 1;
+    u.apply(o, RemoveOne { cell: c }).unwrap();
+    rows.remove(40);
+    add(&mut u, o, c);
+    rows.last_mut().unwrap().count = 8;
+    known(&u, o, &rows);
+    rows.insert(0, row(c, 10));
+    u.apply(o, Snapshot(rows.clone())).unwrap();
+    add(&mut u, o, c);
+    rows[0].count = 11;
+    known(&u, o, &rows);
+}
+
+#[test]
+fn long_index_and_last_match_do_not_survive_clear_copy_gap_or_generation() {
+    let (mut u, o) = setup();
+    let other = id(2);
+    let c = id(1000);
+    let mut rows = (10..140).map(|n| row(id(n), 1)).collect::<Vec<_>>();
+    rows.push(row(c, 3));
+    u.apply(o, Snapshot(rows.clone())).unwrap();
+    add(&mut u, o, c);
+    u.apply(o, ClearRows).unwrap();
+    add(&mut u, o, c);
+    known(&u, o, &[row(c, 1)]);
+    u.apply(other, ConstructEmpty).unwrap();
+    rows.insert(0, row(c, 4));
+    u.apply(other, Snapshot(rows.clone())).unwrap();
+    u.apply(o, CopyRowsFrom { source: other }).unwrap();
+    add(&mut u, o, c);
+    rows[0].count = 5;
+    known(&u, o, &rows);
+    u.apply(o, Incomplete(Gap::MissingEvents)).unwrap();
+    add(&mut u, o, c);
+    assert_eq!(u.state(o), Ok(&State::Partial(Gap::MissingEvents)));
+    u.apply(o, Destroy).unwrap();
+    let next = gen(1, 2);
+    u.apply(next, ConstructEmpty).unwrap();
+    add(&mut u, next, c);
+    known(&u, next, &[row(c, 1)]);
+}
+
+#[test]
+fn indexed_first_match_with_special_ref_is_partial_not_later_duplicate_hit() {
+    let (mut u, o) = setup();
+    let c = id(1000);
+    let mut rows = (10..140).map(|n| row(id(n), 1)).collect::<Vec<_>>();
+    rows.insert(
+        2,
+        Row {
+            cell: c,
+            reference: Some(id(2000)),
+            count: 1,
+        },
+    );
+    rows.push(row(c, 4));
+    u.apply(o, Snapshot(rows)).unwrap();
+    add(&mut u, o, c);
+    assert_eq!(u.state(o), Ok(&State::Partial(Gap::MixedRowLookup)));
+}

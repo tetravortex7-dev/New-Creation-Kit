@@ -126,7 +126,7 @@ pub enum Event {
 #[derive(Debug)]
 pub struct Usage {
     source: Source,
-    owners: HashMap<u64, (NonZeroU32, State)>,
+    owners: HashMap<u64, (NonZeroU32, State, Lookup)>,
 }
 
 impl Usage {
@@ -151,7 +151,7 @@ impl Usage {
 
     pub fn state(&self, owner: Identity) -> Result<&State, Error> {
         self.identity(owner)?;
-        let (generation, state) = self.owners.get(&owner.slot).ok_or(Error::UnseenOwner)?;
+        let (generation, state, _) = self.owners.get(&owner.slot).ok_or(Error::UnseenOwner)?;
         if *generation == owner.generation {
             Ok(state)
         } else {
@@ -189,7 +189,7 @@ impl Usage {
     pub fn apply(&mut self, owner: Identity, event: Event) -> Result<(), Error> {
         self.identity(owner)?;
         if matches!(event, Event::ConstructEmpty | Event::ObserveExisting) {
-            if let Some((generation, state)) = self.owners.get(&owner.slot) {
+            if let Some((generation, state, _)) = self.owners.get(&owner.slot) {
                 if owner.generation <= *generation {
                     return Err(Error::StaleGeneration);
                 }
@@ -202,7 +202,8 @@ impl Usage {
             } else {
                 State::Partial(Gap::UnknownOrigin)
             };
-            self.owners.insert(owner.slot, (owner.generation, state));
+            self.owners
+                .insert(owner.slot, (owner.generation, state, Lookup::default()));
             return Ok(());
         }
         if matches!(event, Event::Destroy) {
@@ -248,7 +249,7 @@ impl Usage {
             Event::OrdinaryAdd { cell, argument } => {
                 self.identity(cell)?;
                 self.optional(argument)?;
-                return self.edit(owner, |rows| add(rows, cell));
+                return self.add_lookup(owner, cell);
             }
             Event::RemoveOne { cell } => {
                 self.identity(cell)?;
@@ -273,7 +274,9 @@ impl Usage {
             Event::ConstructEmpty | Event::ObserveExisting => unreachable!(),
         };
         if let Some(state) = replacement {
-            self.owners.get_mut(&owner.slot).unwrap().1 = state;
+            let entry = self.owners.get_mut(&owner.slot).unwrap();
+            entry.1 = state;
+            entry.2 = Lookup::default();
         }
         Ok(())
     }
@@ -283,7 +286,9 @@ impl Usage {
         owner: Identity,
         f: impl FnOnce(&mut Vec<Row>) -> Result<(), Gap>,
     ) -> Result<(), Error> {
-        let state = &mut self.owners.get_mut(&owner.slot).unwrap().1;
+        let entry = self.owners.get_mut(&owner.slot).unwrap();
+        entry.2 = Lookup::default();
+        let state = &mut entry.1;
         if let State::Known(rows) = state {
             if let Err(gap) = f(rows) {
                 *state = State::Partial(gap);
@@ -326,4 +331,64 @@ fn remove(rows: &mut Vec<Row>, cell: Identity) -> Result<bool, Gap> {
         _ => rows[i].count -= 1,
     }
     Ok(true)
+}
+
+#[derive(Debug, Default)]
+struct Lookup {
+    last: Option<usize>,
+    index: Option<Box<HashMap<Identity, usize>>>,
+}
+
+impl Usage {
+    fn add_lookup(&mut self, owner: Identity, cell: Identity) -> Result<(), Error> {
+        let entry = self.owners.get_mut(&owner.slot).unwrap();
+        if let State::Known(rows) = &mut entry.1 {
+            let lookup = &mut entry.2;
+            let position = lookup.position(rows, cell);
+            match position {
+                Some(i) if rows[i].reference.is_some() => {
+                    entry.1 = State::Partial(Gap::MixedRowLookup);
+                    entry.2 = Lookup::default();
+                }
+                Some(i) => {
+                    rows[i].count = rows[i].count.wrapping_add(1);
+                    lookup.last = Some(i);
+                }
+                None => {
+                    let i = rows.len();
+                    rows.push(Row {
+                        cell,
+                        reference: None,
+                        count: 1,
+                    });
+                    lookup.last = Some(i);
+                    if let Some(index) = lookup.index.as_mut() {
+                        index.insert(cell, i);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Lookup {
+    fn position(&mut self, rows: &[Row], cell: Identity) -> Option<usize> {
+        if let Some(i) = self.last {
+            if rows.get(i).is_some_and(|row| row.cell == cell) {
+                return Some(i);
+            }
+        }
+        if self.index.is_none() && rows.len() >= 128 {
+            let mut map = HashMap::with_capacity(rows.len());
+            for (i, row) in rows.iter().enumerate() {
+                map.entry(row.cell).or_insert(i);
+            }
+            self.index = Some(Box::new(map));
+        }
+        if let Some(map) = &self.index {
+            return map.get(&cell).copied();
+        }
+        rows.iter().position(|row| row.cell == cell)
+    }
 }

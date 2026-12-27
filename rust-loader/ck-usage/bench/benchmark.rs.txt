@@ -1,0 +1,120 @@
+#![allow(dead_code,unused_imports,unused_mut)]
+mod baseline;
+mod cache;
+mod index;
+mod combo;
+use std::{fs, num::NonZeroU32, time::Instant, hint::black_box};
+
+type Raw = [u32;7];
+type Rows = Vec<(u32,u32)>;
+struct Data{
+    events:Vec<Raw>,
+    expected:Vec<(u32,Rows)>,
+}
+fn load(path:&str)->Data{
+    let bytes=fs::read(path).unwrap();
+    let mut ints=bytes.chunks_exact(4).map(|b|u32::from_le_bytes(b.try_into().unwrap()));
+    let mut n=||ints.next().unwrap();
+    let mut events=vec![];
+    loop{
+        let op=n();
+        if op==0 {assert_eq!(n(),events.len() as u32); assert_eq!(n(),22277);break;}
+        events.push([op,n(),n(),n(),n(),n(),n()]);
+    }
+    let mut expected=vec![];
+    loop {
+       let g=n(); if g==0 {assert_eq!(n(),400202);assert_eq!(n(),1207397);break;}
+       let len=n();expected.push((g,(0..len).map(|_|(n(),n())).collect()));
+    }
+    assert!(ints.next().is_none());
+    Data{events,expected}
+}
+trait Model{
+    fn new()->Self;
+    fn event(&mut self,e:&Raw);
+    fn rows<'a>(&'a self,g:u32)->impl Iterator<Item=(u32,u32)>+'a;
+    fn memory(&self)->(usize,usize,usize);
+}
+macro_rules! impl_model{
+    ($m:ident)=>{
+        impl Model for $m::Usage{
+            fn new()->Self {Self::new($m::Source::Capture(12))}
+            fn event(&mut self,e:&Raw){
+                let [op,g,cell,arg,_,_,_]=*e;
+                let id=|n|$m::Identity::capture(12,u64::from(n),NonZeroU32::MIN);
+                let event=if op==10 {$m::Event::ConstructEmpty} else {
+                    assert_eq!(op,5);
+                    $m::Event::OrdinaryAdd{cell:id(cell),argument:(arg!=0).then(||id(arg))}
+                };
+                self.apply(id(g),event).unwrap()
+            }
+            fn rows<'a>(&'a self,g:u32)->impl Iterator<Item=(u32,u32)>+'a{
+                match self.state($m::Identity::capture(12,u64::from(g),NonZeroU32::MIN)).unwrap(){
+                    $m::State::Known(rows)=>rows.iter().map(|r|{
+                        assert!(r.reference.is_none());(r.cell.slot() as u32,r.count)
+                    }),
+                    _=>panic!("partial"),
+                }
+            }
+            fn memory(&self)->(usize,usize,usize){self.lookup_memory()}
+        }
+    }
+}
+impl_model!(baseline);impl_model!(cache);impl_model!(index);impl_model!(combo);
+fn canonical<M:Model>(m:&M,d:&Data){
+    for (g,expected) in &d.expected{
+        assert!(m.rows(*g).eq(expected.iter().copied()));
+    }
+}
+fn verify(d:&Data){
+    let mut b=<baseline::Usage as Model>::new();
+    let mut a=<cache::Usage as Model>::new();
+    let mut i=<index::Usage as Model>::new();
+    let mut c=<combo::Usage as Model>::new();
+    let mut checkpoints=0;
+    for e in &d.events{
+        if e[4]!=u32::MAX {
+            checkpoints+=1;
+            let rows:Rows=b.rows(e[1]).collect();
+            assert_eq!(rows.len(),e[4] as usize);
+            let pos=rows.iter().position(|r|r.0==e[2]);
+            assert_eq!(pos.map_or(u32::MAX,|p|p as u32),e[5]);
+            assert_eq!(pos.map_or(0,|p|rows[p].1),e[6]);
+        }
+        b.event(e);a.event(e);i.event(e);c.event(e);
+        assert!(b.rows(e[1]).eq(a.rows(e[1])));
+        assert!(b.rows(e[1]).eq(i.rows(e[1])));
+        assert!(b.rows(e[1]).eq(c.rows(e[1])));
+    }
+    canonical(&b,d);canonical(&a,d);canonical(&i,d);canonical(&c,d);
+    assert_eq!(checkpoints,194);
+    println!("verified {} events {} checkpoints {} owners, all final rows",d.events.len(),checkpoints,d.expected.len());
+    println!("memory tuple (bytes/owner lookup, indexed lists, map capacity): base {:?}; A {:?}; B {:?}; C {:?}",b.memory(),a.memory(),i.memory(),c.memory());
+}
+fn time<M:Model>(d:&Data)->f64{
+    let start=Instant::now();
+    let mut model=M::new();
+    for e in &d.events{model.event(black_box(e));}
+    let ms=start.elapsed().as_secs_f64()*1000.0;
+    black_box(&model);
+    drop(model);
+    ms
+}
+fn run(id:usize,d:&Data)->f64{
+    match id{
+        0=>time::<baseline::Usage>(d),1=>time::<cache::Usage>(d),
+        2=>time::<index::Usage>(d),3=>time::<combo::Usage>(d),_=>unreachable!()
+    }
+}
+fn main(){
+    let d=load(&std::env::args().nth(1).unwrap());
+    verify(&d);
+    for j in 0..4{let _=run(j,&d);}
+    for (x,y) in [(0,1),(0,2),(0,3),(1,2),(1,3),(2,3)]{
+        for n in 0..6{
+            let (a,b)=if n%2==0 {let a=run(x,&d);let b=run(y,&d);(a,b)}
+                else{let b=run(y,&d);let a=run(x,&d);(a,b)};
+            println!("{x},{y},{n},{a:.4},{b:.4}");
+        }
+    }
+}
