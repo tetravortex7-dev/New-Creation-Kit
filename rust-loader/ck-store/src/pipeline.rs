@@ -155,7 +155,12 @@ pub fn build_registry_from_prep_session<'a>(
         .retained_budget
         .map(|b| b.used())
         .unwrap_or_default();
-    let registry = builder.build()?;
+    let mut registry = builder.build()?;
+    registry.concrete_base_source = bindings
+        .iter()
+        .find(|b| b.context().plugin_key().canonical_name() == "fallout4.esm")
+        .and_then(|b| ck_io::concrete_memory_source(b.source()))
+        .map(|source| ck_io::ByteSource::identity(source).clone());
     Ok(PrepRegistrySummary {
         prep_fields,
         copied_bytes,

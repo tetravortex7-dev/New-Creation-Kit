@@ -82,6 +82,18 @@ pub(crate) fn build(
             "plugin count is outside the supported range",
         ));
     }
+    if stage.ck_1_11_246 {
+        let base = plugins
+            .iter()
+            .find(|p| p.name.eq_ignore_ascii_case(b"fallout4.esm"))
+            .ok_or_else(|| Error::new(Phase::Links, "missing base"))?;
+        if ck_io::concrete_memory_source(base.source).is_none() {
+            return Err(Error::new(
+                Phase::Links,
+                "concrete immutable snapshot required",
+            ));
+        }
+    }
     let snaps = plugins
         .iter()
         .map(|p| inspect_plugin_source(p.source, p.name, p.revision, Limits::load_lab_default()))

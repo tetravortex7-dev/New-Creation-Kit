@@ -107,13 +107,18 @@ pub fn save_copy(
             return Err(Error::Binding);
         }
         if record.file_localized
-            && !(base.stage_limits().ck_1_11_246 && !input.active && editor.changes().len() == 0)
+            && !(base.stage_limits().ck_1_11_246
+                && !input.active
+                && record.role.is_effective_master
+                && editor.changes().len() == 0)
         {
             return Err(Error::Unsupported);
         }
         if input.active {
-            if editor.changes().len() != 0
-                && (record.header_flags.raw != 0 || !record.key.canonical_name().ends_with(".esp"))
+            if record.role.is_effective_master
+                || record.key.extension() != ck_masters::PluginExtension::Esp
+                || record.file_localized
+                || (editor.changes().len() != 0 && record.header_flags.raw != 0)
             {
                 return Err(Error::Unsupported);
             }

@@ -95,10 +95,11 @@ impl Profile {
             .iter()
             .find(|p| p.key.canonical_name() == "fallout4.esm")
             .ok_or(bad("missing base"))?;
-        let bytes = source
-            .immutable_bytes()
-            .ok_or(bad("immutable snapshot required"))?;
-        if source.identity() != &base.source_identity
+        let source = ck_io::concrete_memory_source(source)
+            .ok_or(bad("concrete immutable snapshot required"))?;
+        let bytes = source.as_slice();
+        if ck_io::ByteSource::identity(source) != &base.source_identity
+            || registry.concrete_base_source() != Some(&base.source_identity)
             || bytes.len() != 330776576
             || ck_io::sha256(bytes) != Some(BASE_HASH)
         {

@@ -15,8 +15,15 @@ use crate::identity::{
 pub const MAX_CONSECUTIVE_INTERRUPTS: u32 = 1024;
 pub const SNAPSHOT_CHUNK_BYTES: usize = 256 * 1024;
 
+struct MemorySourceProbe;
+
+pub fn concrete_memory_source(source: &dyn ByteSource) -> Option<&MemorySource> {
+    source.concrete_memory(MemorySourceProbe)
+}
+
+#[allow(private_interfaces)]
 pub trait ByteSource {
-    fn immutable_bytes(&self) -> Option<&[u8]> {
+    fn concrete_memory(&self, _: MemorySourceProbe) -> Option<&MemorySource> {
         None
     }
     fn len(&self) -> u64;
@@ -548,9 +555,10 @@ impl MemorySource {
     }
 }
 
+#[allow(private_interfaces)]
 impl ByteSource for MemorySource {
-    fn immutable_bytes(&self) -> Option<&[u8]> {
-        Some(self.as_slice())
+    fn concrete_memory(&self, _: MemorySourceProbe) -> Option<&MemorySource> {
+        Some(self)
     }
     fn len(&self) -> u64 {
         self.backing.as_slice().len() as u64

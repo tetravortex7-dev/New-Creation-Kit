@@ -20,8 +20,9 @@ pub use identity::{
     SourceGenerationCounter, SourceIdentity, SourceInstanceId,
 };
 pub use source::{
-    prepare_reusable_source, read_available_at, read_exact_at, snapshot_coherent_within_budget,
-    snapshot_source_within_budget, validate_for_publication, ByteSource, FileSource, MemorySource,
-    ReusableSource, MAX_CONSECUTIVE_INTERRUPTS, SNAPSHOT_CHUNK_BYTES,
+    concrete_memory_source, prepare_reusable_source, read_available_at, read_exact_at,
+    snapshot_coherent_within_budget, snapshot_source_within_budget, validate_for_publication,
+    ByteSource, FileSource, MemorySource, ReusableSource, MAX_CONSECUTIVE_INTERRUPTS,
+    SNAPSHOT_CHUNK_BYTES,
 };
 pub use window::{BudgetLease, ReadWindow, WindowBudget, WindowBudgetTracker, WindowStats};

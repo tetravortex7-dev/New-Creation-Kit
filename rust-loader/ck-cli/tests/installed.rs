@@ -231,3 +231,101 @@ fn builtin_slots_save_byte_identically_and_unknown_id_writes_nothing() {
     std::fs::remove_dir(sandbox).unwrap();
     println!("isolated_save exact=true unknown_refused=true cleaned_bytes={freed}");
 }
+
+#[test]
+#[ignore = "requires the documented base file"]
+fn native_save_only_accepts_localized_effective_masters_and_active_esp() {
+    let data = PathBuf::from(std::env::var_os("CK_CLI_DATA").unwrap());
+    let samples = PathBuf::from(std::env::var_os("CK_CLI_SIM_COPY").unwrap());
+    let root = samples
+        .parent()
+        .unwrap()
+        .join(format!("native-role-{}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    let original = fixture(0x310);
+    let active = root.join("Review.esp");
+    let unknown = root.join("Review.bin");
+    let dependency = root.join("Localized.esp");
+    std::fs::write(&active, &original).unwrap();
+    std::fs::write(&unknown, &original).unwrap();
+    let body = [
+        b"HEDR".as_slice(),
+        &12u16.to_le_bytes(),
+        &0.95f32.to_le_bytes(),
+        &0u32.to_le_bytes(),
+        &0x800u32.to_le_bytes(),
+    ]
+    .concat();
+    let mut bytes = [
+        b"TES4".as_slice(),
+        &(body.len() as u32).to_le_bytes(),
+        &0x80u32.to_le_bytes(),
+        &[0; 12],
+        body.as_slice(),
+    ]
+    .concat();
+    let mut freed = 0;
+    for (master, invalid_active, success) in [
+        (false, false, false),
+        (true, false, true),
+        (true, true, false),
+    ] {
+        bytes[8] = if master { 0x81 } else { 0x80 };
+        std::fs::write(&dependency, &bytes).unwrap();
+        let file = if invalid_active { &unknown } else { &active };
+        let child = Command::new(env!("CARGO_BIN_EXE_ck-cli"))
+            .args(["--full", "--ck-1.11.246", "--save-copy"])
+            .env("TMP", &root)
+            .env("TEMP", &root)
+            .env("TMPDIR", &root)
+            .arg(data.join("Fallout4.esm"))
+            .arg(&dependency)
+            .arg(file)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let dir = root.join(format!("ck-cli-{}", child.id()));
+        let out = child.wait_with_output().unwrap();
+        let had_output = dir.exists();
+        let copy = dir.join(file.file_name().unwrap());
+        let exact = if copy.exists() {
+            let output = std::fs::read(&copy).unwrap();
+            freed += output.len();
+            std::fs::remove_file(copy).unwrap();
+            output == original
+        } else {
+            false
+        };
+        if had_output {
+            std::fs::remove_dir(dir).unwrap();
+        }
+        println!(
+            "localized master={master} unknown active={invalid_active} status={} exact={exact}",
+            out.status
+        );
+        if success {
+            assert!(
+                out.status.success() && exact,
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        } else {
+            assert!(
+                !out.status.success() && !had_output,
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            assert!(String::from_utf8_lossy(&out.stderr).contains("phase=Save"));
+        }
+        std::fs::remove_file(&dependency).unwrap();
+        freed += bytes.len();
+    }
+    for f in [&active, &unknown] {
+        assert_eq!(std::fs::read(f).unwrap(), original);
+        freed += original.len();
+        std::fs::remove_file(f).unwrap();
+    }
+    std::fs::remove_dir(root).unwrap();
+    println!("localized role save cases cleaned_bytes={freed}");
+}

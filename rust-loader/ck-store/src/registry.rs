@@ -27,6 +27,7 @@ pub(crate) struct TypeBucket {
 
 #[derive(Debug)]
 pub struct FormRegistry {
+    pub(crate) concrete_base_source: Option<ck_io::SourceIdentity>,
     pub(crate) store_id: StoreInstanceId,
     pub(crate) session_instance_id: SessionInstanceId,
     pub(crate) session_generation: SessionGeneration,
@@ -104,6 +105,7 @@ impl FormRegistry {
         empty_edid_versions: Vec<VersionHandle>,
     ) -> Self {
         Self {
+            concrete_base_source: None,
             store_id,
             session_instance_id,
             session_generation,
@@ -186,6 +188,9 @@ impl FormRegistry {
         self.active_plugin_plan_idx
     }
 
+    pub fn concrete_base_source(&self) -> Option<&ck_io::SourceIdentity> {
+        self.concrete_base_source.as_ref()
+    }
     pub fn stats(&self) -> RegistryStats {
         let ingested_plugin_count = self
             .plugins

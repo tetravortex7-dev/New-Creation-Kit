@@ -186,3 +186,73 @@ fn unverified_base_profile_never_publishes() {
     assert!(err.detail.contains("fingerprint mismatch"));
     assert!(session.reader().current().is_none());
 }
+
+#[test]
+fn borrowed_identity_does_not_certify_custom_read_bytes() {
+    use ck_io::{ByteSource, ImmutabilityGuarantee, MemorySource, SourceError, SourceIdentity};
+    struct Split<'a> {
+        claimed: &'a MemorySource,
+        reads: &'a MemorySource,
+    }
+    impl ByteSource for Split<'_> {
+        fn len(&self) -> u64 {
+            self.reads.len()
+        }
+        fn identity(&self) -> &SourceIdentity {
+            self.claimed.identity()
+        }
+        fn guarantee(&self) -> ImmutabilityGuarantee {
+            self.claimed.guarantee()
+        }
+        fn read_some_at(&self, o: u64, d: &mut [u8]) -> Result<usize, SourceError> {
+            self.reads.read_some_at(o, d)
+        }
+        fn validate_handle(&self) -> Result<(), SourceError> {
+            Ok(())
+        }
+        fn validate_path_target(&self) -> Result<(), SourceError> {
+            Ok(())
+        }
+    }
+    let claimed = sample(0x802);
+    let reads = sample(0x801);
+    assert_ne!(claimed.as_slice(), reads.as_slice());
+    let source = Split {
+        claimed: &claimed,
+        reads: &reads,
+    };
+    assert_eq!(source.identity(), claimed.identity());
+    let mut plugin = plugin(&source);
+    plugin.name = b"Fallout4.esm";
+    let mut strict = Session::new(1, 32 << 20);
+    let view = strict
+        .load(&[ck_session::Plugin {
+            name: plugin.name,
+            revision: plugin.revision,
+            active: plugin.active,
+            source: plugin.source,
+        }])
+        .unwrap();
+    assert!(view.registry().concrete_base_source().is_none());
+    let mut concrete = Session::new(1, 32 << 20);
+    let view = concrete
+        .load(&[ck_session::Plugin {
+            name: plugin.name,
+            revision: plugin.revision,
+            active: plugin.active,
+            source: &reads,
+        }])
+        .unwrap();
+    assert_eq!(
+        view.registry().concrete_base_source(),
+        Some(reads.identity())
+    );
+    let mut s = Session::new(1, 32 << 20).with_stage_limits(StageLimits {
+        ck_1_11_246: true,
+        ..compact()
+    });
+    let err = s.load(&[plugin]).err().unwrap();
+    assert_eq!(err.phase, Phase::Links);
+    assert!(err.detail.contains("concrete immutable snapshot required"));
+    assert!(s.reader().current().is_none());
+}
