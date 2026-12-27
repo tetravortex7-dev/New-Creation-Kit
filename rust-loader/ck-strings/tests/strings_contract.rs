@@ -569,3 +569,52 @@ fn explicit_autonomous_mode_works_without_plan_and_does_not_rebind_to_planned_ca
     ));
     assert!(matches!(table.bind(&cat), Err(Error::UnexpectedActivePlan)));
 }
+
+#[test]
+fn lookup_fast_path_preserves_ids_around_directory_edges_and_duplicates() {
+    let req = request(Kind::Strings);
+    let mut cat = catalog();
+    register(
+        &mut cat,
+        "strings/dlc.example_en.strings",
+        pack(
+            &[(9, 0), (1, 2), (9, 0), (30, 4), (u32::MAX, 2)],
+            b"a\0b\0c\0",
+        ),
+    );
+    let table = load(&cat, &req);
+    let bound = table.bind(&cat).unwrap();
+    for id in [0, 2, 8, 10, 29, 31, u32::MAX - 1] {
+        let found = bound.lookup(reference(&req, id)).unwrap();
+        assert_eq!(found.entries.status(), IdStatus::Missing);
+        assert_eq!(found.entries.values().len(), 0);
+    }
+    for (id, value) in [(1, &b"b"[..]), (30, &b"c"[..]), (u32::MAX, &b"b"[..])] {
+        let found = bound.lookup(reference(&req, id)).unwrap();
+        assert_eq!(found.entries.status(), IdStatus::Unique);
+        assert_eq!(found.entries.values().next().unwrap().bytes, value);
+    }
+    let duplicates = bound.lookup(reference(&req, 9)).unwrap();
+    assert_eq!(duplicates.entries.status(), IdStatus::DuplicateIdentical);
+    assert_eq!(
+        duplicates
+            .entries
+            .values()
+            .map(|v| v.directory_row)
+            .collect::<Vec<_>>(),
+        [0, 2]
+    );
+    let mut empty = catalog();
+    register(&mut empty, "strings/dlc.example_en.strings", pack(&[], b""));
+    let empty_table = load(&empty, &req);
+    assert_eq!(
+        empty_table
+            .bind(&empty)
+            .unwrap()
+            .lookup(reference(&req, 0))
+            .unwrap()
+            .entries
+            .status(),
+        IdStatus::Missing
+    );
+}

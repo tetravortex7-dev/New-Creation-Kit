@@ -1,0 +1,136 @@
+diff --git a/rust-loader/ck-strings/src/table.rs b/rust-loader/ck-strings/src/table.rs
+index 9e71c86..1048bd0 100644
+--- a/rust-loader/ck-strings/src/table.rs
++++ b/rust-loader/ck-strings/src/table.rs
+@@ -141,6 +141,12 @@ impl Index {
+         limit: u32,
+         cancel: Option<&CancelToken>,
+     ) -> Result<Self, TableError> {
++        Self::parse_candidate::<false>(bytes,kind,limit,cancel)
++    }
++
++    fn parse_candidate<const CANDIDATE:bool>(
++        bytes: Vec<u8>, kind: LocalizedTableKind, limit:u32, cancel:Option<&CancelToken>
++    )->Result<Self, TableError>{
+         let header = bytes.get(..8).ok_or(TableError::ShortHeader)?;
+         let count = word(header);
+         let data_bytes = word(&header[4..]);
+@@ -174,7 +180,7 @@ impl Index {
+                 len: 0,
+             });
+         }
+-        entries.sort_unstable_by_key(|e| e.offset);
++        if !CANDIDATE || !entries.is_sorted_by_key(|e| e.offset) { entries.sort_unstable_by_key(|e| e.offset); }
+         let prefix = if kind == LocalizedTableKind::Strings {
+             0
+         } else {
+@@ -225,9 +231,20 @@ impl Index {
+     }
+ 
+     pub(crate) fn lookup(&self, id: u32) -> IdEntries<'_> {
++        self.lookup_candidate::<false>(id)
++    }
++
++    fn lookup_candidate<const CANDIDATE:bool>(&self,id:u32)->IdEntries<'_>{
+         let start = self.entries.partition_point(|e| e.id < id);
+         let tail = &self.entries[start..];
+-        let count = tail.partition_point(|e| e.id == id);
++        let count = if CANDIDATE {
++            match tail {
++                [first, ..] if first.id != id => 0,
++                [_, second, ..] if second.id == id => tail.partition_point(|e| e.id == id),
++                [] => 0,
++                _ => 1,
++            }
++        } else { tail.partition_point(|e| e.id == id) };
+         IdEntries {
+             index: self,
+             rows: &tail[..count],
+@@ -246,3 +263,7 @@ pub(crate) fn check_cancel(cancel: Option<&CancelToken>) -> Result<(), TableErro
+         Ok(())
+     }
+ }
++
++#[cfg(test)]
++#[path="measure.rs"]
++mod measure;
+diff --git a/rust-loader/ck-strings/src/measure.rs b/rust-loader/ck-strings/src/measure.rs
+new file mode 100644
+index 0000000..59e2002
+--- /dev/null
++++ b/rust-loader/ck-strings/src/measure.rs
+@@ -0,0 +1,74 @@
++use super::*;
++use ck_masters::{parse_plugin_key,NamePolicyVersion,SourceRevision};
++use ck_resources::{Ba2Archive,Ba2SupportPolicy,ConfigVersion,LanguageScope,LanguageTag,PathPolicyVersion,ReadOptions,ResourceCatalog,ResourceLimits,TexturePolicy};
++use ck_io::{FileSource,SourceGeneration};
++use crate::{LoadOutcome,TableOptions,TableRequest};
++use std::{hint::black_box,path::PathBuf,time::Instant};
++
++#[test]
++#[ignore]
++fn measure_ab() {
++    let dir=PathBuf::from(std::env::var_os("CK_STRINGS_FO4_DATA").unwrap());
++    let policy=PathPolicyVersion::AsciiCaseInsensitiveBackslashV1;
++    let mut catalog=ResourceCatalog::new(policy,LanguageTag::parse("en").unwrap(),ConfigVersion::new(1),TexturePolicy::AllowAll,ResourceLimits::default());
++    for name in ["Fallout4 - Interface.ba2","DLCCoast - Main.ba2"] {
++        let source=FileSource::open_autonomous(dir.join(name),SourceGeneration::new(1)).unwrap();
++        let archive=Ba2Archive::open(name,Box::new(source),policy,Ba2SupportPolicy::GnrlV1AndV8,catalog.limits(),None).unwrap();
++        catalog.attach_archive(archive,LanguageScope::Any,None);
++    }
++    let mut fixtures=Vec::new();
++    let mut monotonic=0;
++    for lng in ["en","fr","ru"]{
++        let language=LanguageTag::parse(lng).unwrap();catalog.set_language(language.clone());
++        for plugin in ["Fallout4.esm","DLCCoast.esm"] {
++            let plugin=parse_plugin_key(plugin.as_bytes(),NamePolicyVersion::AsciiCaseInsensitiveV1).unwrap();
++            for kind in [LocalizedTableKind::Strings,LocalizedTableKind::DlStrings,LocalizedTableKind::IlStrings]{
++                let req=TableRequest{plugin:plugin.clone(),revision:SourceRevision(1),language:language.clone(),kind};
++                let LoadOutcome::Found(table)=req.load(&catalog,TableOptions::autonomous(),None).unwrap() else {panic!()};
++                let raw=catalog.read_resolved(table.resource(),ReadOptions{strict_publication:true,verify_stamp:true},None).unwrap();
++                let count=word(&raw) as usize;
++                let offsets=raw[8..8+count*8].chunks_exact(8).map(|r|word(&r[4..]));
++                monotonic+=usize::from(offsets.clone().is_sorted());
++                let a=Index::parse_candidate::<false>(raw.clone(),kind,u32::MAX,None).unwrap();
++                let b=Index::parse_candidate::<true>(raw.clone(),kind,u32::MAX,None).unwrap();
++                let ids=raw[8..8+count*8].chunks_exact(8).map(word).collect::<Vec<_>>();
++                let mut queries=Vec::with_capacity(ids.len()*2);
++                for id in ids {
++                    queries.push(id);
++                    let miss=id^0x80000000;
++                    if a.lookup(miss).values().len()==0 {queries.push(miss);}
++                    assert!(a.lookup(id).values().eq(b.lookup(id).values()));
++                    assert!(a.lookup(id).values().eq(a.lookup_candidate::<true>(id).values()));
++                    assert!(a.lookup(miss).values().eq(a.lookup_candidate::<true>(miss).values()));
++                }
++                fixtures.push((kind,raw,a,queries));
++            }
++        }
++    }
++    println!("fixtures={} monotonic={} queries={} rows={}",fixtures.len(),monotonic,fixtures.iter().map(|f|f.3.len()).sum::<usize>(),fixtures.iter().map(|f|f.2.entries.len()).sum::<usize>());
++    let parse=|candidate:bool|{
++        let mut ns=0u128;let mut sum=0usize;
++        for _ in 0..5 { for (kind,raw,_,_) in &fixtures {
++            let bytes=raw.clone();let start=Instant::now();
++            let value=if candidate{Index::parse_candidate::<true>(bytes,*kind,u32::MAX,None)}else{Index::parse_candidate::<false>(bytes,*kind,u32::MAX,None)}.unwrap();
++            ns+=start.elapsed().as_nanos();sum+=black_box(value.len());
++        }}
++        black_box(sum);ns as f64/1e6
++    };
++    let lookup=|candidate:bool|{
++        let start=Instant::now();let mut sum=0usize;
++        if candidate{
++            for _ in 0..15 { for (_,_,index,queries) in &fixtures{for &id in queries{sum+=black_box(index.lookup_candidate::<true>(black_box(id))).rows.len();}}}
++        } else {
++            for _ in 0..15 { for (_,_,index,queries) in &fixtures{for &id in queries{sum+=black_box(index.lookup_candidate::<false>(black_box(id))).rows.len();}}}
++        }
++        black_box(sum);start.elapsed().as_secs_f64()*1000.
++    };
++    black_box(parse(false));black_box(parse(true));black_box(lookup(false));black_box(lookup(true));
++    for round in 0..7 {
++        let (a,b)=if round%2==0{(lookup(false),lookup(true))}else{let b=lookup(true);(lookup(false),b)};
++        println!("lookup round={round} A={a:.3} B={b:.3}");
++        let (a,b)=if round%2==0{(parse(false),parse(true))}else{let b=parse(true);(parse(false),b)};
++        println!("sort round={round} A={a:.3} B={b:.3}");
++    }
++}

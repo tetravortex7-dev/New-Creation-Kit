@@ -227,7 +227,12 @@ impl Index {
     pub(crate) fn lookup(&self, id: u32) -> IdEntries<'_> {
         let start = self.entries.partition_point(|e| e.id < id);
         let tail = &self.entries[start..];
-        let count = tail.partition_point(|e| e.id == id);
+        let count = match tail {
+            [first, ..] if first.id != id => 0,
+            [_, second, ..] if second.id == id => tail.partition_point(|e| e.id == id),
+            [] => 0,
+            _ => 1,
+        };
         IdEntries {
             index: self,
             rows: &tail[..count],
