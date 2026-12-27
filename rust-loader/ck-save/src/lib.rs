@@ -93,9 +93,13 @@ pub fn save_copy(
         return Err(Error::Unsupported);
     }
     let mut active = None;
-    for (i, (input, record)) in inputs.iter().zip(reg.plugins()).enumerate() {
-        if record.key.raw_name().as_bytes() != input.name
-            || record.revision != Some(input.revision)
+    for record in reg.plugins() {
+        let (i, input) = inputs
+            .iter()
+            .enumerate()
+            .find(|(_, input)| input.name == record.key.raw_name().as_bytes())
+            .ok_or(Error::Binding)?;
+        if record.revision != Some(input.revision)
             || &record.source_identity != input.source.identity()
             || validate_for_publication(input.source).is_err()
             || input.active != (editor.active_file() == record.idx)

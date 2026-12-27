@@ -16,3 +16,4 @@ ck-validate = { path = "../ck-validate" }
 [dev-dependencies]
 ck-format = { path = "../ck-format" }
 flate2 = "1"
+ck-usage = { path = "../ck-usage" }

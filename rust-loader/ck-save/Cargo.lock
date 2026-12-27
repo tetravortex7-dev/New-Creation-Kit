@@ -125,6 +125,7 @@ dependencies = [
  "ck-masters",
  "ck-session",
  "ck-store",
+ "ck-usage",
  "ck-validate",
  "flate2",
 ]

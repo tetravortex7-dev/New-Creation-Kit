@@ -219,3 +219,162 @@ fn unsupported_lists_never_become_a_save_patch() {
         );
     }
 }
+
+#[test]
+fn original_selection_and_resolved_master_order_export_same_projection() {
+    let mut bytes = env(
+        &[],
+        &[(
+            b"KYWD",
+            vec![rec(b"KYWD", 0x810, &[]), rec(b"KYWD", 0x811, &[])],
+        )],
+    );
+    bytes[8..12].copy_from_slice(&1u32.to_le_bytes());
+    let base = src(bytes);
+    let original = env(
+        &[b"Base.esm"],
+        &[(b"FLST", vec![list(0x01000812, &[0x810, 0x811])])],
+    );
+    let draft = src(original.clone());
+    let source_order = [
+        input(b"Draft.esp", &draft, true),
+        input(b"Base.esm", &base, false),
+    ];
+    let resolved_order = [
+        input(b"Base.esm", &base, false),
+        input(b"Draft.esp", &draft, true),
+    ];
+    let mut session = Session::new(1, B);
+    let view = session
+        .load(&source_order.iter().map(|i| i.plugin()).collect::<Vec<_>>())
+        .unwrap();
+    assert_eq!(view.registry().plugins()[0].key.raw_name(), "Base.esm");
+    assert_eq!(view.registry().plugins()[1].key.raw_name(), "Draft.esp");
+    let owner = find(&view, 0x01000812);
+    let mut editor = Editor::new(&mut session, 3).unwrap();
+    let t = Temp::new();
+    for (i, inputs) in [&source_order, &resolved_order].into_iter().enumerate() {
+        let saved = save_copy(&editor, inputs, &t.0, &format!("noop-{i}"), 8192, B).unwrap();
+        assert_eq!(fs::read(saved.output).unwrap(), original);
+    }
+    edit(&mut editor, owner, 0, 1).unwrap();
+    let change = editor.changes().next().unwrap();
+    let offset = change.file_offset as usize;
+    let mut expected = original.clone();
+    expected[offset..offset + 4].copy_from_slice(&0x811u32.to_le_bytes());
+    for (i, inputs) in [&source_order, &resolved_order].into_iter().enumerate() {
+        let saved = save_copy(&editor, inputs, &t.0, &format!("edit-{i}"), 8192, B).unwrap();
+        let written = fs::read(saved.output).unwrap();
+        assert_eq!(written, expected);
+        let copy = src(written);
+        let mut reload = Session::new(1, B);
+        let result = reload
+            .load(&[
+                input(b"Base.esm", &base, false).plugin(),
+                input(b"Draft.esp", &copy, true).plugin(),
+            ])
+            .unwrap();
+        let new_owner = find(&result, 0x01000812);
+        let row = result
+            .forms()
+            .iter()
+            .position(|f| f.handle == new_owner)
+            .unwrap();
+        for slot in result.slots_at(row).unwrap() {
+            let winner = result.registry().version(slot.target).unwrap();
+            assert_eq!(slot.raw, 0x811);
+            assert_eq!(winner.raw_form_id(), 0x811);
+            assert_eq!(
+                result
+                    .registry()
+                    .plugin(winner.plugin_idx)
+                    .unwrap()
+                    .key
+                    .raw_name(),
+                "Base.esm"
+            );
+        }
+    }
+}
+
+#[test]
+fn changed_resolved_order_with_same_inputs_is_refused() {
+    let x = src(env(&[], &[(b"KYWD", vec![rec(b"KYWD", 0x810, &[])])]));
+    let y = src(env(&[], &[(b"KYWD", vec![rec(b"KYWD", 0x811, &[])])]));
+    let draft = src(sample());
+    let mut s = Session::new(1, B);
+    let selected = [
+        input(b"First.esp", &x, false),
+        input(b"Second.esp", &y, false),
+        input(b"Draft.esp", &draft, true),
+    ];
+    s.load(&selected.iter().map(|i| i.plugin()).collect::<Vec<_>>())
+        .unwrap();
+    let e = Editor::new(&mut s, 1).unwrap();
+    let reversed = [
+        input(b"Second.esp", &y, false),
+        input(b"First.esp", &x, false),
+        input(b"Draft.esp", &draft, true),
+    ];
+    let t = Temp::new();
+    assert!(matches!(
+        save_copy(&e, &reversed, &t.0, "invalid", 8192, B),
+        Err(Error::Mismatch)
+    ));
+    assert!(std::fs::read_dir(&t.0).unwrap().next().is_none());
+}
+
+#[test]
+fn usage_scope_empty_projection_and_present_per_form_evidence() {
+    use ck_usage::{Event, Identity};
+    let empty = src(env(&[], &[]));
+    let inputs = [input(b"Draft.esp", &empty, true)];
+    let mut s = Session::new(1, B);
+    let mut called = false;
+    let view = s
+        .load_with(
+            &[inputs[0].plugin()],
+            None,
+            Some(&mut |_, _| {
+                called = true;
+                Ok(())
+            }),
+            |_| true,
+        )
+        .unwrap();
+    assert!(called);
+    assert!(view.forms().is_empty());
+    let e = Editor::new(&mut s, 1).unwrap();
+    let t = Temp::new();
+    let saved = save_copy(&e, &inputs, &t.0, "empty-copy", 8192, B).unwrap();
+    assert_eq!(saved.changed_slots, 0);
+    assert_eq!(std::fs::read(saved.output).unwrap(), empty.as_slice());
+
+    let data = src(sample());
+    let inputs = [input(b"Draft.esp", &data, true)];
+    let mut s = Session::new(1, B);
+    let view = s
+        .load_with(
+            &[inputs[0].plugin()],
+            None,
+            Some(&mut |r, u| {
+                u.apply(
+                    Identity::from_form(r.forms_in_canonical_key_order()[0]).unwrap(),
+                    Event::ConstructEmpty,
+                )
+                .map_err(|e| format!("{e:?}"))
+            }),
+            |_| true,
+        )
+        .unwrap();
+    assert!(view
+        .forms()
+        .iter()
+        .any(|f| f.usage != ck_validate::UsageEvidence::NotSupplied));
+    let e = Editor::new(&mut s, 1).unwrap();
+    assert!(matches!(
+        save_copy(&e, &inputs, &t.0, "present", 8192, B),
+        Err(Error::Unsupported)
+    ));
+    assert!(!t.0.join("present").exists());
+}

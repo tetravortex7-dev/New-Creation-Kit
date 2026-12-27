@@ -99,6 +99,30 @@ pub(crate) fn patches(e: &Editor<'_>, bytes: &[u8]) -> Result<Vec<(usize, u32)>,
 
 pub(crate) fn projection(e: &Editor<'_>, out: &View) -> Result<(), Error> {
     let before = e.base();
+
+    let original_plugins = before.registry().plugins();
+    let new_plugins = out.registry().plugins();
+    if original_plugins.len() != new_plugins.len() {
+        return Err(Error::Mismatch);
+    }
+    for (a, b) in original_plugins.iter().zip(new_plugins) {
+        if a.key != b.key
+            || a.idx != b.idx
+            || a.plan_index != b.plan_index
+            || a.slot.class() != b.slot.class()
+            || a.slot.slot_index() != b.slot.slot_index()
+            || a.role.is_active != b.role.is_active
+            || a.role.is_effective_master != b.role.is_effective_master
+            || a.role.is_base_master != b.role.is_base_master
+            || a.role.slot_class != b.role.slot_class
+            || a.revision != b.revision
+            || a.header_flags != b.header_flags
+            || a.hedr != b.hedr
+            || (a.idx != e.active_file() && a.source_identity != b.source_identity)
+        {
+            return Err(Error::Mismatch);
+        }
+    }
     if before.forms().len() != out.forms().len() {
         return Err(Error::Mismatch);
     }
@@ -113,6 +137,27 @@ pub(crate) fn projection(e: &Editor<'_>, out: &View) -> Result<(), Error> {
             || ka.versions.len() != kb.versions.len()
         {
             return Err(Error::Mismatch);
+        }
+
+        if std::mem::discriminant(&a.winner) != std::mem::discriminant(&b.winner)
+            || a.winner.authority() != b.winner.authority()
+        {
+            return Err(Error::Mismatch);
+        }
+        let chosen = |w: &ck_store::WinnerOutcome| match w {
+            ck_store::WinnerOutcome::Deleted { tombstone, .. } => Some(*tombstone),
+            _ => w.active_version(),
+        };
+        if let (Some(x), Some(y)) = (chosen(&a.winner), chosen(&b.winner)) {
+            let x = r.version(x).map_err(|_| Error::Mismatch)?;
+            let y = s.version(y).map_err(|_| Error::Mismatch)?;
+            if x.plugin_idx != y.plugin_idx
+                || x.raw_header != y.raw_header
+                || x.record_seq != y.record_seq
+                || x.contribution_kind != y.contribution_kind
+            {
+                return Err(Error::Mismatch);
+            }
         }
         let old = before.slots_at(i).ok_or(Error::Mismatch)?;
         let new = out.slots_at(i).ok_or(Error::Mismatch)?;
