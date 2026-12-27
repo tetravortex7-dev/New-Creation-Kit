@@ -1,0 +1,9 @@
+# New Creation Kit
+
+Independent Rust project for a compatible, responsive Creation Kit workflow, beginning with Fallout 4. The loader remains under `rust-loader/`. Current CLI supports the tested partial record paths; integration with the original Creation Kit, full editing and UI replacement remain planned work.
+
+The loader was developed in the existing CKPE fork and imported at original commit `7c39fe07e354907b99bfa70cbf1da383e9427387`. Only the `rust-loader/` history was imported; CKPE C++ source, proprietary editor binaries, game files, private prompt logs and temporary build outputs were excluded. `HISTORY-MAP.tsv` maps the original commit IDs to the independent repository. The original fork and license remain preserved; the inherited LGPL-3.0 license is retained here. Historical benchmark notes may reference the original fork IDs.
+
+First build from the existing individual Cargo manifests. Read the module contracts and the CLI README under `rust-loader/`. Use real fixtures read-only, save only disposable copies, and verify output before merging changes.
+
+Long-term: validated native integration and independently implemented Rust UI, followed by a shared command layer for GUI and MCP.

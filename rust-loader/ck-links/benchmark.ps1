@@ -1,7 +1,7 @@
 param([int]$Forms=30000,[int]$Pairs=6,[switch]$AllThree,[switch]$Final)
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
-$baseline=(git show 0b4acbf444384760e64266036eb826b3acb07533:rust-loader/ck-links/src/lib.rs) -join "`n"
+$baseline=(git show e9c3b940888ca54688914cf425d1a8b14f2e3e4d:rust-loader/ck-links/src/lib.rs) -join "`n"
 if($LASTEXITCODE -ne 0){throw 'baseline unavailable'}
 $dest=Join-Path $PSScriptRoot 'examples\links_bench_generated'
 if(Test-Path -LiteralPath $dest){throw 'benchmark workspace already exists'}

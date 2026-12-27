@@ -2,7 +2,7 @@ import pathlib,subprocess
 root=pathlib.Path(__file__).resolve().parent.parent
 dst=root/'examples'/'usage_bench_generated'
 dst.mkdir(parents=True,exist_ok=False)
-base=subprocess.check_output(['git','show','8ffe2c77345e07bfe111969d3c4173c2a42d51df:rust-loader/ck-usage/src/lib.rs'],cwd=root).decode().replace('\r\n','\n')
+base=subprocess.check_output(['git','show','5a86bd2c20ac3e5d9639cd35601c3dd9688ca965:rust-loader/ck-usage/src/lib.rs'],cwd=root).decode().replace('\r\n','\n')
 def replace(s,a,b):
     assert s.count(a)==1,(a,s.count(a))
     return s.replace(a,b)

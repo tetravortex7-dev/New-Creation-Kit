@@ -1,7 +1,7 @@
 param([Parameter(Mandatory=$true)][string]$Source, [switch]$BuildOnly, [string]$Comparison, [string]$Repeat = '1')
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot\..
-$base = (git show 401d4f15fb21cbf8de8e5889fe6a39317b52e453:rust-loader/ck-init/src/lib.rs | Out-String).Replace("`r`n", "`n")
+$base = (git show 58fd639fed9d59f78fa028f0e1655ed505b79a74:rust-loader/ck-init/src/lib.rs | Out-String).Replace("`r`n", "`n")
 if ($LASTEXITCODE -ne 0) { throw 'Baseline unavailable' }
 $oldA = '        while self.step()?.is_some() {}'
 $newA = "        self.rows.reserve_exact(self.plan.order().len() - self.rows.len());`n" + $oldA
