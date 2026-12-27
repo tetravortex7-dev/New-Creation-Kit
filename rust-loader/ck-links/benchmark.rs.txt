@@ -1,0 +1,114 @@
+#![allow(dead_code,unused_imports)]
+mod baseline;
+mod dense;
+mod reserve;
+mod session;
+mod combined;
+
+include!("../../tests/graph.rs");
+
+use std::{hint::black_box,time::Instant};
+
+fn large_fixture(n:u32, rich:bool)->FormRegistry {
+    let mut base = tes4(0,n,None);
+    let mut body=Vec::new();
+    for i in 0..n {
+        let id=0x800+i;
+        let mut fields=Vec::new();
+        for j in 0..8 {
+            fields.extend(subrecord(FourCc(*b"DATA"), &((i+j)*17).to_le_bytes()));
+        }
+        if rich || i%3==0 {
+            fields.extend(refs(ONE,&[0x800+(i*17+19)%n]));
+            fields.extend(refs(ARR,&[0x800+(i+1)%n,0x800+(i*1129+53)%n,0,id,0x800+n+10,0x02000803]));
+        }
+        if i%11==0 {fields.extend(refs(UNKNOWN,&[id]));}
+        body.extend(record(M,0,id,V,&fields));
+    }
+    base.extend(group(M.0,0,&body));
+    let src=MemorySource::from_vec(base,SourceGeneration::new(11));
+    let snap=inspect_plugin_source(&src,b"Base.esp".as_slice(),Some(SourceRevision(1)),Limits::load_lab_default()).unwrap();
+    let catalog=PluginCatalog::build(vec![snap.to_catalog_candidate()],NamePolicyVersion::AsciiCaseInsensitiveV1).unwrap();
+    let selection=PluginSelection::new(vec![SelectionEntry{raw_name:b"Base.esp".to_vec(),is_active:true}]);
+    let master_policy=MasterPolicy::default();
+    let plan=resolve_standalone(&catalog,&selection,&master_policy).unwrap();
+    let session=KeySession::build(&plan,SessionGeneration::new(1),KeyProfile::fallout4_candidate_conservative()).unwrap();
+    let trusted=TrustedPlanSnapshot::build(&plan,&session,master_policy.mast_nul_policy,&[snap]).unwrap();
+    let bindings=[trusted.bind_source(&session,&plan.ordered_plugins[0].key,&src).unwrap()];
+    let schema=SchemaRegistryBuilder::from_fallout4_proven().with_schema(RecordSchema::new(M,VersionSpec::Exact(V),SchemaCoverage::Partial,vec![
+        FieldRule::root(ONE,FieldKind::FormIdRef,Cardinality::ZeroOrMore,OrderConstraint::Any),
+        FieldRule::root(ARR,FieldKind::FormIdArray,Cardinality::ZeroOrMore,OrderConstraint::Any),
+        FieldRule::root(FourCc(*b"DATA"),FieldKind::U32,Cardinality::ZeroOrMore,OrderConstraint::Any),
+    ])).unwrap().build();
+    let limits=RegistryLimits{field_retention:FieldRetentionPolicy::RetainOwnedFields{opaque_retention:OpaqueRetention::SpanOnly,materialize_budget:MaterializeBudget::with_limits(2*1024*1024*1024,2*1024*1024*1024)},max_total_memory_bytes:2*1024*1024*1024,..Default::default()};
+    ck_store::build_registry_from_prep(&plan,&session,&trusted,&bindings,&schema,Default::default(),Default::default(),limits).unwrap().registry
+}
+
+macro_rules! validate {
+    ($a:expr,$b:expr,$r:expr) => {{
+        let a=&$a; let b=&$b;
+        assert_eq!(a.catalog_is_partial(),b.catalog_is_partial());
+        assert_eq!(a.links().len(),b.links().len());
+        for (x,y) in a.links().iter().zip(b.links()) {
+            assert_eq!((x.source,x.path,x.element,x.fact,x.expected),(y.source,y.path,y.element,y.fact,y.expected)); assert_eq!(format!("{:?}",x.status),format!("{:?}",y.status));
+        }
+        for &h in $r.forms_in_canonical_key_order(){
+            let x=a.row(h).unwrap();let y=b.row(h).unwrap();
+            assert_eq!(format!("{x:?}"),format!("{y:?}"));
+            assert_eq!(a.direct(h).unwrap().len(),b.direct(h).unwrap().len());
+            for (x,y) in a.direct(h).unwrap().iter().zip(b.direct(h).unwrap()) {
+                assert_eq!(x.source,y.source);assert_eq!(x.path,y.path);assert_eq!(x.element,y.element);assert_eq!(x.fact,y.fact);
+            }
+            let key=&$r.form(h).unwrap().stable_key;
+            assert_eq!(a.incoming(key).map(|x|(x.source,x.path,x.element)).collect::<Vec<_>>(),b.incoming(key).map(|x|(x.source,x.path,x.element)).collect::<Vec<_>>());
+            let path=FieldPath::root(ARR,0);
+            assert_eq!(format!("{:?}",a.field_presence(h,path)),format!("{:?}",b.field_presence(h,path)));
+        }
+        for x in a.links().iter() {
+            if let Some(k)=x.fact.stable_key(){
+                if $r.form_by_stable_key(k).is_none() {
+                    assert_eq!(a.incoming(k).map(|x|(x.source,x.path,x.element)).collect::<Vec<_>>(),b.incoming(k).map(|x|(x.source,x.path,x.element)).collect::<Vec<_>>());
+                    break;
+                }
+            }
+        }
+    }}
+}
+
+macro_rules! measure {
+    ($m:ident,$r:ident,$p:ident) => {{
+        let ty=$m::ExpectedTypes::default();
+        let start=Instant::now();
+        let g=black_box($m::LinkGraph::build(black_box(&$r),black_box(&$p),black_box(&ty)).unwrap());
+        let ms=start.elapsed().as_secs_f64()*1000.;
+        drop(g);ms
+    }}
+}
+
+macro_rules! compare {
+($base:ident,$m:ident,$r:ident,$p:ident,$pairs:ident) => {{
+    let a=$base::LinkGraph::build(&$r,&$p,&$base::ExpectedTypes::default()).unwrap();
+    let b=$m::LinkGraph::build(&$r,&$p,&$m::ExpectedTypes::default()).unwrap();
+    validate!(a,b,$r);
+    drop(a);drop(b);
+    black_box(measure!($base,$r,$p));black_box(measure!($m,$r,$p));
+    for i in 0..$pairs {
+        let (a,b)=if i%2==0 {(measure!($base,$r,$p),measure!($m,$r,$p))} else {let b=measure!($m,$r,$p);(measure!($base,$r,$p),b)};
+        println!("{}->{},{},{:.3},{:.3}",stringify!($base),stringify!($m),i+1,a,b);
+    }
+}}
+}
+
+fn main(){
+    let n=std::env::var("LINKS_FORMS").unwrap().parse::<u32>().unwrap();
+    let pairs=std::env::var("LINKS_PAIRS").unwrap().parse::<u32>().unwrap();
+    let p=policy();
+    for rich in [false,true] {
+        let r=large_fixture(n,rich);
+        println!("workload rich={rich}, forms={}, versions={}, registry_bytes={}",r.stats().form_count,r.stats().version_count,r.stats().used_total_memory_bytes);
+        if std::env::var("LINKS_FINAL").unwrap()=="True" {compare!(dense,combined,r,p,pairs);} else {compare!(baseline,dense,r,p,pairs);
+        compare!(baseline,reserve,r,p,pairs);
+        compare!(baseline,session,r,p,pairs);
+        compare!(baseline,combined,r,p,pairs);}
+    }
+}

@@ -102,9 +102,19 @@ fn registry(generation: u64, revision: u64, retained: bool) -> FormRegistry {
 }
 
 fn build_fixture(generation: u64, revision: u64, retained: bool, partial: bool) -> FormRegistry {
+    fixture_with_partial_ingest(generation, revision, retained, partial, false)
+}
+
+fn fixture_with_partial_ingest(
+    generation: u64,
+    revision: u64,
+    retained: bool,
+    partial: bool,
+    partial_plugin: bool,
+) -> FormRegistry {
     let mut base = tes4(FILE_FLAG_ESM, if partial { 5 } else { 4 }, None);
     let a_fields = [
-        refs(ONE, &[B]),
+        refs(ONE, &[if revision >= 99 { GONE } else { B }]),
         refs(ONE, &[A]),
         refs(ARR, &[0, ABSENT, B, B, 0x02000803, GONE]),
         refs(UNKNOWN, &[B]),
@@ -209,6 +219,46 @@ fn build_fixture(generation: u64, revision: u64, retained: bool, partial: bool) 
             opaque_retention: OpaqueRetention::SpanOnly,
             materialize_budget: MaterializeBudget::new(256 * 1024),
         };
+    }
+    if partial_plugin {
+        use ck_fields::{run_prep_fields, FieldStreamEvent};
+        use ck_store::FormRegistryBuilder;
+        let mut builder = FormRegistryBuilder::new(&plan, &session, &trusted, limits).unwrap();
+        for (i, binding) in bindings.iter().enumerate() {
+            let ctx = binding.context();
+            builder.begin_plugin(ctx).unwrap();
+            run_prep_fields(
+                Default::default(),
+                &schema,
+                std::slice::from_ref(binding),
+                |event| {
+                    match event {
+                        FieldStreamEvent::BeginGroup { frame, .. } if i == 0 => {
+                            builder.push_begin_group(ctx, frame).unwrap();
+                        }
+                        FieldStreamEvent::Record {
+                            position, facts, ..
+                        } if i == 0 || facts.header.record_type == FOURCC_TES4 => {
+                            builder
+                                .push_record_view(ctx, &facts, position.event)
+                                .unwrap();
+                        }
+                        FieldStreamEvent::EndGroup { event, .. } if i == 0 => {
+                            builder.push_end_group(ctx, event).unwrap();
+                        }
+                        _ => {}
+                    }
+                    Ok(true)
+                },
+            )
+            .unwrap();
+            if i == 0 {
+                builder.finish_plugin(ctx).unwrap();
+            } else {
+                builder.finish_plugin_partial(ctx).unwrap();
+            }
+        }
+        return builder.build().unwrap();
     }
     ck_store::build_registry_from_prep(
         &plan,
@@ -348,6 +398,22 @@ fn partial_catalog_keeps_unknown_absence_separate_from_dangling() {
 }
 
 #[test]
+fn partial_ingest_without_unkeyed_record_is_not_complete() {
+    let r = fixture_with_partial_ingest(71, 1, true, false, true);
+    assert!(r.unkeyed_records_in_load_order().is_empty());
+    assert_eq!(
+        r.plugins()[1].ingest_state,
+        ck_store::PluginIngestState::Partial
+    );
+    let g = LinkGraph::build(&r, &policy(), &ExpectedTypes::default()).unwrap();
+    assert!(g.catalog_is_partial());
+    assert_eq!(
+        g.direct(handle(&r, A)).unwrap()[3].status,
+        Resolution::AbsentFromPartialRegistry
+    );
+}
+
+#[test]
 fn compact_fields_not_retained_are_not_proof_of_no_links() {
     let r = registry(71, 1, false);
     let g = LinkGraph::build(&r, &policy(), &ExpectedTypes::default()).unwrap();
@@ -366,6 +432,8 @@ fn update_replaces_incoming_and_outgoing_and_matches_independent_rebuild() {
     let a = handle(&r, A);
     let b = handle(&r, B);
     let old_b = g.row(b).unwrap().winner;
+    let missing = g.direct(a).unwrap()[3].fact.stable_key().unwrap();
+    assert_eq!(g.incoming(missing).count(), 1);
     let mut p = StandaloneWinnerPolicy::strict_last_eligible();
     p.ignored_policy = IgnoredVersionPolicy::IncludeIgnored;
     let p = WinnerPolicy::ExplicitStandalone(p);
@@ -382,6 +450,11 @@ fn update_replaces_incoming_and_outgoing_and_matches_independent_rebuild() {
         Some(SourceRevision(2))
     );
     assert_eq!(g.direct(b).unwrap()[0].fact.raw_u32(), ABSENT);
+    assert_eq!(g.incoming(missing).count(), 2);
+    assert_eq!(
+        g.incoming(missing).collect::<Vec<_>>(),
+        full.incoming(missing).collect::<Vec<_>>()
+    );
     assert_eq!(g.incoming(&r.form(a).unwrap().stable_key).count(), 1);
     for h in r.forms_in_canonical_key_order() {
         let key = &r.form(*h).unwrap().stable_key;
@@ -405,6 +478,23 @@ fn equal_generation_foreign_handles_and_new_revision_are_not_interchangeable() {
         g.replace(r, &policy(), &types).unwrap();
         assert!(g.direct(handle(old, A)).is_err());
         let edges = g.direct(handle(r, A)).unwrap();
+        assert_eq!(edges[0].fact.raw_u32(), GONE);
+        assert!(matches!(
+            edges[0].status,
+            Resolution::Winner(WinnerOutcome::Deleted { .. })
+        ));
+        let full = LinkGraph::build(r, &policy(), &types).unwrap();
+        assert_eq!(g.links(), full.links());
+        assert_eq!(
+            g.incoming(&r.form(handle(r, B)).unwrap().stable_key)
+                .count(),
+            2
+        );
+        assert_eq!(
+            g.incoming(&r.form(handle(r, GONE)).unwrap().stable_key)
+                .count(),
+            2
+        );
         assert_eq!(edges[0].fact.raw.source_revision(), r.plugins()[0].revision);
         assert_eq!(edges[0].source.session_generation(), r.session_generation());
     }

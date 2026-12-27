@@ -97,9 +97,52 @@ pub struct SourceLinks {
     range: Range<usize>,
 }
 
+enum Rows {
+    Dense(Vec<Option<SourceLinks>>),
+    Sparse(HashMap<FormHandle, SourceLinks>),
+}
+
+impl Rows {
+    fn new(forms: &[FormHandle]) -> Self {
+        if forms
+            .iter()
+            .all(|h| (h.slot_index() as usize) < forms.len())
+        {
+            Self::Dense((0..forms.len()).map(|_| None).collect())
+        } else {
+            Self::Sparse(HashMap::with_capacity(forms.len()))
+        }
+    }
+
+    fn insert(&mut self, h: FormHandle, row: SourceLinks) {
+        match self {
+            Self::Dense(rows) => {
+                assert!(rows[h.slot_index() as usize].replace(row).is_none());
+            }
+            Self::Sparse(rows) => {
+                rows.insert(h, row);
+            }
+        }
+    }
+
+    fn get(&self, h: FormHandle) -> &SourceLinks {
+        match self {
+            Self::Dense(rows) => rows[h.slot_index() as usize].as_ref().unwrap(),
+            Self::Sparse(rows) => &rows[&h],
+        }
+    }
+
+    fn get_mut(&mut self, h: FormHandle) -> &mut SourceLinks {
+        match self {
+            Self::Dense(rows) => rows[h.slot_index() as usize].as_mut().unwrap(),
+            Self::Sparse(rows) => rows.get_mut(&h).unwrap(),
+        }
+    }
+}
+
 pub struct LinkGraph<'a> {
     registry: &'a FormRegistry,
-    sources: HashMap<FormHandle, SourceLinks>,
+    sources: Rows,
     links: Vec<Link<'a>>,
     reverse: HashMap<&'a StableFormKey, Vec<usize>>,
     incomplete_catalog: bool,
@@ -114,7 +157,7 @@ impl<'a> LinkGraph<'a> {
         let forms = registry.forms_in_canonical_key_order();
         let mut graph = Self {
             registry,
-            sources: HashMap::with_capacity(forms.len()),
+            sources: Rows::new(forms),
             links: Vec::new(),
             reverse: HashMap::new(),
             incomplete_catalog: !registry.unkeyed_records_in_load_order().is_empty()
@@ -134,10 +177,10 @@ impl<'a> LinkGraph<'a> {
             );
         }
         for &form in forms {
-            if let Some(vh) = graph.sources[&form].winner.active_version() {
+            if let Some(vh) = graph.sources.get(form).winner.active_version() {
                 let start = graph.links.len();
                 let coverage = graph.collect(registry.version(vh)?, types)?;
-                let row = graph.sources.get_mut(&form).unwrap();
+                let row = graph.sources.get_mut(form);
                 row.coverage = coverage;
                 row.range = start..graph.links.len();
             }
@@ -165,7 +208,7 @@ impl<'a> LinkGraph<'a> {
 
     pub fn row(&self, handle: FormHandle) -> Result<&SourceLinks, HandleError> {
         self.registry.form(handle)?;
-        Ok(&self.sources[&handle])
+        Ok(self.sources.get(handle))
     }
 
     pub fn direct(&self, handle: FormHandle) -> Result<&[Link<'a>], HandleError> {
@@ -343,13 +386,17 @@ impl<'a> LinkGraph<'a> {
                         {
                             return Err(invalid());
                         }
-                        let status = match self.registry.form_handle_by_stable_key(&r.stable_key) {
+                        let status = match self
+                            .registry
+                            .form_handle_by_session_key(session)
+                            .map_err(|_| invalid())?
+                        {
                             None if self.incomplete_catalog => {
                                 Resolution::AbsentFromPartialRegistry
                             }
                             None => Resolution::AbsentFromRegistry,
                             Some(handle) => {
-                                let winner = self.sources[&handle].winner;
+                                let winner = self.sources.get(handle).winner;
                                 match (expected, winner.active_version()) {
                                     (Some(wanted), Some(v))
                                         if self.registry.version(v)?.record_type() != wanted =>
