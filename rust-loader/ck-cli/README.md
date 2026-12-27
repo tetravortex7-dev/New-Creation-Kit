@@ -4,6 +4,8 @@ Full selection stopped at Validate. The CLI returned 1 and Session published not
 
 Worktree `C:\Users\Almas\Documents\CKPE-Rust-CLI-20261227`, branch `feat/rust-loader-cli`. Clean starting commit `6973ff4ffb8ac62386929a6315a8d254c7f3effe` from `feat/rust-loader`, master `21d35e18c0331c1088fd522630c2384465a09907`. Initial CLI `0102c3f0230685b884062f1b4fcf627fe18f8f65`, bounded profile and diagnostics `de510a11e2eaa2a13977322cba51c02b3db8de72`, tested code `fa887944f37fae15926a744ee8f15f2ad5835f69`. Rust 1.100.1, Cargo 1.100.1, Windows x64. Times are individual observations in the dev profile including input, diagnostics and teardown, with no controlled cache or performance comparison.
 
+The [follow-up investigation](FLST-EVIDENCE.md) compares both lists with an isolated FO4Edit export and records the remaining native evidence gap.
+
 ## Reproduce in PowerShell
 
 ```powershell
