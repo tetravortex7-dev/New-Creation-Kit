@@ -27,7 +27,9 @@ impl FormRegistryBuilder {
             let node = self.groups.get(gh.into_raw()).expect("valid group handle");
             if let Some(target) = &node.parent_target {
                 if let Some(parent_key) = target.stable_key() {
-                    if !self.form_by_stable_key.contains_key(parent_key) {
+                    if !crate::registry::compact_key(&self.plugins, &self.plugin_by_key, parent_key)
+                        .is_some_and(|key| self.form_by_session_key.contains_key(&key))
+                    {
                         orphan_count += 1;
                     }
                 }
@@ -159,7 +161,9 @@ impl FormRegistryBuilder {
             let node = self.groups.get(gh.into_raw()).expect("valid group handle");
             if let Some(target) = &node.parent_target {
                 if let Some(parent_key) = target.stable_key() {
-                    if !self.form_by_stable_key.contains_key(parent_key) {
+                    if !crate::registry::compact_key(&self.plugins, &self.plugin_by_key, parent_key)
+                        .is_some_and(|key| self.form_by_session_key.contains_key(&key))
+                    {
                         orphan_parent_groups.push(gh);
                     }
                 }
@@ -183,7 +187,6 @@ impl FormRegistryBuilder {
             self.forms,
             self.form_order,
             form_order_by_stable_key,
-            self.form_by_stable_key,
             self.form_by_session_key,
             self.versions,
             self.version_order,

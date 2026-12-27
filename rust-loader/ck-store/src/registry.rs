@@ -19,6 +19,20 @@ use crate::types::{
     ProvenEditorId, RegistryStats, UnkeyedRecord, VersionRecord,
 };
 
+pub(crate) fn compact_key(
+    plugins: &[PluginRecord],
+    index: &HashMap<PluginKey, PluginIdx>,
+    key: &StableFormKey,
+) -> Option<SessionFormKey> {
+    let slot = plugins.get(index.get(key.namespace())?.as_usize())?.slot;
+    Some(SessionFormKey::from_parts(
+        slot.generation(),
+        slot.class(),
+        slot.slot_index(),
+        key.local(),
+    ))
+}
+
 #[derive(Debug)]
 pub(crate) struct TypeBucket {
     pub versions: Vec<VersionHandle>,
@@ -44,7 +58,6 @@ pub struct FormRegistry {
     pub(crate) forms: SlotTable<FormEntry>,
     pub(crate) form_order: Vec<FormHandle>,
     pub(crate) form_order_by_stable_key: Vec<FormHandle>,
-    pub(crate) form_by_stable_key: HashMap<StableFormKey, FormHandle>,
     pub(crate) form_by_session_key: HashMap<SessionFormKey, FormHandle>,
     pub(crate) versions: SlotTable<VersionRecord>,
     pub(crate) version_order: Vec<VersionHandle>,
@@ -84,7 +97,6 @@ impl FormRegistry {
         forms: SlotTable<FormEntry>,
         form_order: Vec<FormHandle>,
         form_order_by_stable_key: Vec<FormHandle>,
-        form_by_stable_key: HashMap<StableFormKey, FormHandle>,
         form_by_session_key: HashMap<SessionFormKey, FormHandle>,
         versions: SlotTable<VersionRecord>,
         version_order: Vec<VersionHandle>,
@@ -122,7 +134,6 @@ impl FormRegistry {
             forms,
             form_order,
             form_order_by_stable_key,
-            form_by_stable_key,
             form_by_session_key,
             versions,
             version_order,
@@ -254,11 +265,12 @@ impl FormRegistry {
     }
 
     pub fn form_handle_by_stable_key(&self, key: &StableFormKey) -> Option<FormHandle> {
-        self.form_by_stable_key.get(key).copied()
+        let session = compact_key(&self.plugins, &self.plugin_by_key, key)?;
+        self.form_by_session_key.get(&session).copied()
     }
 
     pub fn form_by_stable_key(&self, key: &StableFormKey) -> Option<&FormEntry> {
-        let fh = self.form_by_stable_key.get(key).copied()?;
+        let fh = self.form_handle_by_stable_key(key)?;
         self.forms.get(fh.into_raw()).ok()
     }
 
@@ -403,7 +415,7 @@ impl FormRegistry {
     }
 
     pub fn child_groups_for_parent(&self, parent_key: &StableFormKey) -> ParentChildGroupsView {
-        let parent_form_handle = self.form_by_stable_key.get(parent_key).copied();
+        let parent_form_handle = self.form_handle_by_stable_key(parent_key);
         let parent_present_in_registry = parent_form_handle.is_some();
         let mut occurrences = Vec::new();
 

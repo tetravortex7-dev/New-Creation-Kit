@@ -36,9 +36,6 @@ impl FormRegistryBuilder {
                 .try_reserve(1)
                 .map_err(|_| alloc_err())?;
             self.form_order.try_reserve(1).map_err(|_| alloc_err())?;
-            self.form_by_stable_key
-                .try_reserve(1)
-                .map_err(|_| alloc_err())?;
             self.form_by_session_key
                 .try_reserve(1)
                 .map_err(|_| alloc_err())?;

@@ -2,7 +2,7 @@ use std::mem::size_of;
 
 use ck_fields::{BoundPluginContext, RecordFormIdFact, SpanSpace};
 use ck_format::{FourCc, FOURCC_TES4, RECORD_HEADER_SIZE};
-use ck_keys::{RawFormContext, RawResolution, SessionFormKey, StableFormKey};
+use ck_keys::{RawFormContext, RawResolution, SessionFormKey};
 
 use crate::builder::{
     BuilderTypeBucket, FormBuildMeta, FormRegistryBuilder, HASH_BUCKET_OVERHEAD_BYTES,
@@ -327,15 +327,13 @@ impl FormRegistryBuilder {
                     )));
                 }
 
-                let existing_form_handle =
-                    self.form_by_stable_key.get(&resolved.stable_key).copied();
+                let existing_form_handle = self.form_by_session_key.get(&session_key).copied();
                 if let Some(fh) = existing_form_handle {
                     let existing_form = self.forms.get(fh.into_raw()).expect("valid form handle");
                     if existing_form.stable_key != resolved.stable_key
                         || existing_form.session_key != session_key
                         || existing_form.namespace_idx != namespace_idx
                         || existing_form.target_class != resolved.target_class
-                        || self.form_by_session_key.get(&session_key) != Some(&fh)
                     {
                         return Err(attach(RegistryError::new(
                             RegistryErrorKind::IndexConflict {
@@ -353,13 +351,6 @@ impl FormRegistryBuilder {
                         )));
                     }
                 } else {
-                    if self.form_by_session_key.contains_key(&session_key) {
-                        return Err(attach(RegistryError::new(
-                            RegistryErrorKind::IndexConflict {
-                                reason: "session key index already mapped to a different form",
-                            },
-                        )));
-                    }
                     if self.forms.occupied_count() >= self.limits.max_forms {
                         return Err(attach(RegistryError::new(
                             RegistryErrorKind::FormLimitExceeded {
@@ -433,10 +424,9 @@ impl FormRegistryBuilder {
                         .saturating_add(SlotTable::<FormEntry>::slot_entry_size() as u64)
                         .saturating_add(size_of::<FormBuildMeta>() as u64)
                         .saturating_add(size_of::<FormHandle>() as u64)
-                        .saturating_add(size_of::<(StableFormKey, FormHandle)>() as u64)
                         .saturating_add(size_of::<(SessionFormKey, FormHandle)>() as u64)
-                        .saturating_add(HASH_BUCKET_OVERHEAD_BYTES * 2)
-                        .saturating_add(ns_heap.saturating_mul(2));
+                        .saturating_add(HASH_BUCKET_OVERHEAD_BYTES)
+                        .saturating_add(ns_heap);
                 }
                 if type_bucket_exists.is_none() {
                     version_mem = version_mem
@@ -521,8 +511,6 @@ impl FormRegistryBuilder {
                         })?;
                         let fh = FormHandle::from_raw(raw_fh);
                         self.form_order.push(fh);
-                        self.form_by_stable_key
-                            .insert(resolved.stable_key.clone(), fh);
                         self.form_by_session_key.insert(session_key, fh);
                         fh
                     }

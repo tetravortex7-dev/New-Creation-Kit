@@ -139,6 +139,44 @@ fn three_layers_overrides_injections_and_explicit_winner_policies() {
     assert_eq!(reg.active_plugin_idx(), Some(PluginIdx(2)));
     assert_eq!(reg.stats().form_count, 4);
     assert_eq!(reg.stats().version_count, 8);
+    for &handle in reg.forms_in_canonical_key_order() {
+        let entry = reg.form(handle).unwrap();
+        assert_eq!(
+            reg.form_handle_by_stable_key(&entry.stable_key),
+            Some(handle)
+        );
+        assert_eq!(
+            reg.form_handle_by_session_key(entry.session_key).unwrap(),
+            Some(handle)
+        );
+        let name = entry.stable_key.namespace().raw_name().to_ascii_uppercase();
+        let alias = ck_masters::parse_plugin_key(
+            name.as_bytes(),
+            ck_masters::NamePolicyVersion::AsciiCaseInsensitiveV1,
+        )
+        .unwrap();
+        let stable_alias = StableFormKey::new(alias, entry.stable_key.local());
+        assert_eq!(reg.form_handle_by_stable_key(&stable_alias), Some(handle));
+        let wrong_policy = ck_masters::parse_plugin_key(
+            name.as_bytes(),
+            ck_masters::NamePolicyVersion::ExactAsciiV1,
+        )
+        .unwrap();
+        assert!(reg
+            .form_by_stable_key(&StableFormKey::new(wrong_policy, entry.stable_key.local()))
+            .is_none());
+    }
+    let absent = ck_masters::parse_plugin_key(
+        b"Absent.esp",
+        ck_masters::NamePolicyVersion::AsciiCaseInsensitiveV1,
+    )
+    .unwrap();
+    assert!(reg
+        .form_by_stable_key(&StableFormKey::new(
+            absent,
+            LocalFormNumber::from_regular_24(0x801).unwrap()
+        ))
+        .is_none());
 
     let key_801 = StableFormKey::new(
         bundle.keys[0].clone(),
