@@ -1,0 +1,17 @@
+[package]
+name = "ck-edit"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+ck-session = { path = "../ck-session" }
+ck-store = { path = "../ck-store" }
+ck-fields = { path = "../ck-fields" }
+ck-validate = { path = "../ck-validate" }
+
+[dev-dependencies]
+ck-format = { path = "../ck-format" }
+ck-io = { path = "../ck-io" }
+ck-masters = { path = "../ck-masters" }
+ck-usage = { path = "../ck-usage" }
