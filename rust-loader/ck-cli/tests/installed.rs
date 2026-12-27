@@ -21,6 +21,8 @@ fn full_selection_reports_both_blocked_lists_without_publication() {
     assert_eq!(output.status.code(), Some(1));
     for marker in [
         "forms=2169344 versions=2171199",
+        "raw=0100080D UnresolvedId reason=MasterIndexOutOfRange { raw_index: 1, master_count: 0 }",
+        "raw=00000310 AbsentFromRegistry namespace=fallout4.esm local=000310",
         "tables: 9, entries: 156658",
         "file=fallout4.esm record=1514811 offset=324660886 kind=FLST id=00000876 diagnostics=9",
         "file=simsettlements.esm record=40767 offset=24755663 kind=FLST id=01006349 diagnostics=164",

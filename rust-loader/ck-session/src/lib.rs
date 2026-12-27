@@ -11,6 +11,39 @@ use ck_validate::{Scope, UsageEvidence};
 use std::ops::{Deref, Range};
 use std::sync::{Arc, RwLock, Weak};
 
+pub fn first_diagnostic(registry: &FormRegistry, row: &ck_validate::FormReport) -> String {
+    let Some(diagnostic) = row.diagnostics.first() else {
+        return "none".into();
+    };
+    let ck_validate::Diagnostic::Unbound { path, raw, status } = diagnostic else {
+        return format!("{diagnostic:?}");
+    };
+    let summary = format!("Unbound {path} raw={raw:08X} {status:?}");
+    let Some((_, fact)) = row
+        .winner
+        .active_version()
+        .and_then(|h| registry.version(h).ok())
+        .and_then(|v| v.retained_fields())
+        .and_then(|body| {
+            body.form_references()
+                .find(|(p, f)| p == path && f.raw_u32() == *raw)
+        })
+    else {
+        return summary;
+    };
+    match &fact.resolution {
+        ck_keys::RawResolution::Unresolved { status: reason, .. } => {
+            format!("{summary} reason={reason:?}")
+        }
+        ck_keys::RawResolution::Resolved(target) => format!(
+            "{summary} namespace={} local={:06X}",
+            target.stable_key.namespace().canonical_name(),
+            target.stable_key.local().raw()
+        ),
+        ck_keys::RawResolution::Null { .. } => summary,
+    }
+}
+
 pub struct Plugin<'a> {
     pub name: &'a [u8],
     pub revision: Option<SourceRevision>,

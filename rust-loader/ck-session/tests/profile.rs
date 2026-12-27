@@ -113,6 +113,33 @@ fn checked_limits_and_cancellation_still_prevent_publication() {
 }
 
 #[test]
+fn null_and_missing_low_ids_do_not_create_external_forms() {
+    for (target, reason) in [
+        (0, "Null"),
+        (
+            0x2c0,
+            "AbsentFromRegistry namespace=projection.esm local=0002C0",
+        ),
+        (
+            0x310,
+            "AbsentFromRegistry namespace=projection.esm local=000310",
+        ),
+    ] {
+        let good = sample(0x801);
+        let bad = sample(target);
+        let mut session = Session::new(2, 1 << 20).with_stage_limits(compact());
+        let old = session.load(&[plugin(&good)]).unwrap();
+        let err = session.load(&[plugin(&bad)]).err().unwrap();
+        assert_eq!(err.phase, Phase::Validate);
+        assert!(err.detail.contains(reason), "{err:?}");
+        assert_eq!(
+            session.reader().current().unwrap().generation(),
+            old.generation()
+        );
+    }
+}
+
+#[test]
 fn out_of_range_master_is_never_remapped_to_self() {
     let data = sample(0x01000801);
     let mut session = Session::new(1, 1 << 20).with_stage_limits(compact());
@@ -139,5 +166,8 @@ fn out_of_range_master_is_never_remapped_to_self() {
     assert_eq!(err.phase, Phase::Validate);
     assert!(err.detail.contains("id=00000876"));
     assert!(err.detail.contains("raw=01000801"));
+    assert!(err
+        .detail
+        .contains("MasterIndexOutOfRange { raw_index: 1, master_count: 0 }"));
     assert!(session.reader().current().is_none());
 }

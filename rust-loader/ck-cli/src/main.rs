@@ -100,12 +100,7 @@ fn observe(event: Progress<'_>, clock: Instant) -> bool {
                     shown += 1;
                     if let Some(v) = f.winner.active_version().and_then(|h| reg.version(h).ok()) {
                         let name = reg.plugin(v.plugin_idx).map(|p| p.key.canonical_name());
-                        let first = match &f.diagnostics[0] {
-                            ck_validate::Diagnostic::Unbound { path, raw, status } => {
-                                format!("Unbound {path} raw={raw:08X} {status:?}")
-                            }
-                            other => format!("{other:?}"),
-                        };
+                        let first = ck_session::first_diagnostic(reg, f);
                         println!("phase=Validate status=error file={} record={} offset={} kind={} id={:08X} diagnostics={} first={first}", name.unwrap_or("?"),v.record_seq,v.header_span.offset,v.record_type(),v.raw_form_id(),f.diagnostics.len());
                     }
                 }

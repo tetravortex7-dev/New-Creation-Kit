@@ -262,11 +262,7 @@ pub(crate) fn build(
             format!(
                 "blocked {owner} diagnostics={} first={}",
                 bad.diagnostics.len(),
-                match bad.diagnostics.first() {
-                    Some(ck_validate::Diagnostic::Unbound { path, raw, status }) =>
-                        format!("Unbound {path} raw={raw:08X} {status:?}"),
-                    other => format!("{other:?}"),
-                }
+                first_diagnostic(&registry, bad)
             ),
         ));
     }
