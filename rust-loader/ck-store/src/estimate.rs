@@ -103,7 +103,7 @@ impl RetainedOwnedBudget {
 }
 
 pub(crate) fn plugin_key_heap_bytes(key: &PluginKey) -> u64 {
-    (key.raw_name().len() as u64).saturating_add(key.canonical_name().len() as u64)
+    key.logical_backing_bytes()
 }
 
 pub(crate) fn form_id_fact_heap_bytes(fact: &FormIdFact) -> u64 {

@@ -2,6 +2,7 @@ use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::fmt;
 use std::hash::{Hash, Hasher};
+use std::sync::Arc;
 
 use crate::policy::MastNulPolicy;
 
@@ -124,21 +125,44 @@ impl fmt::Display for NameError {
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct PluginKey {
+#[derive(Debug)]
+struct PluginNames {
     raw_name: String,
     canonical_name: String,
+}
+
+#[derive(Clone)]
+pub struct PluginKey {
+    names: Arc<PluginNames>,
     policy: NamePolicyVersion,
     extension: PluginExtension,
 }
 
+impl fmt::Debug for PluginKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PluginKey")
+            .field("raw_name", &self.names.raw_name)
+            .field("canonical_name", &self.names.canonical_name)
+            .field("policy", &self.policy)
+            .field("extension", &self.extension)
+            .finish()
+    }
+}
+
 impl PluginKey {
+    pub fn logical_backing_bytes(&self) -> u64 {
+        (std::mem::size_of::<PluginNames>() as u64)
+            .saturating_add((4 * std::mem::size_of::<usize>()) as u64)
+            .saturating_add(self.names.raw_name.capacity() as u64)
+            .saturating_add(self.names.canonical_name.capacity() as u64)
+    }
+
     pub fn raw_name(&self) -> &str {
-        &self.raw_name
+        &self.names.raw_name
     }
 
     pub fn canonical_name(&self) -> &str {
-        &self.canonical_name
+        &self.names.canonical_name
     }
 
     pub const fn policy(&self) -> NamePolicyVersion {
@@ -150,20 +174,20 @@ impl PluginKey {
     }
 
     pub fn exact_raw_eq(&self, other: &Self) -> bool {
-        self.policy == other.policy && self.raw_name == other.raw_name
+        self.policy == other.policy && self.names.raw_name == other.names.raw_name
     }
 
     pub fn ascii_folded(&self) -> Cow<'_, str> {
         match self.policy {
-            NamePolicyVersion::AsciiCaseInsensitiveV1 => Cow::Borrowed(&self.canonical_name),
-            NamePolicyVersion::ExactAsciiV1 => Cow::Owned(self.raw_name.to_ascii_lowercase()),
+            NamePolicyVersion::AsciiCaseInsensitiveV1 => Cow::Borrowed(&self.names.canonical_name),
+            NamePolicyVersion::ExactAsciiV1 => Cow::Owned(self.names.raw_name.to_ascii_lowercase()),
         }
     }
 }
 
 impl PartialEq for PluginKey {
     fn eq(&self, other: &Self) -> bool {
-        self.policy == other.policy && self.canonical_name == other.canonical_name
+        self.policy == other.policy && self.names.canonical_name == other.names.canonical_name
     }
 }
 
@@ -172,7 +196,7 @@ impl Eq for PluginKey {}
 impl Hash for PluginKey {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.policy.hash(state);
-        self.canonical_name.hash(state);
+        self.names.canonical_name.hash(state);
     }
 }
 
@@ -186,13 +210,13 @@ impl Ord for PluginKey {
     fn cmp(&self, other: &Self) -> Ordering {
         self.policy
             .cmp(&other.policy)
-            .then_with(|| self.canonical_name.cmp(&other.canonical_name))
+            .then_with(|| self.names.canonical_name.cmp(&other.names.canonical_name))
     }
 }
 
 impl fmt::Display for PluginKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.raw_name)
+        f.write_str(&self.names.raw_name)
     }
 }
 
@@ -253,8 +277,10 @@ pub fn parse_plugin_key(
     let extension = PluginExtension::from_extension_str(&raw_name[dot + 1..]);
 
     Ok(PluginKey {
-        raw_name,
-        canonical_name,
+        names: Arc::new(PluginNames {
+            raw_name,
+            canonical_name,
+        }),
         policy,
         extension,
     })
@@ -287,5 +313,97 @@ pub fn parse_master_key(
             let key = parse_plugin_key(bytes, policy)?;
             Ok((key, true))
         }
+    }
+}
+
+#[cfg(test)]
+mod shared_name_tests {
+    use super::*;
+    use std::collections::{BTreeSet, HashSet};
+    use std::mem::size_of;
+
+    #[allow(dead_code)]
+    struct LegacyPluginKey {
+        raw_name: String,
+        canonical_name: String,
+        policy: NamePolicyVersion,
+        extension: PluginExtension,
+    }
+
+    #[test]
+    fn clones_share_names_but_canonical_aliases_retain_original_spelling() {
+        let policy = NamePolicyVersion::AsciiCaseInsensitiveV1;
+        let first = parse_plugin_key(b"Fallout4.ESM", policy).unwrap();
+        let cloned = first.clone();
+        let alias = parse_plugin_key(b"FALLOUT4.esm", policy).unwrap();
+        assert!(Arc::ptr_eq(&first.names, &cloned.names));
+        assert!(!Arc::ptr_eq(&first.names, &alias.names));
+        assert_eq!(first, alias);
+        assert_eq!(first.cmp(&alias), Ordering::Equal);
+        assert_eq!(first.canonical_name(), "fallout4.esm");
+        assert_eq!(first.raw_name(), "Fallout4.ESM");
+        assert_eq!(alias.raw_name(), "FALLOUT4.esm");
+        assert!(first.exact_raw_eq(&cloned));
+        assert!(!first.exact_raw_eq(&alias));
+        assert_eq!(first.extension(), PluginExtension::Esm);
+        assert_eq!(first.policy(), policy);
+        assert!(matches!(
+            first.ascii_folded(),
+            Cow::Borrowed("fallout4.esm")
+        ));
+        assert_eq!(HashSet::from([first.clone(), alias.clone()]).len(), 1);
+        assert_eq!(BTreeSet::from([first.clone(), alias.clone()]).len(), 1);
+        let exact = parse_plugin_key(b"Fallout4.ESM", NamePolicyVersion::ExactAsciiV1).unwrap();
+        let exact_alias =
+            parse_plugin_key(b"FALLOUT4.esm", NamePolicyVersion::ExactAsciiV1).unwrap();
+        assert_ne!(first, exact);
+        assert_ne!(exact, exact_alias);
+        assert!(matches!(exact.ascii_folded(), Cow::Owned(s) if s=="fallout4.esm"));
+
+        println!("legacy_plugin_key={} shared_plugin_key={} names_pair={} raw_capacity={} canonical_capacity={}",
+            size_of::<LegacyPluginKey>(), size_of::<PluginKey>(), size_of::<PluginNames>(),
+            first.names.raw_name.capacity(), first.names.canonical_name.capacity());
+        assert!(size_of::<PluginKey>() < size_of::<LegacyPluginKey>());
+        let actual_minimum = size_of::<PluginNames>()
+            + 2 * size_of::<usize>()
+            + first.names.raw_name.capacity()
+            + first.names.canonical_name.capacity();
+        assert!(first.logical_backing_bytes() >= actual_minimum as u64);
+        assert_eq!(
+            first.logical_backing_bytes(),
+            cloned.logical_backing_bytes()
+        );
+        assert_eq!(first.logical_backing_bytes(), alias.logical_backing_bytes());
+    }
+
+    #[test]
+    fn shared_name_storage_survives_concurrent_clone_and_original_drop() {
+        let key =
+            parse_plugin_key(b"MixedCase.esp", NamePolicyVersion::AsciiCaseInsensitiveV1).unwrap();
+        let weak = Arc::downgrade(&key.names);
+        let mut workers = Vec::new();
+        for _ in 0..4 {
+            let cloned = key.clone();
+            workers.push(std::thread::spawn(move || {
+                for _ in 0..512 {
+                    let next = cloned.clone();
+                    assert_eq!(next.raw_name(), "MixedCase.esp");
+                    assert_eq!(next.canonical_name(), "mixedcase.esp");
+                    assert!(Arc::ptr_eq(&next.names, &cloned.names));
+                }
+                cloned
+            }));
+        }
+        drop(key);
+        let restored: Vec<_> = workers
+            .into_iter()
+            .map(|worker| worker.join().unwrap())
+            .collect();
+        assert!(weak.upgrade().is_some());
+        assert!(restored
+            .iter()
+            .all(|item| Arc::ptr_eq(&item.names, &restored[0].names)));
+        drop(restored);
+        assert!(weak.upgrade().is_none());
     }
 }
