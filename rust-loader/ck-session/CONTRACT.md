@@ -1,0 +1,20 @@
+# Module 16: Session
+
+The public entry point is `Session::load` (ordered standalone plugin selection).
+`load_with` adds opt-in table verification, an explicit usage-evidence producer and a phase cancellation hook. It never calls Creation Kit. A successful operation means the read-only scope below was completed, not that the editor accepted forms or that the entire file schema is understood.
+
+## Private build and publication
+
+1. Inspect plugin headers/sources, resolve the exact master plan, build generation-scoped keys and trusted bindings. The store drives the real decode and field-preparation pipeline in master order with one worker. Use the proven base schema plus the explicit FLST v131 LNAM projection. Keep owned fields for the registry.
+2. If requested, check the resource catalog's whole ordered plugin/revision set and load each requested localized table using active-plan revision checks. Missing/ambiguous tables reject this build; no default language inference or native precedence is claimed. At the publication barrier rebind verified tables. The snapshot records how many explicit requests/entries were verified, not string payloads, field bindings or a general resources result. With no request, coverage is NotRequested.
+3. Build links against the complete registry with the strict standalone winner policy. Usage is absent unless a caller supplies evidence for handles in this registry. Unseen/partial usage is not a known empty row. No native usage events are inferred from ESP contents.
+4. Execute Init in canonical order and independently validate the resulting rows. An incomplete catalog, blocked projection, diagnostics or necessary repair rejects publication. NativeOnly is retained explicitly, not converted into a successful initialization. Nonactive rows retain the precise winner outcome, including unconfirmed/ambiguous policy. Only supported FLST v131 slots are projected, in original order. Neither their presence nor empty slots imply complete native semantics.
+5. Recheck each requested source identity and publication coherence just before the switch. Swap the immutable view under one short write lock. Readers can obtain the previous view while another generation is being built and can keep it after replacement. No partial generation is exposed. The registry rejects cross-generation handles. A snapshot is a historical view; source mutation after publication requires a fresh load, not reading source bytes through stale spans.
+
+## Budget and omissions
+
+The single writer counts all live generations, including the active one, against both limits. Replacing an active snapshot therefore requires space for two generations. Retained logical byte charges combine ck-store's ledger, snapshot header and final form/slot arrays. This is not a process RSS cap: parsing, graph, table and validation workspace, allocator overhead and caller-owned sources/evidence are not in that ledger. Store and dependency stage limits still apply. Readers receive a private Arc wrapper rather than an owned detachable snapshot.
+
+No game data is written. No native registration, serialization, callbacks, real editor launch, all-form schema claim, implicit repair or speed measurement. Modules 17–18 remain separate. To exercise the scoped entry point on genuine records: `cargo run --locked --offline --example verify_capture -- <local Fallout4.esm>`. The example reads six original records from the known 330,776,576-byte file into synthetic TES4/GRUP envelopes. It checks five ordered bindings including an FLST target; it is not a full-plugin/CK run.
+
+Future measured candidates: transfer the Init-owned slot buffers rather than reconstructing them at the publication boundary; preserve exact public slot ordering and reader lifetime. Reuse master/source-derived evidence only across proven unchanged generations, not by filename or timestamps alone. No benchmark or speedup claim for either hypothesis.

@@ -1,0 +1,20 @@
+[package]
+name = "ck-session"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+ck-fields = { path = "../ck-fields" }
+ck-format = { path = "../ck-format" }
+ck-init = { path = "../ck-init" }
+ck-io = { path = "../ck-io" }
+ck-keys = { path = "../ck-keys" }
+ck-links = { path = "../ck-links" }
+ck-masters = { path = "../ck-masters" }
+ck-prep = { path = "../ck-prep" }
+ck-resources = { path = "../ck-resources" }
+ck-store = { path = "../ck-store" }
+ck-strings = { path = "../ck-strings" }
+ck-usage = { path = "../ck-usage" }
+ck-validate = { path = "../ck-validate" }
