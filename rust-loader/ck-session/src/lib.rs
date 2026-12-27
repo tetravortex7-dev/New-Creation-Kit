@@ -1,10 +1,11 @@
 #![forbid(unsafe_code)]
 
 mod pipeline;
+pub use ck_init::Target;
 use ck_io::ByteSource;
 use ck_masters::SourceRevision;
 use ck_resources::ResourceCatalog;
-use ck_store::{FormHandle, FormRegistry, VersionHandle};
+use ck_store::{FormHandle, FormRegistry};
 use ck_strings::TableRequest;
 use ck_usage::Usage;
 use ck_validate::{Scope, UsageEvidence};
@@ -90,7 +91,7 @@ impl Error {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Slot {
     pub raw: u32,
-    pub target: VersionHandle,
+    pub target: Target,
 }
 
 #[derive(Debug)]
@@ -115,6 +116,7 @@ pub struct Snapshot {
     slots: Box<[Slot]>,
     tables: TableCoverage,
     charge: u64,
+    stage: StageLimits,
 }
 
 impl Snapshot {
@@ -132,6 +134,9 @@ impl Snapshot {
     }
     pub fn tables(&self) -> TableCoverage {
         self.tables
+    }
+    pub fn stage_limits(&self) -> StageLimits {
+        self.stage
     }
     pub fn retained_charge(&self) -> u64 {
         self.charge
@@ -164,6 +169,7 @@ pub struct StageLimits {
     pub structural_bytes: u64,
     pub forms: usize,
     pub compact_opaque_records: bool,
+    pub ck_1_11_246: bool,
 }
 
 impl Default for StageLimits {
@@ -174,6 +180,7 @@ impl Default for StageLimits {
             structural_bytes: ck_fields::DEFAULT_MAX_STRUCTURAL_BYTES,
             forms: ck_store::DEFAULT_MAX_FORMS,
             compact_opaque_records: false,
+            ck_1_11_246: false,
         }
     }
 }

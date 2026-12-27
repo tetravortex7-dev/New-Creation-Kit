@@ -16,6 +16,9 @@ pub const MAX_CONSECUTIVE_INTERRUPTS: u32 = 1024;
 pub const SNAPSHOT_CHUNK_BYTES: usize = 256 * 1024;
 
 pub trait ByteSource {
+    fn immutable_bytes(&self) -> Option<&[u8]> {
+        None
+    }
     fn len(&self) -> u64;
 
     fn is_empty(&self) -> bool {
@@ -546,6 +549,9 @@ impl MemorySource {
 }
 
 impl ByteSource for MemorySource {
+    fn immutable_bytes(&self) -> Option<&[u8]> {
+        Some(self.as_slice())
+    }
     fn len(&self) -> u64 {
         self.backing.as_slice().len() as u64
     }

@@ -111,7 +111,7 @@ fn read_only_report_explicit_repair_recheck_and_idempotence() {
     let mut rows = init(&g);
     let bad = rows[0].winner.active_version().unwrap();
     let valid = rows[2].winner.active_version().unwrap();
-    slots(&mut rows[0])[1].target = bad;
+    slots(&mut rows[0])[1].target = bad.into();
     let v = validate(&g, &rows, None).unwrap();
     assert_eq!(v.repair.groups().len(), 1);
     let p = &v.repair.groups()[0];
@@ -124,7 +124,7 @@ fn read_only_report_explicit_repair_recheck_and_idempotence() {
             p.changes[0].previous,
             p.changes[0].replacement
         ),
-        (1, C, bad, valid)
+        (1, C, bad.into(), valid.into())
     );
     assert_eq!(slots(&mut rows[0])[1].target, bad);
     assert_eq!(v.repair.apply(&mut rows), Ok(1));
@@ -148,15 +148,15 @@ fn batch_preflight_before_writes_including_changes_of_correct_sibling() {
     let g = graph(&r);
     let mut rows = init(&g);
     let bad = rows[0].winner.active_version().unwrap();
-    slots(&mut rows[0])[0].target = bad;
-    slots(&mut rows[1])[0].target = bad;
+    slots(&mut rows[0])[0].target = bad.into();
+    slots(&mut rows[1])[0].target = bad.into();
     let p = validate(&g, &rows, None).unwrap().repair;
     assert_eq!(p.groups().len(), 2);
     slots(&mut rows[1])[0].raw_id = Z;
     assert_eq!(p.apply(&mut rows), Err(Error::StalePlan));
     assert_eq!(slots(&mut rows[0])[0].target, bad);
     slots(&mut rows[1])[0].raw_id = C;
-    slots(&mut rows[0])[1].target = bad;
+    slots(&mut rows[0])[1].target = bad.into();
     assert_eq!(p.apply(&mut rows), Err(Error::StalePlan));
     assert_eq!(slots(&mut rows[1])[0].target, bad);
     slots(&mut rows[0]).pop();
@@ -170,7 +170,7 @@ fn wrong_shape_raw_or_winner_has_no_repair() {
     let mut rows = init(&g);
     let bad = rows[0].winner.active_version().unwrap();
     let s = slots(&mut rows[0]);
-    s[0].target = bad;
+    s[0].target = bad.into();
     s[1].raw_id = B;
     s.pop();
     let v = validate(&g, &rows, None).unwrap();
@@ -221,7 +221,7 @@ fn missing_rows_wrong_order_foreign_registry_and_handle() {
         validate(&g, &other, None),
         Err(Error::InitOrder { at: 0 })
     ));
-    slots(&mut rows[0])[0].target = other[2].winner.active_version().unwrap();
+    slots(&mut rows[0])[0].target = other[2].winner.active_version().unwrap().into();
     let v = validate(&g, &rows, None).unwrap();
     assert!(matches!(
         v.forms[0].diagnostics[..],
@@ -342,7 +342,7 @@ fn edited_batch_cannot_reuse_plan_after_shape_or_order_changes() {
     let g = graph(&r);
     let mut rows = init(&g);
     let bad = rows[0].winner.active_version().unwrap();
-    slots(&mut rows[0])[1].target = bad;
+    slots(&mut rows[0])[1].target = bad.into();
     let p = validate(&g, &rows, None).unwrap().repair;
     let third = rows.pop().unwrap();
     assert_eq!(p.apply(&mut rows), Err(Error::StalePlan));

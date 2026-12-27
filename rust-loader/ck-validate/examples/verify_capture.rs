@@ -86,7 +86,7 @@ fn main() {
         for (s, &id) in slots.iter().zip(ids) {
             assert_eq!(s.raw_id, id);
             assert_eq!(
-                Some(s.target),
+                s.target.physical(),
                 g.row(handle(&r, id)).unwrap().winner.active_version()
             );
         }

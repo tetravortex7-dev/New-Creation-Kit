@@ -176,3 +176,18 @@ cargo test --offline --locked --manifest-path $m --test installed -- --ignored -
 ```
 
 76 regular tests passed (23, 17, 17, 8, 9, 2) plus the explicitly invoked installed negative regression. The latter requires exit 1 and absence of Publish. The ignored target directory held 191404155 bytes at measurement including build products, target/samples (449652 and 25386742 bytes), full.log and master-en/full-en .out and .err reports from earlier runs. No game data committed.
+
+## Opt-in CK 1.11.246 list bindings
+
+The standalone CLI defaults to the strict, file-only registry. Add `--ck-1.11.246` on Windows to use the [observed compatibility profile](NATIVE-FLST.md). The SHA-256 is computed with Windows CNG on the same immutable, 330776576-byte Fallout4.esm snapshot used by the registry. A different base is not accepted by this mode. The profile models 204 observed built-in Actor Values, not the entire native object catalog. The 40 that also have base records use physical winners. A built-in-only target has no physical version or record to save.
+
+Only the original base HC_Rules v131 record with no masters and the complete exact nine-LNAM sequence gets its nine observed physical GLOB bindings. Original field bytes and the ordinary master resolver are unchanged. `--list-bindings` optionally prints each projected slot's owner, raw value, target namespace, local ID, type and origin; omit it for timing. No native editor callback runs. Zero diagnostics mean this **partial FLST projection** passed, not that all record types have been implemented or that native loading is faster.
+
+With the environment and source paths above:
+
+```powershell
+& $exe --full --ck-1.11.246 --english-tables $d "$d/Fallout4.esm"
+& $exe --full --ck-1.11.246 --english-tables $d "$d/Fallout4.esm" "$d/DLCCoast.esm" "$d/DLCNukaWorld.esm" "$PWD/target/samples/SimSettlements.esm"
+```
+
+The installed-data tests compare all 532 bindings to the native observations and repeat the four-file strict refusal without the flag. Saving is still refused for active ESMs, active localized plugins, and sessions with external tables. A non-localized, unmodified active ESP can be copied byte-for-byte with read-only localized masters under the verified profile; no modified plugin is authorized by that exception. An isolated ESP tests on-disk preservation and absence of published state or output for an unknown reference.

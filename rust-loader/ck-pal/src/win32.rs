@@ -373,3 +373,33 @@ pub fn read_at_once(file: &File, offset: u64, dst: &mut [u8]) -> Result<usize, P
     file.seek_read(&mut dst[..chunk_len], offset)
         .map_err(|e| PalError::from_io_error(&e))
 }
+
+#[link(name = "bcrypt")]
+extern "system" {
+    fn BCryptHash(
+        algorithm: *mut c_void,
+        secret: *const u8,
+        secret_len: u32,
+        input: *const u8,
+        input_len: u32,
+        output: *mut u8,
+        output_len: u32,
+    ) -> i32;
+}
+
+pub fn sha256(bytes: &[u8]) -> Option<[u8; 32]> {
+    let len = bytes.len().try_into().ok()?;
+    let mut digest = [0u8; 32];
+    let status = unsafe {
+        BCryptHash(
+            0x41usize as *mut c_void,
+            std::ptr::null(),
+            0,
+            bytes.as_ptr(),
+            len,
+            digest.as_mut_ptr(),
+            32,
+        )
+    };
+    (status >= 0).then_some(digest)
+}

@@ -2,9 +2,10 @@
 
 use ck_fields::{FieldEntryOwned, FieldPath, FieldValueOwned, RecordBodyOwned};
 use ck_format::FourCc;
+use ck_init::Target;
 use ck_init::{InitOutcome, InitRow, FLST, FLST_VERSION, LNAM};
 use ck_links::{LinkGraph, Resolution};
-use ck_store::{FormHandle, HandleError, VersionHandle, WinnerOutcome};
+use ck_store::{FormHandle, HandleError, WinnerOutcome};
 use ck_usage::{Error as UsageError, Gap, Identity, State, Usage};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,7 +67,7 @@ pub enum Diagnostic {
     WrongTarget(BindingChange),
     ForeignTarget {
         index: usize,
-        observed: VersionHandle,
+        observed: Target,
     },
     SlotCount {
         expected: usize,
@@ -78,8 +79,8 @@ pub enum Diagnostic {
 pub struct BindingChange {
     pub index: usize,
     pub raw_id: u32,
-    pub previous: VersionHandle,
-    pub replacement: VersionHandle,
+    pub previous: Target,
+    pub replacement: Target,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -198,10 +199,7 @@ fn inspect(
             continue;
         };
         let raw = fact.raw.raw();
-        let Resolution::Winner(WinnerOutcome::ActiveWinner {
-            version: target, ..
-        }) = link.status
-        else {
+        let Some(target) = link.status.target() else {
             row.diagnostics.push(Diagnostic::Unbound {
                 path,
                 raw,
@@ -216,7 +214,12 @@ fn inspect(
                     expected: raw,
                     observed: slot.raw_id,
                 });
-            } else if slot.target != target && graph.registry().version(slot.target).is_err() {
+            } else if slot.target != target
+                && slot
+                    .target
+                    .physical()
+                    .is_some_and(|v| graph.registry().version(v).is_err())
+            {
                 row.diagnostics.push(Diagnostic::ForeignTarget {
                     index,
                     observed: slot.target,

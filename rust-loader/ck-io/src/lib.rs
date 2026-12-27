@@ -7,7 +7,7 @@ pub mod source;
 pub mod window;
 
 pub use ck_pal::{
-    DescriptorSnapshot, FileIdentity, FileTimestamp, PalError, PalErrorKind, ShareMode,
+    sha256, DescriptorSnapshot, FileIdentity, FileTimestamp, PalError, PalErrorKind, ShareMode,
     StorageLocality,
 };
 pub use error::{SourceError, SourceWalkError, StaleReason, UnprovenReason};

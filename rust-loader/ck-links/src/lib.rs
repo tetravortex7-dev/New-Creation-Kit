@@ -1,3 +1,6 @@
+mod avif_246;
+mod native;
+pub use native::{Builtin, Target};
 use std::collections::HashMap;
 use std::ops::Range;
 
@@ -29,6 +32,7 @@ impl ExpectedTypes {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum LinkError {
+    IncompatibleNative(&'static str),
     Handle(HandleError),
     InvalidSource(VersionHandle),
     InvalidReference {
@@ -46,6 +50,7 @@ impl From<HandleError> for LinkError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Resolution {
+    Builtin(Builtin),
     Null,
     UnresolvedId,
     AbsentFromRegistry,
@@ -145,6 +150,7 @@ pub struct LinkGraph<'a> {
     sources: Rows,
     links: Vec<Link<'a>>,
     reverse: HashMap<&'a StableFormKey, Vec<usize>>,
+    native: Option<native::Profile>,
     incomplete_catalog: bool,
 }
 
@@ -154,9 +160,29 @@ impl<'a> LinkGraph<'a> {
         policy: &WinnerPolicy,
         types: &ExpectedTypes,
     ) -> Result<Self, LinkError> {
+        Self::build_inner(registry, policy, types, None)
+    }
+
+    pub fn build_ck_246(
+        registry: &'a FormRegistry,
+        policy: &WinnerPolicy,
+        types: &ExpectedTypes,
+        source: &dyn ck_io::ByteSource,
+    ) -> Result<Self, LinkError> {
+        let native = native::Profile::verify(registry, policy, source)?;
+        Self::build_inner(registry, policy, types, Some(native))
+    }
+
+    fn build_inner(
+        registry: &'a FormRegistry,
+        policy: &WinnerPolicy,
+        types: &ExpectedTypes,
+        native: Option<native::Profile>,
+    ) -> Result<Self, LinkError> {
         let forms = registry.forms_in_canonical_key_order();
         let mut graph = Self {
             registry,
+            native,
             sources: Rows::new(forms),
             links: Vec::new(),
             reverse: HashMap::new(),
@@ -357,7 +383,43 @@ impl<'a> LinkGraph<'a> {
                         Resolution::Null
                     }
                     RawResolution::Unresolved { .. } if fact.session_key.is_none() => {
-                        Resolution::UnresolvedId
+                        if let Some(target) = self.native.as_ref().and_then(|n| {
+                            n.globals.get(&fact.raw_u32()).filter(|_| {
+                                n.owner == version.handle
+                                    && framing.tag.0 == *b"LNAM"
+                                    && matches!(
+                                        fact.resolution,
+                                        RawResolution::Unresolved {
+                                            status:
+                                                ck_keys::UnresolvedStatus::MasterIndexOutOfRange {
+                                                    raw_index: 1,
+                                                    master_count: 0
+                                                },
+                                            ..
+                                        }
+                                    )
+                            })
+                        }) {
+                            let form = self.registry.form(*target)?;
+                            self.reverse
+                                .entry(&form.stable_key)
+                                .or_default()
+                                .push(self.links.len());
+                            let winner = self.sources.get(*target).winner;
+                            match (expected, winner.active_version()) {
+                                (Some(wanted), Some(v))
+                                    if self.registry.version(v)?.record_type() != wanted =>
+                                {
+                                    Resolution::TypeMismatch {
+                                        winner: v,
+                                        actual: self.registry.version(v)?.record_type(),
+                                    }
+                                }
+                                _ => Resolution::Winner(winner),
+                            }
+                        } else {
+                            Resolution::UnresolvedId
+                        }
                     }
                     RawResolution::Resolved(r) => {
                         let session = fact.session_key.ok_or_else(invalid)?;
@@ -394,7 +456,12 @@ impl<'a> LinkGraph<'a> {
                             None if self.incomplete_catalog => {
                                 Resolution::AbsentFromPartialRegistry
                             }
-                            None => Resolution::AbsentFromRegistry,
+                            None => self
+                                .native
+                                .as_ref()
+                                .and_then(|_| Builtin::from_key(&r.stable_key))
+                                .filter(|b| expected.is_none_or(|t| t == b.kind()))
+                                .map_or(Resolution::AbsentFromRegistry, Resolution::Builtin),
                             Some(handle) => {
                                 let winner = self.sources.get(handle).winner;
                                 match (expected, winner.active_version()) {

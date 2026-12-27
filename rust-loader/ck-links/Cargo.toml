@@ -10,6 +10,7 @@ ck-format = { path = "../ck-format" }
 ck-keys = { path = "../ck-keys" }
 ck-store = { path = "../ck-store" }
 
-[dev-dependencies]
 ck-io = { path = "../ck-io" }
+
+[dev-dependencies]
 ck-masters = { path = "../ck-masters" }

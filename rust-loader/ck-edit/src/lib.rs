@@ -156,10 +156,13 @@ impl<'s> Editor<'s> {
         for (row, form) in self.base.forms().iter().enumerate() {
             for (i, original) in self.base.slots_at(row).unwrap().iter().copied().enumerate() {
                 let slot = self.value((row, i), original);
+                let Some(physical) = slot.target.physical() else {
+                    continue;
+                };
                 if self
                     .base
                     .registry()
-                    .version(slot.target)
+                    .version(physical)
                     .map_err(|_| Error::UnknownForm)?
                     .form_handle
                     == target

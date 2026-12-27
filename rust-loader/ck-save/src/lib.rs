@@ -106,7 +106,9 @@ pub fn save_copy(
         {
             return Err(Error::Binding);
         }
-        if record.file_localized {
+        if record.file_localized
+            && !(base.stage_limits().ck_1_11_246 && !input.active && editor.changes().len() == 0)
+        {
             return Err(Error::Unsupported);
         }
         if input.active {
@@ -169,6 +171,7 @@ pub fn save_copy(
         let mut reload: Vec<_> = inputs.iter().map(Input::plugin).collect();
         reload[active].source = &source;
         let view = Session::new(1, session_budget)
+            .with_stage_limits(base.stage_limits())
             .load(&reload)
             .map_err(Error::Reload)?;
         verify::projection(editor, &view)?;

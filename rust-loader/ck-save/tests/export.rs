@@ -156,7 +156,10 @@ fn master_local_reference_is_not_the_winners_wire_id() {
     let c = e.changes().next().unwrap();
     assert_eq!(c.after.raw, 0x811);
     assert_eq!(
-        v.registry().version(c.after.target).unwrap().raw_form_id(),
+        v.registry()
+            .version(c.after.target.physical().unwrap())
+            .unwrap()
+            .raw_form_id(),
         0x01000811
     );
     let t = Temp::new();
@@ -281,7 +284,10 @@ fn original_selection_and_resolved_master_order_export_same_projection() {
             .position(|f| f.handle == new_owner)
             .unwrap();
         for slot in result.slots_at(row).unwrap() {
-            let winner = result.registry().version(slot.target).unwrap();
+            let winner = result
+                .registry()
+                .version(slot.target.physical().unwrap())
+                .unwrap();
             assert_eq!(slot.raw, 0x811);
             assert_eq!(winner.raw_form_id(), 0x811);
             assert_eq!(

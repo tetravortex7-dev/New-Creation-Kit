@@ -79,7 +79,10 @@ fn main() -> std::io::Result<()> {
                 for (slot, target) in slots.iter().zip(expected) {
                     assert_eq!(slot.raw, *target);
                     assert_eq!(
-                        registry.version(slot.target).unwrap().raw_form_id(),
+                        registry
+                            .version(slot.target.physical().unwrap())
+                            .unwrap()
+                            .raw_form_id(),
                         *target
                     );
                 }

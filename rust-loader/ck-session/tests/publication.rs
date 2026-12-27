@@ -40,7 +40,10 @@ fn published_forms_use_registered_targets_and_label_partial_coverage() {
                 let slot = &view.slots_at(i).unwrap()[0];
                 assert_eq!(slot.raw, 0x801);
                 assert_eq!(
-                    view.registry().version(slot.target).unwrap().raw_form_id(),
+                    view.registry()
+                        .version(slot.target.physical().unwrap())
+                        .unwrap()
+                        .raw_form_id(),
                     0x801
                 );
             }

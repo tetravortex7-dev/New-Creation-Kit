@@ -5,8 +5,9 @@ use ck_fields::{
     OrderConstraint, RecordBodyOwned, RecordSchema, SchemaCoverage, VersionSpec,
 };
 use ck_format::FourCc;
+pub use ck_links::Target;
 use ck_links::{LinkGraph, Resolution};
-use ck_store::{FormHandle, HandleError, VersionHandle, WinnerOutcome};
+use ck_store::{FormHandle, HandleError, WinnerOutcome};
 
 pub const FLST: FourCc = FourCc(*b"FLST");
 pub const LNAM: FourCc = FourCc(*b"LNAM");
@@ -29,7 +30,7 @@ pub fn flst_projection_schema() -> RecordSchema {
 #[derive(Debug, PartialEq, Eq)]
 pub struct ListSlot {
     pub raw_id: u32,
-    pub target: VersionHandle,
+    pub target: Target,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -146,11 +147,8 @@ impl<'g, 'r> InitPlan<'g, 'r> {
                 return Err(InitReason::LinkMismatch { path });
             }
             let raw_id = fact.raw.raw();
-            if let Resolution::Winner(WinnerOutcome::ActiveWinner { version, .. }) = link.status {
-                slots.push(ListSlot {
-                    raw_id,
-                    target: version,
-                });
+            if let Some(target) = link.status.target() {
+                slots.push(ListSlot { raw_id, target });
             } else {
                 return Err(InitReason::Unbound {
                     path,

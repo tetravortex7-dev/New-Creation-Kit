@@ -171,3 +171,18 @@ fn out_of_range_master_is_never_remapped_to_self() {
         .contains("MasterIndexOutOfRange { raw_index: 1, master_count: 0 }"));
     assert!(session.reader().current().is_none());
 }
+
+#[test]
+fn unverified_base_profile_never_publishes() {
+    let src = sample(0x801);
+    let mut p = plugin(&src);
+    p.name = b"Fallout4.esm";
+    let mut session = Session::new(1, 32 << 20).with_stage_limits(StageLimits {
+        ck_1_11_246: true,
+        ..compact()
+    });
+    let err = session.load(&[p]).err().unwrap();
+    assert_eq!(err.phase, Phase::Links);
+    assert!(err.detail.contains("fingerprint mismatch"));
+    assert!(session.reader().current().is_none());
+}

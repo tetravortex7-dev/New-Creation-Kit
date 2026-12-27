@@ -32,3 +32,202 @@ fn full_selection_reports_both_blocked_lists_without_publication() {
     assert!(!stdout.contains("phase=Publish"));
     assert!(!stdout.contains("status=published"));
 }
+
+#[test]
+#[ignore = "requires documented physical files"]
+fn compatible_profile_matches_all_native_slots_base_then_four() {
+    let data = PathBuf::from(std::env::var_os("CK_CLI_DATA").unwrap());
+    let copy = PathBuf::from(std::env::var_os("CK_CLI_SIM_COPY").unwrap());
+    for four in [false, true] {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_ck-cli"));
+        cmd.args(["--full", "--english-tables"])
+            .arg(&data)
+            .args(["--ck-1.11.246", "--list-bindings"])
+            .arg(data.join("Fallout4.esm"));
+        if four {
+            cmd.arg(data.join("DLCCoast.esm"))
+                .arg(data.join("DLCNukaWorld.esm"))
+                .arg(&copy);
+        }
+        let output = cmd.output().unwrap();
+        let text = String::from_utf8(output.stdout).unwrap();
+        println!(
+            "four={four} {}",
+            text.lines()
+                .filter(|l| l.contains("phase=Validate elapsed_ms=")
+                    || l.starts_with("phase=Publish status=")
+                    || l.starts_with("status=complete"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
+        assert!(
+            output.status.success(),
+            "{} {}",
+            text.lines().rev().take(4).collect::<Vec<_>>().join(" "),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(text.contains("blocked=0 diagnostics=0") && text.contains("status=published"));
+        let mut counts = (0, 0, 0);
+        for owner in ["HC_Rules", "kgSIM_AVTester"] {
+            if !four && owner != "HC_Rules" {
+                continue;
+            }
+            let hc = owner == "HC_Rules";
+            let prefix = if hc {
+                "binding fallout4.esm:000876 "
+            } else {
+                "binding simsettlements.esm:006349 "
+            };
+            let actual = text.lines().filter_map(|l| l.strip_prefix(prefix));
+            let obs = include_str!("ck-1.11.246.tsv")
+                .lines()
+                .skip(1)
+                .map(|l| l.split_ascii_whitespace().collect::<Vec<_>>())
+                .filter(|x| x[0] == owner)
+                .collect::<Vec<_>>();
+            let actual = actual.collect::<Vec<_>>();
+            assert_eq!(actual.len(), obs.len());
+            for (line, row) in actual.iter().zip(obs) {
+                let id = u32::from_str_radix(row[3], 16).unwrap();
+                let raw = if hc { 0x01000000 | id } else { id };
+                let (value, kind) = line.rsplit_once(' ').unwrap();
+                assert_eq!(
+                    value,
+                    format!("{} {raw:08X} fallout4.esm:{id:06X} {}", row[1], row[2])
+                );
+                if kind == "builtin" {
+                    assert!(!hc && row[5] != "-");
+                    counts.0 += 1;
+                } else {
+                    assert_eq!(kind, "physical");
+                    if !hc && row[5] != "-" {
+                        counts.1 += 1;
+                    }
+                }
+                counts.2 += 1;
+            }
+        }
+        assert_eq!(counts, if four { (164, 40, 532) } else { (0, 0, 9) });
+    }
+}
+
+fn fixture(id: u32) -> Vec<u8> {
+    fn sub(tag: &[u8; 4], data: &[u8]) -> Vec<u8> {
+        [tag.as_slice(), &(data.len() as u16).to_le_bytes(), data].concat()
+    }
+    fn record(tag: &[u8; 4], id: u32, body: &[u8]) -> Vec<u8> {
+        [
+            tag.as_slice(),
+            &(body.len() as u32).to_le_bytes(),
+            &[0; 4],
+            &id.to_le_bytes(),
+            &[0; 4],
+            &131u16.to_le_bytes(),
+            &[0; 2],
+            body,
+        ]
+        .concat()
+    }
+    let hedr = [
+        0.95f32.to_le_bytes(),
+        2u32.to_le_bytes(),
+        0x802u32.to_le_bytes(),
+    ]
+    .concat();
+    let header = record(
+        b"TES4",
+        0,
+        &[
+            sub(b"HEDR", &hedr),
+            sub(b"MAST", b"Fallout4.esm\0"),
+            sub(b"DATA", &[0; 8]),
+        ]
+        .concat(),
+    );
+    let list = record(
+        b"FLST",
+        0x01000801,
+        &[
+            sub(b"LNAM", &id.to_le_bytes()),
+            sub(b"LNAM", &0x2d5u32.to_le_bytes()),
+        ]
+        .concat(),
+    );
+    [
+        header.as_slice(),
+        b"GRUP",
+        &((24 + list.len()) as u32).to_le_bytes(),
+        b"FLST",
+        &[0; 12],
+        list.as_slice(),
+    ]
+    .concat()
+}
+
+#[test]
+#[ignore = "requires the documented base file"]
+fn builtin_slots_save_byte_identically_and_unknown_id_writes_nothing() {
+    let data = PathBuf::from(std::env::var_os("CK_CLI_DATA").unwrap());
+    let samples = PathBuf::from(std::env::var_os("CK_CLI_SIM_COPY").unwrap());
+    let sandbox = samples
+        .parent()
+        .unwrap()
+        .join(format!("native-save-{}", std::process::id()));
+    std::fs::create_dir(&sandbox).unwrap();
+    let original = sandbox.join("Review.esp");
+    let mut freed = 0;
+    for valid in [false, true] {
+        let bytes = fixture(if valid { 0x310 } else { 0xfffeef });
+        std::fs::write(&original, &bytes).unwrap();
+        let child = Command::new(env!("CARGO_BIN_EXE_ck-cli"))
+            .args(["--full", "--ck-1.11.246", "--save-copy"])
+            .env("TMP", &sandbox)
+            .env("TEMP", &sandbox)
+            .env("TMPDIR", &sandbox)
+            .arg(data.join("Fallout4.esm"))
+            .arg(&original)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let dir = sandbox.join(format!("ck-cli-{}", child.id()));
+        let out = child.wait_with_output().unwrap();
+        let result = String::from_utf8(out.stdout).unwrap();
+        let err = String::from_utf8(out.stderr).unwrap();
+        let copy = dir.join("Review.esp");
+        let had_output = dir.exists();
+        let mut exact = false;
+        if copy.exists() {
+            let written = std::fs::read(&copy).unwrap();
+            exact = written == bytes;
+            freed += written.len();
+            std::fs::remove_file(copy).unwrap();
+        }
+        if had_output {
+            std::fs::remove_dir(dir).unwrap();
+        }
+        assert_eq!(std::fs::read(&original).unwrap(), bytes);
+        std::fs::remove_file(&original).unwrap();
+        freed += bytes.len();
+        if valid {
+            assert!(
+                out.status.success()
+                    && result.contains("phase=Save status=verified")
+                    && result.contains("changed_slots=0")
+                    && exact,
+                "{} {err}",
+                result.lines().rev().take(3).collect::<Vec<_>>().join(" ")
+            );
+        } else {
+            assert!(
+                !out.status.success()
+                    && !had_output
+                    && !result.contains("status=published")
+                    && err.contains("AbsentFromRegistry"),
+                "{err}"
+            );
+        }
+    }
+    std::fs::remove_dir(sandbox).unwrap();
+    println!("isolated_save exact=true unknown_refused=true cleaned_bytes={freed}");
+}

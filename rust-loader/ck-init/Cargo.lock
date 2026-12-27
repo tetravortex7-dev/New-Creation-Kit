@@ -62,6 +62,7 @@ version = "0.1.0"
 dependencies = [
  "ck-fields",
  "ck-format",
+ "ck-io",
  "ck-keys",
  "ck-store",
 ]

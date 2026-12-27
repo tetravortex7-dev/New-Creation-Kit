@@ -168,8 +168,14 @@ pub(crate) fn projection(e: &Editor<'_>, out: &View) -> Result<(), Error> {
             let want = e
                 .projected_slot(a.handle, idx)
                 .map_err(|_| Error::Mismatch)?;
-            let x = r.version(want.target).map_err(|_| Error::Mismatch)?;
-            let y = s.version(actual.target).map_err(|_| Error::Mismatch)?;
+            let (Some(x), Some(y)) = (want.target.physical(), actual.target.physical()) else {
+                if want == *actual {
+                    continue;
+                }
+                return Err(Error::Mismatch);
+            };
+            let x = r.version(x).map_err(|_| Error::Mismatch)?;
+            let y = s.version(y).map_err(|_| Error::Mismatch)?;
             if want.raw != actual.raw
                 || x.plugin_idx != y.plugin_idx
                 || x.raw_form_id() != y.raw_form_id()

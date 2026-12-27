@@ -200,11 +200,17 @@ pub(crate) fn build(
     };
     gate(Progress::Strings(table_coverage))?;
     gate(Progress::Begin(Phase::Links))?;
-    let graph = LinkGraph::build(
-        &registry,
-        &WinnerPolicy::ExplicitStandalone(StandaloneWinnerPolicy::strict_last_eligible()),
-        &ExpectedTypes::default(),
-    )
+    let policy = WinnerPolicy::ExplicitStandalone(StandaloneWinnerPolicy::strict_last_eligible());
+    let types = ExpectedTypes::default();
+    let graph = if stage.ck_1_11_246 {
+        let base = plugins
+            .iter()
+            .find(|p| p.name.eq_ignore_ascii_case(b"fallout4.esm"))
+            .ok_or_else(|| Error::new(Phase::Links, "missing base"))?;
+        LinkGraph::build_ck_246(&registry, &policy, &types, base.source)
+    } else {
+        LinkGraph::build(&registry, &policy, &types)
+    }
     .map_err(at(Phase::Links))?;
     gate(Progress::Linked(graph.links().len()))?;
     if graph.catalog_is_partial() {
@@ -341,6 +347,7 @@ pub(crate) fn build(
         slots: slots.into_boxed_slice(),
         tables: table_coverage,
         charge,
+        stage,
     })
 }
 

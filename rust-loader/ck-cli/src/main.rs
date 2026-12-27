@@ -123,6 +123,8 @@ fn run(clock: Instant) -> Result<(), String> {
     let mut paths = Vec::new();
     let mut save = false;
     let mut full = false;
+    let mut native = false;
+    let mut bindings = false;
     let mut args = env::args_os().skip(1);
     let mut data = None;
     while let Some(arg) = args.next() {
@@ -130,6 +132,10 @@ fn run(clock: Instant) -> Result<(), String> {
             data = Some(PathBuf::from(
                 args.next().ok_or("phase=Arguments missing Data path")?,
             ));
+        } else if arg == "--list-bindings" && !bindings {
+            bindings = true;
+        } else if arg == "--ck-1.11.246" && !native {
+            native = true;
         } else if arg == "--full" && !full {
             full = true;
         } else if arg == "--save-copy" && !save {
@@ -176,7 +182,7 @@ fn run(clock: Instant) -> Result<(), String> {
         .as_deref()
         .map(|dir| english::English::open(dir, &plugins))
         .transpose()?;
-    let limits = if full {
+    let mut limits = if full {
         StageLimits {
             registry_bytes: 3072 << 20,
             structural_bytes: 64 << 20,
@@ -187,6 +193,7 @@ fn run(clock: Instant) -> Result<(), String> {
     } else {
         StageLimits::default()
     };
+    limits.ck_1_11_246 = native;
     println!("limits={limits:?}");
     let mut session = Session::new(1, SESSION_LIMIT).with_stage_limits(limits);
     let view = session
@@ -204,6 +211,40 @@ fn run(clock: Instant) -> Result<(), String> {
         view.retained_charge(),
         view.tables()
     );
+    if bindings {
+        let reg = view.registry();
+        for (i, f) in view.forms().iter().enumerate() {
+            let slots = view.slots_at(i).unwrap();
+            if slots.is_empty() {
+                continue;
+            }
+            let owner = reg.form(f.handle).unwrap();
+            for (idx, slot) in slots.iter().enumerate() {
+                let (source, kind, id, ns) = match slot.target {
+                    ck_session::Target::Builtin(b) => {
+                        ("builtin", b.kind(), b.numeric_id(), "fallout4.esm")
+                    }
+                    ck_session::Target::Physical(h) => {
+                        let v = reg.version(h).unwrap();
+                        let form = reg.form(v.form_handle).unwrap();
+                        (
+                            "physical",
+                            v.record_type(),
+                            form.stable_key.local().raw(),
+                            form.stable_key.namespace().canonical_name(),
+                        )
+                    }
+                };
+                println!(
+                    "binding {}:{:06X} {idx} {:08X} {ns}:{id:06X} {} {source}",
+                    owner.stable_key.namespace().canonical_name(),
+                    owner.stable_key.local().raw(),
+                    slot.raw,
+                    String::from_utf8_lossy(&kind.0)
+                );
+            }
+        }
+    }
     if save {
         let editor =
             Editor::new(&mut session, 1).map_err(|e| format!("phase=Edit reason={e:?}"))?;
