@@ -89,7 +89,7 @@ All contributions to a `StableFormKey` are preserved in exact load/encounter ord
 4. **O(1) per-form same-plugin duplicate classification (`FormBuildMeta`)**: Eliminates O(n²) scans over `form.versions` during ingestion and drops build-only metadata on `build()`.
 5. **Zero `FormIdFact` cloning for keyed records**: Borrows `&FormIdFact` during resolver verification and clones only for rare unkeyed (`Null`/`Unresolved`) records.
 6. **Zero-allocation `resolve_winner`**: Evaluates per-plugin and cross-plugin eligibility with scalar state instead of temporary `Vec<VersionHandle>` allocations.
-7. **Zero intermediate EDID `Vec<u8>` copy + stack ASCII-fold buffer (<= 128 bytes)** during EDID indexing; drops build-only `HashSet<FormHandle>` deduplicators on `build()`.
+7. **Zero intermediate EDID `Vec<u8>` copy + stack ASCII-fold buffer (<= 128 bytes)** during EDID indexing; drops build-only sparse secondary-type `HashSet<FormHandle>` deduplicators on `build()`; primary membership is determined from the form's first type and is not inserted into a set. First membership in each additional conflicting type is tracked in that type's sparse set, so revisits require no version-chain scan. Logical accounting charges the form vector entry per distinct type, secondary set entry and bucket overhead only when retained, and the logical distinct-type state entries as they are added.
 
 ### Deferred Optimization Hypotheses (For §10 Integrated Review — Unmeasured)
 

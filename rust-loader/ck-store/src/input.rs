@@ -496,23 +496,30 @@ fn strip_opaque_bytes_from_owned(owned: &mut RecordFactsOwned) {
     }
 }
 
-pub(crate) fn update_form_type_state(state: &mut FormTypeState, next_type: FourCc) {
+pub(crate) fn add_distinct_form_type(
+    state: &mut FormTypeState,
+    next_type: FourCc,
+) -> Result<(), RegistryError> {
+    let alloc_err = || RegistryError::new(RegistryErrorKind::AllocationFailed { requested: 1 });
     match state {
         FormTypeState::Uniform(existing) => {
-            if *existing != next_type {
-                let first = *existing;
-                *state = FormTypeState::Conflicting {
-                    first_type: first,
-                    distinct_types: vec![first, next_type],
-                };
-            }
+            let first = *existing;
+            let mut distinct_types = Vec::new();
+            distinct_types
+                .try_reserve_exact(2)
+                .map_err(|_| alloc_err())?;
+            distinct_types.extend([first, next_type]);
+            *state = FormTypeState::Conflicting {
+                first_type: first,
+                distinct_types,
+            };
         }
         FormTypeState::Conflicting { distinct_types, .. } => {
-            if !distinct_types.contains(&next_type) {
-                distinct_types.push(next_type);
-            }
+            distinct_types.try_reserve(1).map_err(|_| alloc_err())?;
+            distinct_types.push(next_type);
         }
     }
+    Ok(())
 }
 
 pub(crate) fn ascii_fold_bytes(bytes: &[u8]) -> Vec<u8> {

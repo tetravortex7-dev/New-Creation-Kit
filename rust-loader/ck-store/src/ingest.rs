@@ -1,17 +1,15 @@
 use std::mem::size_of;
 
 use ck_fields::{BoundPluginContext, RecordFormIdFact, SpanSpace};
-use ck_format::{FourCc, FOURCC_TES4, RECORD_HEADER_SIZE};
+use ck_format::{FOURCC_TES4, RECORD_HEADER_SIZE};
 use ck_keys::{RawFormContext, RawResolution, SessionFormKey};
 
-use crate::builder::{
-    BuilderTypeBucket, FormBuildMeta, FormRegistryBuilder, HASH_BUCKET_OVERHEAD_BYTES,
-};
+use crate::builder::{FormBuildMeta, FormRegistryBuilder, HASH_BUCKET_OVERHEAD_BYTES};
 use crate::error::{RegistryError, RegistryErrorKind};
 use crate::handle::{FormHandle, SlotTable, UnkeyedRecordHandle, VersionHandle};
 use crate::index_ops::{index_edid_text, with_ascii_folded};
 use crate::input::{
-    form_id_fact_heap_bytes, plugin_key_heap_bytes, update_form_type_state, RecordFactsInput,
+    add_distinct_form_type, form_id_fact_heap_bytes, plugin_key_heap_bytes, RecordFactsInput,
 };
 use crate::pipeline::VerifiedStreamRecord;
 use crate::types::{
@@ -462,7 +460,7 @@ impl FormRegistryBuilder {
                     )?;
                 }
 
-                let type_bucket_exists = self.type_index.get(&header.record_type).copied();
+                let type_plan = self.plan_type_index(header.record_type, existing_form_handle);
                 let mut version_mem = (SlotTable::<VersionRecord>::slot_entry_size() as u64)
                     .saturating_add((size_of::<VersionHandle>() as u64) * 3)
                     .saturating_add(
@@ -478,21 +476,7 @@ impl FormRegistryBuilder {
                         .saturating_add(HASH_BUCKET_OVERHEAD_BYTES)
                         .saturating_add(ns_heap);
                 }
-                if type_bucket_exists.is_none() {
-                    version_mem = version_mem
-                        .saturating_add(size_of::<BuilderTypeBucket>() as u64)
-                        .saturating_add(size_of::<(FourCc, usize)>() as u64)
-                        .saturating_add(HASH_BUCKET_OVERHEAD_BYTES);
-                }
-                let needs_type_form_insert = match (type_bucket_exists, existing_form_handle) {
-                    (Some(bidx), Some(fh)) => !self.type_buckets[bidx].form_set.contains(&fh),
-                    _ => true,
-                };
-                if needs_type_form_insert {
-                    version_mem = version_mem
-                        .saturating_add((size_of::<FormHandle>() as u64) * 2)
-                        .saturating_add(HASH_BUCKET_OVERHEAD_BYTES);
-                }
+                version_mem = version_mem.saturating_add(type_plan.memory_bytes());
                 if parent_group.is_some() {
                     version_mem = version_mem.saturating_add(size_of::<GroupChildItem>() as u64);
                 }
@@ -507,14 +491,15 @@ impl FormRegistryBuilder {
                     .charge_combined(other_total, edid_raw_total, edid_index_extra)
                     .map_err(attach)?;
 
-                self.reserve_for_keyed_version(
-                    plugin_idx,
-                    existing_form_handle,
-                    parent_group,
-                    type_bucket_exists,
-                    edid_count,
-                )
-                .map_err(attach)?;
+                let type_bucket_idx = self
+                    .reserve_for_keyed_version(
+                        plugin_idx,
+                        existing_form_handle,
+                        parent_group,
+                        type_plan,
+                        edid_count,
+                    )
+                    .map_err(attach)?;
 
                 let relation = resolved.relation;
                 let target_class = resolved.target_class;
@@ -548,7 +533,10 @@ impl FormRegistryBuilder {
                         if form.defining_plugin_idx.is_none() && defining_plugin_idx.is_some() {
                             form.defining_plugin_idx = defining_plugin_idx;
                         }
-                        update_form_type_state(&mut form.type_state, header.record_type);
+                        if type_plan.adds_secondary() {
+                            add_distinct_form_type(&mut form.type_state, header.record_type)
+                                .map_err(attach)?;
+                        }
                         fh
                     }
                     None => {
@@ -636,7 +624,7 @@ impl FormRegistryBuilder {
                     group_node.children.push(GroupChildItem::Version(vh));
                 }
 
-                self.index_version_type(header.record_type, vh, form_handle);
+                self.index_version_type(type_bucket_idx, type_plan, vh, form_handle);
                 let stored_edids = &self
                     .versions
                     .get(vh.into_raw())

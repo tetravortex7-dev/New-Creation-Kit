@@ -27,7 +27,7 @@ pub(crate) struct BuilderTypeBucket {
     pub(crate) record_type: FourCc,
     pub(crate) versions: Vec<VersionHandle>,
     pub(crate) forms: Vec<FormHandle>,
-    pub(crate) form_set: HashSet<FormHandle>,
+    pub(crate) secondary_forms: HashSet<FormHandle>,
 }
 
 impl BuilderTypeBucket {
@@ -36,7 +36,7 @@ impl BuilderTypeBucket {
             record_type,
             versions: Vec::new(),
             forms: Vec::new(),
-            form_set: HashSet::new(),
+            secondary_forms: HashSet::new(),
         }
     }
 

@@ -1,23 +1,94 @@
 use std::collections::HashMap;
+use std::mem::size_of;
 
 use ck_format::FourCc;
 use ck_keys::{NamespaceRelation, ProvenanceKind};
 
-use crate::builder::{BuilderTypeBucket, FormRegistryBuilder};
+use crate::builder::{BuilderTypeBucket, FormRegistryBuilder, HASH_BUCKET_OVERHEAD_BYTES};
 use crate::error::{RegistryError, RegistryErrorKind};
 use crate::handle::{FormHandle, GroupHandle, PluginIdx, VersionHandle};
 use crate::input::ascii_fold_bytes;
-use crate::types::{ContributionKind, PluginIngestState};
+use crate::types::{ContributionKind, FormTypeState, PluginIngestState};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TypeFormInsert {
+    Present,
+    Primary,
+    Secondary { first_conflict: bool },
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct TypeIndexPlan {
+    record_type: FourCc,
+    bucket_idx: Option<usize>,
+    insert: TypeFormInsert,
+}
+
+impl TypeIndexPlan {
+    pub(crate) fn adds_secondary(self) -> bool {
+        matches!(self.insert, TypeFormInsert::Secondary { .. })
+    }
+
+    pub(crate) fn memory_bytes(self) -> u64 {
+        let bucket_bytes = if self.bucket_idx.is_none() {
+            (size_of::<BuilderTypeBucket>() + size_of::<(FourCc, usize)>()) as u64
+                + HASH_BUCKET_OVERHEAD_BYTES
+        } else {
+            0
+        };
+        let membership_bytes = match self.insert {
+            TypeFormInsert::Present => 0,
+            TypeFormInsert::Primary => size_of::<FormHandle>() as u64,
+            TypeFormInsert::Secondary { first_conflict } => {
+                (size_of::<FormHandle>() as u64) * 2
+                    + HASH_BUCKET_OVERHEAD_BYTES
+                    + (size_of::<FourCc>() as u64) * if first_conflict { 2 } else { 1 }
+            }
+        };
+        bucket_bytes + membership_bytes
+    }
+}
 
 impl FormRegistryBuilder {
+    pub(crate) fn plan_type_index(
+        &self,
+        record_type: FourCc,
+        existing_form: Option<FormHandle>,
+    ) -> TypeIndexPlan {
+        let bucket_idx = self.type_index.get(&record_type).copied();
+        let insert = match existing_form {
+            None => TypeFormInsert::Primary,
+            Some(fh) => {
+                let form = self.forms.get(fh.into_raw()).expect("valid form handle");
+                let (first_type, first_conflict) = match &form.type_state {
+                    FormTypeState::Uniform(first) => (*first, true),
+                    FormTypeState::Conflicting { first_type, .. } => (*first_type, false),
+                };
+                if first_type == record_type
+                    || bucket_idx
+                        .is_some_and(|idx| self.type_buckets[idx].secondary_forms.contains(&fh))
+                {
+                    TypeFormInsert::Present
+                } else {
+                    TypeFormInsert::Secondary { first_conflict }
+                }
+            }
+        };
+        TypeIndexPlan {
+            record_type,
+            bucket_idx,
+            insert,
+        }
+    }
+
     pub(crate) fn reserve_for_keyed_version(
         &mut self,
         plugin_idx: PluginIdx,
         existing_form_handle: Option<FormHandle>,
         parent_group: Option<GroupHandle>,
-        type_bucket_exists: Option<usize>,
+        type_plan: TypeIndexPlan,
         edid_count: usize,
-    ) -> Result<(), RegistryError> {
+    ) -> Result<usize, RegistryError> {
         let alloc_err = || RegistryError::new(RegistryErrorKind::AllocationFailed { requested: 1 });
         self.version_order.try_reserve(1).map_err(|_| alloc_err())?;
         self.plugins[plugin_idx.as_usize()]
@@ -47,14 +118,28 @@ impl FormRegistryBuilder {
                 .try_reserve(1)
                 .map_err(|_| alloc_err())?;
         }
-        if let Some(bidx) = type_bucket_exists {
-            let bucket = &mut self.type_buckets[bidx];
-            bucket.versions.try_reserve(1).map_err(|_| alloc_err())?;
+        let bucket_idx = match type_plan.bucket_idx {
+            Some(idx) => idx,
+            None => {
+                self.type_buckets.try_reserve(1).map_err(|_| alloc_err())?;
+                self.type_index.try_reserve(1).map_err(|_| alloc_err())?;
+                let idx = self.type_buckets.len();
+                self.type_buckets
+                    .push(BuilderTypeBucket::new(type_plan.record_type));
+                self.type_index.insert(type_plan.record_type, idx);
+                idx
+            }
+        };
+        let bucket = &mut self.type_buckets[bucket_idx];
+        bucket.versions.try_reserve(1).map_err(|_| alloc_err())?;
+        if type_plan.insert != TypeFormInsert::Present {
             bucket.forms.try_reserve(1).map_err(|_| alloc_err())?;
-            bucket.form_set.try_reserve(1).map_err(|_| alloc_err())?;
-        } else {
-            self.type_buckets.try_reserve(1).map_err(|_| alloc_err())?;
-            self.type_index.try_reserve(1).map_err(|_| alloc_err())?;
+        }
+        if type_plan.adds_secondary() {
+            bucket
+                .secondary_forms
+                .try_reserve(1)
+                .map_err(|_| alloc_err())?;
         }
         if edid_count > 0 {
             self.edid_exact
@@ -67,7 +152,7 @@ impl FormRegistryBuilder {
                 .try_reserve(edid_count)
                 .map_err(|_| alloc_err())?;
         }
-        Ok(())
+        Ok(bucket_idx)
     }
 
     pub(crate) fn classify_contribution(
@@ -136,22 +221,19 @@ impl FormRegistryBuilder {
 
     pub(crate) fn index_version_type(
         &mut self,
-        record_type: FourCc,
+        bucket_idx: usize,
+        type_plan: TypeIndexPlan,
         version: VersionHandle,
         form: FormHandle,
     ) {
-        let bucket_idx = match self.type_index.get(&record_type).copied() {
-            Some(idx) => idx,
-            None => {
-                let idx = self.type_buckets.len();
-                self.type_buckets.push(BuilderTypeBucket::new(record_type));
-                self.type_index.insert(record_type, idx);
-                idx
-            }
-        };
         let bucket = &mut self.type_buckets[bucket_idx];
+        debug_assert_eq!(bucket.record_type, type_plan.record_type);
         bucket.versions.push(version);
-        if bucket.form_set.insert(form) {
+        if type_plan.adds_secondary() {
+            let inserted = bucket.secondary_forms.insert(form);
+            debug_assert!(inserted);
+        }
+        if type_plan.insert != TypeFormInsert::Present {
             bucket.forms.push(form);
         }
     }
