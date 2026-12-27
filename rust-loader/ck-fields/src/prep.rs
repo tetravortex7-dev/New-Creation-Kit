@@ -9,7 +9,8 @@ use ck_prep::{
 use crate::binding::{BoundPluginContext, PluginPrepBinding};
 use crate::decode_field::{resolve_form_id_u32, CancelProbe};
 use crate::error::{FieldError, FieldErrorKind, PrepFieldsError};
-use crate::extract::extract_record_view_inner;
+use crate::extract::{extract_record_view_inner, GroupPath};
+use crate::groups::verify_group_bounds;
 use crate::schema::SchemaRegistry;
 use crate::types::{ExtractLimits, GroupFrame, RecordBodyView, RecordFactsView, SpanSpace};
 
@@ -49,9 +50,18 @@ pub struct PrepFieldSummary {
     pub stats: PrepFieldsStats,
 }
 
+pub(crate) struct VerifiedGroupPath<'a>(&'a [GroupFrame]);
+
+impl<'a> VerifiedGroupPath<'a> {
+    pub(crate) fn as_slice(&self) -> &'a [GroupFrame] {
+        self.0
+    }
+}
+
 struct FileState {
     file_index: usize,
     seen_tes4: bool,
+    next_record_seq: u64,
     group_stack: Vec<GroupFrame>,
 }
 
@@ -60,6 +70,7 @@ impl FileState {
         Self {
             file_index,
             seen_tes4: false,
+            next_record_seq: 0,
             group_stack: Vec::new(),
         }
     }
@@ -241,7 +252,7 @@ impl<'a> StreamProcessor<'a> {
                     _ => None,
                 };
 
-                state.group_stack.push(GroupFrame {
+                let frame = GroupFrame {
                     group_id: bg.group_id,
                     parent_group_id: bg.parent_group_id,
                     depth: bg.depth,
@@ -253,7 +264,14 @@ impl<'a> StreamProcessor<'a> {
                     source_generation: source_identity.generation(),
                     source_instance: source_identity.instance_id(),
                     source_slot: resolver.plugin().slot,
-                });
+                };
+                verify_group_bounds(&frame, state.group_stack.last(), source_identity.byte_len())
+                    .map_err(|err| {
+                    err.with_position(pos)
+                        .with_offset(bg.header_span.offset)
+                        .with_span_space(source_space)
+                })?;
+                state.group_stack.push(frame);
                 self.stats.groups += 1;
 
                 let frame = state.group_stack.last().expect("pushed group frame");
@@ -283,6 +301,18 @@ impl<'a> StreamProcessor<'a> {
                     .with_offset(eg.total_span.offset)
                     .with_span_space(source_space));
                 }
+                if popped.parent_group_id != eg.parent_group_id
+                    || popped.depth != eg.depth
+                    || popped.total_span != eg.total_span
+                    || popped.header != eg.header
+                {
+                    return Err(FieldError::new(FieldErrorKind::GroupContextMismatch {
+                        reason: "closing group does not match opening frame",
+                    })
+                    .with_position(pos)
+                    .with_offset(eg.total_span.offset)
+                    .with_span_space(source_space));
+                }
                 consumer(FieldStreamEvent::EndGroup {
                     position: pos,
                     plugin_key: &resolver.plugin().key,
@@ -307,6 +337,16 @@ impl<'a> StreamProcessor<'a> {
                         actual_parent: rec.parent_group_id,
                         expected_depth,
                         actual_depth: rec.depth,
+                    })
+                    .with_position(pos)
+                    .with_record(rec.seq, rec.header.record_type)
+                    .with_offset(rec.header_span.offset)
+                    .with_span_space(source_space));
+                }
+
+                if rec.seq != state.next_record_seq || decoded.binding().record_seq != rec.seq {
+                    return Err(FieldError::new(FieldErrorKind::GroupContextMismatch {
+                        reason: "record sequence contradicts ordered stream",
                     })
                     .with_position(pos)
                     .with_record(rec.seq, rec.header.record_type)
@@ -346,13 +386,14 @@ impl<'a> StreamProcessor<'a> {
                     registry,
                     ctx,
                     &decoded,
-                    &state.group_stack,
+                    GroupPath::Verified(VerifiedGroupPath(&state.group_stack)),
                     rec.tes4.as_deref(),
                     Some(pos),
                     limits,
                     CancelProbe::Prep(&self.cancel),
                 )?;
 
+                state.next_record_seq += 1;
                 self.stats.records += 1;
                 match &facts.body {
                     RecordBodyView::Parsed { entries, .. } => {

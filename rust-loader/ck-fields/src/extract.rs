@@ -8,7 +8,8 @@ use crate::binding::{verify_tes4_against_bound_context, BoundPluginContext};
 use crate::counts::{RuleCounts, TagCounts};
 use crate::decode_field::{decode_field_value, resolve_form_id_u32, CancelProbe};
 use crate::error::{FieldError, FieldErrorKind};
-use crate::groups::verify_group_path;
+use crate::groups::{verify_group_path, verify_stream_group_path};
+use crate::prep::VerifiedGroupPath;
 use crate::schema::{
     FieldRule, OrderConstraint, RecordSchema, SchemaCoverage, SchemaMatch, SchemaRegistry,
 };
@@ -46,7 +47,7 @@ pub fn extract_record_view_with_limits<'a>(
         registry,
         ctx,
         view,
-        group_path,
+        GroupPath::Arbitrary(group_path),
         None,
         None,
         limits,
@@ -54,12 +55,17 @@ pub fn extract_record_view_with_limits<'a>(
     )
 }
 
+pub(crate) enum GroupPath<'a> {
+    Arbitrary(&'a [GroupFrame]),
+    Verified(VerifiedGroupPath<'a>),
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn extract_record_view_inner<'a>(
     registry: &SchemaRegistry,
     ctx: BoundPluginContext<'a>,
     view: &'a DecodedRecordView<'a>,
-    group_path: &'a [GroupFrame],
+    path: GroupPath<'a>,
     preparsed_tes4: Option<&'a Tes4Header>,
     position: Option<Position>,
     limits: ExtractLimits,
@@ -109,14 +115,24 @@ pub(crate) fn extract_record_view_inner<'a>(
         .with_span_space(source_space));
     }
 
-    verify_group_path(
-        group_path,
-        binding,
-        resolver,
-        limits.max_group_depth,
-        position,
-        source_space,
-    )?;
+    let group_path = match path {
+        GroupPath::Arbitrary(path) => {
+            verify_group_path(
+                path,
+                binding,
+                resolver,
+                limits.max_group_depth,
+                position,
+                source_space,
+            )?;
+            path
+        }
+        GroupPath::Verified(path) => {
+            let path = path.as_slice();
+            verify_stream_group_path(path, binding, resolver, position, source_space)?;
+            path
+        }
+    };
 
     if record_seq == 0 && header.record_type != FOURCC_TES4 {
         return Err(
