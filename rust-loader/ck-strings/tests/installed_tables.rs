@@ -52,7 +52,7 @@ fn installed_base_and_far_harbor_tables() {
                 };
                 let LoadOutcome::Found(table) = req
                     .clone()
-                    .load(&catalog, TableOptions::default(), None)
+                    .load(&catalog, TableOptions::autonomous(), None)
                     .unwrap()
                 else {
                     panic!("unresolved {req:?}")

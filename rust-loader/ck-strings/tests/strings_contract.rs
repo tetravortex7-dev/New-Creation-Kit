@@ -78,7 +78,7 @@ fn register(cat: &mut ResourceCatalog, path: &str, bytes: Vec<u8>) {
 fn load(cat: &ResourceCatalog, req: &TableRequest) -> LoadedTable {
     match req
         .clone()
-        .load(cat, TableOptions::default(), None)
+        .load(cat, TableOptions::autonomous(), None)
         .unwrap()
     {
         LoadOutcome::Found(t) => t,
@@ -98,7 +98,10 @@ fn raw_error(kind: Kind, bytes: Vec<u8>) -> TableError {
         &format!("strings/dlc.example_en.{extension}"),
         bytes,
     );
-    let Error::Table(error) = req.load(&cat, TableOptions::default(), None).unwrap_err() else {
+    let Error::Table(error) = req
+        .load(&cat, TableOptions::autonomous(), None)
+        .unwrap_err()
+    else {
         panic!()
     };
     error
@@ -258,14 +261,14 @@ fn no_implicit_language_resource_winner_or_wrong_revision() {
     let mut cat = catalog();
     register(&mut cat, "strings/dlc.example_fr.strings", pack(&[], b""));
     assert!(
-        matches!(req.clone().load(&cat,TableOptions::default(),None).unwrap(),LoadOutcome::Missing{request,..} if request==req)
+        matches!(req.clone().load(&cat,TableOptions::autonomous(),None).unwrap(),LoadOutcome::Missing{request,..} if request==req)
     );
     let fr = TableRequest {
         language: lang("fr"),
         ..req.clone()
     };
     assert!(matches!(
-        fr.load(&cat, TableOptions::default(), None),
+        fr.load(&cat, TableOptions::autonomous(), None),
         Err(Error::LanguageMismatch)
     ));
     register(&mut cat, "strings/dlc.example_en.strings", pack(&[], b""));
@@ -290,7 +293,7 @@ fn no_implicit_language_resource_winner_or_wrong_revision() {
     register(&mut cat, "strings/dlc.example_en.strings", pack(&[], b""));
     assert!(matches!(table.bind(&cat), Err(Error::Resource(_))));
     assert!(
-        matches!(req.load(&cat,TableOptions::default(),None).unwrap(),LoadOutcome::Ambiguous{resource,..} if resource.candidates.len()==2)
+        matches!(req.load(&cat,TableOptions::autonomous(),None).unwrap(),LoadOutcome::Ambiguous{resource,..} if resource.candidates.len()==2)
     );
 }
 #[test]
@@ -367,7 +370,7 @@ fn cancelled_and_over_budget_tables_are_not_published() {
     token.cancel();
     assert!(matches!(
         req.clone()
-            .load(&cat, TableOptions::default(), Some(&token)),
+            .load(&cat, TableOptions::autonomous(), Some(&token)),
         Err(Error::Table(TableError::Cancelled))
     ));
     register(
@@ -380,7 +383,7 @@ fn cancelled_and_over_budget_tables_are_not_published() {
             &cat,
             TableOptions {
                 max_entries: 0,
-                ..TableOptions::default()
+                ..TableOptions::autonomous()
             },
             None
         ),
@@ -389,4 +392,180 @@ fn cancelled_and_over_budget_tables_are_not_published() {
             limit: 0
         }))
     ));
+}
+
+fn revision_plan(revision: SourceRevision, selected: &[&str]) -> ck_masters::LoadOrderPlan {
+    use ck_masters::{
+        resolve_standalone, CatalogCandidate, MasterPolicy, PluginCatalog, PluginMetadata,
+        PluginSelection, SelectionEntry,
+    };
+    let metadata = |flags| {
+        PluginMetadata::synthetic(
+            flags,
+            ck_format::HedrFields {
+                version_bits: 1f32.to_bits(),
+                num_records: 0,
+                next_form_id: 0x800,
+            },
+            &[],
+        )
+    };
+    let catalog = PluginCatalog::build(
+        vec![
+            CatalogCandidate::new(b"Fallout4.esm".to_vec(), metadata(ck_format::FILE_FLAG_ESM))
+                .with_revision(SourceRevision(1)),
+            CatalogCandidate::new(b"DLC.Example.esp".to_vec(), metadata(0)).with_revision(revision),
+        ],
+        NamePolicyVersion::AsciiCaseInsensitiveV1,
+    )
+    .unwrap();
+    resolve_standalone(
+        &catalog,
+        &PluginSelection::new(
+            selected
+                .iter()
+                .map(|s| SelectionEntry::selected(s.as_bytes().to_vec()))
+                .collect(),
+        ),
+        &MasterPolicy::fallout4_default(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn required_plan_rejects_empty_plan_even_when_resource_remains() {
+    let req = request(Kind::Strings);
+    let mut cat = catalog();
+    register(
+        &mut cat,
+        "strings/dlc.example_en.strings",
+        pack(&[(7, 0)], b"text\0"),
+    );
+    assert!(matches!(
+        req.clone().load(&cat, TableOptions::default(), None),
+        Err(Error::InactiveSourceRevision)
+    ));
+    cat.apply_load_order_plan(&revision_plan(req.revision, &["DLC.Example.esp"]));
+    let LoadOutcome::Found(table) = req
+        .clone()
+        .load(&cat, TableOptions::default(), None)
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(
+        table.source_revision_policy(),
+        SourceRevisionPolicy::RequireActivePlan
+    );
+    assert_eq!(
+        table
+            .bind(&cat)
+            .unwrap()
+            .lookup(reference(&req, 7))
+            .unwrap()
+            .entries
+            .values()
+            .next()
+            .unwrap()
+            .bytes,
+        b"text"
+    );
+    let empty = revision_plan(req.revision, &[]);
+    assert!(empty.is_empty());
+    cat.apply_load_order_plan(&empty);
+    assert!(matches!(
+        req.load(&cat, TableOptions::default(), None),
+        Err(Error::InactiveSourceRevision)
+    ));
+    assert!(matches!(
+        table.bind(&cat),
+        Err(Error::InactiveSourceRevision)
+    ));
+}
+
+#[test]
+fn required_plan_rejects_revision_change_and_removal_from_nonempty_plan() {
+    let req = request(Kind::Strings);
+    let mut cat = catalog();
+    register(
+        &mut cat,
+        "strings/dlc.example_en.strings",
+        pack(&[(1, 0)], b"present\0"),
+    );
+    cat.apply_load_order_plan(&revision_plan(
+        req.revision,
+        &["Fallout4.esm", "DLC.Example.esp"],
+    ));
+    let LoadOutcome::Found(table) = req
+        .clone()
+        .load(&cat, TableOptions::default(), None)
+        .unwrap()
+    else {
+        panic!()
+    };
+    cat.apply_load_order_plan(&revision_plan(
+        SourceRevision(8),
+        &["Fallout4.esm", "DLC.Example.esp"],
+    ));
+    assert!(matches!(
+        table.bind(&cat),
+        Err(Error::InactiveSourceRevision)
+    ));
+    assert!(matches!(
+        req.clone().load(&cat, TableOptions::default(), None),
+        Err(Error::InactiveSourceRevision)
+    ));
+    let new_req = TableRequest {
+        revision: SourceRevision(8),
+        ..req
+    };
+    let LoadOutcome::Found(new_table) = new_req
+        .clone()
+        .load(&cat, TableOptions::default(), None)
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert!(new_table.bind(&cat).is_ok());
+    cat.apply_load_order_plan(&revision_plan(new_req.revision, &["Fallout4.esm"]));
+    assert!(matches!(
+        new_table.bind(&cat),
+        Err(Error::InactiveSourceRevision)
+    ));
+    assert!(matches!(
+        new_req.load(&cat, TableOptions::default(), None),
+        Err(Error::InactiveSourceRevision)
+    ));
+}
+
+#[test]
+fn explicit_autonomous_mode_works_without_plan_and_does_not_rebind_to_planned_catalog() {
+    let req = request(Kind::Strings);
+    let mut cat = catalog();
+    register(
+        &mut cat,
+        "strings/dlc.example_en.strings",
+        pack(&[(2, 0)], b"present\0"),
+    );
+    let table = load(&cat, &req);
+    assert_eq!(
+        table.source_revision_policy(),
+        SourceRevisionPolicy::CallerSuppliedRevision
+    );
+    assert_eq!(
+        table
+            .bind(&cat)
+            .unwrap()
+            .lookup(reference(&req, 2))
+            .unwrap()
+            .entries
+            .status(),
+        IdStatus::Unique
+    );
+    cat.apply_load_order_plan(&revision_plan(req.revision, &["DLC.Example.esp"]));
+    assert!(matches!(
+        req.load(&cat, TableOptions::autonomous(), None),
+        Err(Error::UnexpectedActivePlan)
+    ));
+    assert!(matches!(table.bind(&cat), Err(Error::UnexpectedActivePlan)));
 }

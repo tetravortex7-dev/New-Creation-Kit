@@ -22,6 +22,7 @@ pub enum Error {
     UnknownPluginRevision,
     InvalidPluginName,
     InactiveSourceRevision,
+    UnexpectedActivePlan,
     LanguageMismatch,
     ReferenceMismatch,
     Path(PathError),
@@ -49,17 +50,29 @@ pub struct TableRequest {
 }
 
 impl TableRequest {
-    fn validate(&self, catalog: &ResourceCatalog) -> Result<(), Error> {
+    fn validate(
+        &self,
+        catalog: &ResourceCatalog,
+        policy: SourceRevisionPolicy,
+    ) -> Result<(), Error> {
         if &self.language != catalog.active_language() {
             return Err(Error::LanguageMismatch);
         }
         let active = catalog.attached_plugin_revisions();
-        if !active.is_empty()
-            && !active
-                .iter()
-                .any(|(k, r)| k == &self.plugin && *r == Some(self.revision))
-        {
-            return Err(Error::InactiveSourceRevision);
+        match policy {
+            SourceRevisionPolicy::RequireActivePlan => {
+                if !active
+                    .iter()
+                    .any(|(key, revision)| key == &self.plugin && *revision == Some(self.revision))
+                {
+                    return Err(Error::InactiveSourceRevision);
+                }
+            }
+            SourceRevisionPolicy::CallerSuppliedRevision => {
+                if !active.is_empty() {
+                    return Err(Error::UnexpectedActivePlan);
+                }
+            }
         }
         Ok(())
     }
@@ -92,7 +105,7 @@ impl TableRequest {
         cancel: Option<&CancelToken>,
     ) -> Result<LoadOutcome, Error> {
         table::check_cancel(cancel)?;
-        self.validate(catalog)?;
+        self.validate(catalog, options.source_revision_policy)?;
         let request = self.resource_request(catalog)?;
         match catalog.resolve(&request)? {
             ResourceLookupOutcome::NotFound(resource) => Ok(LoadOutcome::Missing {
@@ -117,6 +130,7 @@ impl TableRequest {
                     request: self,
                     resource,
                     index,
+                    source_revision_policy: options.source_revision_policy,
                     strict_publication: options.strict_publication,
                 }))
             }
@@ -124,9 +138,16 @@ impl TableRequest {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceRevisionPolicy {
+    RequireActivePlan,
+    CallerSuppliedRevision,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct TableOptions {
     pub max_entries: u32,
+    pub source_revision_policy: SourceRevisionPolicy,
     pub strict_publication: bool,
 }
 
@@ -134,7 +155,17 @@ impl Default for TableOptions {
     fn default() -> Self {
         Self {
             max_entries: 1_000_000,
+            source_revision_policy: SourceRevisionPolicy::RequireActivePlan,
             strict_publication: true,
+        }
+    }
+}
+
+impl TableOptions {
+    pub fn autonomous() -> Self {
+        Self {
+            source_revision_policy: SourceRevisionPolicy::CallerSuppliedRevision,
+            ..Self::default()
         }
     }
 }
@@ -157,6 +188,7 @@ pub struct LoadedTable {
     request: TableRequest,
     resource: ResolvedResource,
     index: table::Index,
+    source_revision_policy: SourceRevisionPolicy,
     strict_publication: bool,
 }
 
@@ -167,12 +199,16 @@ impl LoadedTable {
     pub fn resource(&self) -> &ResolvedResource {
         &self.resource
     }
+    pub fn source_revision_policy(&self) -> SourceRevisionPolicy {
+        self.source_revision_policy
+    }
     pub fn entry_count(&self) -> usize {
         self.index.len()
     }
 
     pub fn bind<'a>(&'a self, catalog: &'a ResourceCatalog) -> Result<BoundTable<'a>, Error> {
-        self.request.validate(catalog)?;
+        self.request
+            .validate(catalog, self.source_revision_policy)?;
         catalog.verify_resolution(&self.resource, self.strict_publication)?;
         Ok(BoundTable { table: self })
     }
