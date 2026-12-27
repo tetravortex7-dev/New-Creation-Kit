@@ -347,14 +347,22 @@ impl FormRegistryBuilder {
         match public_resolution.as_ref().unwrap_or(&fact_ref.resolution) {
             RawResolution::Resolved(resolved) => {
                 let session_key = expected_session_key.ok_or_else(mismatch)?;
-                let Some(&namespace_idx) = self.plugin_by_key.get(resolved.stable_key.namespace())
-                else {
-                    return Err(attach(RegistryError::new(
-                        RegistryErrorKind::PluginBindingMismatch {
-                            plugin: Some(resolved.stable_key.namespace().clone()),
-                            reason: "resolved record namespace plugin not in session",
-                        },
-                    )));
+                let namespace_idx = if verified_idx.is_some()
+                    && resolved.relation == ck_keys::NamespaceRelation::SelfPlugin
+                {
+                    plugin_idx
+                } else {
+                    *self
+                        .plugin_by_key
+                        .get(resolved.stable_key.namespace())
+                        .ok_or_else(|| {
+                            attach(RegistryError::new(
+                                RegistryErrorKind::PluginBindingMismatch {
+                                    plugin: Some(resolved.stable_key.namespace().clone()),
+                                    reason: "resolved record namespace plugin not in session",
+                                },
+                            ))
+                        })?
                 };
                 if resolved.target_class != self.plugins[namespace_idx.as_usize()].slot.class() {
                     return Err(attach(RegistryError::new(

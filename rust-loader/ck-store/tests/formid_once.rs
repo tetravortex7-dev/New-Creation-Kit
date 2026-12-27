@@ -385,3 +385,50 @@ fn public_ingest_equal_alias_keeps_resolver_canonical_raw_spelling() {
         ctx.plugin_key().raw_name()
     );
 }
+
+#[test]
+fn self_namespace_boundary_after_last_master_matches_public_ingest() {
+    let base = plugin(FILE_FLAG_ESM, &[], &[0x801]);
+    let patch = plugin(
+        0,
+        &[(b"bASE.eSm\0", Some(0))],
+        &[0x01000801, 0x801, 0x02000801],
+    );
+    let bundle = build_bundle(
+        &[
+            ("Base.esm", 1, &base, false),
+            ("Patch.esp", 2, &patch, true),
+        ],
+        SessionGeneration::new(936),
+        KeyProfile::fallout4_candidate_conservative(),
+    );
+    let schema = SchemaRegistry::fallout4_proven();
+    let direct = direct_registry(&bundle, &schema);
+    let verified = bundle
+        .build_registry(&schema, Config::default(), RegistryLimits::default())
+        .registry;
+    for registry in [&direct, &verified] {
+        assert_eq!(registry.unkeyed_records_in_load_order().len(), 1);
+        let namespaces: Vec<_> = registry
+            .versions_in_load_order()
+            .iter()
+            .map(|&handle| {
+                let version = registry.version(handle).unwrap();
+                registry
+                    .plugin(version.namespace_idx)
+                    .unwrap()
+                    .key
+                    .raw_name()
+            })
+            .collect();
+        assert_eq!(
+            namespaces,
+            [
+                bundle.keys[0].raw_name(),
+                bundle.keys[1].raw_name(),
+                bundle.keys[0].raw_name()
+            ]
+        );
+    }
+    assert_eq!(direct.stats(), verified.stats());
+}
