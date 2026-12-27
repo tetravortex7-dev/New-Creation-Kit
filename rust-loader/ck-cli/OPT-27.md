@@ -37,4 +37,3 @@ Executable SHA-256 A: `178862cff92b19428f89abad279071a6d663114ff73fe889ea582ce15
 - Isolated SimSettlements.esm copy: `f6e72114da0a8745e5491075a7bcf42cd268a22f6cdbf485bfa64adcfa9fc796`
 
 Raw runner, four series JSON, 32 CLI logs, builds and tests, and both measured executables retained for independent review under `agent-audit/evidence/opt27`. Cleanup: removed only the reproducible isolated Cargo target (103.84 MiB logical); source, inputs and review evidence preserved. Native quota not measurable.
-
