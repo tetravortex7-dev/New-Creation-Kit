@@ -17,4 +17,8 @@ The single writer counts all live generations, including the active one, against
 
 No game data is written. No native registration, serialization, callbacks, real editor launch, all-form schema claim, implicit repair or speed measurement. Modules 17–18 remain separate. To exercise the scoped entry point on genuine records: `cargo run --locked --offline --example verify_capture -- <local Fallout4.esm>`. The example reads six original records from the known 330,776,576-byte file into synthetic TES4/GRUP envelopes. It checks five ordered bindings including an FLST target; it is not a full-plugin/CK run.
 
+## Explicit standalone profile
+
+The above defaults still apply to Session::new. Session::with_stage_limits configures registry, forms, copied and structural limits and optional compact summaries for entirely opaque records. Parsed bodies still use RetainOwnedFields and SpanOnly. Both retention paths keep the registry checks. Registry bytes remain capped by the available Session budget. load_observed reports phase boundaries, borrowed preparation and validation results, table coverage and link count. Cancellation at any boundary prevents publication. See ../ck-cli/README.md for measured profile and real refusals.
+
 Future measured candidates: transfer the Init-owned slot buffers rather than reconstructing them at the publication boundary; preserve exact public slot ordering and reader lifetime. Reuse master/source-derived evidence only across proven unchanged generations, not by filename or timestamps alone. No benchmark or speedup claim for either hypothesis.

@@ -1,0 +1,176 @@
+# Standalone CK loader CLI · 2026-12-27
+
+Full selection stopped at Validate. The CLI returned 1 and Session published nothing. The installed regression checks this refusal. No CK launch, hooks, UI, CKPE build, changes to game files, merge or push.
+
+Worktree `C:\Users\Almas\Documents\CKPE-Rust-CLI-20261227`, branch `feat/rust-loader-cli`. Clean starting commit `6973ff4ffb8ac62386929a6315a8d254c7f3effe` from `feat/rust-loader`, master `21d35e18c0331c1088fd522630c2384465a09907`. Initial CLI `0102c3f0230685b884062f1b4fcf627fe18f8f65`, bounded profile and diagnostics `de510a11e2eaa2a13977322cba51c02b3db8de72`, tested code `fa887944f37fae15926a744ee8f15f2ad5835f69`. Rust 1.100.1, Cargo 1.100.1, Windows x64. Times are individual observations in the dev profile including input, diagnostics and teardown, with no controlled cache or performance comparison.
+
+## Reproduce in PowerShell
+
+```powershell
+Set-Location 'C:\Users\Almas\Documents\CKPE-Rust-CLI-20261227\rust-loader'
+[Console]::OutputEncoding=[Text.Encoding]::UTF8
+$d='C:\Program Files (x86)\Steam\steamapps\common\Fallout 4\Data'
+$exe="$PWD\target\debug\ck-cli.exe"
+$small="$PWD\target\samples\Fallout4.esm"
+$f="$d\Fallout4.esm"
+$c="$d\DLCCoast.esm"
+$n="$d\DLCNukaWorld.esm"
+$s="$d\SimSettlements.esm"
+$copy="$PWD\target\samples\SimSettlements.esm"
+$env:CARGO_TARGET_DIR="$PWD\target"
+$env:CARGO_PROFILE_DEV_OPT_LEVEL='1'
+$env:CARGO_PROFILE_DEV_DEBUG='0'
+$env:CARGO_INCREMENTAL='0'
+$m='ck-cli/Cargo.toml'
+
+cargo build --offline --locked --manifest-path $m
+if ($LASTEXITCODE) {throw 'build failed'}
+$dir=Split-Path $small
+if (!(Test-Path $dir)) {New-Item -ItemType Directory $dir}
+if (!(Test-Path $small)) {
+    $src=[IO.File]::OpenRead($f)
+    try {
+        $buf=[byte[]]::new(449652)
+        $src.ReadExactly($buf,0,$buf.Length)
+        $dst=[IO.File]::Open($small,[IO.FileMode]::CreateNew)
+        try {$dst.Write($buf,0,$buf.Length)} finally {$dst.Dispose()}
+    } finally {$src.Dispose()}
+}
+if ((Get-FileHash $small).Hash -ne 'E388F5A213B82F050485A31EC7BCFADA5CD7CCBD7F4ACF008374B45132CCADFB') {throw 'wrong prefix'}
+$hash=(Get-FileHash $s).Hash
+if (!(Test-Path $copy)) {[IO.File]::Copy($s,$copy,$false)}
+if ((Get-FileHash $copy).Hash -ne $hash -or (Get-FileHash $s).Hash -ne $hash) {throw 'copy mismatch'}
+Get-FileHash $f,$c,$n,$s
+& $exe $small
+& $exe "$d\JuneNoteTest.esp"
+& $exe $f
+& $exe --full --english-tables $d $small
+& $exe --full --english-tables $d $f
+& $exe --full --english-tables $d $f $c $n $copy
+$LASTEXITCODE
+```
+
+Use an existing prefix and copy only after verification. The small sample contains the original TES4 and the first two complete GRUPs through KYWD. HEDR remains unchanged. It is an explicitly incomplete byte prefix, never a substitute master for other plugins. The first CLI run on the prefix published 5,578 NativeOnly forms from 5,579 physical records in 33 ms. The separate 689-byte JuneNoteTest.esp correctly failed at Masters without Fallout4.esm. All small installed plugins inspected had dependencies.
+
+Original SHA-256 values matched before and after. Actual plan order was as follows. Records include one TES4 per file.
+
+| File | Bytes | Records | GRUP | Compressed | MAST | SHA-256 |
+|---|---:|---:|---:|---:|---|---|
+| Fallout4.esm | 330776576 | 1549277 | 112381 | 56399 | none | A3FA1E66D75F80F33F864BF471D25B27F48C1CDBB97ACB55C4DF83B64CCEE1D9 |
+| DLCCoast.esm | 74565260 | 309240 | 11081 | 11474 | Fallout4.esm | B8817779595F3576F6268E46B8295C85BC682D1C60C199191B5600CF5941680A |
+| DLCNukaWorld.esm | 64313805 | 269370 | 13499 | 8219 | Fallout4.esm | 8ADB27458D10B1F09C5CD5C564AF995A9D5A2E45B664418445B8063D3C8F7FB9 |
+| SimSettlements.esm | 25386742 | 43316 | 832 | 217 | Fallout4.esm | F6E72114DA0A8745E5491075A7BCF42CD268A22F6CDBF485BFA64ADCFA9FC796 |
+
+SimSettlements.esm was the available kinggath 4.2.9b file. Vortex directory and archive stem were `Sim Settlements-21872-4-2-9b-1609472985`. The specific 3-in-1 distribution identity was unconfirmed. Direct original input failed at snapshot with MultipleHardLinks (2), confirmed by `fsutil hardlink list "$s"`. A new byte-identical single-link file in target/samples preserved the exact filename and passed coherence checks. The other three files were opened directly.
+
+## Limits and outcomes
+
+Stock PrepareStore stopped after 351 ms on Fallout4.esm FACT, record 9662, event 9683, payload offset 828443. StructuralBudgetExceeded requested 16778568 against 16777216. The same refusal occurred on the four-file selection after isolating the hard-linked mod. Store default 256 MiB and 2,000,000 forms were also below the measured requirement. Raising Session alone cannot fix these limits.
+
+The explicit `--full` profile retains all parsed records including TES4 and FLST v131 with opaque subfield spans. Entirely opaque bodies use the existing compact summary, physical spans and group tree. Links reports FieldsNotRetained for those versions. Their unknown semantics remain unavailable. Stock field retention is unchanged. On the prefix the logical registry charge went from 15,223,864 to 5,540,456 bytes for the same forms. Retaining even the stock prefix average for 2.17M records would require about 5.5 GiB before graph, validation or source memory. The machine had 16,869,548,032 physical bytes and 6,282,301,440 available at preflight.
+
+| Limit | CLI full | Observed four-file run |
+|---|---:|---:|
+| Coherent plugin snapshots combined | 512 MiB | 495042383 B |
+| Registry charge | 3072 MiB | 2270118339 B |
+| Forms | 2200000 | 2169344 |
+| Versions | 4000000 | 2171199 |
+| Groups across files | 1000000 | 137793 |
+| Owned structural | 64 MiB | 36231552 B |
+| Copied | 16 MiB | 39 B |
+| Prep, W=1 | 16 MiB | 2277809 B peak reserved |
+| Retained Session, one generation | 3584 MiB | no publication |
+
+2.2M covers the physical record upper bound of these inputs. 3 GiB covers the measured registry with headroom. The extra 512 MiB accommodates snapshot arrays subject to the final charge check. Structural 64 MiB covers measured retention, while copied stays at its default. Other limits include 64 MiB EDID, per-file 2M records, 500k groups, 32 levels (observed 6), 2 GiB declared decoded and 16 MiB single record/decoder/stream. These budgets exclude process overhead and several transient allocations. A separate run with English tables before adding the safe bridge flag comparison sampled PeakWorkingSet64 every 200 ms. Observed peaks were 2924589056 and 4323753984 bytes for the master and combined run respectively, elapsed 21897 and 34301 ms.
+
+## Recorded CLI results at fa88794
+
+| Inputs with English tables | Published | Forms | Partial FLST | NativeOnly | Inactive | Blocked | Diagnostics | Tables / entries | Total ms |
+|---|---|---:|---:|---:|---:|---:|---:|---|---:|
+| Prefix | yes, partial | 5578 | 0 | 5578 | 0 | 0 | 0 | 3 / 123645 | 79 |
+| Whole Fallout4.esm | no | 1549276 | 273 | 1549002 | 0 | 1 | 9 | 3 / 123645 | 18412 |
+| All four | no | 2169344 | 929 | 2167900 | 513 | 2 | 173 | 9 / 156658 | 31296 |
+
+Four-file cumulative ms from CLI start were 370 after framing, 458 after catalog setup, 459 entering PrepareStore, 27929 after registration, 27999 after Strings, 28650 after Links, 28651 entering Init, 28992 entering Validate and 29467 at the validation event. Failure reached the caller after temporary data dropped at 31296 ms. Of 2171203 records, 935 had parsed bodies including TES4, 2170268 stayed opaque, zero unkeyed, 36908 links. Counts before publication describe a private candidate only.
+
+- Fallout4.esm FLST v131 HC_Rules, record 1514811, header offset 324660886, FormID 00000876. All nine LNAM slots use high byte 01, first 0100080D. ck-keys returns MasterIndexOutOfRange for index 1 with zero MAST. A later selected DLC is outside the source file's declared mapping. The same failure occurs with only the base selected.
+- SimSettlements.esm FLST v131 kgSIM_AVTester, record 40767, header offset 24755663, FormID 01006349. Of 523 LNAM slots, 164 distinct base IDs in 000002BC–00000389 are absent from the selected record headers, first 00000310. Link result AbsentFromRegistry.
+- Next evidence needed is an authoritative rule for those out-of-range source references and a verified source of the low-numbered targets, including any editor-provided definitions. The CLI neither remaps nor creates targets. No corruption claim or native outcome follows from this rejection.
+
+Independent read-only check of the two uncompressed records and base-namespace membership on these exact four files. Each non-base input declares only Fallout4.esm. The separate check uses Python and does not generate loader input.
+
+```powershell
+@'
+from pathlib import Path
+from struct import unpack_from
+import sys
+root=Path(sys.argv[1])
+def flst(name, at):
+    with (root/name).open("rb") as f:
+        f.seek(at)
+        h=f.read(24)
+        tag,size,flags,form=unpack_from("<4sIII",h)
+        assert tag==b"FLST" and not flags&0x40000 and h[20:22]==b"\x83\x00"
+        b=f.read(size)
+    ids=[]
+    i=0
+    while i<len(b):
+        k,n=unpack_from("<4sH",b,i)
+        v=b[i+6:i+6+n]
+        assert len(v)==n
+        if k==b"EDID": print(name,hex(form),v)
+        if k==b"LNAM":
+            assert n==4
+            ids.append(int.from_bytes(v,"little"))
+        i+=6+n
+    print("LNAM",len(ids),"first",hex(ids[0]))
+    return ids
+a=flst("Fallout4.esm",324660886)
+b=flst("SimSettlements.esm",24755663)
+print("high byte 1",sum(x>>24==1 for x in a))
+want=set(b)
+found=set()
+for name in ["Fallout4.esm","DLCCoast.esm","DLCNukaWorld.esm","SimSettlements.esm"]:
+    buf=(root/name).read_bytes()
+    i=0
+    count=0
+    while i<len(buf):
+        tag,size,flags,form=unpack_from("<4sIII",buf,i)
+        i+=24
+        if tag!=b"GRUP":
+            count+=1
+            if form in want and form>>24==0:found.add(form)
+            i+=size
+    assert i==len(buf)
+    print(name,count)
+missing=[x for x in b if x>>24==0 and x not in found]
+print("absent base slots",len(missing),"distinct",len(set(missing)),"range",hex(min(missing)),hex(max(missing)))
+'@ | python - $d
+```
+
+## Coverage and UI handoff
+
+- 01–09 use ck-io/PAL autonomous read handles and bounded snapshots, Format framing, safe Rust Bridge flag comparison, Session master/key resolution, Prep/Decode/Fields and Store. No C ABI call or native object creation. File revision tokens are local to this invocation. Framing record totals include TES4. Registry versions exclude it and distinct forms collapse layers.
+- 10–11 are opt-in. `--english-tables DATA` selects Fallout4 - Interface.ba2, DLCCoast - Main.ba2 and DLCNukaWorld - Main.ba2 for the corresponding localized files and requests STRINGS, DLSTRINGS and ILSTRINGS in English. Other localized names are unsupported by this preset. Table verification covers requested entries only. Full runs stopped before publication rebind. The small selection exercised rebind. No field localization or general precedence claim.
+- 12–16 retain strict standalone winners, typed links, partial FLST v131 root LNAM initialization and validation. 13 has no native usage stream in these files. Usage is NotSupplied, never assumed empty. Separate tests include the historical owner 43 replay. No usage synthesis from links. NativeOnly is a scope marker. It never runs CK.
+- 17–18 use `ck-cli --save-copy <masters...> <active.esp>` on an eligible selection. The last input is active, the unedited Editor is pinned, Save creates a new exclusive ck-cli-PID directory under the process temp root, verifies bytes and reloads before publishing. Existing outputs cannot be overwritten. Verifier Session retains default stage caps. External tables and localized inputs are unsupported. The CLI test saved a new 42-byte test ESP in a private temporary directory, compared input and output, then removed only its own files. No installed plugin was exported or edited. No test fixture replaced real input in a full run.
+- For the UI, coalesce the existing load_observed boundaries and CLI framing totals. Prepared has per-file and aggregate facts, Strings reports request coverage, Linked counts edges and Validated reports statuses and diagnostics. Show real completed files and stage elapsed time. Keep progress indeterminate inside a stage with no measured denominator. Format and registration have separate totals. Do not retain borrowed candidate rows. Summarize them outside the ingestion loop. CLI prints at most eight failing form examples plus total counts. Coverage warnings and unavailable evidence differ from errors with phase, file, offset, identifier and reason. Only return of a published View signals standalone success.
+- UI and real CK E2E remain future stages. After those, evaluate 01–05 alone and in combination, repeated framing and header/plan construction for tables, and sharing only for identical identity, order, lifetime and invalidation semantics. No speedup inferred.
+
+## Verification and scratch
+
+```powershell
+cargo check --offline --locked --manifest-path $m --tests
+cargo fmt --manifest-path $m --check
+cargo fmt --manifest-path ck-session/Cargo.toml --check
+rustfmt --edition 2021 --check --config skip_children=true ck-store/src/limits.rs ck-store/src/input.rs ck-store/src/estimate.rs ck-store/src/ingest.rs ck-store/src/pipeline.rs
+foreach($crate in 'ck-store','ck-session','ck-usage','ck-edit','ck-save','ck-cli') {
+    cargo test --locked --offline --manifest-path "$crate/Cargo.toml" --quiet
+    if($LASTEXITCODE){throw $crate}
+}
+$env:CK_CLI_DATA=$d
+$env:CK_CLI_SIM_COPY=$copy
+cargo test --offline --locked --manifest-path $m --test installed -- --ignored --nocapture
+```
+
+76 regular tests passed (23, 17, 17, 8, 9, 2) plus the explicitly invoked installed negative regression. The latter requires exit 1 and absence of Publish. The ignored target directory held 191404155 bytes at measurement including build products, target/samples (449652 and 25386742 bytes), full.log and master-en/full-en .out and .err reports from earlier runs. No game data committed.

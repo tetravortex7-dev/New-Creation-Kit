@@ -12,6 +12,10 @@ Controlling architecture specification: `ASTRA-FINAL-PLAN.md` (§3.2 (09), §4.2
   - Multi-snapshot session coordinator / `ck-graph` (Module 16), mutable edit overlays (Module 17), or plugin saving/remapping (Module 18).
   - Native Creation Kit / C++ / CKPE integration, or claiming CK equivalence for unverified record families or winner policies.
 
+## Optional opaque record summaries
+
+RegistryLimits::compact_opaque_records defaults to false. When enabled, a wholly opaque record uses CompactProvenSummary for both retained cost estimation and storage. Parsed records still follow field_retention, including opaque entries within a parsed body. Physical spans, group relationships, source checks, parse state and form indexing remain active. A missing retained body cannot prove absence of references. PrepRegistrySummary reports cumulative copied and structural budget usage. See ../ck-cli/README.md for the bounded standalone profile.
+
 ## Identity, Handles, and Anti-Substitution Rules
 
 1. **Full plan, session, and snapshot cross-validation**:
