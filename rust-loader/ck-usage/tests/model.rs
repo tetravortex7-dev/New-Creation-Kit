@@ -261,3 +261,68 @@ fn cell_tokens_with_reused_slots_or_other_sources_are_not_interchangeable() {
     );
     known(&u, o, &[row(a, 1), row(b, 1)]);
 }
+
+#[test]
+fn same_cell_move_requires_positive_count_at_first_matching_row() {
+    let (mut u, o) = setup();
+    let c = id(3);
+    for count in [0, u32::MAX] {
+        u.apply(o, Snapshot(vec![row(c, count), row(c, 2)]))
+            .unwrap();
+        if count == u32::MAX {
+            add(&mut u, o, c);
+        }
+        known(&u, o, &[row(c, 0), row(c, 2)]);
+        u.apply(o, MoveOneUse { from: c, to: c }).unwrap();
+        assert_eq!(u.state(o), Ok(&State::Partial(Gap::InconsistentChange)));
+    }
+}
+
+#[test]
+fn same_cell_move_preserves_positive_first_match_and_all_other_rows() {
+    let (mut u, o) = setup();
+    let c = id(3);
+    let rows = vec![
+        row(id(4), 0),
+        row(c, 1),
+        Row {
+            cell: c,
+            reference: Some(id(5)),
+            count: 2,
+        },
+        row(id(6), 3),
+    ];
+    u.apply(o, Snapshot(rows.clone())).unwrap();
+    u.apply(o, MoveOneUse { from: c, to: c }).unwrap();
+    known(&u, o, &rows);
+}
+
+#[test]
+fn copy_rejects_destroyed_or_stale_source_without_changing_destination() {
+    let (mut u, a) = setup();
+    let b = id(2);
+    u.apply(b, ConstructEmpty).unwrap();
+    add(&mut u, a, id(3));
+    u.apply(b, Destroy).unwrap();
+    assert_eq!(u.apply(a, CopyRowsFrom { source: b }), Err(Error::NotLive));
+    known(&u, a, &[row(id(3), 1)]);
+    u.apply(gen(2, 2), ConstructEmpty).unwrap();
+    assert_eq!(
+        u.apply(a, CopyRowsFrom { source: b }),
+        Err(Error::StaleGeneration)
+    );
+    known(&u, a, &[row(id(3), 1)]);
+}
+
+#[test]
+fn missing_events_require_authoritative_snapshot_before_replay_is_known() {
+    let (mut u, o) = setup();
+    add(&mut u, o, id(3));
+    u.apply(o, Incomplete(Gap::MissingEvents)).unwrap();
+    add(&mut u, o, id(3));
+    assert_eq!(u.state(o), Ok(&State::Partial(Gap::MissingEvents)));
+    u.apply(o, Snapshot(vec![row(id(3), 9)])).unwrap();
+    known(&u, o, &[row(id(3), 9)]);
+    add(&mut u, o, id(3));
+    known(&u, o, &[row(id(3), 10)]);
+}

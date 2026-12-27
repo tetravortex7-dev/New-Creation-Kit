@@ -260,8 +260,8 @@ impl Usage {
                 return self.edit(owner, |rows| {
                     if from == to {
                         return match first(rows, from)? {
-                            Some(_) => Ok(()),
-                            None => Err(Gap::InconsistentChange),
+                            Some(i) if rows[i].count > 0 => Ok(()),
+                            _ => Err(Gap::InconsistentChange),
                         };
                     }
                     if !remove(rows, from)? {
