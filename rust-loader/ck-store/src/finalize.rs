@@ -10,7 +10,65 @@ use crate::handle::{FormHandle, GroupHandle};
 use crate::input::plugin_key_heap_bytes;
 use crate::registry::{FormRegistry, TypeBucket};
 
+const ORDINAL_MASK: u64 = (1 << 24) - 1;
+
+fn scratch_vec<T>(count: usize, remaining: &mut u64) -> Option<Vec<T>> {
+    let expected = (count as u64).checked_mul(size_of::<T>() as u64)?;
+    if expected > *remaining {
+        return None;
+    }
+    let mut vec = Vec::new();
+    vec.try_reserve_exact(count).ok()?;
+    let actual = (vec.capacity() as u64).checked_mul(size_of::<T>() as u64)?;
+    *remaining = remaining.checked_sub(actual)?;
+    Some(vec)
+}
+
+fn canonical_numeric_key(rank: u16, local: u32, ordinal: usize) -> Option<u64> {
+    if u64::from(local) > ORDINAL_MASK || ordinal as u64 > ORDINAL_MASK {
+        return None;
+    }
+    Some((u64::from(rank) << 48) | (u64::from(local) << 24) | ordinal as u64)
+}
+
 impl FormRegistryBuilder {
+    fn numeric_canonical_keys(&self) -> Option<Vec<u64>> {
+        let count = self.form_order.len();
+        if count < 2 || count as u64 > ORDINAL_MASK + 1 {
+            return None;
+        }
+        let plugin_count = self.plugins.len();
+        if plugin_count > usize::from(u16::MAX) {
+            return None;
+        }
+        let mut remaining = self.memory.remaining_total_bytes();
+        let mut order = scratch_vec::<u16>(plugin_count, &mut remaining)?;
+        order.extend((0..plugin_count).map(|idx| idx as u16));
+        order.sort_unstable_by(|a, b| {
+            self.plugins[usize::from(*a)]
+                .key
+                .cmp(&self.plugins[usize::from(*b)].key)
+        });
+        let mut ranks = scratch_vec::<u16>(plugin_count, &mut remaining)?;
+        ranks.resize(plugin_count, 0);
+        for (rank, &idx) in order.iter().enumerate() {
+            ranks[usize::from(idx)] = rank as u16;
+        }
+
+        let mut keys = scratch_vec::<u64>(count, &mut remaining)?;
+        for (ordinal, &fh) in self.form_order.iter().enumerate() {
+            let form = self.forms.get(fh.into_raw()).expect("valid form handle");
+            let rank = ranks[form.namespace_idx.as_usize()];
+            keys.push(canonical_numeric_key(
+                rank,
+                form.stable_key.local().raw(),
+                ordinal,
+            )?);
+        }
+        keys.sort_unstable();
+        Some(keys)
+    }
+
     pub fn build(mut self) -> Result<FormRegistry, RegistryError> {
         if self.poisoned {
             return Err(RegistryError::new(RegistryErrorKind::BuilderPoisoned));
@@ -85,12 +143,21 @@ impl FormRegistryBuilder {
                     requested: self.form_order.len(),
                 })
             })?;
-        form_order_by_stable_key.extend_from_slice(&self.form_order);
-        form_order_by_stable_key.sort_by(|a, b| {
-            let fa = self.forms.get(a.into_raw()).expect("valid form handle");
-            let fb = self.forms.get(b.into_raw()).expect("valid form handle");
-            fa.stable_key.cmp(&fb.stable_key)
-        });
+        if let Some(keys) = self.numeric_canonical_keys() {
+            form_order_by_stable_key.extend(
+                keys.into_iter()
+                    .map(|key| self.form_order[(key & ORDINAL_MASK) as usize]),
+            );
+        } else {
+            form_order_by_stable_key.extend_from_slice(&self.form_order);
+            form_order_by_stable_key.sort_unstable_by(|a, b| {
+                let fa = self.forms.get(a.into_raw()).expect("valid form handle");
+                let fb = self.forms.get(b.into_raw()).expect("valid form handle");
+                fa.stable_key
+                    .cmp(&fb.stable_key)
+                    .then_with(|| a.slot_index().cmp(&b.slot_index()))
+            });
+        }
 
         self.type_buckets.sort_by_key(|b| b.record_type.0);
         let mut final_buckets = Vec::new();
@@ -206,5 +273,32 @@ impl FormRegistryBuilder {
             edid_exact_keys_sorted,
             self.empty_edid_versions,
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{canonical_numeric_key, scratch_vec, ORDINAL_MASK};
+
+    #[test]
+    fn scratch_capacity_and_packed_key_bounds() {
+        let mut insufficient = 31;
+        assert!(scratch_vec::<u64>(4, &mut insufficient).is_none());
+        assert_eq!(insufficient, 31);
+        let mut budget = 64;
+        let keys = scratch_vec::<u64>(4, &mut budget).unwrap();
+        assert_eq!(budget + keys.capacity() as u64 * 8, 64);
+        assert_eq!(
+            canonical_numeric_key(u16::MAX, ORDINAL_MASK as u32, ORDINAL_MASK as usize),
+            Some(u64::MAX)
+        );
+        assert!(canonical_numeric_key(0, (ORDINAL_MASK + 1) as u32, 0).is_none());
+        assert!(canonical_numeric_key(0, 1, ORDINAL_MASK as usize + 1).is_none());
+        assert!(
+            canonical_numeric_key(0, ORDINAL_MASK as u32, 2).unwrap()
+                < canonical_numeric_key(1, 1, 0).unwrap()
+        );
+        assert!(canonical_numeric_key(0, 1, 9).unwrap() < canonical_numeric_key(0, 2, 0).unwrap());
+        assert!(canonical_numeric_key(0, 1, 2).unwrap() < canonical_numeric_key(0, 1, 3).unwrap());
     }
 }
