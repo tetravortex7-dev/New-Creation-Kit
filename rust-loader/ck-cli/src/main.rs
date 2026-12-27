@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod english;
 use ck_edit::Editor;
 use ck_format::{walk_plugin, Limits, SubrecordPolicy};
 use ck_io::{snapshot_coherent_within_budget, FileSource, MemorySource, SourceGeneration};
@@ -38,6 +39,16 @@ fn read(path: &Path, remaining: u64, index: u64, clock: Instant) -> Result<File,
         |_| Ok(()),
     )
     .map_err(|e| format!("format {e:?}"))?;
+    let flags = ck_bridge::extract_first_chunk_flags(bytes);
+    if flags.status != ck_bridge::CK_BRIDGE_STATUS_OK
+        || flags.is_tes4_tag != 1
+        || flags.raw_flags != s.tes4.header.flags
+    {
+        return Err(format!(
+            "bridge flag mismatch status={} raw={:08X}",
+            flags.status, flags.raw_flags
+        ));
+    }
     let mut masters = Vec::new();
     for m in &s.tes4.masters {
         let data = m
@@ -48,7 +59,7 @@ fn read(path: &Path, remaining: u64, index: u64, clock: Instant) -> Result<File,
             data.strip_suffix(&[0]).unwrap_or(data),
         ));
     }
-    println!("phase=Framing elapsed_ms={} input={} file={name:?} bytes={} records={} groups={} compressed={} decoded_bytes={} depth={} localized={} masters={masters:?}",clock.elapsed().as_millis(),index,s.input_bytes,s.record_count,s.group_count,s.compressed_record_count,s.total_declared_decoded_bytes,s.max_group_depth_seen,s.tes4.is_localized());
+    println!("phase=Framing elapsed_ms={} input={} file={name:?} flags={:08X} bytes={} records={} groups={} compressed={} decoded_bytes={} depth={} localized={} masters={masters:?}",clock.elapsed().as_millis(),index,flags.raw_flags,s.input_bytes,s.record_count,s.group_count,s.compressed_record_count,s.total_declared_decoded_bytes,s.max_group_depth_seen,s.tes4.is_localized());
     Ok(File { name, source })
 }
 
@@ -117,8 +128,14 @@ fn run(clock: Instant) -> Result<(), String> {
     let mut paths = Vec::new();
     let mut save = false;
     let mut full = false;
-    for arg in env::args_os().skip(1) {
-        if arg == "--full" && !full {
+    let mut args = env::args_os().skip(1);
+    let mut data = None;
+    while let Some(arg) = args.next() {
+        if arg == "--english-tables" && data.is_none() {
+            data = Some(PathBuf::from(
+                args.next().ok_or("phase=Arguments missing Data path")?,
+            ));
+        } else if arg == "--full" && !full {
             full = true;
         } else if arg == "--save-copy" && !save {
             save = true
@@ -128,12 +145,19 @@ fn run(clock: Instant) -> Result<(), String> {
             paths.push(PathBuf::from(arg))
         }
     }
+    if save && data.is_some() {
+        return Err("phase=Arguments unsupported=Save_with_external_tables".into());
+    }
     if paths.is_empty() || paths.len() > 4096 {
         return Err(
-            "phase=Arguments usage=ck-cli [--full] [--save-copy] <masters...> <last-plugin>".into(),
+            "phase=Arguments usage=ck-cli [--full] [--save-copy | --english-tables DATA] <masters...> <last-plugin>".into(),
         );
     }
-    println!("mode=standalone native_ck=unsupported bridge=not_invoked usage=not_supplied tables=not_requested source_limit={SOURCE_LIMIT} session_limit={SESSION_LIMIT}");
+    let requested = data.is_some();
+    println!("mode=standalone native_ck=unsupported bridge=rust_flags_only usage=not_supplied english_tables={requested} source_limit={SOURCE_LIMIT} session_limit={SESSION_LIMIT}");
+    println!(
+        "status=warning coverage=partial projection=FLST_v131_LNAM usage_evidence=unavailable"
+    );
     let mut remaining = SOURCE_LIMIT;
     let mut files = Vec::new();
     for (i, path) in paths.iter().enumerate() {
@@ -153,6 +177,10 @@ fn run(clock: Instant) -> Result<(), String> {
         })
         .collect();
     let plugins: Vec<_> = inputs.iter().map(Input::plugin).collect();
+    let english = data
+        .as_deref()
+        .map(|dir| english::English::open(dir, &plugins))
+        .transpose()?;
     let limits = if full {
         StageLimits {
             registry_bytes: 3072 << 20,
@@ -167,7 +195,12 @@ fn run(clock: Instant) -> Result<(), String> {
     println!("limits={limits:?}");
     let mut session = Session::new(1, SESSION_LIMIT).with_stage_limits(limits);
     let view = session
-        .load_observed(&plugins, None, None, |event| observe(event, clock))
+        .load_observed(
+            &plugins,
+            english.as_ref().map(english::English::tables),
+            None,
+            |event| observe(event, clock),
+        )
         .map_err(|e| format!("phase={:?} reason={}", e.phase, e.detail))?;
     println!(
         "phase=Publish status=published elapsed_ms={} forms={} retained_bytes={} tables={:?}",

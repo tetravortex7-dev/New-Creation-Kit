@@ -170,14 +170,20 @@ pub(crate) fn build(
             let result = request
                 .clone()
                 .load(t.catalog, TableOptions::default(), None)
-                .map_err(at(Phase::Strings))?;
+                .map_err(|e| Error::new(Phase::Strings, format!("{request:?} {e:?}")))?;
             let table = match result {
                 LoadOutcome::Found(table) => table,
                 LoadOutcome::Missing { .. } => {
-                    return Err(Error::new(Phase::Strings, "requested table missing"))
+                    return Err(Error::new(
+                        Phase::Strings,
+                        format!("requested table missing {request:?}"),
+                    ))
                 }
                 LoadOutcome::Ambiguous { .. } => {
-                    return Err(Error::new(Phase::Strings, "requested table ambiguous"))
+                    return Err(Error::new(
+                        Phase::Strings,
+                        format!("requested table ambiguous {request:?}"),
+                    ))
                 }
             };
             entries = entries
