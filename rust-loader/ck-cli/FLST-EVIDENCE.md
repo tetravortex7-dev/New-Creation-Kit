@@ -15,7 +15,9 @@ Raw IDs are source-relative. The selected file at load slot 01 cannot explain HC
 
 The 164 external IDs span 000002BC–00000389. Forty **other** low IDs below 0x800 in this list resolve to physical AVIF. A range fallback would conflate them. The report had no unresolved LinksTo values, no null slots and no evidence of an intentional sentinel. FO4Edit presented Fallout4.exe even though its isolated Data directory contained only plugins. Its virtual definitions do not establish an active CK registry. The [xEdit hardcoded forms discussion](https://github.com/TES5Edit/TES5Edit/issues/267) explains the separate question of verifying such entries in CK.
 
-## Native evidence boundary
+## Native evidence boundary at the initial checkpoint
+
+The subsequent [stock CK experiment](NATIVE-FLST.md) now establishes the pre-load AVIF inventory and both lists' ordered members. This section preserves the earlier evidence boundary.
 
 Reviewed the available CKPE.Fallout4 sources under CKPE-Load-Review/UIA-Native-Build/source (base-input-manifest source a2abacd8f7a411190facae232cf48d7fcac91268). BGSListForm.h describes the array of form pointers. ActorValueInfo.h describes the form layout. TESFile.h/.cpp and TESForm.h do not provide validated input-to-target results for these lists. This local source snapshot differs from the CLI revision. The available historical usage trace is a cell use census, without FLST slot outcomes. A text-only check of candidate name tokens in the installed executables found 200 of the 204 low-ID names in each. String presence lacks an ID binding, absence of a particular spelling does not establish a missing form. CreationKit.exe 1.11.246.0 SHA-256 `88ABBB8DD6CB9E3F81DF62E25B7878463CCF22B2D56A656D92074DDA20127E1A`. No CK launch, hooks or live object access.
 
