@@ -1,6 +1,6 @@
 use ck_fields::{
-    run_prep_fields_with_session, ExtractLimits, FieldStreamEvent, PluginPrepBinding,
-    PrepFieldSummary, SchemaRegistry, TrustedPlanSnapshot,
+    run_prep_fields_with_session, BoundPluginContext, ExtractLimits, FieldStreamEvent,
+    PluginPrepBinding, PrepFieldSummary, RecordFactsView, SchemaRegistry, TrustedPlanSnapshot,
 };
 use ck_io::validate_for_publication;
 use ck_keys::KeySession;
@@ -11,6 +11,18 @@ use crate::builder::FormRegistryBuilder;
 use crate::error::{PrepRegistryError, RegistryError, RegistryErrorKind};
 use crate::limits::RegistryLimits;
 use crate::registry::FormRegistry;
+
+pub(crate) struct VerifiedStreamRecord<'a> {
+    context: BoundPluginContext<'a>,
+    facts: &'a RecordFactsView<'a>,
+    file_event_index: u64,
+}
+
+impl<'a> VerifiedStreamRecord<'a> {
+    pub(crate) fn into_parts(self) -> (BoundPluginContext<'a>, &'a RecordFactsView<'a>, u64) {
+        (self.context, self.facts, self.file_event_index)
+    }
+}
 
 #[derive(Debug)]
 pub struct PrepRegistrySummary {
@@ -122,7 +134,11 @@ pub fn build_registry_from_prep_session<'a>(
                     builder.push_begin_group(ctx, frame).map(|_| ())
                 }
                 FieldStreamEvent::Record { facts, .. } => {
-                    builder.push_record_view(ctx, &facts, pos.event)
+                    builder.push_verified_stream_record(VerifiedStreamRecord {
+                        context: ctx,
+                        facts: &facts,
+                        file_event_index: pos.event,
+                    })
                 }
                 FieldStreamEvent::EndGroup { event: eg, .. } => {
                     builder.push_end_group(ctx, eg).map(|_| ())

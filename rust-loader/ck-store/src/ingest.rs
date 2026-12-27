@@ -13,6 +13,7 @@ use crate::index_ops::{index_edid_text, with_ascii_folded};
 use crate::input::{
     form_id_fact_heap_bytes, plugin_key_heap_bytes, update_form_type_state, RecordFactsInput,
 };
+use crate::pipeline::VerifiedStreamRecord;
 use crate::types::{
     FormEntry, FormTypeState, GroupChildItem, ProvenEditorId, Tes4RecordSummary, UnkeyedRecord,
     VersionRecord,
@@ -24,6 +25,28 @@ impl FormRegistryBuilder {
         ctx: BoundPluginContext<'_>,
         input: RecordFactsInput<'_>,
         file_event_index: u64,
+    ) -> Result<(), RegistryError> {
+        self.push_record(ctx, input, file_event_index, false)
+    }
+
+    pub(crate) fn push_verified_stream_record(
+        &mut self,
+        proof: VerifiedStreamRecord<'_>,
+    ) -> Result<(), RegistryError> {
+        let (ctx, facts, file_event_index) = proof.into_parts();
+        let res = self.push_record(ctx, RecordFactsInput::View(facts), file_event_index, true);
+        if res.is_err() {
+            self.poisoned = true;
+        }
+        res
+    }
+
+    fn push_record(
+        &mut self,
+        ctx: BoundPluginContext<'_>,
+        input: RecordFactsInput<'_>,
+        file_event_index: u64,
+        verified_stream: bool,
     ) -> Result<(), RegistryError> {
         let plugin_idx = self.verify_context(ctx)?;
         let active = self.require_active_plugin(plugin_idx)?;
@@ -266,30 +289,48 @@ impl FormRegistryBuilder {
         let resolver = ctx.resolver();
         let expected_ctx =
             RawFormContext::record_definition(Some(header.record_type), Some(record_seq));
-        let expected_raw = resolver.make_raw_id(header.form_id, expected_ctx);
-        let expected_resolution = resolver
-            .resolve_raw(&expected_raw)
-            .map_err(|e| attach(e.into()))?;
-        let expected_session_key = match &expected_resolution {
-            RawResolution::Resolved(resolved) => Some(
-                resolver
-                    .stable_to_session(&resolved.stable_key)
-                    .map_err(|e| attach(e.into()))?,
-            ),
-            RawResolution::Null { .. } | RawResolution::Unresolved { .. } => None,
+        let mismatch = || {
+            attach(RegistryError::new(RegistryErrorKind::FormIdFactMismatch {
+                plugin: plugin.key.clone(),
+                reason: "record FormIdFact contradicts header form_id or session resolver",
+            }))
         };
-        if fact_ref.source_slot != plugin.slot
-            || fact_ref.raw != expected_raw
-            || fact_ref.resolution != expected_resolution
-            || fact_ref.session_key != expected_session_key
-        {
-            return Err(attach(RegistryError::new(
-                RegistryErrorKind::FormIdFactMismatch {
-                    plugin: plugin.key.clone(),
-                    reason: "record FormIdFact contradicts header form_id or session resolver",
-                },
-            )));
-        }
+        let public_resolution = if verified_stream {
+            let ns = resolver.plugin();
+            if fact_ref.source_slot != plugin.slot
+                || fact_ref.raw.raw() != header.form_id
+                || fact_ref.raw.context() != expected_ctx
+                || fact_ref.raw.source_plugin() != &ns.key
+                || fact_ref.raw.source_revision() != ns.revision
+                || fact_ref.raw.mast_version() != &ns.mast_version
+                || &fact_ref.raw != fact_ref.resolution.raw()
+            {
+                return Err(mismatch());
+            }
+            None
+        } else {
+            let expected_raw = resolver.make_raw_id(header.form_id, expected_ctx);
+            let expected_resolution = resolver
+                .resolve_raw(&expected_raw)
+                .map_err(|e| attach(e.into()))?;
+            let expected_session_key = match &expected_resolution {
+                RawResolution::Resolved(resolved) => Some(
+                    resolver
+                        .stable_to_session(&resolved.stable_key)
+                        .map_err(|e| attach(e.into()))?,
+                ),
+                RawResolution::Null { .. } | RawResolution::Unresolved { .. } => None,
+            };
+            if fact_ref.source_slot != plugin.slot
+                || fact_ref.raw != expected_raw
+                || fact_ref.resolution != expected_resolution
+                || fact_ref.session_key != expected_session_key
+            {
+                return Err(mismatch());
+            }
+            Some(expected_resolution)
+        };
+        let expected_session_key = fact_ref.session_key;
 
         let load_order_index = plugin.plan_index as u32;
         let is_compressed = input.is_compressed();
@@ -298,9 +339,9 @@ impl FormRegistryBuilder {
         let remap_safety = input.remap_safety();
         let stream_order = self.next_stream_order;
 
-        match expected_resolution {
+        match public_resolution.as_ref().unwrap_or(&fact_ref.resolution) {
             RawResolution::Resolved(resolved) => {
-                let session_key = expected_session_key.expect("resolved session_key");
+                let session_key = expected_session_key.ok_or_else(mismatch)?;
                 let Some(&namespace_idx) = self.plugin_by_key.get(resolved.stable_key.namespace())
                 else {
                     return Err(attach(RegistryError::new(
@@ -317,6 +358,11 @@ impl FormRegistryBuilder {
                             reason: "resolved target_class contradicts session namespace class",
                         },
                     )));
+                }
+                if session_key.plugin_slot() != self.plugins[namespace_idx.as_usize()].slot
+                    || session_key.local() != resolved.stable_key.local()
+                {
+                    return Err(mismatch());
                 }
                 if self.versions.occupied_count() >= self.limits.max_versions {
                     return Err(attach(RegistryError::new(
@@ -466,6 +512,11 @@ impl FormRegistryBuilder {
                 )
                 .map_err(attach)?;
 
+                let relation = resolved.relation;
+                let target_class = resolved.target_class;
+                let stable_key_for_entry = existing_form_handle
+                    .is_none()
+                    .then(|| resolved.stable_key.clone());
                 let (editor_ids, retained_fields) = input
                     .into_edids_and_retained(
                         edid_count,
@@ -481,7 +532,7 @@ impl FormRegistryBuilder {
                         existing_form_handle,
                         plugin_idx,
                         namespace_idx,
-                        resolved.relation,
+                        relation,
                     );
 
                 let form_handle = match existing_form_handle {
@@ -497,8 +548,7 @@ impl FormRegistryBuilder {
                         fh
                     }
                     None => {
-                        let stable_key_for_entry = resolved.stable_key.clone();
-                        let target_class = resolved.target_class;
+                        let stable_key_for_entry = stable_key_for_entry.expect("new form key");
                         let raw_fh = self.forms.allocate_with_handle(|raw| FormEntry {
                             handle: FormHandle::from_raw(raw),
                             stable_key: stable_key_for_entry,
@@ -532,8 +582,8 @@ impl FormRegistryBuilder {
                     parent_group,
                     namespace_idx,
                     defining_plugin_idx,
-                    relation: resolved.relation,
-                    target_class: resolved.target_class,
+                    relation,
+                    target_class,
                     provenance_kind,
                     contribution_kind,
                     parse_state,
@@ -609,6 +659,9 @@ impl FormRegistryBuilder {
                 Ok(())
             }
             RawResolution::Null { .. } | RawResolution::Unresolved { .. } => {
+                if expected_session_key.is_some() {
+                    return Err(mismatch());
+                }
                 if self.unkeyed_records.occupied_count() >= self.limits.max_unkeyed_records {
                     return Err(attach(RegistryError::new(
                         RegistryErrorKind::UnkeyedRecordLimitExceeded {
