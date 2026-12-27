@@ -1,0 +1,570 @@
+use ck_document::{
+    CancelControl, Command, CommandOutput, Document, DocumentConfig, DocumentRevision, Error,
+    FormHandle, OpenRequest, Phase, PluginInput, SaveAsRequest, Scope, UnsupportedFeature,
+};
+use ck_session::Reader;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+pub fn run_script(path: &Path, config: DocumentConfig) -> Result<(), String> {
+    let text = fs::read_to_string(path)
+        .map_err(|e| format!("phase=DocumentScript file={path:?} reason={e}"))?;
+    let limits = config.stage_limits;
+    println!(
+        "cmd=config profile={} session_budget={} max_generations={} registry_bytes={} structural_bytes={} forms={} compact_opaque={} ck_1_11_246={} workers={} batch={}",
+        config.profile.as_str(),
+        config.session_budget,
+        config.max_generations,
+        limits.registry_bytes,
+        limits.structural_bytes,
+        limits.forms,
+        limits.compact_opaque_records,
+        limits.ck_1_11_246,
+        limits.prep_workers,
+        limits.prep_batch_size
+    );
+    let mut doc = Document::new(config);
+    let reader = doc.reader();
+    for (idx, raw_line) in text.lines().enumerate() {
+        let line_no = idx + 1;
+        let line = raw_line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let tokens = split_tokens(line)
+            .map_err(|e| format!("phase=DocumentScript line={line_no} reason={e}"))?;
+        if tokens.is_empty() {
+            continue;
+        }
+        let (expect_err, cmd_tokens) = if tokens[0] == "expect_err" {
+            if tokens.len() < 2 {
+                return Err(format!(
+                    "phase=DocumentScript line={line_no} reason=missing_command_after_expect_err"
+                ));
+            }
+            (true, &tokens[1..])
+        } else {
+            (false, tokens.as_slice())
+        };
+        let result = dispatch(&mut doc, &reader, cmd_tokens);
+        match (expect_err, result) {
+            (false, Ok(line_out)) => {
+                for out in line_out {
+                    println!("line={line_no} {out}");
+                }
+            }
+            (false, Err(err)) => {
+                return Err(format!(
+                    "phase=DocumentScript line={line_no} {}",
+                    format_error(&err)
+                ));
+            }
+            (true, Err(err)) => {
+                let status = doc.status();
+                println!(
+                    "line={line_no} expect_err=ok {} retained_open={} retained_generation={} retained_edit_sequence={} retained_dirty={} retained_changes={} retained_active={:?}",
+                    format_error(&err),
+                    status.is_open,
+                    status.generation,
+                    status.edit_sequence,
+                    status.is_dirty,
+                    status.change_count,
+                    status.active_plugin
+                );
+            }
+            (true, Ok(line_out)) => {
+                return Err(format!(
+                    "phase=DocumentScript line={line_no} reason=expected_error_but_succeeded output={line_out:?}"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn dispatch(doc: &mut Document, reader: &Reader, tokens: &[String]) -> Result<Vec<String>, Error> {
+    match tokens[0].as_str() {
+        "reader_status" => {
+            if tokens.len() != 1 {
+                return Err(Error::InvalidSelection(
+                    "reader_status takes no arguments".into(),
+                ));
+            }
+            match reader.current() {
+                Some(view) => Ok(vec![format!(
+                    "cmd=reader_status has_view=true generation={}",
+                    view.generation()
+                )]),
+                None => Ok(vec!["cmd=reader_status has_view=false generation=0".into()]),
+            }
+        }
+        "status" => {
+            if tokens.len() != 1 {
+                return Err(Error::InvalidSelection("status takes no arguments".into()));
+            }
+            let s = doc.status();
+            let plugins: Vec<&str> = doc
+                .load_order()
+                .iter()
+                .map(|p| p.canonical_name.as_str())
+                .collect();
+            Ok(vec![format!(
+                "cmd=status open={} generation={} edit_sequence={} dirty={} changes={} undo_depth={} active={:?} plugins={plugins:?} forms={}",
+                s.is_open,
+                s.generation,
+                s.edit_sequence,
+                s.is_dirty,
+                s.change_count,
+                s.undo_depth,
+                s.active_plugin,
+                s.form_count
+            )])
+        }
+        "open" => run_open(doc, &tokens[1..]),
+        "close" => {
+            let discard = match tokens.len() {
+                1 => false,
+                2 if tokens[1] == "discard" => true,
+                _ => return Err(Error::InvalidSelection("usage: close [discard]".into())),
+            };
+            let CommandOutput::Closed(rev) = doc.execute(Command::Close {
+                discard_unsaved: discard,
+            })?
+            else {
+                unreachable!()
+            };
+            Ok(vec![format!(
+                "cmd=close status=ok generation={} edit_sequence={}",
+                rev.generation(),
+                rev.edit_sequence()
+            )])
+        }
+        "forms" => {
+            if !doc.is_open() {
+                return Err(Error::NoDocument);
+            }
+            let mut lines = Vec::new();
+            for form in doc.forms() {
+                lines.push(format!(
+                    "cmd=forms form={}:{:06X} scope={} slots={} active_own={}",
+                    form.namespace,
+                    form.local_id,
+                    format_scope(form.scope),
+                    form.slot_count,
+                    form.is_active_own
+                ));
+            }
+            if lines.is_empty() {
+                lines.push("cmd=forms count=0".into());
+            }
+            Ok(lines)
+        }
+        "slots" => {
+            if tokens.len() != 2 {
+                return Err(Error::InvalidSelection(
+                    "usage: slots <namespace>:<local_hex>".into(),
+                ));
+            }
+            let handle = resolve_form(doc, &tokens[1])?;
+            let slots = doc.projected_slots(handle)?;
+            let raw: Vec<String> = slots.iter().map(|s| format!("{:08X}", s.raw)).collect();
+            Ok(vec![format!(
+                "cmd=slots form={} count={} raw=[{}]",
+                tokens[1],
+                raw.len(),
+                raw.join(",")
+            )])
+        }
+        "replace" => {
+            if tokens.len() != 5 {
+                return Err(Error::InvalidSelection(
+                    "usage: replace <gen>:<seq> <ns>:<local_hex> <index> <from_index>".into(),
+                ));
+            }
+            let rev = parse_revision(doc, &tokens[1])?;
+            doc.check_revision(&rev)?;
+            let form = resolve_form(doc, &tokens[2])?;
+            let index = parse_usize(&tokens[3], "slot index")?;
+            let from = parse_usize(&tokens[4], "source slot index")?;
+            let CommandOutput::Edited {
+                revision,
+                is_dirty,
+                change_count,
+            } = doc.execute(Command::ReplaceListSlot {
+                revision: rev,
+                form,
+                index,
+                original_value_from: from,
+            })?
+            else {
+                unreachable!()
+            };
+            Ok(vec![format!(
+                "cmd=replace status=ok generation={} edit_sequence={} dirty={} changes={}",
+                revision.generation(),
+                revision.edit_sequence(),
+                is_dirty,
+                change_count
+            )])
+        }
+        "undo" => {
+            if tokens.len() != 2 {
+                return Err(Error::InvalidSelection("usage: undo <gen>:<seq>".into()));
+            }
+            let rev = parse_revision(doc, &tokens[1])?;
+            let CommandOutput::Edited {
+                revision,
+                is_dirty,
+                change_count,
+            } = doc.execute(Command::Undo { revision: rev })?
+            else {
+                unreachable!()
+            };
+            Ok(vec![format!(
+                "cmd=undo status=ok generation={} edit_sequence={} dirty={} changes={}",
+                revision.generation(),
+                revision.edit_sequence(),
+                is_dirty,
+                change_count
+            )])
+        }
+        "create_form" => {
+            if tokens.len() != 2 {
+                return Err(Error::InvalidSelection(
+                    "usage: create_form <gen>:<seq>".into(),
+                ));
+            }
+            let rev = parse_revision(doc, &tokens[1])?;
+            doc.execute(Command::CreateForm { revision: rev })?;
+            unreachable!()
+        }
+        "duplicate_form" => {
+            if tokens.len() != 3 {
+                return Err(Error::InvalidSelection(
+                    "usage: duplicate_form <gen>:<seq> <ns>:<local_hex>".into(),
+                ));
+            }
+            let rev = parse_revision(doc, &tokens[1])?;
+            doc.check_revision(&rev)?;
+            let form = resolve_form(doc, &tokens[2])?;
+            doc.execute(Command::DuplicateForm {
+                revision: rev,
+                form,
+            })?;
+            unreachable!()
+        }
+        "delete_form" => {
+            if tokens.len() != 3 {
+                return Err(Error::InvalidSelection(
+                    "usage: delete_form <gen>:<seq> <ns>:<local_hex>".into(),
+                ));
+            }
+            let rev = parse_revision(doc, &tokens[1])?;
+            doc.check_revision(&rev)?;
+            let form = resolve_form(doc, &tokens[2])?;
+            doc.execute(Command::DeleteForm {
+                revision: rev,
+                form,
+            })?;
+            unreachable!()
+        }
+        "remove_override" => {
+            if tokens.len() != 3 {
+                return Err(Error::InvalidSelection(
+                    "usage: remove_override <gen>:<seq> <ns>:<local_hex>".into(),
+                ));
+            }
+            let rev = parse_revision(doc, &tokens[1])?;
+            doc.check_revision(&rev)?;
+            let form = resolve_form(doc, &tokens[2])?;
+            doc.execute(Command::RemoveOverride {
+                revision: rev,
+                form,
+            })?;
+            unreachable!()
+        }
+        "save_as" => {
+            if tokens.len() != 4 {
+                return Err(Error::InvalidSelection(
+                    "usage: save_as <gen>:<seq> <workspace> <directory>".into(),
+                ));
+            }
+            let rev = parse_revision(doc, &tokens[1])?;
+            let request = SaveAsRequest::new(PathBuf::from(&tokens[2]), tokens[3].clone());
+            let CommandOutput::Saved(report) = doc.execute(Command::SaveAs {
+                revision: rev,
+                request,
+            })?
+            else {
+                unreachable!()
+            };
+            Ok(vec![format!(
+                "cmd=save_as status=ok output={:?} bytes={} changed_slots={} edit_sequence={}",
+                report.output, report.bytes, report.changed_slots, report.edit_sequence
+            )])
+        }
+        "save_as_reopen" => {
+            if tokens.len() != 4 && tokens.len() != 5 {
+                return Err(Error::InvalidSelection(
+                    "usage: save_as_reopen <gen>:<seq> <workspace> <directory> [cancel=<Phase>]"
+                        .into(),
+                ));
+            }
+            let rev = parse_revision(doc, &tokens[1])?;
+            let cancel = if let Some(arg) = tokens.get(4) {
+                let phase_name = arg
+                    .strip_prefix("cancel=")
+                    .ok_or_else(|| Error::InvalidSelection(format!("unexpected arg {arg}")))?;
+                CancelControl::at_phase(parse_phase(phase_name)?)
+            } else {
+                CancelControl::none()
+            };
+            let request = SaveAsRequest::new(PathBuf::from(&tokens[2]), tokens[3].clone());
+            let CommandOutput::SavedAndReopened(report) =
+                doc.execute(Command::SaveAsAndReopen {
+                    revision: rev,
+                    request,
+                    cancel,
+                })?
+            else {
+                unreachable!()
+            };
+            Ok(vec![format!(
+                "cmd=save_as_reopen status=ok output={:?} bytes={} changed_slots={} generation={} edit_sequence={} dirty={} active={:?}",
+                report.save.output,
+                report.save.bytes,
+                report.save.changed_slots,
+                report.open.generation,
+                report.open.revision.edit_sequence(),
+                doc.is_dirty(),
+                report.open.active_plugin
+            )])
+        }
+        "unsupported" => {
+            if tokens.len() != 2 {
+                return Err(Error::InvalidSelection(
+                    "usage: unsupported <feature>".into(),
+                ));
+            }
+            let feature = match tokens[1].as_str() {
+                "save_in_place" => UnsupportedFeature::SaveInPlace,
+                "version_control" => UnsupportedFeature::VersionControl,
+                "compact_form_ids" => UnsupportedFeature::CompactFormIds,
+                "convert_light_master" => UnsupportedFeature::ConvertToLightMaster,
+                "native_preferences" => UnsupportedFeature::NativePreferences,
+                other => {
+                    return Err(Error::InvalidSelection(format!(
+                        "unknown unsupported feature {other}"
+                    )))
+                }
+            };
+            doc.execute(Command::Unsupported(feature))?;
+            unreachable!()
+        }
+        other => Err(Error::InvalidSelection(format!("unknown command {other}"))),
+    }
+}
+
+fn run_open(doc: &mut Document, args: &[String]) -> Result<Vec<String>, Error> {
+    let mut discard = false;
+    let mut cancel = CancelControl::none();
+    let mut active_names: Vec<String> = Vec::new();
+    let mut paths: Vec<PathBuf> = Vec::new();
+    for token in args {
+        if token == "discard" {
+            discard = true;
+        } else if let Some(phase_name) = token.strip_prefix("cancel=") {
+            cancel = CancelControl::at_phase(parse_phase(phase_name)?);
+        } else if let Some(name) = token.strip_prefix("active=") {
+            active_names.push(name.to_owned());
+        } else {
+            paths.push(PathBuf::from(token));
+        }
+    }
+    let mut plugins = Vec::with_capacity(paths.len());
+    let mut matched = vec![false; active_names.len()];
+    for path in paths {
+        let mut item = PluginInput::from_file(path, false).map_err(Error::InvalidSelection)?;
+        for (i, target) in active_names.iter().enumerate() {
+            if item.name.eq_ignore_ascii_case(target) {
+                item.active = true;
+                matched[i] = true;
+            }
+        }
+        plugins.push(item);
+    }
+    for (i, found) in matched.iter().enumerate() {
+        if !found {
+            return Err(Error::InvalidSelection(format!(
+                "active plugin not in selection: {}",
+                active_names[i]
+            )));
+        }
+    }
+    if active_names.len() > 1 {
+        return Err(Error::InvalidSelection(
+            "at most one active plugin may be selected".into(),
+        ));
+    }
+    let request = OpenRequest {
+        plugins,
+        discard_unsaved: discard,
+    };
+    let CommandOutput::Opened(report) = doc.execute(Command::Open { request, cancel })? else {
+        unreachable!()
+    };
+    let plugin_names: Vec<&str> = report
+        .plugins
+        .iter()
+        .map(|p| p.canonical_name.as_str())
+        .collect();
+    let counts = report.diagnostics.scope_counts.unwrap_or_default();
+    Ok(vec![format!(
+        "cmd=open status=ok generation={} edit_sequence={} active={:?} plugins={plugin_names:?} forms={} partial_flst={} native_only={} inactive={} blocked={} diagnostics={} retained_bytes={}",
+        report.generation,
+        report.revision.edit_sequence(),
+        report.active_plugin,
+        report.form_count,
+        counts.partial_flst,
+        counts.native_only,
+        counts.inactive,
+        counts.blocked,
+        counts.diagnostics,
+        report.retained_bytes
+    )])
+}
+
+fn parse_revision(doc: &Document, text: &str) -> Result<DocumentRevision, Error> {
+    let (g, s) = text
+        .split_once(':')
+        .ok_or_else(|| Error::InvalidSelection(format!("invalid revision {text}")))?;
+    let generation = g
+        .parse::<u64>()
+        .map_err(|_| Error::InvalidSelection(format!("invalid generation {g}")))?;
+    let edit_sequence = s
+        .parse::<u64>()
+        .map_err(|_| Error::InvalidSelection(format!("invalid edit sequence {s}")))?;
+    Ok(doc.revision_for_coordinates(generation, edit_sequence))
+}
+
+fn resolve_form(doc: &Document, spec: &str) -> Result<FormHandle, Error> {
+    if !doc.is_open() {
+        return Err(Error::NoDocument);
+    }
+    let (ns, local_str) = spec
+        .split_once(':')
+        .ok_or_else(|| Error::InvalidSelection(format!("invalid form spec {spec}")))?;
+    let local = u32::from_str_radix(local_str, 16)
+        .map_err(|_| Error::InvalidSelection(format!("invalid local id {local_str}")))?;
+    doc.find_form(ns, local)
+        .ok_or(Error::Edit(ck_edit::Error::UnknownForm))
+}
+
+fn parse_usize(text: &str, label: &str) -> Result<usize, Error> {
+    text.parse::<usize>()
+        .map_err(|_| Error::InvalidSelection(format!("invalid {label} {text}")))
+}
+
+fn parse_phase(name: &str) -> Result<Phase, Error> {
+    match name {
+        "Admission" => Ok(Phase::Admission),
+        "Sources" => Ok(Phase::Sources),
+        "Masters" => Ok(Phase::Masters),
+        "Keys" => Ok(Phase::Keys),
+        "PrepareStore" => Ok(Phase::PrepareStore),
+        "Resources" => Ok(Phase::Resources),
+        "Strings" => Ok(Phase::Strings),
+        "Links" => Ok(Phase::Links),
+        "Usage" => Ok(Phase::Usage),
+        "Init" => Ok(Phase::Init),
+        "Validate" => Ok(Phase::Validate),
+        "Publish" => Ok(Phase::Publish),
+        other => Err(Error::InvalidSelection(format!("unknown phase {other}"))),
+    }
+}
+
+fn format_scope(scope: Scope) -> String {
+    match scope {
+        Scope::PartialFormList => "PartialFormList".into(),
+        Scope::Blocked => "Blocked".into(),
+        Scope::Inactive => "Inactive".into(),
+        Scope::NativeOnly { kind, version } => {
+            format!(
+                "NativeOnly({}:v{version})",
+                String::from_utf8_lossy(&kind.0)
+            )
+        }
+    }
+}
+
+fn format_error(err: &Error) -> String {
+    match err {
+        Error::NoDocument => "error=NoDocument".into(),
+        Error::StaleRevision => "error=StaleRevision".into(),
+        Error::UnsavedChanges => "error=UnsavedChanges".into(),
+        Error::InvalidSelection(msg) => format!("error=InvalidSelection detail={msg:?}"),
+        Error::SourceBudgetExceeded {
+            plugin,
+            size,
+            remaining,
+        } => format!(
+            "error=SourceBudgetExceeded plugin={plugin:?} size={size} remaining={remaining}"
+        ),
+        Error::SourceLoad { plugin, detail } => {
+            format!("error=SourceLoad plugin={plugin:?} detail={detail:?}")
+        }
+        Error::Cancelled { phase, diagnostics } => format!(
+            "error=Cancelled phase={phase:?} phases_started={} validation_samples={}",
+            diagnostics.phases_started.len(),
+            diagnostics.validation_samples.len()
+        ),
+        Error::OpenFailed {
+            phase,
+            detail,
+            diagnostics,
+        } => {
+            let counts = diagnostics.scope_counts.unwrap_or_default();
+            format!(
+                "error=OpenFailed phase={phase:?} detail={detail:?} blocked={} diagnostics={} samples={}",
+                counts.blocked,
+                counts.diagnostics,
+                diagnostics.validation_samples.len()
+            )
+        }
+        Error::Edit(e) => format!("error=Edit reason={e:?}"),
+        Error::Save(e) => format!("error=Save reason={e:?}"),
+        Error::ReopenFailedAfterSave { saved, source } => format!(
+            "error=ReopenFailedAfterSave saved={:?} inner=({})",
+            saved.output,
+            format_error(source)
+        ),
+        Error::RevisionExhausted => "error=RevisionExhausted".into(),
+        Error::Unsupported(f) => format!("error=Unsupported feature={f:?}"),
+    }
+}
+
+fn split_tokens(line: &str) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    let mut current = String::new();
+    let mut in_quotes = false;
+    for ch in line.chars() {
+        match ch {
+            '"' => {
+                in_quotes = !in_quotes;
+            }
+            c if c.is_whitespace() && !in_quotes => {
+                if !current.is_empty() {
+                    out.push(std::mem::take(&mut current));
+                }
+            }
+            c => current.push(c),
+        }
+    }
+    if in_quotes {
+        return Err("unterminated quote".into());
+    }
+    if !current.is_empty() {
+        out.push(current);
+    }
+    Ok(out)
+}

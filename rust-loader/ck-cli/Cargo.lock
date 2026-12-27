@@ -14,6 +14,7 @@ name = "ck-cli"
 version = "0.1.0"
 dependencies = [
  "ck-bridge",
+ "ck-document",
  "ck-edit",
  "ck-fields",
  "ck-format",
@@ -33,6 +34,21 @@ dependencies = [
  "ck-format",
  "ck-io",
  "flate2",
+]
+
+[[package]]
+name = "ck-document"
+version = "0.1.0"
+dependencies = [
+ "ck-edit",
+ "ck-fields",
+ "ck-format",
+ "ck-io",
+ "ck-masters",
+ "ck-save",
+ "ck-session",
+ "ck-store",
+ "ck-validate",
 ]
 
 [[package]]

@@ -6,6 +6,7 @@ publish = false
 
 [dependencies]
 ck-bridge = { path = "../ck-bridge" }
+ck-document = { path = "../ck-document" }
 ck-fields = { path = "../ck-fields" }
 ck-resources = { path = "../ck-resources" }
 ck-strings = { path = "../ck-strings" }

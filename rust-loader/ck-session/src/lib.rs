@@ -228,6 +228,19 @@ impl Session {
         self.reader.clone()
     }
 
+    pub fn unpublish(&mut self) -> bool {
+        let retired = self
+            .reader
+            .0
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
+        let cleared = retired.is_some();
+        drop(retired);
+        self.live.retain(|(w, _)| w.strong_count() != 0);
+        cleared
+    }
+
     pub fn load(&mut self, plugins: &[Plugin<'_>]) -> Result<View, Error> {
         self.load_with(plugins, None, None, |_| true)
     }
@@ -304,5 +317,74 @@ impl Session {
             .replace(view.clone());
         drop(retired);
         Ok(view)
+    }
+}
+
+#[cfg(test)]
+mod unpublish_tests {
+    use super::*;
+    use ck_io::{MemorySource, SourceGeneration};
+
+    fn minimal_plugin_bytes() -> Vec<u8> {
+        let mut bytes = b"TES4".to_vec();
+        bytes.extend(18u32.to_le_bytes());
+        bytes.extend([0u8; 16]);
+        bytes.extend(b"HEDR");
+        bytes.extend(12u16.to_le_bytes());
+        bytes.extend(0.95f32.to_le_bytes());
+        bytes.extend(0u32.to_le_bytes());
+        bytes.extend(0x800u32.to_le_bytes());
+        bytes
+    }
+
+    #[test]
+    fn unpublish_clears_reader_preserves_held_view_and_monotonic_generation() {
+        let src = MemorySource::from_vec(minimal_plugin_bytes(), SourceGeneration::new(1));
+        let plugin = Plugin {
+            name: b"Test.esp",
+            revision: None,
+            active: false,
+            source: &src,
+        };
+        let mut session = Session::new(1, 1 << 20);
+        let reader = session.reader();
+        assert!(reader.current().is_none());
+        assert!(!session.unpublish());
+
+        let v1 = session.load(&[plugin]).unwrap();
+        assert_eq!(v1.generation(), 1);
+        assert_eq!(reader.current().unwrap().generation(), 1);
+
+        assert!(session.unpublish());
+        assert!(reader.current().is_none());
+        assert!(!session.unpublish());
+        assert_eq!(v1.generation(), 1);
+        assert_eq!(v1.forms().len(), 0);
+
+        let src2 = MemorySource::from_vec(minimal_plugin_bytes(), SourceGeneration::new(2));
+        let plugin2 = Plugin {
+            name: b"Test.esp",
+            revision: None,
+            active: false,
+            source: &src2,
+        };
+        let err = session.load(&[plugin2]).err().unwrap();
+        assert_eq!(err.phase, Phase::Admission);
+        assert!(reader.current().is_none());
+
+        drop(v1);
+        let plugin3 = Plugin {
+            name: b"Test.esp",
+            revision: None,
+            active: false,
+            source: &src2,
+        };
+        let v2 = session.load(&[plugin3]).unwrap();
+        assert_eq!(v2.generation(), 2);
+        assert_eq!(reader.current().unwrap().generation(), 2);
+
+        drop(v2);
+        assert!(session.unpublish());
+        assert!(reader.current().is_none());
     }
 }

@@ -1,20 +1,25 @@
 #![forbid(unsafe_code)]
 
+mod document_cli;
 mod english;
+use ck_document::{
+    build_stage_limits, validate_batch, validate_workers, DocumentConfig, LoadProfile,
+    FULL_SINGLE_GEN_SESSION_BUDGET, STRICT_SOURCE_BUDGET,
+};
 use ck_edit::Editor;
 use ck_format::{walk_plugin, Limits, SubrecordPolicy};
 use ck_io::{snapshot_coherent_within_budget, FileSource, MemorySource, SourceGeneration};
 use ck_masters::SourceRevision;
 use ck_save::{save_copy, Input};
-use ck_session::{Progress, Session, StageLimits};
+use ck_session::{Progress, Session};
 use ck_validate::Scope;
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
-const SOURCE_LIMIT: u64 = 512 << 20;
-const SESSION_LIMIT: u64 = 3584 << 20;
+const SOURCE_LIMIT: u64 = STRICT_SOURCE_BUDGET;
+const SESSION_LIMIT: u64 = FULL_SINGLE_GEN_SESSION_BUDGET;
 
 struct File {
     name: String,
@@ -127,10 +132,37 @@ fn run(clock: Instant) -> Result<(), String> {
     let mut bindings = false;
     let mut workers = None;
     let mut batch = None;
+    let mut profile = None;
+    let mut session_budget_mib = None;
+    let mut max_generations = None;
     let mut args = env::args_os().skip(1);
     let mut data = None;
+    let mut script = None;
     while let Some(arg) = args.next() {
-        if arg == "--english-tables" && data.is_none() {
+        if arg == "--document-script" && script.is_none() {
+            script = Some(PathBuf::from(
+                args.next().ok_or("phase=Arguments missing script path")?,
+            ));
+        } else if arg == "--profile" && profile.is_none() {
+            let name = args.next().ok_or("phase=Arguments missing profile name")?;
+            let parsed = name
+                .to_str()
+                .and_then(LoadProfile::parse)
+                .ok_or("phase=Arguments profile must be strict, full, or full-ck-1.11.246")?;
+            profile = Some(parsed);
+        } else if arg == "--session-budget-mib" && session_budget_mib.is_none() {
+            let mib = args
+                .next()
+                .and_then(|a| a.to_str()?.parse::<u64>().ok())
+                .ok_or("phase=Arguments invalid session budget MiB")?;
+            session_budget_mib = Some(mib);
+        } else if arg == "--max-generations" && max_generations.is_none() {
+            let gens = args
+                .next()
+                .and_then(|a| a.to_str()?.parse::<usize>().ok())
+                .ok_or("phase=Arguments invalid max generations")?;
+            max_generations = Some(gens);
+        } else if arg == "--english-tables" && data.is_none() {
             data = Some(PathBuf::from(
                 args.next().ok_or("phase=Arguments missing Data path")?,
             ));
@@ -138,16 +170,14 @@ fn run(clock: Instant) -> Result<(), String> {
             let w = args
                 .next()
                 .and_then(|a| a.to_str()?.parse::<usize>().ok())
-                .filter(|w| matches!(w, 1 | 2 | 4 | 6))
                 .ok_or("phase=Arguments workers must be 1, 2, 4 or 6")?;
-            workers = Some(w);
+            workers = Some(validate_workers(w).map_err(|e| format!("phase=Arguments {e}"))?);
         } else if arg == "--batch" && batch.is_none() {
-            batch = Some(
-                args.next()
-                    .and_then(|a| a.to_str()?.parse::<usize>().ok())
-                    .filter(|n| matches!(n, 1 | 8 | 32 | 64 | 128 | 256))
-                    .ok_or("phase=Arguments invalid batch size")?,
-            );
+            let b = args
+                .next()
+                .and_then(|a| a.to_str()?.parse::<usize>().ok())
+                .ok_or("phase=Arguments invalid batch size")?;
+            batch = Some(validate_batch(b).map_err(|e| format!("phase=Arguments {e}"))?);
         } else if arg == "--list-bindings" && !bindings {
             bindings = true;
         } else if arg == "--ck-1.11.246" && !native {
@@ -162,12 +192,46 @@ fn run(clock: Instant) -> Result<(), String> {
             paths.push(PathBuf::from(arg))
         }
     }
+    if profile.is_some() && full {
+        return Err("phase=Arguments conflicting=profile_and_full".into());
+    }
+    let base_profile = match profile {
+        Some(p) => p,
+        None if full => LoadProfile::FullStandalone,
+        None => LoadProfile::StrictDefault,
+    };
+    let native_override = if native { Some(true) } else { None };
+    if let Some(script_path) = script {
+        if save || bindings || data.is_some() || !paths.is_empty() {
+            return Err("phase=Arguments unsupported=DocumentScript_with_other_flags".into());
+        }
+        let mut config = DocumentConfig::from_profile(base_profile)
+            .with_stage_overrides(native_override, workers, batch)
+            .map_err(|e| format!("phase=Arguments {e}"))?;
+        if let Some(mib) = session_budget_mib {
+            let bytes = mib
+                .checked_mul(1 << 20)
+                .ok_or("phase=Arguments session budget overflow")?;
+            config = config
+                .with_session_budget(bytes)
+                .map_err(|e| format!("phase=Arguments {e}"))?;
+        }
+        if let Some(gens) = max_generations {
+            config = config
+                .with_max_generations(gens)
+                .map_err(|e| format!("phase=Arguments {e}"))?;
+        }
+        return document_cli::run_script(&script_path, config);
+    }
+    if session_budget_mib.is_some() || max_generations.is_some() {
+        return Err("phase=Arguments unsupported=DocumentOption_without_DocumentScript".into());
+    }
     if save && data.is_some() {
         return Err("phase=Arguments unsupported=Save_with_external_tables".into());
     }
     if paths.is_empty() || paths.len() > 4096 {
         return Err(
-            "phase=Arguments usage=ck-cli [--full] [--workers 1|2|4|6] [--batch 1|8|32|64|128|256] [--save-copy | --english-tables DATA] <masters...> <last-plugin>".into(),
+            "phase=Arguments usage=ck-cli [--profile strict|full|full-ck-1.11.246] [--full] [--workers 1|2|4|6] [--batch 1|8|32|64|128|256] [--save-copy | --english-tables DATA] <masters...> <last-plugin> | ck-cli [--profile strict|full|full-ck-1.11.246] [--full] [--ck-1.11.246] [--workers ...] [--batch ...] [--session-budget-mib N] [--max-generations N] --document-script <path>".into(),
         );
     }
     let requested = data.is_some();
@@ -198,20 +262,8 @@ fn run(clock: Instant) -> Result<(), String> {
         .as_deref()
         .map(|dir| english::English::open(dir, &plugins))
         .transpose()?;
-    let mut limits = if full {
-        StageLimits {
-            registry_bytes: 3072 << 20,
-            structural_bytes: 64 << 20,
-            forms: 2_200_000,
-            compact_opaque_records: true,
-            ..Default::default()
-        }
-    } else {
-        StageLimits::default()
-    };
-    limits.ck_1_11_246 = native;
-    limits.prep_workers = workers.unwrap_or(1);
-    limits.prep_batch_size = batch.unwrap_or(1);
+    let limits = build_stage_limits(base_profile, native_override, workers, batch)
+        .map_err(|e| format!("phase=Arguments {e}"))?;
     println!("limits={limits:?}");
     let mut session = Session::new(1, SESSION_LIMIT).with_stage_limits(limits);
     let view = session

@@ -1,0 +1,119 @@
+use crate::types::{
+    CancelControl, CandidateDiagnostics, DocumentRevision, OpenReport, OpenRequest, SaveAsReport,
+    SaveAsRequest, SaveReopenReport,
+};
+use ck_session::Phase;
+use ck_store::FormHandle;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnsupportedFeature {
+    SaveInPlace,
+    VersionControl,
+    CompactFormIds,
+    ConvertToLightMaster,
+    NativePreferences,
+}
+
+#[derive(Debug)]
+pub enum Error {
+    NoDocument,
+    StaleRevision,
+    UnsavedChanges,
+    InvalidSelection(String),
+    SourceBudgetExceeded {
+        plugin: String,
+        size: u64,
+        remaining: u64,
+    },
+    SourceLoad {
+        plugin: String,
+        detail: String,
+    },
+    Cancelled {
+        phase: Phase,
+        diagnostics: CandidateDiagnostics,
+    },
+    OpenFailed {
+        phase: Phase,
+        detail: String,
+        diagnostics: CandidateDiagnostics,
+    },
+    Edit(ck_edit::Error),
+    Save(ck_save::Error),
+    ReopenFailedAfterSave {
+        saved: SaveAsReport,
+        source: Box<Error>,
+    },
+    RevisionExhausted,
+    Unsupported(UnsupportedFeature),
+}
+
+impl From<ck_edit::Error> for Error {
+    fn from(error: ck_edit::Error) -> Self {
+        Self::Edit(error)
+    }
+}
+
+impl From<ck_save::Error> for Error {
+    fn from(error: ck_save::Error) -> Self {
+        Self::Save(error)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum Command {
+    Open {
+        request: OpenRequest,
+        cancel: CancelControl,
+    },
+    Close {
+        discard_unsaved: bool,
+    },
+    ReplaceListSlot {
+        revision: DocumentRevision,
+        form: FormHandle,
+        index: usize,
+        original_value_from: usize,
+    },
+    Undo {
+        revision: DocumentRevision,
+    },
+    CreateForm {
+        revision: DocumentRevision,
+    },
+    DuplicateForm {
+        revision: DocumentRevision,
+        form: FormHandle,
+    },
+    DeleteForm {
+        revision: DocumentRevision,
+        form: FormHandle,
+    },
+    RemoveOverride {
+        revision: DocumentRevision,
+        form: FormHandle,
+    },
+    SaveAs {
+        revision: DocumentRevision,
+        request: SaveAsRequest,
+    },
+    SaveAsAndReopen {
+        revision: DocumentRevision,
+        request: SaveAsRequest,
+        cancel: CancelControl,
+    },
+    Unsupported(UnsupportedFeature),
+}
+
+#[derive(Debug, Clone)]
+pub enum CommandOutput {
+    Opened(OpenReport),
+    Closed(DocumentRevision),
+    Edited {
+        revision: DocumentRevision,
+        is_dirty: bool,
+        change_count: usize,
+    },
+    Saved(SaveAsReport),
+    SavedAndReopened(SaveReopenReport),
+}
