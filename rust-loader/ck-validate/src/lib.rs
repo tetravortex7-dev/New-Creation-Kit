@@ -282,6 +282,41 @@ fn repairable(row: &FormReport) -> bool {
             .all(|d| matches!(d, Diagnostic::WrongTarget(_)))
 }
 
+mod parallel;
+pub use parallel::validate_with_workers;
+
+fn inspect_index(
+    graph: &LinkGraph<'_>,
+    init: &[InitRow],
+    usage: Option<&Usage>,
+    i: usize,
+    form: FormHandle,
+    groups: &mut Vec<FormRepair>,
+) -> Result<FormReport, Error> {
+    if init.get(i).is_some_and(|row| row.form != form) {
+        return Err(Error::InitOrder { at: i });
+    }
+    let row = inspect(graph, form, init.get(i), usage)?;
+    if repairable(&row) {
+        groups.push(FormRepair {
+            form,
+            row_index: i,
+            changes: row
+                .diagnostics
+                .iter()
+                .filter_map(|d| {
+                    if let Diagnostic::WrongTarget(c) = d {
+                        Some(*c)
+                    } else {
+                        None
+                    }
+                })
+                .collect(),
+        });
+    }
+    Ok(row)
+}
+
 pub fn validate<'g, 'r>(
     graph: &'g LinkGraph<'r>,
     init: &[InitRow],
@@ -294,28 +329,7 @@ pub fn validate<'g, 'r>(
     let mut groups = Vec::new();
     let mut forms = Vec::with_capacity(order.len());
     for (i, &form) in order.iter().enumerate() {
-        if init.get(i).is_some_and(|row| row.form != form) {
-            return Err(Error::InitOrder { at: i });
-        }
-        let row = inspect(graph, form, init.get(i), usage)?;
-        if repairable(&row) {
-            groups.push(FormRepair {
-                form,
-                row_index: i,
-                changes: row
-                    .diagnostics
-                    .iter()
-                    .filter_map(|d| {
-                        if let Diagnostic::WrongTarget(c) = d {
-                            Some(*c)
-                        } else {
-                            None
-                        }
-                    })
-                    .collect(),
-            });
-        }
-        forms.push(row);
+        forms.push(inspect_index(graph, init, usage, i, form, &mut groups)?);
     }
     Ok(Validation {
         catalog_is_partial: graph.catalog_is_partial(),
@@ -384,3 +398,6 @@ impl RepairPlan<'_, '_> {
         Ok(applied)
     }
 }
+
+#[cfg(test)]
+mod parallel_tests;

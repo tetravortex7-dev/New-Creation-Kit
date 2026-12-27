@@ -18,7 +18,7 @@ use ck_store::{
 };
 use ck_strings::{LoadOutcome, TableOptions};
 use ck_usage::Source;
-use ck_validate::validate;
+use ck_validate::validate_with_workers;
 use std::fmt::Debug;
 use std::mem::size_of;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -250,7 +250,8 @@ pub(crate) fn build(
     let mut execution = InitPlan::new(&graph).start();
     let rows = execution.run().map_err(at(Phase::Init))?;
     gate(Progress::Begin(Phase::Validate))?;
-    let report = validate(&graph, rows, evidence.as_ref()).map_err(at(Phase::Validate))?;
+    let report = validate_with_workers(&graph, rows, evidence.as_ref(), stage.prep_workers)
+        .map_err(at(Phase::Validate))?;
     gate(Progress::Validated(&registry, &report.forms))?;
     if !report.init_is_complete || report.catalog_is_partial || !report.repair.groups().is_empty() {
         return Err(Error::new(
