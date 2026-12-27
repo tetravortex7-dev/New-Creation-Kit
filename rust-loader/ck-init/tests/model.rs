@@ -265,3 +265,28 @@ fn incomplete_catalog_defers_even_a_locally_resolved_reference() {
         InitOutcome::NotApplied(InitReason::PartialCatalog)
     );
 }
+
+#[test]
+fn draining_after_partial_publication_preserves_pending_and_every_ordered_row() {
+    let records = (0x802..0x8a2)
+        .map(|id| record(OTHER, id, 0, 131, &[]))
+        .collect();
+    let r = registry(
+        vec![(OTHER, records), (FLST, vec![list(A, &[B, B])])],
+        Some(flst_projection_schema()),
+        true,
+    );
+    let g = graph(&r);
+    let mut expected = InitPlan::new(&g).start();
+    while expected.step().unwrap().is_some() {}
+    let mut actual = InitPlan::new(&g).start();
+    for _ in 0..17 {
+        assert!(actual.step().unwrap().is_some());
+    }
+    assert_eq!(actual.rows().len(), 8);
+    assert_eq!(actual.pending().unwrap().form, InitPlan::new(&g).order()[8]);
+    assert_eq!(actual.run().unwrap(), expected.rows());
+    assert!(actual.pending().is_none());
+    assert_eq!(actual.run().unwrap(), expected.rows());
+    assert!(actual.step().unwrap().is_none());
+}

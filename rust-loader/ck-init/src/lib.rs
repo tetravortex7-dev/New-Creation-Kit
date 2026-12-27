@@ -213,6 +213,8 @@ impl InitExecution<'_, '_> {
     }
 
     pub fn run(&mut self) -> Result<&[InitRow], HandleError> {
+        self.rows
+            .reserve_exact(self.plan.order().len() - self.rows.len());
         while self.step()?.is_some() {}
         Ok(self.rows())
     }

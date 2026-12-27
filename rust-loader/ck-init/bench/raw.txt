@@ -1,0 +1,130 @@
+cpu_pct=3.48 ram_total_bytes=16869548032 ram_available_bytes=5742804992
+
+oracle: native-only, absent, unresolved, applied, slots = [3851, 220, 1, 53, 273]
+sizeof row=176, reason=96, native fields=6
+repeat,comparison,pair,reps,first,first_ns,second,second_ns
+1,base:a,1,128,base,75688400,a,41354100
+1,base:a,2,128,a,40477100,base,76398900
+1,base:a,3,128,base,75257900,a,37260100
+1,base:a,4,128,a,32189300,base,76812300
+1,base:a,5,128,base,76417400,a,41030200
+1,base:a,6,128,a,41926400,base,81464800
+1,base:a,7,128,base,64739800,a,38528900
+1,base:a,8,128,a,39465400,base,77293800
+cpu_pct=2.42 ram_total_bytes=16869548032 ram_available_bytes=5752815616
+
+oracle: native-only, absent, unresolved, applied, slots = [3851, 220, 1, 53, 273]
+sizeof row=176, reason=96, native fields=6
+repeat,comparison,pair,reps,first,first_ns,second,second_ns
+1,base:b,1,128,base,85569300,b,87406600
+1,base:b,2,128,b,88174000,base,80605200
+1,base:b,3,128,base,84351600,b,82556700
+1,base:b,4,128,b,98570400,base,82224100
+1,base:b,5,128,base,58569400,b,51930600
+1,base:b,6,128,b,86612600,base,82239100
+1,base:b,7,128,base,76956100,b,79400400
+1,base:b,8,128,b,82451300,base,82212400
+cpu_pct=5.65 ram_total_bytes=16869548032 ram_available_bytes=5628706816
+
+oracle: native-only, absent, unresolved, applied, slots = [3851, 220, 1, 53, 273]
+sizeof row=176, reason=96, native fields=6
+repeat,comparison,pair,reps,first,first_ns,second,second_ns
+1,base:ab,1,128,base,74779600,ab,41338500
+1,base:ab,2,128,ab,45550400,base,78241500
+1,base:ab,3,128,base,76793800,ab,42364400
+1,base:ab,4,128,ab,45056700,base,76038500
+1,base:ab,5,128,base,86791100,ab,48118900
+1,base:ab,6,128,ab,42525600,base,77953000
+1,base:ab,7,128,base,79500000,ab,43463200
+1,base:ab,8,128,ab,40101500,base,77478900
+cpu_pct=3.88 ram_total_bytes=16869548032 ram_available_bytes=5618679808
+
+oracle: native-only, absent, unresolved, applied, slots = [3851, 220, 1, 53, 273]
+sizeof row=176, reason=96, native fields=6
+repeat,comparison,pair,reps,first,first_ns,second,second_ns
+1,a:ab,1,128,a,44925900,ab,23501100
+1,a:ab,2,128,ab,33630300,a,41785100
+1,a:ab,3,128,a,42506900,ab,42115500
+1,a:ab,4,128,ab,47349600,a,40446200
+1,a:ab,5,128,a,28575000,ab,23876200
+1,a:ab,6,128,ab,26294100,a,25222800
+1,a:ab,7,128,a,24231700,ab,25886700
+1,a:ab,8,128,ab,24479200,a,25205900
+cpu_pct=3.41 ram_total_bytes=16869548032 ram_available_bytes=5737775104
+
+oracle: native-only, absent, unresolved, applied, slots = [3851, 220, 1, 53, 273]
+sizeof row=176, reason=96, native fields=6
+repeat,comparison,pair,reps,first,first_ns,second,second_ns
+1,b:ab,1,128,b,87858900,ab,39937800
+1,b:ab,2,128,ab,40385600,b,74496600
+1,b:ab,3,128,b,66013100,ab,39728500
+1,b:ab,4,128,ab,42187600,b,76174300
+1,b:ab,5,128,b,75687700,ab,40878200
+1,b:ab,6,128,ab,40055900,b,73340400
+1,b:ab,7,128,b,74971900,ab,40534500
+1,b:ab,8,128,ab,41576400,b,73236500
+cpu_pct=2.55 ram_total_bytes=16869548032 ram_available_bytes=5749620736
+
+oracle: native-only, absent, unresolved, applied, slots = [3851, 220, 1, 53, 273]
+sizeof row=176, reason=96, native fields=6
+repeat,comparison,pair,reps,first,first_ns,second,second_ns
+2,base:a,1,128,base,82262700,a,42729100
+2,base:a,2,128,a,43559500,base,94174300
+2,base:a,3,128,base,90287800,a,36433500
+2,base:a,4,128,a,24794300,base,62612900
+2,base:a,5,128,base,69645600,a,24320000
+2,base:a,6,128,a,24849700,base,64925400
+2,base:a,7,128,base,79907900,a,38777600
+2,base:a,8,128,a,42411100,base,79131000
+cpu_pct=3.02 ram_total_bytes=16869548032 ram_available_bytes=5739913216
+
+oracle: native-only, absent, unresolved, applied, slots = [3851, 220, 1, 53, 273]
+sizeof row=176, reason=96, native fields=6
+repeat,comparison,pair,reps,first,first_ns,second,second_ns
+2,base:b,1,128,base,80688900,b,81323000
+2,base:b,2,128,b,80312300,base,93140900
+2,base:b,3,128,base,84245000,b,104163500
+2,base:b,4,128,b,81980700,base,81667000
+2,base:b,5,128,base,83652500,b,80366300
+2,base:b,6,128,b,80705300,base,83424700
+2,base:b,7,128,base,82580800,b,84252700
+2,base:b,8,128,b,89436100,base,94670200
+cpu_pct=2.52 ram_total_bytes=16869548032 ram_available_bytes=5750222848
+
+oracle: native-only, absent, unresolved, applied, slots = [3851, 220, 1, 53, 273]
+sizeof row=176, reason=96, native fields=6
+repeat,comparison,pair,reps,first,first_ns,second,second_ns
+2,base:ab,1,128,base,78897400,ab,23640500
+2,base:ab,2,128,ab,38152100,base,76530400
+2,base:ab,3,128,base,77307400,ab,39052000
+2,base:ab,4,128,ab,39631400,base,76373400
+2,base:ab,5,128,base,76640800,ab,39483900
+2,base:ab,6,128,ab,39362000,base,78573800
+2,base:ab,7,128,base,79419200,ab,39194100
+2,base:ab,8,128,ab,38722600,base,77408500
+cpu_pct=2.90 ram_total_bytes=16869548032 ram_available_bytes=5742477312
+
+oracle: native-only, absent, unresolved, applied, slots = [3851, 220, 1, 53, 273]
+sizeof row=176, reason=96, native fields=6
+repeat,comparison,pair,reps,first,first_ns,second,second_ns
+2,a:ab,1,128,a,43673300,ab,43413200
+2,a:ab,2,128,ab,46984500,a,57550400
+2,a:ab,3,128,a,42996600,ab,40761600
+2,a:ab,4,128,ab,42788600,a,42284100
+2,a:ab,5,128,a,41321400,ab,39425900
+2,a:ab,6,128,ab,39425300,a,39704600
+2,a:ab,7,128,a,41605300,ab,39644600
+2,a:ab,8,128,ab,25603200,a,24337500
+cpu_pct=2.86 ram_total_bytes=16869548032 ram_available_bytes=5739905024
+
+oracle: native-only, absent, unresolved, applied, slots = [3851, 220, 1, 53, 273]
+sizeof row=176, reason=96, native fields=6
+repeat,comparison,pair,reps,first,first_ns,second,second_ns
+2,b:ab,1,128,b,72696300,ab,40698300
+2,b:ab,2,128,ab,40359200,b,73588400
+2,b:ab,3,128,b,72853300,ab,40100100
+2,b:ab,4,128,ab,41285800,b,73098300
+2,b:ab,5,128,b,77540600,ab,40926500
+2,b:ab,6,128,ab,44678300,b,72663400
+2,b:ab,7,128,b,74370200,ab,43413000
+2,b:ab,8,128,ab,42753600,b,72548200
