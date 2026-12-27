@@ -15,6 +15,8 @@ pub mod policy;
 pub mod registry;
 mod resolve;
 pub mod types;
+mod version_chain;
+pub use version_chain::VersionChain;
 
 pub use builder::FormRegistryBuilder;
 pub use error::{HandleError, HandleKind, PrepRegistryError, RegistryError, RegistryErrorKind};

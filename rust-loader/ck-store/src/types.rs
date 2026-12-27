@@ -421,7 +421,7 @@ pub struct FormEntry {
     pub target_class: FormNamespaceClass,
     pub defining_plugin_idx: Option<PluginIdx>,
     pub type_state: FormTypeState,
-    pub versions: Vec<VersionHandle>,
+    pub versions: crate::VersionChain,
 }
 
 impl FormEntry {

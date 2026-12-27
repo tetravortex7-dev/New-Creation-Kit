@@ -29,8 +29,7 @@ impl FormRegistryBuilder {
                 .get_mut(fh.into_raw())
                 .expect("valid form")
                 .versions
-                .try_reserve(1)
-                .map_err(|_| alloc_err())?;
+                .reserve_one(&mut self.memory, self.limits.max_versions_per_form)?;
         } else {
             self.form_build_meta
                 .try_reserve(1)

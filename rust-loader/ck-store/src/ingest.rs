@@ -460,7 +460,7 @@ impl FormRegistryBuilder {
 
                 let type_bucket_exists = self.type_index.get(&header.record_type).copied();
                 let mut version_mem = (SlotTable::<VersionRecord>::slot_entry_size() as u64)
-                    .saturating_add((size_of::<VersionHandle>() as u64) * 4)
+                    .saturating_add((size_of::<VersionHandle>() as u64) * 3)
                     .saturating_add(
                         (edid_count as u64).saturating_mul(size_of::<ProvenEditorId>() as u64),
                     );
@@ -557,7 +557,7 @@ impl FormRegistryBuilder {
                             target_class,
                             defining_plugin_idx,
                             type_state: FormTypeState::Uniform(header.record_type),
-                            versions: Vec::new(),
+                            versions: crate::VersionChain::default(),
                         })?;
                         let fh = FormHandle::from_raw(raw_fh);
                         self.form_order.push(fh);
@@ -622,7 +622,7 @@ impl FormRegistryBuilder {
                     .forms
                     .get_mut(form_handle.into_raw())
                     .expect("valid form handle");
-                form_mut.versions.push(vh);
+                form_mut.versions.push_reserved(vh);
 
                 if let Some(pg) = parent_group {
                     let group_node = self
