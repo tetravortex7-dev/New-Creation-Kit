@@ -256,3 +256,73 @@ fn borrowed_identity_does_not_certify_custom_read_bytes() {
     assert!(err.detail.contains("concrete immutable snapshot required"));
     assert!(s.reader().current().is_none());
 }
+
+#[test]
+fn missing_base_and_cancelled_preparation_do_not_publish_or_report_later_digest_error() {
+    let src = sample(0x801);
+    let mut session = Session::new(1, 32 << 20).with_stage_limits(StageLimits {
+        prep_workers: 4,
+        ck_1_11_246: true,
+        ..compact()
+    });
+    let absent = session.load(&[plugin(&src)]).err().unwrap();
+    assert_eq!(absent.phase, Phase::Links);
+    assert!(absent.detail.contains("missing base"));
+    let mut p = plugin(&src);
+    p.name = b"Fallout4.esm";
+    let cancelled = session
+        .load_observed(&[p], None, None, |e| !matches!(e, Progress::Prepared(_)))
+        .err()
+        .unwrap();
+    assert_eq!(cancelled.phase, Phase::PrepareStore);
+    assert!(cancelled.detail.contains("cancelled"));
+    assert!(session.reader().current().is_none());
+}
+
+#[cfg(windows)]
+#[test]
+#[ignore = "requires the documented local Fallout4.esm; changes only the private memory copy"]
+fn changed_author_byte_fails_at_links_unless_cancelled_earlier() {
+    let path =
+        std::path::PathBuf::from(std::env::var_os("CK_CLI_DATA").unwrap()).join("Fallout4.esm");
+    let mut bytes = std::fs::read(path).unwrap();
+    assert_eq!(bytes.len(), 330776576);
+    assert_eq!(&bytes[42..48], b"CNAM\x0a\x00");
+    assert_eq!(bytes[48], b'm');
+    bytes[48] = b'n';
+    let src = ck_io::MemorySource::from_vec(bytes, ck_io::SourceGeneration::new(17));
+    for cancel in [true, false] {
+        let mut session = Session::new(1, 3584 << 20).with_stage_limits(StageLimits {
+            prep_workers: 4,
+            prep_batch_size: 128,
+            ck_1_11_246: true,
+            compact_opaque_records: true,
+            registry_bytes: 3072 << 20,
+            structural_bytes: 64 << 20,
+            forms: 2200000,
+            ..Default::default()
+        });
+        let mut p = plugin(&src);
+        p.name = b"Fallout4.esm";
+        let mut prepared = false;
+        let err = session
+            .load_observed(&[p], None, None, |event| {
+                if matches!(event, Progress::Prepared(_)) {
+                    prepared = true;
+                    return !cancel;
+                }
+                true
+            })
+            .err()
+            .unwrap();
+        assert!(prepared, "{err:?}");
+        if cancel {
+            assert_eq!(err.phase, Phase::PrepareStore);
+            assert!(err.detail.contains("cancelled"));
+        } else {
+            assert_eq!(err.phase, Phase::Links);
+            assert!(err.detail.contains("base fingerprint mismatch"), "{err:?}");
+        }
+        assert!(session.reader().current().is_none());
+    }
+}

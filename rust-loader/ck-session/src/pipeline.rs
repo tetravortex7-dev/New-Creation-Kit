@@ -82,18 +82,18 @@ pub(crate) fn build(
             "plugin count is outside the supported range",
         ));
     }
-    if stage.ck_1_11_246 {
+    let native_base = if stage.ck_1_11_246 {
         let base = plugins
             .iter()
             .find(|p| p.name.eq_ignore_ascii_case(b"fallout4.esm"))
             .ok_or_else(|| Error::new(Phase::Links, "missing base"))?;
-        if ck_io::concrete_memory_source(base.source).is_none() {
-            return Err(Error::new(
-                Phase::Links,
-                "concrete immutable snapshot required",
-            ));
-        }
-    }
+        Some(
+            ck_io::concrete_memory_source(base.source)
+                .ok_or_else(|| Error::new(Phase::Links, "concrete immutable snapshot required"))?,
+        )
+    } else {
+        None
+    };
     let snaps = plugins
         .iter()
         .map(|p| inspect_plugin_source(p.source, p.name, p.revision, Limits::load_lab_default()))
@@ -147,21 +147,24 @@ pub(crate) fn build(
             stage.structural_bytes,
         ),
     };
-    let prepared = build_registry_from_prep(
-        &plan,
-        &keys,
-        &trusted,
-        &bindings,
-        &schemas,
-        ck_prep::Config {
-            workers: stage.prep_workers,
-            batch_size: stage.prep_batch_size,
-            ..Default::default()
-        },
-        Default::default(),
-        limits,
-    )
-    .map_err(at(Phase::PrepareStore))?;
+    let (prepared, fingerprint) =
+        ck_links::BaseFingerprint::during(native_base.filter(|_| stage.prep_workers > 1), || {
+            build_registry_from_prep(
+                &plan,
+                &keys,
+                &trusted,
+                &bindings,
+                &schemas,
+                ck_prep::Config {
+                    workers: stage.prep_workers,
+                    batch_size: stage.prep_batch_size,
+                    ..Default::default()
+                },
+                Default::default(),
+                limits,
+            )
+        });
+    let prepared = prepared.map_err(at(Phase::PrepareStore))?;
     gate(Progress::Prepared(&prepared))?;
     let registry = prepared.registry;
     gate(Progress::Begin(Phase::Resources))?;
@@ -218,12 +221,8 @@ pub(crate) fn build(
     gate(Progress::Begin(Phase::Links))?;
     let policy = WinnerPolicy::ExplicitStandalone(StandaloneWinnerPolicy::strict_last_eligible());
     let types = ExpectedTypes::default();
-    let graph = if stage.ck_1_11_246 {
-        let base = plugins
-            .iter()
-            .find(|p| p.name.eq_ignore_ascii_case(b"fallout4.esm"))
-            .ok_or_else(|| Error::new(Phase::Links, "missing base"))?;
-        LinkGraph::build_ck_246(&registry, &policy, &types, base.source)
+    let graph = if let Some(base) = native_base {
+        LinkGraph::build_ck_246_prepared(&registry, &policy, &types, base, fingerprint)
     } else {
         LinkGraph::build(&registry, &policy, &types)
     }

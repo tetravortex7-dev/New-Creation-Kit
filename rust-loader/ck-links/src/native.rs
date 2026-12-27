@@ -79,6 +79,47 @@ impl Resolution {
     }
 }
 
+pub struct BaseFingerprint<'a> {
+    source: &'a ck_io::MemorySource,
+    digest: Option<[u8; 32]>,
+}
+
+const BASE_BYTES: usize = 330776576;
+
+impl<'a> BaseFingerprint<'a> {
+    pub fn during<T>(
+        source: Option<&'a ck_io::MemorySource>,
+        prepare: impl FnOnce() -> T,
+    ) -> (T, Option<Self>) {
+        let Some(source) = source.filter(|s| s.as_slice().len() == BASE_BYTES) else {
+            return (prepare(), None);
+        };
+        std::thread::scope(|scope| {
+            let worker = std::thread::Builder::new()
+                .stack_size(128 << 10)
+                .spawn_scoped(scope, move || Self::compute(source))
+                .ok();
+            let prepared = prepare();
+            (prepared, worker.and_then(|w| w.join().ok()))
+        })
+    }
+
+    fn compute(source: &'a ck_io::MemorySource) -> Self {
+        Self {
+            source,
+            digest: ck_io::sha256(source.as_slice()),
+        }
+    }
+
+    fn digest_for(source: &ck_io::MemorySource, proof: Option<Self>) -> Option<[u8; 32]> {
+        if let Some(p) = proof.filter(|p| std::ptr::eq(p.source, source)) {
+            p.digest
+        } else {
+            ck_io::sha256(source.as_slice())
+        }
+    }
+}
+
 pub(super) struct Profile {
     pub(super) owner: VersionHandle,
     pub(super) globals: HashMap<u32, FormHandle>,
@@ -88,6 +129,7 @@ impl Profile {
         registry: &FormRegistry,
         policy: &WinnerPolicy,
         source: &dyn ck_io::ByteSource,
+        fingerprint: Option<BaseFingerprint<'_>>,
     ) -> Result<Self, LinkError> {
         let bad = LinkError::IncompatibleNative;
         let base = registry
@@ -100,8 +142,8 @@ impl Profile {
         let bytes = source.as_slice();
         if ck_io::ByteSource::identity(source) != &base.source_identity
             || registry.concrete_base_source() != Some(&base.source_identity)
-            || bytes.len() != 330776576
-            || ck_io::sha256(bytes) != Some(BASE_HASH)
+            || bytes.len() != BASE_BYTES
+            || BaseFingerprint::digest_for(source, fingerprint) != Some(BASE_HASH)
         {
             return Err(bad("base fingerprint mismatch"));
         }
@@ -211,6 +253,35 @@ fn hc_signature(iter: impl Iterator<Item = (usize, usize, u32)>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(windows)]
+    #[test]
+    fn fingerprint_is_bound_to_exact_snapshot_not_name_size_or_generation() {
+        use ck_io::{MemorySource, SourceGeneration};
+        let make = |bytes, gen| MemorySource::from_vec(bytes, SourceGeneration::new(gen));
+        let a = make(vec![0, 1, 2], 1);
+        let same_generation = make(vec![0, 9, 2], 1);
+        let replacement = make(vec![0, 9, 2], 2);
+        let digest_a = ck_io::sha256(a.as_slice()).unwrap();
+        let digest_b = ck_io::sha256(same_generation.as_slice()).unwrap();
+        assert_ne!(digest_a, digest_b);
+        assert_eq!(
+            BaseFingerprint::digest_for(&a, Some(BaseFingerprint::compute(&a))),
+            Some(digest_a)
+        );
+        for other in [&same_generation, &replacement] {
+            assert_eq!(
+                BaseFingerprint::digest_for(other, Some(BaseFingerprint::compute(&a))),
+                Some(digest_b)
+            );
+        }
+        let failed = BaseFingerprint {
+            source: &a,
+            digest: None,
+        };
+        assert_eq!(BaseFingerprint::digest_for(&a, Some(failed)), None);
+        assert_eq!(BaseFingerprint::digest_for(&a, None), Some(digest_a));
+    }
+
     #[test]
     fn rejects_conflicting_type_and_duplicate_base_binding() {
         let av = FourCc(*b"AVIF");

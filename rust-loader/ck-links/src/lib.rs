@@ -1,6 +1,6 @@
 mod avif_246;
 mod native;
-pub use native::{Builtin, Target};
+pub use native::{BaseFingerprint, Builtin, Target};
 use std::collections::HashMap;
 use std::ops::Range;
 
@@ -169,7 +169,17 @@ impl<'a> LinkGraph<'a> {
         types: &ExpectedTypes,
         source: &dyn ck_io::ByteSource,
     ) -> Result<Self, LinkError> {
-        let native = native::Profile::verify(registry, policy, source)?;
+        Self::build_ck_246_prepared(registry, policy, types, source, None)
+    }
+
+    pub fn build_ck_246_prepared(
+        registry: &'a FormRegistry,
+        policy: &WinnerPolicy,
+        types: &ExpectedTypes,
+        source: &dyn ck_io::ByteSource,
+        fingerprint: Option<BaseFingerprint<'_>>,
+    ) -> Result<Self, LinkError> {
+        let native = native::Profile::verify(registry, policy, source, fingerprint)?;
         Self::build_inner(registry, policy, types, Some(native))
     }
 
