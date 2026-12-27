@@ -1,0 +1,392 @@
+use ck_fields::{FieldPath, LocalizedStringOwned, LocalizedStringView, LocalizedTableKind as Kind};
+use ck_format::FourCc;
+use ck_io::{CancelToken, MemorySource, SourceGeneration};
+use ck_masters::{parse_plugin_key, NamePolicyVersion, PluginKey, SourceRevision};
+use ck_resources::{
+    ConfigVersion, LanguageScope, LanguageTag, PathPolicyVersion, ResourceCatalog, ResourceLimits,
+    ResourceOrigin, ResourcePath, TexturePolicy,
+};
+use ck_strings::*;
+
+const POLICY: PathPolicyVersion = PathPolicyVersion::AsciiCaseInsensitiveBackslashV1;
+
+fn lang(tag: &str) -> LanguageTag {
+    LanguageTag::parse(tag).unwrap()
+}
+fn key(s: &str) -> PluginKey {
+    parse_plugin_key(s.as_bytes(), NamePolicyVersion::AsciiCaseInsensitiveV1).unwrap()
+}
+fn catalog() -> ResourceCatalog {
+    ResourceCatalog::new(
+        POLICY,
+        lang("en"),
+        ConfigVersion::new(2),
+        TexturePolicy::AllowAll,
+        ResourceLimits::default(),
+    )
+}
+fn request(kind: Kind) -> TableRequest {
+    TableRequest {
+        plugin: key("DLC.Example.esp"),
+        revision: SourceRevision(7),
+        kind,
+        language: lang("en"),
+    }
+}
+fn origin(plugin: &PluginKey) -> FieldOrigin<'_> {
+    FieldOrigin {
+        plugin,
+        revision: Some(SourceRevision(7)),
+        record_seq: 99,
+        path: FieldPath::root(FourCc(*b"DESC"), 2),
+    }
+}
+fn reference(req: &TableRequest, id: u32) -> StringReference<'_> {
+    let mut orig = origin(&req.plugin);
+    orig.revision = Some(req.revision);
+    let view = LocalizedStringView::StringId {
+        id,
+        table: req.kind,
+        source_plugin: req.plugin.clone(),
+        source_revision: orig.revision,
+        raw_bytes: id.to_le_bytes(),
+    };
+    let StringField::Localized(reference) = StringField::from_view(orig, &view).unwrap() else {
+        panic!()
+    };
+    reference
+}
+fn pack(rows: &[(u32, u32)], data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for n in [rows.len() as u32, data.len() as u32] {
+        out.extend(n.to_le_bytes());
+    }
+    for (id, offset) in rows {
+        out.extend(id.to_le_bytes());
+        out.extend(offset.to_le_bytes());
+    }
+    out.extend(data);
+    out
+}
+fn register(cat: &mut ResourceCatalog, path: &str, bytes: Vec<u8>) {
+    cat.register_loose_source(
+        ResourcePath::parse(path, POLICY).unwrap(),
+        LanguageScope::Any,
+        Box::new(MemorySource::from_vec(bytes, SourceGeneration::new(3))),
+    );
+}
+fn load(cat: &ResourceCatalog, req: &TableRequest) -> LoadedTable {
+    match req
+        .clone()
+        .load(cat, TableOptions::default(), None)
+        .unwrap()
+    {
+        LoadOutcome::Found(t) => t,
+        _ => panic!(),
+    }
+}
+fn raw_error(kind: Kind, bytes: Vec<u8>) -> TableError {
+    let mut cat = catalog();
+    let req = request(kind);
+    let extension = match kind {
+        Kind::Strings => "strings",
+        Kind::DlStrings => "dlstrings",
+        Kind::IlStrings => "ilstrings",
+    };
+    register(
+        &mut cat,
+        &format!("strings/dlc.example_en.{extension}"),
+        bytes,
+    );
+    let Error::Table(error) = req.load(&cat, TableOptions::default(), None).unwrap_err() else {
+        panic!()
+    };
+    error
+}
+
+#[test]
+fn table_and_field_provenance_shared_offsets_duplicates_and_zero_id() {
+    let mut cat = catalog();
+    let req = request(Kind::Strings);
+    register(
+        &mut cat,
+        "strings/dlc.example_en.strings",
+        pack(
+            &[(9, 2), (0, 0), (9, 2), (9, 4), (11, 2), (11, 0), (13, 1)],
+            b"\0\0A\0A\0",
+        ),
+    );
+    let reference9 = reference(&req, 9);
+    assert_eq!(reference9.raw_bytes(), 9u32.to_le_bytes());
+    let table = load(&cat, &reference9.table_request(lang("en")).unwrap());
+    assert_eq!(table.entry_count(), 7);
+    let bound = table.bind(&cat).unwrap();
+    let found = bound.lookup(reference9).unwrap();
+    assert_eq!(found.reference.origin(), origin(&req.plugin));
+    assert_eq!(found.table_request, &req);
+    assert_eq!(found.resource.stamp.language, lang("en"));
+    assert!(matches!(
+        found.resource.origin,
+        ResourceOrigin::LooseSource { .. }
+    ));
+    assert_eq!(found.entries.status(), IdStatus::DuplicateIdentical);
+    assert_eq!(
+        found
+            .entries
+            .values()
+            .map(|v| (v.directory_row, v.data_offset, v.bytes))
+            .collect::<Vec<_>>(),
+        [(0, 2, &b"A"[..]), (2, 2, &b"A"[..]), (3, 4, &b"A"[..])]
+    );
+    let conflict = bound.lookup(reference(&req, 11)).unwrap();
+    assert_eq!(conflict.entries.status(), IdStatus::Conflicting);
+    assert_eq!(
+        conflict
+            .entries
+            .values()
+            .map(|v| v.bytes)
+            .collect::<Vec<_>>(),
+        [&b"A"[..], &b""[..]]
+    );
+    let zero = bound.lookup(reference(&req, 0)).unwrap();
+    assert_eq!(zero.entries.status(), IdStatus::Unique);
+    assert_eq!(zero.entries.values().next().unwrap().bytes, b"");
+    let absent = bound.lookup(reference(&req, 88)).unwrap();
+    assert_eq!(absent.entries.status(), IdStatus::Missing);
+    assert_eq!(absent.entries.values().len(), 0);
+}
+#[test]
+fn both_length_prefixed_families_keep_raw_encoding_and_empty_value() {
+    for (kind, ext) in [
+        (Kind::DlStrings, "dlstrings"),
+        (Kind::IlStrings, "ilstrings"),
+    ] {
+        let req = request(kind);
+        let mut cat = catalog();
+        register(
+            &mut cat,
+            &format!("strings/dlc.example_en.{ext}"),
+            pack(&[(0, 6), (1, 0)], &[2, 0, 0, 0, 0xff, 0, 1, 0, 0, 0, 0]),
+        );
+        let table = load(&cat, &req);
+        let bound = table.bind(&cat).unwrap();
+        let bad_utf = bound
+            .lookup(reference(&req, 1))
+            .unwrap()
+            .entries
+            .values()
+            .next()
+            .unwrap();
+        assert_eq!(bad_utf.bytes, &[0xff]);
+        assert!(bad_utf.as_utf8().is_err());
+        assert_eq!(
+            bound
+                .lookup(reference(&req, 0))
+                .unwrap()
+                .entries
+                .values()
+                .next()
+                .unwrap()
+                .as_utf8(),
+            Ok("")
+        );
+    }
+}
+#[test]
+fn inline_is_not_an_id_even_for_four_bytes() {
+    let plugin = key("Test.esp");
+    let raw = [9, 0, 0, 0];
+    let orig = origin(&plugin);
+    let owned = LocalizedStringOwned::Inline {
+        raw_bytes: raw.to_vec(),
+    };
+    for field in [
+        StringField::from_view(orig, &LocalizedStringView::Inline { raw_bytes: &raw }).unwrap(),
+        StringField::from_owned(orig, &owned).unwrap(),
+    ] {
+        assert_eq!(
+            field,
+            StringField::Inline {
+                origin: orig,
+                raw_bytes: &raw
+            }
+        );
+    }
+}
+#[test]
+fn field_adapters_reject_mismatched_identity_bytes_or_unknown_revision() {
+    let plugin = key("Test.esp");
+    let orig = origin(&plugin);
+    let val = |plug: PluginKey, revision, id| LocalizedStringOwned::StringId {
+        id,
+        table: Kind::Strings,
+        source_plugin: plug,
+        source_revision: revision,
+        raw_bytes: [2, 0, 0, 0],
+    };
+    assert!(matches!(
+        StringField::from_owned(orig, &val(key("Other.esm"), orig.revision, 2)),
+        Err(Error::FieldSourceMismatch)
+    ));
+    assert!(matches!(
+        StringField::from_owned(orig, &val(plugin.clone(), None, 2)),
+        Err(Error::FieldSourceMismatch)
+    ));
+    assert!(matches!(
+        StringField::from_owned(orig, &val(plugin.clone(), orig.revision, 3)),
+        Err(Error::FieldIdMismatch)
+    ));
+    let unknown = val(plugin.clone(), None, 2);
+    let StringField::Localized(v) = StringField::from_owned(
+        FieldOrigin {
+            revision: None,
+            ..orig
+        },
+        &unknown,
+    )
+    .unwrap() else {
+        panic!()
+    };
+    assert!(matches!(
+        v.table_request(lang("en")),
+        Err(Error::UnknownPluginRevision)
+    ));
+}
+#[test]
+fn no_implicit_language_resource_winner_or_wrong_revision() {
+    let req = request(Kind::Strings);
+    let mut cat = catalog();
+    register(&mut cat, "strings/dlc.example_fr.strings", pack(&[], b""));
+    assert!(
+        matches!(req.clone().load(&cat,TableOptions::default(),None).unwrap(),LoadOutcome::Missing{request,..} if request==req)
+    );
+    let fr = TableRequest {
+        language: lang("fr"),
+        ..req.clone()
+    };
+    assert!(matches!(
+        fr.load(&cat, TableOptions::default(), None),
+        Err(Error::LanguageMismatch)
+    ));
+    register(&mut cat, "strings/dlc.example_en.strings", pack(&[], b""));
+    let table = load(&cat, &req);
+    let bound = table.bind(&cat).unwrap();
+    for other in [
+        TableRequest {
+            revision: SourceRevision(8),
+            ..req.clone()
+        },
+        TableRequest {
+            plugin: key("Other.esp"),
+            ..req.clone()
+        },
+        request(Kind::DlStrings),
+    ] {
+        assert!(matches!(
+            bound.lookup(reference(&other, 0)),
+            Err(Error::ReferenceMismatch)
+        ));
+    }
+    register(&mut cat, "strings/dlc.example_en.strings", pack(&[], b""));
+    assert!(matches!(table.bind(&cat), Err(Error::Resource(_))));
+    assert!(
+        matches!(req.load(&cat,TableOptions::default(),None).unwrap(),LoadOutcome::Ambiguous{resource,..} if resource.candidates.len()==2)
+    );
+}
+#[test]
+fn retained_table_stale_across_catalog_epoch_language_switch_back_and_instances() {
+    let req = request(Kind::Strings);
+    let mut cat = catalog();
+    register(&mut cat, "strings/dlc.example_en.strings", pack(&[], b""));
+    let table = load(&cat, &req);
+    assert!(table.bind(&catalog()).is_err());
+    cat.set_language(lang("fr"));
+    assert!(matches!(table.bind(&cat), Err(Error::LanguageMismatch)));
+    cat.set_language(lang("en"));
+    assert!(table.bind(&cat).is_err());
+    let fresh = load(&cat, &req);
+    cat.bump_file_epoch();
+    assert!(fresh.bind(&cat).is_err());
+}
+#[test]
+fn file_header_directory_and_offsets_are_bounded() {
+    assert_eq!(
+        raw_error(Kind::Strings, vec![0; 7]),
+        TableError::ShortHeader
+    );
+    let mut huge = vec![255; 4];
+    huge.extend([0; 4]);
+    assert!(matches!(
+        raw_error(Kind::Strings, huge),
+        TableError::SizeMismatch { .. }
+    ));
+    let mut trailing = pack(&[(1, 0)], b"abc\0");
+    trailing.push(255);
+    assert!(matches!(
+        raw_error(Kind::Strings, trailing),
+        TableError::SizeMismatch { .. }
+    ));
+    for offset in [1, 3, 4, u32::MAX] {
+        assert!(
+            matches!(raw_error(Kind::Strings,pack(&[(9,offset)],b"abc\0")),TableError::InvalidOffset{row:0,offset:n} if n==offset)
+        );
+    }
+    assert!(matches!(
+        raw_error(Kind::Strings, pack(&[(3, 0)], b"abc")),
+        TableError::MissingTerminator { offset: 0 }
+    ));
+}
+#[test]
+fn length_prefix_bounds_and_nul_rules() {
+    for kind in [Kind::DlStrings, Kind::IlStrings] {
+        let err = |s: &[u8]| raw_error(kind, pack(&[(1, 0)], s));
+        assert_eq!(err(&[0]), TableError::TruncatedLength { offset: 0 });
+        assert_eq!(err(&[0; 4]), TableError::ZeroLength { offset: 0 });
+        assert_eq!(
+            err(&[255; 4]),
+            TableError::TruncatedValue {
+                offset: 0,
+                length: u32::MAX
+            }
+        );
+        assert_eq!(
+            err(&[1, 0, 0, 0, 120]),
+            TableError::MissingTerminator { offset: 0 }
+        );
+        assert_eq!(
+            err(&[3, 0, 0, 0, 0, 120, 0]),
+            TableError::InteriorNul { offset: 0 }
+        );
+    }
+}
+#[test]
+fn cancelled_and_over_budget_tables_are_not_published() {
+    let req = request(Kind::Strings);
+    let mut cat = catalog();
+    let token = CancelToken::new();
+    token.cancel();
+    assert!(matches!(
+        req.clone()
+            .load(&cat, TableOptions::default(), Some(&token)),
+        Err(Error::Table(TableError::Cancelled))
+    ));
+    register(
+        &mut cat,
+        "strings/dlc.example_en.strings",
+        pack(&[(1, 0)], b"\0"),
+    );
+    assert!(matches!(
+        req.load(
+            &cat,
+            TableOptions {
+                max_entries: 0,
+                ..TableOptions::default()
+            },
+            None
+        ),
+        Err(Error::Table(TableError::EntryLimit {
+            entries: 1,
+            limit: 0
+        }))
+    ));
+}
