@@ -3,9 +3,9 @@ use ck_io::{MemorySource, SourceGeneration};
 
 #[test]
 fn spawn_failure_after_each_partial_start_joins_all_workers() {
-    for i in 0..4 {
+    for i in 0..MAX_WORKERS {
         let mut run = Session::new(Config {
-            workers: 4,
+            workers: MAX_WORKERS,
             ..Config::default()
         });
         run.fail_spawn = Some(i);
@@ -18,7 +18,7 @@ fn spawn_failure_after_each_partial_start_joins_all_workers() {
 #[test]
 fn actual_fallible_window_allocation_failure_returns_leases() {
     let run = Session::new(Config {
-        workers: 4,
+        workers: MAX_WORKERS,
         window_bytes: isize::MAX as usize + 1,
         budget_bytes: u64::MAX,
         ..Config::default()
@@ -33,7 +33,7 @@ fn actual_fallible_window_allocation_failure_returns_leases() {
 
 #[test]
 fn base_and_windows_and_worker_state_are_charged_before_admission() {
-    for workers in [1, 2, 4] {
+    for workers in [1, 2, 4, 6] {
         let cfg = Config {
             workers,
             window_bytes: 31,
@@ -88,7 +88,7 @@ fn waits_for_worker_tls_on_success_partial_start_and_unwinding() {
             (None, false),
         ] {
             let mut session = Session::new(Config {
-                workers: 4,
+                workers: MAX_WORKERS,
                 ..Config::default()
             });
             session.fail_spawn = partial;
@@ -103,7 +103,10 @@ fn waits_for_worker_tls_on_success_partial_start_and_unwinding() {
                 assert!(!unwind, "consumer panic");
                 true
             });
-            assert_eq!(EXITS.load(Ordering::Acquire) - before, partial.unwrap_or(4));
+            assert_eq!(
+                EXITS.load(Ordering::Acquire) - before,
+                partial.unwrap_or(MAX_WORKERS)
+            );
             assert_eq!(session.reserved_bytes(), 0);
             if partial.is_some() {
                 assert!(matches!(result.unwrap_err().failure, Failure::Spawn { .. }));

@@ -153,7 +153,11 @@ pub(crate) fn build(
         &trusted,
         &bindings,
         &schemas,
-        Default::default(),
+        ck_prep::Config {
+            workers: stage.prep_workers,
+            batch_size: stage.prep_batch_size,
+            ..Default::default()
+        },
         Default::default(),
         limits,
     )

@@ -125,6 +125,8 @@ fn run(clock: Instant) -> Result<(), String> {
     let mut full = false;
     let mut native = false;
     let mut bindings = false;
+    let mut workers = None;
+    let mut batch = None;
     let mut args = env::args_os().skip(1);
     let mut data = None;
     while let Some(arg) = args.next() {
@@ -132,6 +134,20 @@ fn run(clock: Instant) -> Result<(), String> {
             data = Some(PathBuf::from(
                 args.next().ok_or("phase=Arguments missing Data path")?,
             ));
+        } else if arg == "--workers" && workers.is_none() {
+            let w = args
+                .next()
+                .and_then(|a| a.to_str()?.parse::<usize>().ok())
+                .filter(|w| matches!(w, 1 | 2 | 4 | 6))
+                .ok_or("phase=Arguments workers must be 1, 2, 4 or 6")?;
+            workers = Some(w);
+        } else if arg == "--batch" && batch.is_none() {
+            batch = Some(
+                args.next()
+                    .and_then(|a| a.to_str()?.parse::<usize>().ok())
+                    .filter(|n| matches!(n, 1 | 8 | 32 | 64 | 128 | 256))
+                    .ok_or("phase=Arguments invalid batch size")?,
+            );
         } else if arg == "--list-bindings" && !bindings {
             bindings = true;
         } else if arg == "--ck-1.11.246" && !native {
@@ -151,7 +167,7 @@ fn run(clock: Instant) -> Result<(), String> {
     }
     if paths.is_empty() || paths.len() > 4096 {
         return Err(
-            "phase=Arguments usage=ck-cli [--full] [--save-copy | --english-tables DATA] <masters...> <last-plugin>".into(),
+            "phase=Arguments usage=ck-cli [--full] [--workers 1|2|4|6] [--batch 1|8|32|64|128|256] [--save-copy | --english-tables DATA] <masters...> <last-plugin>".into(),
         );
     }
     let requested = data.is_some();
@@ -194,6 +210,8 @@ fn run(clock: Instant) -> Result<(), String> {
         StageLimits::default()
     };
     limits.ck_1_11_246 = native;
+    limits.prep_workers = workers.unwrap_or(1);
+    limits.prep_batch_size = batch.unwrap_or(1);
     println!("limits={limits:?}");
     let mut session = Session::new(1, SESSION_LIMIT).with_stage_limits(limits);
     let view = session

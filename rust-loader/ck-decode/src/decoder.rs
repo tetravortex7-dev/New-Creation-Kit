@@ -789,3 +789,6 @@ fn validate_decoded_subrecords(
 
 mod slot;
 pub use slot::DecoderSlot;
+
+mod batch;
+pub use batch::MemoryBatchRecord;

@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod batch;
 mod input;
 mod queue;
 
@@ -14,12 +15,14 @@ use ck_io::{ByteSource, CancelToken, SourceError, WindowBudgetTracker};
 use queue::{Gate, Queue};
 
 pub type Source<'a> = &'a (dyn ByteSource + Sync);
+const MAX_WORKERS: usize = 6;
 pub const WORKER_STACK: usize = 1024 * 1024;
 pub const CALLER_ALLOWANCE: u64 = 256 * 1024;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Config {
     pub workers: usize,
+    pub batch_size: usize,
     pub window_bytes: usize,
     pub budget_bytes: u64,
     pub format: Limits,
@@ -30,6 +33,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             workers: 1,
+            batch_size: 1,
             window_bytes: 256 * 1024,
             budget_bytes: 16 * 1024 * 1024,
             format: Limits::default(),
@@ -176,7 +180,7 @@ pub struct Session {
     started: AtomicBool,
     peak: std::sync::atomic::AtomicU64,
     gate: Mutex<Gate>,
-    start: [Condvar; 4],
+    start: [Condvar; MAX_WORKERS],
     ready: Condvar,
     #[cfg(test)]
     fail_spawn: Option<usize>,
@@ -243,22 +247,51 @@ impl Session {
             return Err(origin.error(Failure::AlreadyStarted));
         }
         let w = self.config.workers;
-        if !matches!(w, 1 | 2 | 4) || self.config.window_bytes == 0 {
+        if !matches!(w, 1 | 2 | 4 | 6) || self.config.window_bytes == 0 {
+            return Err(origin.error(Failure::InvalidConfig));
+        }
+        let batched = self.config.batch_size > 1;
+        if !matches!(self.config.batch_size, 1 | 8 | 32 | 64 | 128 | 256)
+            || (batched
+                && files
+                    .iter()
+                    .any(|s| ck_io::concrete_memory_source(*s).is_none()))
+        {
             return Err(origin.error(Failure::InvalidConfig));
         }
         self.check().map_err(|e| origin.error(e))?;
         let threads = if w == 1 { 0 } else { w };
         let reserve = CALLER_ALLOWANCE
             + (threads * WORKER_STACK + size_of::<Self>()) as u64
-            + input::parser_allowance(self.config.format);
+            + input::parser_allowance(self.config.format)
+            + if batched {
+                (threads.max(1) + 1) as u64 * ck_decode::ZLIB_DECODER_WORKING_BYTES
+            } else {
+                0
+            };
         let _base = self
             .tracker
             .try_reserve(reserve)
             .map_err(|e| origin.error(e.into()))?;
         let result = catch_unwind(AssertUnwindSafe(|| {
-            let mut queue = Queue::new(self, files, &mut consumer).map_err(|e| origin.error(e))?;
+            enum Runner<'a> {
+                Single(Queue<'a>),
+                Batched(batch::BatchQueue<'a>),
+            }
+            let mut runner = if batched {
+                Runner::Batched(
+                    batch::BatchQueue::new(self, files, &mut consumer)
+                        .map_err(|e| origin.error(e))?,
+                )
+            } else {
+                Runner::Single(Queue::new(self, files, &mut consumer).map_err(|e| origin.error(e))?)
+            };
+            let mut run = || match &mut runner {
+                Runner::Single(q) => q.run(),
+                Runner::Batched(q) => q.run(),
+            };
             if threads == 0 {
-                return queue.run();
+                return run();
             }
             thread::scope(|scope| {
                 let mut workers = Workers {
@@ -282,7 +315,11 @@ impl Session {
                                 if let Some(hook) = self.worker_start {
                                     hook();
                                 }
-                                self.worker(files, i)
+                                if batched {
+                                    self.batch_worker(files)
+                                } else {
+                                    self.worker(files, i)
+                                }
                             })) {
                                 self.shutdown(true);
                                 drop_panic_payload(payload);
@@ -296,12 +333,13 @@ impl Session {
                         })?;
                     workers.handles[i] = Some(handle);
                 }
-                queue.run()
+                run()
             })
         }));
         let worker_panicked = {
             let mut gate = self.lock();
             gate.jobs = Default::default();
+            gate.batches = Default::default();
             gate.panicked
         };
         let outcome = result.unwrap_or_else(|payload| {
@@ -327,7 +365,7 @@ fn drop_panic_payload(payload: Box<dyn std::any::Any + Send>) {
 
 struct Workers<'scope> {
     session: &'scope Session,
-    handles: [Option<thread::ScopedJoinHandle<'scope, ()>>; 4],
+    handles: [Option<thread::ScopedJoinHandle<'scope, ()>>; MAX_WORKERS],
 }
 
 impl Drop for Workers<'_> {

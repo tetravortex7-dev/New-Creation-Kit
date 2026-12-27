@@ -6,7 +6,7 @@ use ck_io::{validate_for_publication, ReadWindow};
 
 use crate::{
     input::{self, Framed},
-    Error, Event, Failure, Position, Session, Source, Summary,
+    Error, Event, Failure, Position, Session, Source, Summary, MAX_WORKERS,
 };
 
 pub(super) struct Job {
@@ -32,8 +32,12 @@ impl Job {
 
 #[derive(Default)]
 pub(super) struct Gate {
-    pub jobs: [Option<Job>; 4],
-    done: [bool; 4],
+    pub jobs: [Option<Job>; MAX_WORKERS],
+    pub(super) batches: [Option<crate::batch::Batch>; MAX_WORKERS],
+    pub(super) batch_done: [bool; MAX_WORKERS],
+    pub(super) next_claim: usize,
+    pub(super) available_batches: usize,
+    done: [bool; MAX_WORKERS],
     failed: bool,
     pub panicked: bool,
 }
@@ -82,7 +86,7 @@ pub(super) struct Queue<'a> {
     files: &'a [Source<'a>],
     consumer: &'a mut dyn FnMut(Event<'_>) -> bool,
     scanner: ReadWindow,
-    idle: [Option<DecoderSlot>; 4],
+    idle: [Option<DecoderSlot>; MAX_WORKERS],
     head: usize,
     count: usize,
     expected: Position,
@@ -99,7 +103,7 @@ impl<'a> Queue<'a> {
         let window =
             || ReadWindow::new_tracked(cfg.window_bytes as u64, &session.tracker, cfg.window_bytes);
         let scanner = window()?;
-        let mut idle = [const { None }; 4];
+        let mut idle = [const { None }; MAX_WORKERS];
         for slot in &mut idle[..cfg.workers] {
             let decoder = RecordDecoder::with_budget_tracker(cfg.decode, session.tracker.clone())?;
             *slot = Some(DecoderSlot::new(decoder, window()?));

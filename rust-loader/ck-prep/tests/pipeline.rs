@@ -171,7 +171,7 @@ fn golden(source: Source<'_>, cfg: Config) {
 fn native_l_all_descriptors_and_bytes_including_split_input() {
     timed(|| {
         let input = Probe::new(PLUGIN.to_vec(), |_, _| Ok(1));
-        for w in [1, 2, 4] {
+        for w in [1, 2, 4, 6] {
             for width in [1, 2, 23, 24, 25, 38, 191] {
                 let mut cfg = config(w, width);
                 golden(&input, cfg);
@@ -193,7 +193,7 @@ fn native_l_file_source() {
         SourceGeneration::new(5),
     )
     .unwrap();
-    for w in [1, 2, 4] {
+    for w in [1, 2, 4, 6] {
         golden(&file, config(w, 23));
     }
 }
@@ -208,7 +208,7 @@ fn large_xxxx_body_and_tes4_cross_many_windows() {
         bytes[4..8].copy_from_slice(&40u32.to_le_bytes());
         bytes.extend_from_slice(&plugin(2, &body)[42..]);
         let input = Probe::new(bytes, |_, len| Ok(len.min(5)));
-        for w in [1, 2, 4] {
+        for w in [1, 2, 4, 6] {
             for width in [1, 2, 23, 24, 25] {
                 let session = Session::new(config(w, width));
                 let stats = session
@@ -241,7 +241,7 @@ fn ordered_files_many_wraps_and_slow_consumer() {
     timed(|| {
         let a = memory(plugin(257, &PLUGIN[90..105]));
         let b = memory(PLUGIN.to_vec());
-        for w in [1, 2, 4] {
+        for w in [1, 2, 4, 6] {
             let session = Session::new(config(w, 25));
             let mut seen = [0; 2];
             let s = session
@@ -274,7 +274,7 @@ fn tight_budget_drains_then_retries_once_or_returns_exact_shortfall() {
         let mut body = b"DATA\xfa\x0f".to_vec();
         body.resize(4096, 0);
         let input = memory(plugin(20, &body));
-        for workers in [1, 2, 4] {
+        for workers in [1, 2, 4, 6] {
             let mut cfg = config(workers, 1);
             let base = Session::new(cfg).run(&[], |_| false).unwrap().peak_reserved;
             cfg.budget_bytes = base + 4096;
@@ -315,7 +315,7 @@ fn earlier_decode_failure_wins_over_faster_bad_record_and_later_framing() {
     timed(|| {
         let mut bad = plugin(2, b"oops");
         bad.push(0);
-        for w in [1, 2, 4] {
+        for w in [1, 2, 4, 6] {
             let later = AtomicBool::new(false);
             let input = Probe::new(bad.clone(), |offset, len| {
                 if offset == 94 {
@@ -368,7 +368,7 @@ fn bad_zlib_and_consumer_refusal_preserve_first_event() {
         let mut bytes = PLUGIN.to_vec();
         bytes[133] = 0;
         let source = memory(bytes);
-        for w in [1, 2, 4] {
+        for w in [1, 2, 4, 6] {
             for stop in [true, false] {
                 let session = Session::new(config(w, 1));
                 let mut seen = vec![];
@@ -397,7 +397,7 @@ fn bad_zlib_and_consumer_refusal_preserve_first_event() {
 #[test]
 fn worker_read_failure_worker_panic_and_consumer_panic_join() {
     timed(|| {
-        for w in [1, 2, 4] {
+        for w in [1, 2, 4, 6] {
             for mode in 0..3 {
                 let input = Probe::new(plugin(10, &PLUGIN[90..105]), |offset, len| {
                     if offset == 105 {
@@ -439,7 +439,7 @@ fn worker_read_failure_worker_panic_and_consumer_panic_join() {
 #[test]
 fn cancel_before_start_from_callback_and_from_last_read() {
     timed(|| {
-        for w in [1, 2, 4] {
+        for w in [1, 2, 4, 6] {
             for mode in 0..3 {
                 let session = Session::new(config(w, 1));
                 if mode == 0 {
@@ -479,7 +479,7 @@ fn cancel_before_start_from_callback_and_from_last_read() {
 #[test]
 fn full_ring_cancellation_and_slow_head_or_tail_have_bounded_admission() {
     timed(|| {
-        for workers in [2, 4] {
+        for workers in [2, 4, 6] {
             for (slow, cancel) in [(1, true), (1, false), (9, false)] {
                 let session = Arc::new(Session::new(config(workers, 1)));
                 let started = Arc::new(AtomicUsize::new(0));
@@ -541,7 +541,7 @@ fn full_ring_cancellation_and_slow_head_or_tail_have_bounded_admission() {
 
 #[test]
 fn publication_rechecks_earlier_files_and_rejects_invalid_widths() {
-    for w in [0, 3, 5] {
+    for w in [0, 3, 5, 7] {
         let run = Session::new(config(w, 5));
         assert_eq!(
             run.run(&[], |_| true).unwrap_err().failure,
@@ -568,7 +568,7 @@ fn publication_rechecks_earlier_files_and_rejects_invalid_widths() {
 }
 #[test]
 fn buffered_header_and_prefix_verification_uses_bound_scanner_bytes() {
-    for w in [1, 2, 4] {
+    for w in [1, 2, 4, 6] {
         let calls = AtomicUsize::new(0);
         let source = Probe::new(PLUGIN.to_vec(), |offset, n| {
             assert!(matches!(offset, 0 | 24 | 90 | 129));
@@ -582,7 +582,7 @@ fn buffered_header_and_prefix_verification_uses_bound_scanner_bytes() {
 
 #[test]
 fn too_large_declared_result_is_not_corrupt_data() {
-    for w in [1, 2, 4] {
+    for w in [1, 2, 4, 6] {
         let mut cfg = config(w, 23);
         cfg.format.max_single_record_bytes = 50;
         let session = Session::new(cfg);
@@ -640,11 +640,11 @@ fn repeated_compressed_streams_charge_both_live_outputs() {
             bytes.extend_from_slice(&PLUGIN[105..167]);
         }
         let source = memory(bytes);
-        for w in [1, 2, 4] {
+        for (w, slots) in [(1, 4), (2, 4), (4, 4), (6, 4), (6, 6)] {
             let mut cfg = config(w, 1);
             cfg.decode.retain_streamed_compressed_original = true;
             let base = Session::new(cfg).run(&[], |_| false).unwrap().peak_reserved;
-            cfg.budget_bytes = base + 4 * (78 + 38);
+            cfg.budget_bytes = base + slots as u64 * (78 + 38);
             let session = Session::new(cfg);
             let mut count = 0;
             let summary = session
@@ -660,8 +660,11 @@ fn repeated_compressed_streams_charge_both_live_outputs() {
                 })
                 .unwrap();
             assert_eq!(count, 65);
-            assert_eq!(summary.peak_inflight, w);
-            assert!(summary.peak_reserved >= base + w as u64 * (78 + 38));
+            assert_eq!(summary.peak_inflight, w.min(slots));
+            if w > slots {
+                assert!(summary.pressure_drains > 0);
+            }
+            assert!(summary.peak_reserved >= base + w.min(slots) as u64 * (78 + 38));
             assert!(summary.peak_reserved <= cfg.budget_bytes);
             assert_eq!(session.reserved_bytes(), 0);
         }
@@ -700,7 +703,7 @@ fn cancellation_during_pressure_drain_never_admits_the_waiting_record() {
 #[test]
 fn session_cancel_observer_is_read_only_and_reflects_cancel_across_workers() {
     timed(|| {
-        for w in [1, 2, 4] {
+        for w in [1, 2, 4, 6] {
             let session = Session::new(config(w, 16));
             let observer = session.cancel_observer();
             assert!(!session.is_cancelled());

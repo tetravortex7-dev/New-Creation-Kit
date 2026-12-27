@@ -1,12 +1,23 @@
 use std::path::PathBuf;
 use std::process::Command;
 
+fn command() -> Command {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_ck-cli"));
+    if let Some(b) = std::env::var_os("CK_CLI_BATCH") {
+        c.arg("--batch").arg(b);
+    }
+    if let Some(w) = std::env::var_os("CK_CLI_WORKERS") {
+        c.arg("--workers").arg(w);
+    }
+    c
+}
+
 #[test]
 #[ignore = "requires the documented local plugin versions and hash-checked SimSettlements copy"]
 fn full_selection_reports_both_blocked_lists_without_publication() {
     let data = PathBuf::from(std::env::var_os("CK_CLI_DATA").unwrap());
     let copy = PathBuf::from(std::env::var_os("CK_CLI_SIM_COPY").unwrap());
-    let output = Command::new(env!("CARGO_BIN_EXE_ck-cli"))
+    let output = command()
         .args(["--full", "--english-tables"])
         .arg(&data)
         .arg(data.join("Fallout4.esm"))
@@ -39,7 +50,7 @@ fn compatible_profile_matches_all_native_slots_base_then_four() {
     let data = PathBuf::from(std::env::var_os("CK_CLI_DATA").unwrap());
     let copy = PathBuf::from(std::env::var_os("CK_CLI_SIM_COPY").unwrap());
     for four in [false, true] {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_ck-cli"));
+        let mut cmd = command();
         cmd.args(["--full", "--english-tables"])
             .arg(&data)
             .args(["--ck-1.11.246", "--list-bindings"])
@@ -179,7 +190,7 @@ fn builtin_slots_save_byte_identically_and_unknown_id_writes_nothing() {
     for valid in [false, true] {
         let bytes = fixture(if valid { 0x310 } else { 0xfffeef });
         std::fs::write(&original, &bytes).unwrap();
-        let child = Command::new(env!("CARGO_BIN_EXE_ck-cli"))
+        let child = command()
             .args(["--full", "--ck-1.11.246", "--save-copy"])
             .env("TMP", &sandbox)
             .env("TEMP", &sandbox)
@@ -273,7 +284,7 @@ fn native_save_only_accepts_localized_effective_masters_and_active_esp() {
         bytes[8] = if master { 0x81 } else { 0x80 };
         std::fs::write(&dependency, &bytes).unwrap();
         let file = if invalid_active { &unknown } else { &active };
-        let child = Command::new(env!("CARGO_BIN_EXE_ck-cli"))
+        let child = command()
             .args(["--full", "--ck-1.11.246", "--save-copy"])
             .env("TMP", &root)
             .env("TEMP", &root)

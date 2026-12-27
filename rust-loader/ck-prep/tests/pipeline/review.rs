@@ -20,7 +20,7 @@ impl Drop for CancelOnDrop {
 #[test]
 fn caller_payload_can_reenter_cancel() {
     timed(|| {
-        for workers in [1, 2, 4] {
+        for workers in [1, 2, 4, 6] {
             for panic_again in [false, true] {
                 let session = Arc::new(Session::new(config(workers, 1)));
                 let dropped = Arc::new(AtomicBool::new(false));
@@ -44,7 +44,7 @@ fn caller_payload_can_reenter_cancel() {
 #[test]
 fn worker_payload_can_reenter_cancel_and_panic() {
     timed(|| {
-        for workers in [2, 4] {
+        for workers in [2, 4, 6] {
             for panic_again in [false, true] {
                 let session = Arc::new(Session::new(config(workers, 1)));
                 let dropped = Arc::new(AtomicBool::new(false));
@@ -107,7 +107,7 @@ fn transient_peak_includes_output_when_retention_is_refused() {
 
 #[test]
 fn compressed_stream_limit_is_a_budget_failure() {
-    for workers in [1, 2, 4] {
+    for workers in [1, 2, 4, 6] {
         for width in [1, 191] {
             let mut cfg = config(workers, width);
             cfg.decode.max_compressed_stream_bytes = 33;
@@ -203,7 +203,7 @@ fn large_stream_retention_charges_exact_capacity_across_many_chunks() {
         record.extend_from_slice(&stream);
         let mut data = PLUGIN[..42].to_vec();
         data.extend_from_slice(&record);
-        for workers in [1, 2, 4] {
+        for workers in [1, 2, 4, 6] {
             for retain in [false, true] {
                 let mut cfg = config(workers, 1);
                 cfg.decode.retain_streamed_compressed_original = retain;

@@ -170,6 +170,8 @@ pub struct StageLimits {
     pub forms: usize,
     pub compact_opaque_records: bool,
     pub ck_1_11_246: bool,
+    pub prep_workers: usize,
+    pub prep_batch_size: usize,
 }
 
 impl Default for StageLimits {
@@ -181,6 +183,8 @@ impl Default for StageLimits {
             forms: ck_store::DEFAULT_MAX_FORMS,
             compact_opaque_records: false,
             ck_1_11_246: false,
+            prep_workers: 1,
+            prep_batch_size: 1,
         }
     }
 }
