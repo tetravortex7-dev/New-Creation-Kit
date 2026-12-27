@@ -21,6 +21,42 @@ use ck_usage::Source;
 use ck_validate::validate;
 use std::fmt::Debug;
 use std::mem::size_of;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static NEXT_KEY_GENERATION: AtomicU64 = AtomicU64::new(1);
+
+fn allocate_key_generation(counter: &AtomicU64) -> Result<SessionGeneration, Error> {
+    counter
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
+            next.checked_add(1)
+        })
+        .map(SessionGeneration::new)
+        .map_err(|_| Error::new(Phase::Keys, "key generation space exhausted"))
+}
+
+fn check_usage_source(registry: &FormRegistry, usage: &Usage) -> Result<(), Error> {
+    let probe = registry
+        .forms_in_canonical_key_order()
+        .first()
+        .copied()
+        .unwrap_or_else(|| {
+            FormHandle::from_raw_parts(
+                registry.store_id(),
+                registry.session_generation(),
+                u32::MAX,
+                ck_store::SlotGeneration::new(1),
+            )
+        });
+    let identity = ck_usage::Identity::from_form(probe)
+        .ok_or_else(|| Error::new(Phase::Usage, "registry identity is invalid"))?;
+    if matches!(usage.state(identity), Err(ck_usage::Error::WrongSource)) {
+        return Err(Error::new(
+            Phase::Usage,
+            "usage source does not match registry",
+        ));
+    }
+    Ok(())
+}
 
 fn at<E: Debug>(phase: Phase) -> impl FnOnce(E) -> Error {
     move |e| Error::new(phase, format!("{e:?}"))
@@ -70,7 +106,7 @@ pub(crate) fn build(
     gate(Phase::Keys)?;
     let keys = KeySession::build(
         &plan,
-        SessionGeneration::new(generation),
+        allocate_key_generation(&NEXT_KEY_GENERATION)?,
         KeyProfile::fallout4_candidate_conservative(),
     )
     .map_err(at(Phase::Keys))?;
@@ -168,9 +204,10 @@ pub(crate) fn build(
     let evidence = if let Some(collect) = usage {
         let mut u = Usage::new(Source::Registry {
             store: registry.store_id().raw(),
-            session: generation,
+            session: registry.session_generation().raw(),
         });
         collect(&registry, &mut u).map_err(|e| Error::new(Phase::Usage, e))?;
+        check_usage_source(&registry, &u)?;
         Some(u)
     } else {
         None
@@ -272,4 +309,27 @@ pub(crate) fn build(
         tables: table_coverage,
         charge,
     })
+}
+
+#[cfg(test)]
+mod generation_tests {
+    use super::*;
+
+    #[test]
+    fn allocation_stops_without_wrapping_or_reusing_last_token() {
+        let counter = AtomicU64::new(u64::MAX - 1);
+        assert_eq!(
+            allocate_key_generation(&counter).unwrap().raw(),
+            u64::MAX - 1
+        );
+        assert_eq!(
+            allocate_key_generation(&counter).unwrap_err().phase,
+            Phase::Keys
+        );
+        assert_eq!(
+            allocate_key_generation(&counter).unwrap_err().phase,
+            Phase::Keys
+        );
+        assert_eq!(counter.load(Ordering::Relaxed), u64::MAX);
+    }
 }
