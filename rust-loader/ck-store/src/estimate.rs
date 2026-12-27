@@ -30,6 +30,10 @@ impl RetainedOwnedBudget {
         }
     }
 
+    pub(crate) const fn used(&self) -> (u64, u64) {
+        (self.used_copied_bytes, self.used_structural_bytes)
+    }
+
     pub(crate) const fn remaining_copied(&self) -> u64 {
         self.max_copied_bytes.saturating_sub(self.used_copied_bytes)
     }

@@ -136,6 +136,13 @@ impl<'a> RecordFactsInput<'a> {
         }
     }
 
+    pub(crate) fn is_opaque(&self) -> bool {
+        match self {
+            Self::View(v) => matches!(v.body, RecordBodyView::OpaqueRecord { .. }),
+            Self::Owned(o) => matches!(o.body, RecordBodyOwned::OpaqueRecord { .. }),
+        }
+    }
+
     pub(crate) fn parse_state(&self) -> VersionParseState {
         match self {
             Self::View(v) => match &v.body {

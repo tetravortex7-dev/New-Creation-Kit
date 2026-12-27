@@ -72,9 +72,10 @@ pub(crate) fn build(
     plugins: &[Plugin<'_>],
     tables: Option<Tables<'_>>,
     usage: Option<UsageCollector<'_>>,
-    gate: &mut impl FnMut(Phase) -> Result<(), Error>,
+    stage: StageLimits,
+    gate: &mut impl FnMut(Progress<'_>) -> Result<(), Error>,
 ) -> Result<Snapshot, Error> {
-    gate(Phase::Sources)?;
+    gate(Progress::Begin(Phase::Sources))?;
     if plugins.is_empty() || plugins.len() > RegistryLimits::default().max_plugins {
         return Err(Error::new(
             Phase::Sources,
@@ -86,7 +87,7 @@ pub(crate) fn build(
         .map(|p| inspect_plugin_source(p.source, p.name, p.revision, Limits::load_lab_default()))
         .collect::<Result<Vec<_>, _>>()
         .map_err(at(Phase::Sources))?;
-    gate(Phase::Masters)?;
+    gate(Progress::Begin(Phase::Masters))?;
     let catalog = PluginCatalog::build(
         snaps.iter().map(|s| s.to_catalog_candidate()).collect(),
         NamePolicyVersion::AsciiCaseInsensitiveV1,
@@ -103,7 +104,7 @@ pub(crate) fn build(
     );
     let policy = MasterPolicy::default();
     let plan = resolve_standalone(&catalog, &selection, &policy).map_err(at(Phase::Masters))?;
-    gate(Phase::Keys)?;
+    gate(Progress::Begin(Phase::Keys))?;
     let keys = KeySession::build(
         &plan,
         allocate_key_generation(&NEXT_KEY_GENERATION)?,
@@ -118,20 +119,23 @@ pub(crate) fn build(
         .map(|p| trusted.bind_source(&keys, &p.key, plugins[p.catalog_id.0].source))
         .collect::<Result<Vec<_>, _>>()
         .map_err(at(Phase::Keys))?;
-    gate(Phase::PrepareStore)?;
+    gate(Progress::Begin(Phase::PrepareStore))?;
     let schemas = SchemaRegistryBuilder::from_fallout4_proven()
         .with_schema(flst_projection_schema())
         .map_err(at(Phase::PrepareStore))?
         .build();
     let mut limits = RegistryLimits::default();
-    limits.max_total_memory_bytes = limits.max_total_memory_bytes.min(free);
+    limits.max_total_memory_bytes = stage.registry_bytes.min(free);
+    limits.max_forms = stage.forms;
+    limits.compact_opaque_records = stage.compact_opaque_records;
     limits.field_retention = FieldRetentionPolicy::RetainOwnedFields {
         opaque_retention: OpaqueRetention::SpanOnly,
-        materialize_budget: MaterializeBudget::new(
-            limits.max_total_memory_bytes.min(16 * 1024 * 1024),
+        materialize_budget: MaterializeBudget::with_limits(
+            limits.max_total_memory_bytes.min(stage.copied_bytes),
+            stage.structural_bytes,
         ),
     };
-    let registry = build_registry_from_prep(
+    let prepared = build_registry_from_prep(
         &plan,
         &keys,
         &trusted,
@@ -141,9 +145,10 @@ pub(crate) fn build(
         Default::default(),
         limits,
     )
-    .map_err(at(Phase::PrepareStore))?
-    .registry;
-    gate(Phase::Resources)?;
+    .map_err(at(Phase::PrepareStore))?;
+    gate(Progress::Prepared(&prepared))?;
+    let registry = prepared.registry;
+    gate(Progress::Begin(Phase::Resources))?;
     if let Some(t) = &tables {
         if t.catalog
             .attached_plugin_revisions()
@@ -157,7 +162,7 @@ pub(crate) fn build(
             ));
         }
     }
-    gate(Phase::Strings)?;
+    gate(Progress::Begin(Phase::Strings))?;
     let mut verified = Vec::new();
     let mut entries = 0usize;
     let table_coverage = if let Some(t) = &tables {
@@ -187,20 +192,22 @@ pub(crate) fn build(
     } else {
         TableCoverage::NotRequested
     };
-    gate(Phase::Links)?;
+    gate(Progress::Strings(table_coverage))?;
+    gate(Progress::Begin(Phase::Links))?;
     let graph = LinkGraph::build(
         &registry,
         &WinnerPolicy::ExplicitStandalone(StandaloneWinnerPolicy::strict_last_eligible()),
         &ExpectedTypes::default(),
     )
     .map_err(at(Phase::Links))?;
+    gate(Progress::Linked(graph.links().len()))?;
     if graph.catalog_is_partial() {
         return Err(Error::new(
             Phase::Links,
             "partial registry cannot certify targets",
         ));
     }
-    gate(Phase::Usage)?;
+    gate(Progress::Begin(Phase::Usage))?;
     let evidence = if let Some(collect) = usage {
         let mut u = Usage::new(Source::Registry {
             store: registry.store_id().raw(),
@@ -212,11 +219,12 @@ pub(crate) fn build(
     } else {
         None
     };
-    gate(Phase::Init)?;
+    gate(Progress::Begin(Phase::Init))?;
     let mut execution = InitPlan::new(&graph).start();
     let rows = execution.run().map_err(at(Phase::Init))?;
-    gate(Phase::Validate)?;
+    gate(Progress::Begin(Phase::Validate))?;
     let report = validate(&graph, rows, evidence.as_ref()).map_err(at(Phase::Validate))?;
+    gate(Progress::Validated(&registry, &report.forms))?;
     if !report.init_is_complete || report.catalog_is_partial || !report.repair.groups().is_empty() {
         return Err(Error::new(
             Phase::Validate,
@@ -228,9 +236,32 @@ pub(crate) fn build(
         .iter()
         .find(|f| f.scope == Scope::Blocked || !f.diagnostics.is_empty())
     {
+        let owner = bad
+            .winner
+            .active_version()
+            .and_then(|h| registry.version(h).ok())
+            .and_then(|v| {
+                let file = registry.plugin(v.plugin_idx)?;
+                Some(format!(
+                    "file={} record={} offset={} id={:08X}",
+                    file.key.canonical_name(),
+                    v.record_seq,
+                    v.header_span.offset,
+                    v.raw_form_id()
+                ))
+            })
+            .unwrap_or_else(|| format!("{:?}", bad.form));
         return Err(Error::new(
             Phase::Validate,
-            format!("blocked {:?}: {:?}", bad.form, bad.diagnostics),
+            format!(
+                "blocked {owner} diagnostics={} first={}",
+                bad.diagnostics.len(),
+                match bad.diagnostics.first() {
+                    Some(ck_validate::Diagnostic::Unbound { path, raw, status }) =>
+                        format!("Unbound {path} raw={raw:08X} {status:?}"),
+                    other => format!("{other:?}"),
+                }
+            ),
         ));
     }
     if let Some(f) = report.forms.iter().find(|f| {
@@ -286,7 +317,7 @@ pub(crate) fn build(
         })
         .collect::<Vec<_>>()
         .into_boxed_slice();
-    gate(Phase::Publish)?;
+    gate(Progress::Begin(Phase::Publish))?;
     for (p, original) in plugins.iter().zip(&snaps) {
         if p.source.identity() != original.source_identity() {
             return Err(Error::new(

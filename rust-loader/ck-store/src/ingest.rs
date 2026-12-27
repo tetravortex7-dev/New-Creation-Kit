@@ -30,6 +30,11 @@ impl FormRegistryBuilder {
         let plugin = &self.plugins[plugin_idx.as_usize()];
         let source_len = plugin.source_identity.byte_len();
 
+        let retention = if self.limits.compact_opaque_records && input.is_opaque() {
+            crate::FieldRetentionPolicy::CompactProvenSummary
+        } else {
+            self.limits.field_retention
+        };
         let header = input.header();
         let record_seq = input.record_seq();
         let attach = |err: RegistryError| err.with_record(record_seq, header.record_type);
@@ -172,9 +177,7 @@ impl FormRegistryBuilder {
             }
             let hedr = input.hedr();
             let remap_safety = input.remap_safety();
-            let est_retained = input
-                .estimate_retained_bytes(self.limits.field_retention)
-                .map_err(attach)?;
+            let est_retained = input.estimate_retained_bytes(retention).map_err(attach)?;
             if let Some(budget) = &self.retained_budget {
                 budget.check_can_charge(
                     est_retained.0,
@@ -196,7 +199,7 @@ impl FormRegistryBuilder {
             let (_, retained_fields) = input
                 .into_edids_and_retained(
                     0,
-                    self.limits.field_retention,
+                    retention,
                     &mut self.retained_budget,
                     &mut self.memory,
                     est_retained,
@@ -406,9 +409,7 @@ impl FormRegistryBuilder {
                     })
                     .map_err(attach)?;
 
-                let est_retained = input
-                    .estimate_retained_bytes(self.limits.field_retention)
-                    .map_err(attach)?;
+                let est_retained = input.estimate_retained_bytes(retention).map_err(attach)?;
                 if let Some(budget) = &self.retained_budget {
                     budget.check_can_charge(
                         est_retained.0,
@@ -478,7 +479,7 @@ impl FormRegistryBuilder {
                 let (editor_ids, retained_fields) = input
                     .into_edids_and_retained(
                         edid_count,
-                        self.limits.field_retention,
+                        retention,
                         &mut self.retained_budget,
                         &mut self.memory,
                         est_retained,
@@ -638,9 +639,7 @@ impl FormRegistryBuilder {
                     })
                     .map_err(attach)?;
 
-                let est_retained = input
-                    .estimate_retained_bytes(self.limits.field_retention)
-                    .map_err(attach)?;
+                let est_retained = input.estimate_retained_bytes(retention).map_err(attach)?;
                 if let Some(budget) = &self.retained_budget {
                     budget.check_can_charge(
                         est_retained.0,
@@ -702,7 +701,7 @@ impl FormRegistryBuilder {
                 let (editor_ids, retained_fields) = input
                     .into_edids_and_retained(
                         edid_count,
-                        self.limits.field_retention,
+                        retention,
                         &mut self.retained_budget,
                         &mut self.memory,
                         est_retained,

@@ -1,0 +1,143 @@
+mod support;
+use ck_format::FourCc;
+use ck_session::{Phase, Progress, Session, StageLimits};
+use ck_validate::{Diagnostic, Scope};
+use support::{plugin, record, source, sub};
+
+fn sample(target: u32) -> ck_io::MemorySource {
+    source(vec![
+        (FourCc(*b"KYWD"), vec![record(*b"KYWD", 0x801, 0, &[])]),
+        (
+            FourCc(*b"FLST"),
+            vec![record(
+                *b"FLST",
+                0x876,
+                0,
+                &sub(*b"LNAM", &target.to_le_bytes()),
+            )],
+        ),
+    ])
+}
+
+fn compact() -> StageLimits {
+    StageLimits {
+        compact_opaque_records: true,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn only_opaque_bodies_use_the_compact_summary() {
+    let data = sample(0x801);
+    let mut session = Session::new(1, 1 << 20).with_stage_limits(compact());
+    let mut stats = Vec::new();
+    let view = session
+        .load_observed(&[plugin(&data)], None, None, |event| {
+            match event {
+                Progress::Prepared(p) => {
+                    assert_eq!(p.prep_fields.stats.opaque_records, 1);
+                    assert!(p.structural_bytes > 0);
+                    for &h in p.registry.versions_in_load_order() {
+                        let v = p.registry.version(h).unwrap();
+                        assert_eq!(
+                            v.retained_fields().is_some(),
+                            v.record_type() == FourCc(*b"FLST")
+                        );
+                    }
+                    stats.push(Phase::PrepareStore);
+                }
+                Progress::Linked(n) => {
+                    assert_eq!(n, 1);
+                    stats.push(Phase::Links);
+                }
+                Progress::Validated(_, rows) => {
+                    assert_eq!(rows.len(), 2);
+                    stats.push(Phase::Validate);
+                }
+                _ => {}
+            }
+            true
+        })
+        .unwrap();
+    assert_eq!(stats, [Phase::PrepareStore, Phase::Links, Phase::Validate]);
+    let i = view
+        .forms()
+        .iter()
+        .position(|f| f.scope == Scope::PartialFormList)
+        .unwrap();
+    assert_eq!(view.slots_at(i).unwrap()[0].raw, 0x801);
+    let baseline = Session::new(1, 1 << 20).load(&[plugin(&data)]).unwrap();
+    for &v in baseline.registry().versions_in_load_order() {
+        assert!(baseline
+            .registry()
+            .version(v)
+            .unwrap()
+            .retained_fields()
+            .is_some());
+    }
+}
+
+#[test]
+fn checked_limits_and_cancellation_still_prevent_publication() {
+    let data = sample(0x801);
+    for limits in [
+        StageLimits {
+            registry_bytes: 1,
+            ..compact()
+        },
+        StageLimits {
+            structural_bytes: 1,
+            ..compact()
+        },
+        StageLimits {
+            forms: 1,
+            ..compact()
+        },
+    ] {
+        let mut session = Session::new(1, 1 << 20).with_stage_limits(limits);
+        assert_eq!(
+            session.load(&[plugin(&data)]).err().unwrap().phase,
+            Phase::PrepareStore
+        );
+        assert!(session.reader().current().is_none());
+    }
+    let mut session = Session::new(1, 1 << 20).with_stage_limits(compact());
+    let err = session
+        .load_observed(&[plugin(&data)], None, None, |e| {
+            !matches!(e, Progress::Prepared(_))
+        })
+        .err()
+        .unwrap();
+    assert_eq!(err.phase, Phase::PrepareStore);
+    assert!(session.reader().current().is_none());
+}
+
+#[test]
+fn out_of_range_master_is_never_remapped_to_self() {
+    let data = sample(0x01000801);
+    let mut session = Session::new(1, 1 << 20).with_stage_limits(compact());
+    let mut blocked = 0;
+    let err = session
+        .load_observed(&[plugin(&data)], None, None, |event| {
+            if let Progress::Validated(_, rows) = event {
+                for f in rows.iter().filter(|r| r.scope == Scope::Blocked) {
+                    assert!(matches!(
+                        f.diagnostics.as_slice(),
+                        [Diagnostic::Unbound {
+                            raw: 0x01000801,
+                            ..
+                        }]
+                    ));
+                    blocked += 1;
+                }
+            }
+            true
+        })
+        .err()
+        .unwrap();
+    assert_eq!(blocked, 1);
+    assert_eq!(err.phase, Phase::Validate);
+    assert!(err.detail.contains("id=00000876"));
+    assert!(err.detail.contains("raw=01000801"));
+    assert!(session.reader().current().is_none());
+}

@@ -38,6 +38,7 @@ pub struct RegistryLimits {
     pub max_versions_per_form: usize,
     pub max_edid_bytes_total: u64,
     pub max_total_memory_bytes: u64,
+    pub compact_opaque_records: bool,
     pub field_retention: FieldRetentionPolicy,
 }
 
@@ -53,6 +54,7 @@ impl RegistryLimits {
             max_versions_per_form: DEFAULT_MAX_VERSIONS_PER_FORM,
             max_edid_bytes_total: DEFAULT_MAX_EDID_BYTES_TOTAL,
             max_total_memory_bytes: DEFAULT_MAX_TOTAL_MEMORY_BYTES,
+            compact_opaque_records: false,
             field_retention: FieldRetentionPolicy::CompactProvenSummary,
         }
     }

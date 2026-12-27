@@ -15,6 +15,8 @@ use crate::registry::FormRegistry;
 #[derive(Debug)]
 pub struct PrepRegistrySummary {
     pub prep_fields: PrepFieldSummary,
+    pub copied_bytes: u64,
+    pub structural_bytes: u64,
     pub registry: FormRegistry,
 }
 
@@ -149,9 +151,15 @@ pub fn build_registry_from_prep_session<'a>(
             .map_err(|err| PrepRegistryError::Registry(RegistryError::from(err)))?;
     }
 
+    let (copied_bytes, structural_bytes) = builder
+        .retained_budget
+        .map(|b| b.used())
+        .unwrap_or_default();
     let registry = builder.build()?;
     Ok(PrepRegistrySummary {
         prep_fields,
+        copied_bytes,
+        structural_bytes,
         registry,
     })
 }

@@ -124,7 +124,37 @@ impl Reader {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct StageLimits {
+    pub registry_bytes: u64,
+    pub copied_bytes: u64,
+    pub structural_bytes: u64,
+    pub forms: usize,
+    pub compact_opaque_records: bool,
+}
+
+impl Default for StageLimits {
+    fn default() -> Self {
+        Self {
+            registry_bytes: ck_store::DEFAULT_MAX_TOTAL_MEMORY_BYTES,
+            copied_bytes: 16 << 20,
+            structural_bytes: ck_fields::DEFAULT_MAX_STRUCTURAL_BYTES,
+            forms: ck_store::DEFAULT_MAX_FORMS,
+            compact_opaque_records: false,
+        }
+    }
+}
+
+pub enum Progress<'a> {
+    Begin(Phase),
+    Prepared(&'a ck_store::PrepRegistrySummary),
+    Linked(usize),
+    Strings(TableCoverage),
+    Validated(&'a FormRegistry, &'a [ck_validate::FormReport]),
+}
+
 pub struct Session {
+    limits: StageLimits,
     reader: Reader,
     live: Vec<(Weak<Snapshot>, u64)>,
     next: Option<u64>,
@@ -138,12 +168,18 @@ impl Session {
     pub fn new(max_generations: usize, retained_byte_budget: u64) -> Self {
         Self {
             reader: Reader::default(),
+            limits: StageLimits::default(),
             live: vec![],
             next: Some(1),
             max_generations,
             budget: retained_byte_budget,
         }
     }
+    pub fn with_stage_limits(mut self, limits: StageLimits) -> Self {
+        self.limits = limits;
+        self
+    }
+
     pub fn reader(&self) -> Reader {
         self.reader.clone()
     }
@@ -159,14 +195,34 @@ impl Session {
         usage: Option<UsageCollector<'_>>,
         mut proceed: impl FnMut(Phase) -> bool,
     ) -> Result<View, Error> {
-        let mut gate = |phase| {
-            if proceed(phase) {
+        self.load_observed(plugins, tables, usage, |event| match event {
+            Progress::Begin(phase) => proceed(phase),
+            _ => true,
+        })
+    }
+
+    pub fn load_observed(
+        &mut self,
+        plugins: &[Plugin<'_>],
+        tables: Option<Tables<'_>>,
+        usage: Option<UsageCollector<'_>>,
+        mut proceed: impl FnMut(Progress<'_>) -> bool,
+    ) -> Result<View, Error> {
+        let mut gate = |event: Progress<'_>| {
+            let phase = match &event {
+                Progress::Begin(p) => *p,
+                Progress::Prepared(_) => Phase::PrepareStore,
+                Progress::Linked(_) => Phase::Links,
+                Progress::Strings(_) => Phase::Strings,
+                Progress::Validated(..) => Phase::Validate,
+            };
+            if proceed(event) {
                 Ok(())
             } else {
-                Err(Error::new(phase, "cancelled before phase"))
+                Err(Error::new(phase, "cancelled at phase boundary"))
             }
         };
-        gate(Phase::Admission)?;
+        gate(Progress::Begin(Phase::Admission))?;
         self.live.retain(|(w, _)| w.strong_count() != 0);
         let free = self
             .live
@@ -183,7 +239,15 @@ impl Session {
         let generation = self
             .next
             .ok_or_else(|| Error::new(Phase::Admission, "generation space exhausted"))?;
-        let snapshot = pipeline::build(generation, free, plugins, tables, usage, &mut gate)?;
+        let snapshot = pipeline::build(
+            generation,
+            free,
+            plugins,
+            tables,
+            usage,
+            self.limits,
+            &mut gate,
+        )?;
         let snapshot = Arc::new(snapshot);
         self.live.push((Arc::downgrade(&snapshot), snapshot.charge));
         self.next = generation.checked_add(1);
