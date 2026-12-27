@@ -9,18 +9,72 @@ use ck_prep::{Config as PrepConfig, Session as PrepSession};
 
 use crate::builder::FormRegistryBuilder;
 use crate::error::{PrepRegistryError, RegistryError, RegistryErrorKind};
+use crate::handle::{PluginIdx, StoreInstanceId};
 use crate::limits::RegistryLimits;
 use crate::registry::FormRegistry;
 
-pub(crate) struct VerifiedStreamRecord<'a> {
+#[derive(Clone, Copy)]
+struct ActiveStreamPlugin<'a> {
     context: BoundPluginContext<'a>,
+    file: usize,
+    store_id: StoreInstanceId,
+    plugin_idx: PluginIdx,
+}
+
+impl<'a> ActiveStreamPlugin<'a> {
+    fn begin(
+        builder: &mut FormRegistryBuilder,
+        file: usize,
+        context: BoundPluginContext<'a>,
+    ) -> Result<Self, RegistryError> {
+        let plugin_idx = builder.begin_plugin(context)?;
+        Ok(Self {
+            context,
+            file,
+            store_id: builder.store_id(),
+            plugin_idx,
+        })
+    }
+}
+
+pub(crate) struct VerifiedStreamRecord<'a> {
+    active: ActiveStreamPlugin<'a>,
     facts: &'a RecordFactsView<'a>,
     file_event_index: u64,
 }
 
 impl<'a> VerifiedStreamRecord<'a> {
-    pub(crate) fn into_parts(self) -> (BoundPluginContext<'a>, &'a RecordFactsView<'a>, u64) {
-        (self.context, self.facts, self.file_event_index)
+    pub(crate) fn into_parts(
+        self,
+        builder: &FormRegistryBuilder,
+    ) -> Result<
+        (
+            BoundPluginContext<'a>,
+            &'a RecordFactsView<'a>,
+            u64,
+            PluginIdx,
+        ),
+        RegistryError,
+    > {
+        if builder.is_poisoned() {
+            return Err(RegistryError::new(RegistryErrorKind::BuilderPoisoned));
+        }
+        if self.active.store_id != builder.store_id()
+            || self.active.plugin_idx.as_usize() >= builder.plugins.len()
+        {
+            return Err(RegistryError::new(
+                RegistryErrorKind::PluginBindingMismatch {
+                    plugin: Some(self.active.context.plugin_key().clone()),
+                    reason: "verified stream binding belongs to a different registry builder",
+                },
+            ));
+        }
+        Ok((
+            self.active.context,
+            self.facts,
+            self.file_event_index,
+            self.active.plugin_idx,
+        ))
     }
 }
 
@@ -89,7 +143,7 @@ pub fn build_registry_from_prep_session<'a>(
     }
 
     let mut builder = FormRegistryBuilder::new(plan, key_session, trusted, registry_limits)?;
-    let mut active_file: Option<usize> = None;
+    let mut active_plugin: Option<ActiveStreamPlugin<'_>> = None;
     let mut registry_error: Option<RegistryError> = None;
 
     let run_res = run_prep_fields_with_session(
@@ -114,28 +168,35 @@ pub fn build_registry_from_prep_session<'a>(
                 return Ok(false);
             }
 
-            if active_file != Some(pos.file) {
-                if let Some(prev_file) = active_file.take() {
-                    if let Err(err) = builder.finish_plugin(bindings[prev_file].context()) {
+            if active_plugin.map(|p| p.file) != Some(pos.file) {
+                if let Some(previous) = active_plugin.take() {
+                    if let Err(err) = builder.finish_plugin(previous.context) {
                         registry_error = Some(err.with_position(pos));
                         return Ok(false);
                     }
                 }
-                if let Err(err) = builder.begin_plugin(bindings[pos.file].context()) {
-                    registry_error = Some(err.with_position(pos));
-                    return Ok(false);
+                match ActiveStreamPlugin::begin(
+                    &mut builder,
+                    pos.file,
+                    bindings[pos.file].context(),
+                ) {
+                    Ok(active) => active_plugin = Some(active),
+                    Err(err) => {
+                        registry_error = Some(err.with_position(pos));
+                        return Ok(false);
+                    }
                 }
-                active_file = Some(pos.file);
             }
 
-            let ctx = bindings[pos.file].context();
+            let active = active_plugin.expect("verified active plugin");
+            let ctx = active.context;
             let step_res = match event {
                 FieldStreamEvent::BeginGroup { frame, .. } => {
                     builder.push_begin_group(ctx, frame).map(|_| ())
                 }
                 FieldStreamEvent::Record { facts, .. } => {
                     builder.push_verified_stream_record(VerifiedStreamRecord {
-                        context: ctx,
+                        active,
                         facts: &facts,
                         file_event_index: pos.event,
                     })
@@ -158,8 +219,8 @@ pub fn build_registry_from_prep_session<'a>(
 
     let prep_fields = run_res?;
 
-    if let Some(last_file) = active_file.take() {
-        builder.finish_plugin(bindings[last_file].context())?;
+    if let Some(last) = active_plugin.take() {
+        builder.finish_plugin(last.context)?;
     }
 
     for binding in bindings {

@@ -26,15 +26,16 @@ impl FormRegistryBuilder {
         input: RecordFactsInput<'_>,
         file_event_index: u64,
     ) -> Result<(), RegistryError> {
-        self.push_record(ctx, input, file_event_index, false)
+        self.push_record(ctx, input, file_event_index, None)
     }
 
     pub(crate) fn push_verified_stream_record(
         &mut self,
         proof: VerifiedStreamRecord<'_>,
     ) -> Result<(), RegistryError> {
-        let (ctx, facts, file_event_index) = proof.into_parts();
-        let res = self.push_record(ctx, RecordFactsInput::View(facts), file_event_index, true);
+        let res = proof.into_parts(self).and_then(|(ctx, facts, seq, idx)| {
+            self.push_record(ctx, RecordFactsInput::View(facts), seq, Some(idx))
+        });
         if res.is_err() {
             self.poisoned = true;
         }
@@ -46,9 +47,12 @@ impl FormRegistryBuilder {
         ctx: BoundPluginContext<'_>,
         input: RecordFactsInput<'_>,
         file_event_index: u64,
-        verified_stream: bool,
+        verified_idx: Option<crate::PluginIdx>,
     ) -> Result<(), RegistryError> {
-        let plugin_idx = self.verify_context(ctx)?;
+        let plugin_idx = match verified_idx {
+            Some(idx) => idx,
+            None => self.verify_context(ctx)?,
+        };
         let active = self.require_active_plugin(plugin_idx)?;
         let plugin = &self.plugins[plugin_idx.as_usize()];
         let source_len = plugin.source_identity.byte_len();
@@ -295,7 +299,7 @@ impl FormRegistryBuilder {
                 reason: "record FormIdFact contradicts header form_id or session resolver",
             }))
         };
-        let public_resolution = if verified_stream {
+        let public_resolution = if verified_idx.is_some() {
             let ns = resolver.plugin();
             if fact_ref.source_slot != plugin.slot
                 || fact_ref.raw.raw() != header.form_id
