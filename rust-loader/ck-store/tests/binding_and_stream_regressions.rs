@@ -533,3 +533,74 @@ fn defect4_physical_group_spans_parent_resolver_and_end_event_validation() {
         RegistryErrorKind::GroupNestingMismatch { .. }
     ));
 }
+
+#[test]
+fn public_view_and_owned_reject_forged_ancestor_with_matching_parent() {
+    let mut base = tes4_record(FILE_FLAG_ESM, default_hedr(1, 0x900), &[], &[]);
+    let rec = record(FOURCC_LCTN, 0, 0x801, FALLOUT4_INTERNAL_VERSION, &[]);
+    let inner = group(0x801u32.to_le_bytes(), 6, &rec);
+    base.extend_from_slice(&group(FOURCC_LCTN.0, 0, &inner));
+    let bundle = build_bundle(
+        &[("Base.esm", 1, &base, false)],
+        SessionGeneration::new(521),
+        KeyProfile::fallout4_candidate_conservative(),
+    );
+    let schema = SchemaRegistry::fallout4_proven();
+    let bindings = bundle.bindings();
+    let ctx = bindings[0].context();
+    for owned in [false, true] {
+        let mut builder = FormRegistryBuilder::new(
+            &bundle.plan,
+            &bundle.session,
+            &bundle.trusted,
+            RegistryLimits::default(),
+        )
+        .unwrap();
+        builder.begin_plugin(ctx).unwrap();
+        run_prep_fields(PrepConfig::default(), &schema, &bindings, |event| {
+            match event {
+                FieldStreamEvent::BeginGroup { frame, .. } => {
+                    builder.push_begin_group(ctx, frame).unwrap();
+                }
+                FieldStreamEvent::Record {
+                    position, facts, ..
+                } if facts.record_seq == 0 => {
+                    builder
+                        .push_record_view(ctx, &facts, position.event)
+                        .unwrap();
+                }
+                FieldStreamEvent::Record {
+                    position, facts, ..
+                } => {
+                    assert_eq!(facts.group_path.len(), 2);
+                    let result = if owned {
+                        let mut forged = materialize_record(
+                            &facts,
+                            OpaqueRetention::CopyWithinBudget,
+                            &mut MaterializeBudget::new(64 * 1024),
+                        )
+                        .unwrap();
+                        forged.group_path[0].header.tail[0] ^= 1;
+                        builder.push_record_owned(ctx, forged, position.event)
+                    } else {
+                        let mut path = facts.group_path.to_vec();
+                        path[0].header.tail[0] ^= 1;
+                        let forged = ck_fields::RecordFactsView {
+                            group_path: &path,
+                            ..facts
+                        };
+                        builder.push_record_view(ctx, &forged, position.event)
+                    };
+                    assert!(matches!(
+                        result.unwrap_err().kind,
+                        RegistryErrorKind::GroupNestingMismatch { .. }
+                    ));
+                }
+                FieldStreamEvent::EndGroup { .. } => {}
+            }
+            Ok(true)
+        })
+        .unwrap();
+        assert!(builder.is_poisoned());
+    }
+}

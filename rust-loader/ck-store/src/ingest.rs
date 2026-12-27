@@ -173,14 +173,17 @@ impl FormRegistryBuilder {
                 },
             )));
         }
-        for (expected, actual) in active.group_stack.iter().zip(gp.iter()) {
-            if &expected.frame != actual {
-                return Err(attach(RegistryError::new(
-                    RegistryErrorKind::GroupNestingMismatch {
-                        reason: "record group_path entry diverges from active physical group",
-                    },
-                )));
-            }
+        let path_matches = if verified_idx.is_some() {
+            active.group_stack.last().map(|g| &g.frame) == gp.last()
+        } else {
+            active.group_stack.iter().map(|g| &g.frame).eq(gp)
+        };
+        if !path_matches {
+            return Err(attach(RegistryError::new(
+                RegistryErrorKind::GroupNestingMismatch {
+                    reason: "record group_path entry diverges from active physical group",
+                },
+            )));
         }
         let parent_group = active.group_stack.last().map(|g| g.handle);
 
