@@ -2,7 +2,7 @@ use std::mem::size_of;
 
 use ck_fields::{BoundPluginContext, RecordFormIdFact, SpanSpace};
 use ck_format::{FOURCC_TES4, RECORD_HEADER_SIZE};
-use ck_keys::{RawFormContext, RawResolution, SessionFormKey};
+use ck_keys::{RawFormContext, RawResolution};
 
 use crate::builder::{FormBuildMeta, FormRegistryBuilder, HASH_BUCKET_OVERHEAD_BYTES};
 use crate::error::{RegistryError, RegistryErrorKind};
@@ -375,7 +375,8 @@ impl FormRegistryBuilder {
                     )));
                 }
 
-                let existing_form_handle = self.form_by_session_key.get(&session_key).copied();
+                let existing_form_handle =
+                    self.form_by_session_key.get(session_key, &self.form_order);
                 if let Some(fh) = existing_form_handle {
                     let existing_form = self.forms.get(fh.into_raw()).expect("valid form handle");
                     if existing_form.stable_key != resolved.stable_key
@@ -472,8 +473,6 @@ impl FormRegistryBuilder {
                         .saturating_add(SlotTable::<FormEntry>::slot_entry_size() as u64)
                         .saturating_add(size_of::<FormBuildMeta>() as u64)
                         .saturating_add(size_of::<FormHandle>() as u64)
-                        .saturating_add(size_of::<(SessionFormKey, FormHandle)>() as u64)
-                        .saturating_add(HASH_BUCKET_OVERHEAD_BYTES)
                         .saturating_add(ns_heap);
                 }
                 version_mem = version_mem.saturating_add(type_plan.memory_bytes());
@@ -495,6 +494,7 @@ impl FormRegistryBuilder {
                     .reserve_for_keyed_version(
                         plugin_idx,
                         existing_form_handle,
+                        session_key,
                         parent_group,
                         type_plan,
                         edid_count,
@@ -553,7 +553,6 @@ impl FormRegistryBuilder {
                         })?;
                         let fh = FormHandle::from_raw(raw_fh);
                         self.form_order.push(fh);
-                        self.form_by_session_key.insert(session_key, fh);
                         fh
                     }
                 };

@@ -7,6 +7,7 @@ use ck_keys::{
 use ck_masters::{MastNulPolicy, NamePolicyVersion, OrderProvenance, PluginKey};
 
 use crate::error::{HandleError, RegistryError, RegistryErrorKind};
+use crate::form_index::FormIndex;
 use crate::handle::{
     FormHandle, GroupHandle, PluginIdx, SlotTable, StoreInstanceId, UnkeyedRecordHandle,
     VersionHandle,
@@ -58,7 +59,7 @@ pub struct FormRegistry {
     pub(crate) forms: SlotTable<FormEntry>,
     pub(crate) form_order: Vec<FormHandle>,
     pub(crate) form_order_by_stable_key: Vec<FormHandle>,
-    pub(crate) form_by_session_key: HashMap<SessionFormKey, FormHandle>,
+    pub(crate) form_by_session_key: FormIndex,
     pub(crate) versions: SlotTable<VersionRecord>,
     pub(crate) version_order: Vec<VersionHandle>,
     pub(crate) unkeyed_records: SlotTable<UnkeyedRecord>,
@@ -97,7 +98,7 @@ impl FormRegistry {
         forms: SlotTable<FormEntry>,
         form_order: Vec<FormHandle>,
         form_order_by_stable_key: Vec<FormHandle>,
-        form_by_session_key: HashMap<SessionFormKey, FormHandle>,
+        form_by_session_key: FormIndex,
         versions: SlotTable<VersionRecord>,
         version_order: Vec<VersionHandle>,
         unkeyed_records: SlotTable<UnkeyedRecord>,
@@ -266,7 +267,7 @@ impl FormRegistry {
 
     pub fn form_handle_by_stable_key(&self, key: &StableFormKey) -> Option<FormHandle> {
         let session = compact_key(&self.plugins, &self.plugin_by_key, key)?;
-        self.form_by_session_key.get(&session).copied()
+        self.form_by_session_key.get(session, &self.form_order)
     }
 
     pub fn form_by_stable_key(&self, key: &StableFormKey) -> Option<&FormEntry> {
@@ -286,7 +287,7 @@ impl FormRegistry {
                 },
             ));
         }
-        Ok(self.form_by_session_key.get(&key).copied())
+        Ok(self.form_by_session_key.get(key, &self.form_order))
     }
 
     pub fn form_by_session_key(

@@ -4,6 +4,7 @@ pub mod builder;
 pub mod error;
 mod estimate;
 mod finalize;
+mod form_index;
 mod groups;
 pub mod handle;
 mod index_ops;

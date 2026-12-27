@@ -86,7 +86,11 @@ impl FormRegistryBuilder {
             if let Some(target) = &node.parent_target {
                 if let Some(parent_key) = target.stable_key() {
                     if !crate::registry::compact_key(&self.plugins, &self.plugin_by_key, parent_key)
-                        .is_some_and(|key| self.form_by_session_key.contains_key(&key))
+                        .is_some_and(|key| {
+                            self.form_by_session_key
+                                .get(key, &self.form_order)
+                                .is_some()
+                        })
                     {
                         orphan_count += 1;
                     }
@@ -229,7 +233,11 @@ impl FormRegistryBuilder {
             if let Some(target) = &node.parent_target {
                 if let Some(parent_key) = target.stable_key() {
                     if !crate::registry::compact_key(&self.plugins, &self.plugin_by_key, parent_key)
-                        .is_some_and(|key| self.form_by_session_key.contains_key(&key))
+                        .is_some_and(|key| {
+                            self.form_by_session_key
+                                .get(key, &self.form_order)
+                                .is_some()
+                        })
                     {
                         orphan_parent_groups.push(gh);
                     }

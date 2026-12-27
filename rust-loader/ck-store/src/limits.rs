@@ -134,6 +134,26 @@ impl MemoryAccounting {
         Ok(())
     }
 
+    pub(crate) fn replace_index_allocation(
+        &mut self,
+        old_bytes: u64,
+        new_bytes: u64,
+    ) -> Result<(), RegistryError> {
+        self.check_combined(new_bytes, 0, 0)?;
+        let remaining_retained = self
+            .used_total_bytes
+            .checked_sub(old_bytes)
+            .ok_or_else(|| {
+                RegistryError::new(RegistryErrorKind::IndexConflict {
+                    reason: "paged index allocation charge missing",
+                })
+            })?;
+        self.used_total_bytes = remaining_retained
+            .checked_add(new_bytes)
+            .ok_or_else(|| RegistryError::new(RegistryErrorKind::OffsetOverflow))?;
+        Ok(())
+    }
+
     pub fn charge_edid(
         &mut self,
         edid_bytes: u64,

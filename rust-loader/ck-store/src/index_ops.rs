@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::mem::size_of;
 
 use ck_format::FourCc;
-use ck_keys::{NamespaceRelation, ProvenanceKind};
+use ck_keys::{NamespaceRelation, ProvenanceKind, SessionFormKey};
 
 use crate::builder::{BuilderTypeBucket, FormRegistryBuilder, HASH_BUCKET_OVERHEAD_BYTES};
 use crate::error::{RegistryError, RegistryErrorKind};
@@ -85,6 +85,7 @@ impl FormRegistryBuilder {
         &mut self,
         plugin_idx: PluginIdx,
         existing_form_handle: Option<FormHandle>,
+        session_key: SessionFormKey,
         parent_group: Option<GroupHandle>,
         type_plan: TypeIndexPlan,
         edid_count: usize,
@@ -106,9 +107,11 @@ impl FormRegistryBuilder {
                 .try_reserve(1)
                 .map_err(|_| alloc_err())?;
             self.form_order.try_reserve(1).map_err(|_| alloc_err())?;
-            self.form_by_session_key
-                .try_reserve(1)
-                .map_err(|_| alloc_err())?;
+            self.form_by_session_key.insert_new(
+                session_key,
+                self.form_order.len(),
+                &mut self.memory,
+            )?;
         }
         if let Some(pg) = parent_group {
             self.groups

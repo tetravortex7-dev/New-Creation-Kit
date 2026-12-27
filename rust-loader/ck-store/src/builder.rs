@@ -4,12 +4,13 @@ use std::mem::size_of;
 use ck_fields::{BoundPluginContext, RecordFactsOwned, RecordFactsView, TrustedPlanSnapshot};
 use ck_format::{EndGroupEvent, FourCc};
 use ck_keys::{
-    FormNamespaceClass, KeyProfile, KeySession, ProvenanceKind, SessionFormKey, SessionGeneration,
+    FormNamespaceClass, KeyProfile, KeySession, ProvenanceKind, SessionGeneration,
     SessionInstanceId, StableFormKey,
 };
 use ck_masters::{LoadOrderPlan, MastNulPolicy, NamePolicyVersion, OrderProvenance, PluginKey};
 
 use crate::error::{HandleKind, RegistryError, RegistryErrorKind};
+use crate::form_index::FormIndex;
 use crate::handle::{
     FormHandle, GroupHandle, PluginIdx, SlotTable, StoreInstanceId, UnkeyedRecordHandle,
     VersionHandle,
@@ -107,7 +108,7 @@ pub struct FormRegistryBuilder {
     pub(crate) forms: SlotTable<FormEntry>,
     pub(crate) form_build_meta: Vec<FormBuildMeta>,
     pub(crate) form_order: Vec<FormHandle>,
-    pub(crate) form_by_session_key: HashMap<SessionFormKey, FormHandle>,
+    pub(crate) form_by_session_key: FormIndex,
     pub(crate) versions: SlotTable<VersionRecord>,
     pub(crate) version_order: Vec<VersionHandle>,
     pub(crate) unkeyed_records: SlotTable<UnkeyedRecord>,
@@ -354,6 +355,14 @@ impl FormRegistryBuilder {
             )),
         };
 
+        let form_by_session_key = FormIndex::new(
+            session_generation,
+            *key_session.profile(),
+            key_session.regular_slot_count(),
+            key_session.light_slot_count(),
+            &mut memory,
+        )?;
+
         Ok(Self {
             store_id,
             session_instance_id: key_session.instance_id(),
@@ -372,7 +381,7 @@ impl FormRegistryBuilder {
             forms: SlotTable::new(HandleKind::Form, store_id, session_generation),
             form_build_meta: Vec::new(),
             form_order: Vec::new(),
-            form_by_session_key: HashMap::new(),
+            form_by_session_key,
             versions: SlotTable::new(HandleKind::Version, store_id, session_generation),
             version_order: Vec::new(),
             unkeyed_records: SlotTable::new(
