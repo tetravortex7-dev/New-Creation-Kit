@@ -10,6 +10,7 @@ use crate::handle::{FormHandle, GroupHandle};
 use crate::input::plugin_key_heap_bytes;
 use crate::registry::{FormRegistry, TypeBucket};
 
+#[cfg(test)]
 const ORDINAL_MASK: u64 = (1 << 24) - 1;
 
 fn scratch_vec<T>(count: usize, remaining: &mut u64) -> Option<Vec<T>> {
@@ -24,6 +25,7 @@ fn scratch_vec<T>(count: usize, remaining: &mut u64) -> Option<Vec<T>> {
     Some(vec)
 }
 
+#[cfg(test)]
 fn canonical_numeric_key(rank: u16, local: u32, ordinal: usize) -> Option<u64> {
     if u64::from(local) > ORDINAL_MASK || ordinal as u64 > ORDINAL_MASK {
         return None;
@@ -32,11 +34,7 @@ fn canonical_numeric_key(rank: u16, local: u32, ordinal: usize) -> Option<u64> {
 }
 
 impl FormRegistryBuilder {
-    fn numeric_canonical_keys(&self) -> Option<Vec<u64>> {
-        let count = self.form_order.len();
-        if count < 2 || count as u64 > ORDINAL_MASK + 1 {
-            return None;
-        }
+    fn canonical_plugin_order(&self) -> Option<Vec<u16>> {
         let plugin_count = self.plugins.len();
         if plugin_count > usize::from(u16::MAX) {
             return None;
@@ -49,24 +47,7 @@ impl FormRegistryBuilder {
                 .key
                 .cmp(&self.plugins[usize::from(*b)].key)
         });
-        let mut ranks = scratch_vec::<u16>(plugin_count, &mut remaining)?;
-        ranks.resize(plugin_count, 0);
-        for (rank, &idx) in order.iter().enumerate() {
-            ranks[usize::from(idx)] = rank as u16;
-        }
-
-        let mut keys = scratch_vec::<u64>(count, &mut remaining)?;
-        for (ordinal, &fh) in self.form_order.iter().enumerate() {
-            let form = self.forms.get(fh.into_raw()).expect("valid form handle");
-            let rank = ranks[form.namespace_idx.as_usize()];
-            keys.push(canonical_numeric_key(
-                rank,
-                form.stable_key.local().raw(),
-                ordinal,
-            )?);
-        }
-        keys.sort_unstable();
-        Some(keys)
+        Some(order)
     }
 
     pub fn build(mut self) -> Result<FormRegistry, RegistryError> {
@@ -147,11 +128,20 @@ impl FormRegistryBuilder {
                     requested: self.form_order.len(),
                 })
             })?;
-        if let Some(keys) = self.numeric_canonical_keys() {
-            form_order_by_stable_key.extend(
-                keys.into_iter()
-                    .map(|key| self.form_order[(key & ORDINAL_MASK) as usize]),
-            );
+        if self.form_order.len() < 2 {
+            form_order_by_stable_key.extend_from_slice(&self.form_order);
+        } else if let Some(order) = self.canonical_plugin_order() {
+            for idx in order {
+                let slot = self.plugins[usize::from(idx)].slot;
+                self.form_by_session_key.visit_ordinals(slot, |ordinal| {
+                    form_order_by_stable_key.push(self.form_order[ordinal]);
+                })?;
+            }
+            if form_order_by_stable_key.len() != self.form_order.len() {
+                return Err(RegistryError::new(RegistryErrorKind::IndexConflict {
+                    reason: "canonical traversal count differs from form count",
+                }));
+            }
         } else {
             form_order_by_stable_key.extend_from_slice(&self.form_order);
             form_order_by_stable_key.sort_unstable_by(|a, b| {

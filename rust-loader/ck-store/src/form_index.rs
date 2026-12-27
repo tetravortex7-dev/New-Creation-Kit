@@ -1,6 +1,8 @@
 use std::mem::size_of;
 
-use ck_keys::{FormNamespaceClass, KeyProfile, SessionFormKey, SessionGeneration};
+use ck_keys::{
+    FormNamespaceClass, KeyProfile, SessionFormKey, SessionGeneration, SessionPluginSlot,
+};
 
 use crate::error::{HandleKind, RegistryError, RegistryErrorKind};
 use crate::handle::FormHandle;
@@ -75,6 +77,25 @@ fn grow_vec<T>(
 }
 
 impl Node {
+    fn visit_indices(&self, mut visit: impl FnMut(usize)) {
+        match self {
+            Self::Empty => {}
+            Self::One { value, .. } => visit((*value - 1) as usize),
+            Self::Sparse(entries) => {
+                for &(_, value) in entries {
+                    visit((value - 1) as usize);
+                }
+            }
+            Self::Dense(entries) => {
+                for &value in entries {
+                    if value != 0 {
+                        visit((value - 1) as usize);
+                    }
+                }
+            }
+        }
+    }
+
     fn get(&self, key: u16) -> Option<u32> {
         match self {
             Self::Empty => None,
@@ -214,23 +235,44 @@ impl FormIndex {
         })
     }
 
-    fn address(&self, key: SessionFormKey) -> Option<(usize, u16, u16, u16)> {
-        if key.generation() != self.generation {
+    fn root_index(&self, plugin: SessionPluginSlot) -> Option<usize> {
+        if plugin.generation() != self.generation {
             return None;
         }
-        let slot = usize::from(key.slot_index());
+        let slot = usize::from(plugin.slot_index());
+        match plugin.class() {
+            FormNamespaceClass::Regular if slot < self.regular_count => Some(slot),
+            FormNamespaceClass::Light if slot < self.light_count => Some(self.regular_count + slot),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn visit_ordinals(
+        &self,
+        plugin: SessionPluginSlot,
+        mut visit: impl FnMut(usize),
+    ) -> Result<(), RegistryError> {
+        let root = self
+            .root_index(plugin)
+            .ok_or_else(|| conflict("paged index plugin out of range"))?;
+        self.roots[root].visit_indices(|chunk| {
+            self.chunks[chunk].visit_indices(|page| {
+                self.pages[page].visit_indices(&mut visit);
+            });
+        });
+        Ok(())
+    }
+
+    fn address(&self, key: SessionFormKey) -> Option<(usize, u16, u16, u16)> {
+        let root = self.root_index(key.plugin_slot())?;
         let local = key.local().raw();
-        let root = match key.class() {
-            FormNamespaceClass::Regular
-                if slot < self.regular_count && local <= self.regular_max =>
-            {
-                slot
-            }
-            FormNamespaceClass::Light if slot < self.light_count && local <= self.light_max => {
-                self.regular_count + slot
-            }
-            _ => return None,
+        let max_local = match key.class() {
+            FormNamespaceClass::Regular => self.regular_max,
+            FormNamespaceClass::Light => self.light_max,
         };
+        if local > max_local {
+            return None;
+        }
         let high = (local >> (PAGE_BITS + CHUNK_BITS)) as u16;
         let low = ((local >> PAGE_BITS) & (CHUNK_SIZE as u32 - 1)) as u16;
         let offset = (local & (PAGE_SIZE as u32 - 1)) as u16;
@@ -471,5 +513,48 @@ mod tests {
         let k = key(gen, FormNamespaceClass::Light, 0, 1);
         assert!(index.insert_new(k, invalid_ordinal, &mut memory).is_err());
         assert!(index.get(k, &order).is_none());
+    }
+
+    #[test]
+    fn local_order_crosses_dense_directories_and_sparse_boundaries() {
+        use FormNamespaceClass::{Light, Regular};
+        let gen = SessionGeneration::new(157);
+        let mut memory = MemoryAccounting::new(0, 1 << 20);
+        let profile = KeyProfile::fallout4_candidate_conservative().with_light_local_bits(24);
+        let mut index = FormIndex::new(gen, profile, 2, 1, &mut memory).unwrap();
+        let mut locals = vec![0xffffff, 0x3ffff, 1023, 1024, 0x40000, 1025];
+        locals.extend((1..=300).rev().map(|i| i * 3));
+        locals.extend((2..=255).rev().map(|i| i << 10));
+        locals.extend((2..=63).rev().map(|i| i << 18));
+        for (i, &local) in locals.iter().enumerate() {
+            index
+                .insert_new(key(gen, Light, 0, local), i, &mut memory)
+                .unwrap();
+        }
+        index
+            .insert_new(key(gen, Regular, 0, 1024), locals.len(), &mut memory)
+            .unwrap();
+        let before = memory.used_total_bytes();
+        let mut actual = Vec::new();
+        index
+            .visit_ordinals(SessionPluginSlot::new(gen, Regular, 1), |i| {
+                actual.push(locals[i])
+            })
+            .unwrap();
+        assert!(actual.is_empty());
+        index
+            .visit_ordinals(SessionPluginSlot::new(gen, Light, 0), |i| {
+                actual.push(locals[i])
+            })
+            .unwrap();
+        locals.sort_unstable();
+        assert_eq!(actual, locals);
+        assert_eq!(memory.used_total_bytes(), before);
+        for slot in [
+            SessionPluginSlot::new(gen, Light, 1),
+            SessionPluginSlot::new(SessionGeneration::new(158), Regular, 0),
+        ] {
+            assert!(index.visit_ordinals(slot, |_| panic!()).is_err());
+        }
     }
 }
