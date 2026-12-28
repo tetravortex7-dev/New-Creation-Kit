@@ -125,6 +125,63 @@ impl Document {
         })
     }
 
+    pub fn swap_list_slots(
+        &mut self,
+        revision: &DocumentRevision,
+        form: FormHandle,
+        index_a: usize,
+        index_b: usize,
+    ) -> Result<CommandOutput, Error> {
+        self.apply_edit(
+            revision,
+            Operation::SwapListSlots {
+                form,
+                index_a,
+                index_b,
+            },
+        )
+    }
+
+    pub fn swap_list_slots_by_key(
+        &mut self,
+        revision: &DocumentRevision,
+        namespace: &str,
+        local_id: u32,
+        index_a: usize,
+        index_b: usize,
+    ) -> Result<CommandOutput, Error> {
+        self.check_open_revision(revision)?;
+        let handle = {
+            let state = self.state.as_ref().unwrap();
+            let selection = resolve_selection_by_key(
+                &state.view,
+                &state.plugin_names,
+                self.revision(),
+                namespace,
+                local_id,
+            )?;
+            selection.handle()
+        };
+        self.swap_list_slots(revision, handle, index_a, index_b)
+    }
+
+    pub fn swap_list_slots_for_selection(
+        &mut self,
+        revision: &DocumentRevision,
+        selection: &FormSelection,
+        index_a: usize,
+        index_b: usize,
+    ) -> Result<CommandOutput, Error> {
+        self.check_open_revision(revision)?;
+        let handle = {
+            let current = self.revision();
+            let state = self.state.as_ref().unwrap();
+            validate_selection_in_view(&state.view, &current, selection)?;
+            selection.handle()
+        };
+        self.swap_list_slots(revision, handle, index_a, index_b)
+    }
+
     pub fn revert_form_changes(
         &mut self,
         revision: &DocumentRevision,

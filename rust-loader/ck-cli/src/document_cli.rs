@@ -241,6 +241,46 @@ fn dispatch(
                 change_count
             )])
         }
+        "swap-slots" => {
+            if tokens.len() != 5 {
+                return Err(Error::InvalidSelection(
+                    "usage: swap-slots <gen>:<seq> <namespace>:<local_hex> <index-a> <index-b>"
+                        .into(),
+                ));
+            }
+            let rev = parse_revision(doc, &tokens[1])?;
+            doc.check_revision(&rev)?;
+            let (ns, local_id) = catalog_cli::parse_form_spec(&tokens[2])?;
+            let selection = doc.resolve_selection_by_key(&rev, ns, local_id)?;
+            let index_a = parse_usize(&tokens[3], "index-a")?;
+            let index_b = parse_usize(&tokens[4], "index-b")?;
+            let CommandOutput::Edited {
+                revision,
+                is_dirty,
+                change_count,
+            } = doc.execute(Command::SwapListSlots {
+                revision: rev,
+                form: selection.handle(),
+                index_a,
+                index_b,
+            })?
+            else {
+                unreachable!()
+            };
+            Ok(vec![format!(
+                "cmd=swap-slots status=ok generation={} edit_sequence={} form={}:{:06X} index_a={} index_b={} dirty={} changes={} undo_depth={} redo_depth={}",
+                revision.generation(),
+                revision.edit_sequence(),
+                selection.namespace(),
+                selection.local_id(),
+                index_a,
+                index_b,
+                is_dirty,
+                change_count,
+                doc.undo_depth(),
+                doc.redo_depth()
+            )])
+        }
         "undo" => {
             if tokens.len() != 2 {
                 return Err(Error::InvalidSelection("usage: undo <gen>:<seq>".into()));

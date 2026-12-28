@@ -2,9 +2,19 @@
 
 One mutable standalone draft borrows the Session exclusively and pins its currently published snapshot. Immutable readers keep their original view. An independent session has a separate draft; two drafts or a new publication cannot overlap on the same writer. A revision token belongs to a single editor, not just the store or numeric sequence. Any successful change or undo advances it without wrapping. Equal-value edits do not consume a revision or an undo slot. Dropping a draft discards it.
 
-## Admitted operation
+## Admitted operations
 
-Replace one existing scalar root LNAM in an uncompressed, flag-free FLST v131 whose **entire observed body consists of LNAMs**. Require a unique, unoverridden, active-file own definition. Borrow the replacement raw ID and bound version together from an original slot of that same record: never derive wire IDs from winner headers across master namespaces. Occurrence index and order are preserved. No ID, count, size or group position changes. Unknown or extra subrecords, native-only types, overlays on a master's winner and supplied usage evidence are not silently accepted.
+- `ReplaceListSlot`: replace one existing scalar root LNAM in an uncompressed, flag-free FLST v131 whose **entire observed body consists of LNAMs**. Require a unique, unoverridden, active-file own definition. Borrow the replacement raw ID and bound version together from an original slot of that same record: never derive wire IDs from winner headers across master namespaces. Occurrence index and order are preserved. No ID, count, size or group position changes. Unknown or extra subrecords, native-only types, overlays on a master's winner and supplied usage evidence are not silently accepted.
+- `SwapListSlots`: atomically swap the current projected `(raw, target)` values of two existing scalar root LNAM slots (`index_a`, `index_b`) in one validated writable active-own FLST v131, preserving slot count, occurrence indexes, file offsets, and exact `Target::Physical` / `Target::Builtin` identities (including previously edited slots) while coalescing each slot against its original base value. Same index or identical current slot values are no-ops preserving revision, delta, history, and group bytes.
+- `RevertFormChanges`: atomically revert all pending slot changes on one validated writable active-own FLST v131 without disturbing other modified forms.
+
+## Grouped undo retention and cumulative budget
+
+Both `RevertFormChanges` and `SwapListSlots` push a single grouped undo step onto `Editor`'s undo stack and draw from one cumulative byte budget (`DEFAULT_GROUP_HISTORY_BUDGET_BYTES = 1 MiB`, configurable via `with_group_history_budget`):
+
+- `RevertFormChanges` retains `Box<[Change]>` and charges `count * size_of::<Change>()` bytes (matching exact retained payload size).
+- `SwapListSlots` retains `Box<[SwapSlotPrior; 2]>` (each slot storing its `usize` index and `Option<Change>` prior overlay so undo restores both prior overlays and prior absence) and charges `SWAP_GROUP_HISTORY_ENTRY_BYTES = size_of::<[SwapSlotPrior; 2]>()` bytes (matching exact retained payload size).
+- Cumulative charge is checked before allocating or mutating state (`Error::HistoryBudgetExceeded { requested_bytes, budget_bytes }`) and the exact entry charge is released on `undo`. No-op and failed operations preserve revision, delta, history, and `group_history_bytes`.
 
 Initial dependency evidence comes from Session (Store, Links, Usage, Init, Validate). Draft incoming occurrences are computed from the base plus the sparse delta, in canonical owner/slot order; repeated and self references remain separate. These are known LNAM references only, **not** a native usage graph. There is no native callback, inference of native usage from links, live CK operation, source reading or write in the library. Unknown native effects remain unknown. This is not a claim of native behavioural equivalence.
 

@@ -9,6 +9,7 @@ use std::mem::size_of;
 use std::sync::Arc;
 
 pub const DEFAULT_GROUP_HISTORY_BUDGET_BYTES: usize = 1 << 20;
+pub const SWAP_GROUP_HISTORY_ENTRY_BYTES: usize = size_of::<[SwapSlotPrior; 2]>();
 
 #[derive(Debug, Clone)]
 pub struct Revision {
@@ -50,6 +51,11 @@ pub enum Operation {
         index: usize,
         original_value_from: usize,
     },
+    SwapListSlots {
+        form: FormHandle,
+        index_a: usize,
+        index_b: usize,
+    },
     RevertFormChanges(FormHandle),
     CreateForm,
     DuplicateForm(FormHandle),
@@ -69,9 +75,25 @@ pub struct Change {
 
 type Key = (usize, usize);
 
+#[derive(Copy, Clone)]
+struct SwapSlotPrior {
+    index: usize,
+    prior: Option<Change>,
+}
+
 enum UndoEntry {
-    Single { key: Key, prior: Option<Change> },
-    Group { row: usize, prior: Box<[Change]> },
+    Single {
+        key: Key,
+        prior: Option<Change>,
+    },
+    Group {
+        row: usize,
+        prior: Box<[Change]>,
+    },
+    Swap {
+        row: usize,
+        prior: Box<[SwapSlotPrior; 2]>,
+    },
 }
 
 pub struct Editor<'s> {
@@ -97,7 +119,7 @@ pub fn validate_writable_flst_row(
 ) -> Result<VersionHandle, Error> {
     let (winner, version) = validate_flst_header(view, active, row, form, has_usage)?;
     let slots = view.slots_at(row).ok_or(Error::UnknownForm)?;
-    validate_flst_lnam_framing(version, slots, None)?;
+    validate_flst_lnam_framing(version, slots, [None, None])?;
     Ok(winner)
 }
 
@@ -142,8 +164,8 @@ fn validate_flst_header<'v>(
 fn validate_flst_lnam_framing(
     v: &VersionRecord,
     slots: &[Slot],
-    target_index: Option<usize>,
-) -> Result<Option<u64>, Error> {
+    targets: [Option<usize>; 2],
+) -> Result<[Option<u64>; 2], Error> {
     let facts = v.retained_fields.as_ref().ok_or(Error::IncompleteSchema)?;
     let RecordBodyOwned::Parsed { entries, .. } = &facts.body else {
         return Err(Error::IncompleteSchema);
@@ -151,7 +173,7 @@ fn validate_flst_lnam_framing(
     if slots.len() != entries.len() {
         return Err(Error::IncompleteSchema);
     }
-    let mut offset = None;
+    let mut offsets = [None, None];
     for (i, (entry, slot)) in entries.iter().zip(slots).enumerate() {
         let FieldEntryOwned::Known {
             framing,
@@ -174,11 +196,14 @@ fn validate_flst_lnam_framing(
         {
             return Err(Error::IncompleteSchema);
         }
-        if target_index == Some(i) {
-            offset = Some(framing.data_span.offset);
+        if targets[0] == Some(i) {
+            offsets[0] = Some(framing.data_span.offset);
+        }
+        if targets[1] == Some(i) {
+            offsets[1] = Some(framing.data_span.offset);
         }
     }
-    Ok(offset)
+    Ok(offsets)
 }
 
 impl<'s> Editor<'s> {
@@ -301,6 +326,11 @@ impl<'s> Editor<'s> {
                 index,
                 original_value_from,
             } => self.apply_replace_list_slot(form, index, original_value_from),
+            Operation::SwapListSlots {
+                form,
+                index_a,
+                index_b,
+            } => self.apply_swap_list_slots(form, index_a, index_b),
             Operation::RevertFormChanges(form) => self.apply_revert_form_changes(form),
             Operation::CreateForm => Err(Error::UnsupportedRemap),
             Operation::DuplicateForm(f) => {
@@ -324,7 +354,7 @@ impl<'s> Editor<'s> {
         let slots = self.base.slots_at(row).unwrap();
         let original = *slots.get(index).ok_or(Error::NoSlot)?;
         let replacement = *slots.get(from).ok_or(Error::NoSlot)?;
-        let offset = validate_flst_lnam_framing(v, slots, Some(index))?;
+        let [offset, _] = validate_flst_lnam_framing(v, slots, [Some(index), None])?;
         let key = (row, index);
         if self.value(key, original) == replacement {
             return Ok(self.revision());
@@ -350,6 +380,93 @@ impl<'s> Editor<'s> {
         } else {
             self.changes.insert(key, new);
         }
+        self.revision.sequence = next;
+        Ok(self.revision())
+    }
+    fn apply_swap_list_slots(
+        &mut self,
+        form: FormHandle,
+        index_a: usize,
+        index_b: usize,
+    ) -> Result<Revision, Error> {
+        let row = self.row(form)?;
+        let (winner, v) = validate_flst_header(&self.base, self.active, row, form, self.has_usage)?;
+        let slots = self.base.slots_at(row).ok_or(Error::UnknownForm)?;
+        let [offset_a, offset_b] =
+            validate_flst_lnam_framing(v, slots, [Some(index_a), Some(index_b)])?;
+        let original_a = *slots.get(index_a).ok_or(Error::NoSlot)?;
+        let original_b = *slots.get(index_b).ok_or(Error::NoSlot)?;
+        let offset_a = offset_a.ok_or(Error::NoSlot)?;
+        let offset_b = offset_b.ok_or(Error::NoSlot)?;
+        if index_a != index_b && offset_a == offset_b {
+            return Err(Error::IncompleteSchema);
+        }
+        let key_a = (row, index_a);
+        let key_b = (row, index_b);
+        let current_a = self.value(key_a, original_a);
+        let current_b = self.value(key_b, original_b);
+        if index_a == index_b || current_a == current_b {
+            return Ok(self.revision());
+        }
+        let next = self.next()?;
+        if self.undo.len() >= self.history_limit {
+            return Err(Error::HistoryLimit);
+        }
+        let needed_bytes = SWAP_GROUP_HISTORY_ENTRY_BYTES;
+        let next_bytes = self.group_history_bytes.checked_add(needed_bytes).ok_or(
+            Error::HistoryBudgetExceeded {
+                requested_bytes: usize::MAX,
+                budget_bytes: self.group_history_budget_bytes,
+            },
+        )?;
+        if next_bytes > self.group_history_budget_bytes {
+            return Err(Error::HistoryBudgetExceeded {
+                requested_bytes: next_bytes,
+                budget_bytes: self.group_history_budget_bytes,
+            });
+        }
+        let prior = Box::new([
+            SwapSlotPrior {
+                index: index_a,
+                prior: self.changes.get(&key_a).copied(),
+            },
+            SwapSlotPrior {
+                index: index_b,
+                prior: self.changes.get(&key_b).copied(),
+            },
+        ]);
+        if original_a == current_b {
+            self.changes.remove(&key_a);
+        } else {
+            self.changes.insert(
+                key_a,
+                Change {
+                    form,
+                    version: winner,
+                    index: index_a,
+                    file_offset: offset_a,
+                    before: original_a,
+                    after: current_b,
+                },
+            );
+        }
+        if original_b == current_a {
+            self.changes.remove(&key_b);
+        } else {
+            self.changes.insert(
+                key_b,
+                Change {
+                    form,
+                    version: winner,
+                    index: index_b,
+                    file_offset: offset_b,
+                    before: original_b,
+                    after: current_a,
+                },
+            );
+        }
+        self.undo.push(UndoEntry::Swap { row, prior });
+        self.group_history_bytes = next_bytes;
         self.revision.sequence = next;
         Ok(self.revision())
     }
@@ -417,8 +534,24 @@ impl<'s> Editor<'s> {
                 }
                 self.group_history_bytes = self.group_history_bytes.saturating_sub(freed);
             }
+            UndoEntry::Swap { row, prior } => {
+                for entry in *prior {
+                    let key = (row, entry.index);
+                    if let Some(c) = entry.prior {
+                        self.changes.insert(key, c);
+                    } else {
+                        self.changes.remove(&key);
+                    }
+                }
+                self.group_history_bytes = self
+                    .group_history_bytes
+                    .saturating_sub(SWAP_GROUP_HISTORY_ENTRY_BYTES);
+            }
         }
         self.revision.sequence = next;
         Ok(self.revision())
     }
 }
+
+#[cfg(test)]
+mod group_budget_tests;

@@ -85,6 +85,12 @@ pub enum Command {
         index: usize,
         original_value_from: usize,
     },
+    SwapListSlots {
+        revision: DocumentRevision,
+        form: FormHandle,
+        index_a: usize,
+        index_b: usize,
+    },
     RevertFormChanges {
         revision: DocumentRevision,
         form: FormHandle,

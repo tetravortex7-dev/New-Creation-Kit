@@ -527,6 +527,12 @@ impl Document {
                     original_value_from,
                 },
             ),
+            Command::SwapListSlots {
+                revision,
+                form,
+                index_a,
+                index_b,
+            } => self.swap_list_slots(&revision, form, index_a, index_b),
             Command::RevertFormChanges { revision, form } => {
                 self.revert_form_changes(&revision, form)
             }
