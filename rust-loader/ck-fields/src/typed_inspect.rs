@@ -1,0 +1,655 @@
+use std::borrow::Cow;
+use std::fmt;
+
+use ck_decode::{
+    DecodeError, DecodeErrorKind, DecodeLimits, DecodedRecordView, DecodedSubrecordLayout,
+    RecordDecoder, VerifiedRecordEnvelope, COMPRESSED_PREFIX_SIZE, DEFAULT_STREAM_CHUNK_BYTES,
+};
+use ck_format::{
+    ByteSpan, CompressedEnvelope, FourCc, RecordEvent, RecordHeader, RecordPayload,
+    RecordSemantics, SubrecordPolicy, SubrecordSizeKind, UncompressedLayout,
+};
+use ck_io::MemorySource;
+
+use crate::decode_field::parse_editor_id;
+use crate::{FALLOUT4_INTERNAL_VERSION, FOURCC_EDID};
+
+pub const FOURCC_GLOB: FourCc = FourCc(*b"GLOB");
+pub const FOURCC_KYWD: FourCc = FourCc(*b"KYWD");
+pub const FOURCC_FLTV: FourCc = FourCc(*b"FLTV");
+pub const FOURCC_CNAM: FourCc = FourCc(*b"CNAM");
+pub const FOURCC_TNAM: FourCc = FourCc(*b"TNAM");
+
+pub const MAX_TYPED_BODY_BYTES: u64 = 1 << 20;
+pub const MAX_TYPED_EDID_BYTES: usize = 65_536;
+pub const MAX_TYPED_SUBRECORDS: usize = 8_192;
+pub const MAX_TYPED_OPAQUE_FIELDS: usize = 256;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TypedInspectLimits {
+    pub max_body_bytes: u64,
+    pub max_edid_bytes: usize,
+    pub max_subrecords: usize,
+    pub max_opaque_fields: usize,
+}
+
+impl TypedInspectLimits {
+    pub const fn default_limits() -> Self {
+        Self {
+            max_body_bytes: MAX_TYPED_BODY_BYTES,
+            max_edid_bytes: MAX_TYPED_EDID_BYTES,
+            max_subrecords: MAX_TYPED_SUBRECORDS,
+            max_opaque_fields: MAX_TYPED_OPAQUE_FIELDS,
+        }
+    }
+}
+
+impl Default for TypedInspectLimits {
+    fn default() -> Self {
+        Self::default_limits()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TypedFieldOffset {
+    SourceFile(u64),
+    DecodedBody(u64),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TypedFieldFraming {
+    pub subrecord_index: usize,
+    pub tag: FourCc,
+    pub offset: TypedFieldOffset,
+    pub data_len: u64,
+    pub extended_size: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypedEditorId {
+    pub framing: TypedFieldFraming,
+    raw_bytes: Vec<u8>,
+    text_len: usize,
+    nul_terminated: bool,
+    has_interior_nul: bool,
+    utf8_valid: bool,
+}
+
+impl TypedEditorId {
+    pub fn raw_bytes(&self) -> &[u8] {
+        &self.raw_bytes
+    }
+
+    pub fn text_bytes(&self) -> &[u8] {
+        &self.raw_bytes[..self.text_len]
+    }
+
+    pub const fn text_len(&self) -> usize {
+        self.text_len
+    }
+
+    pub const fn nul_terminated(&self) -> bool {
+        self.nul_terminated
+    }
+
+    pub const fn has_interior_nul(&self) -> bool {
+        self.has_interior_nul
+    }
+
+    pub const fn is_utf8_valid(&self) -> bool {
+        self.utf8_valid
+    }
+
+    pub const fn is_empty_text(&self) -> bool {
+        self.text_len == 0
+    }
+
+    pub fn text_utf8(&self) -> Option<&str> {
+        if self.utf8_valid {
+            std::str::from_utf8(self.text_bytes()).ok()
+        } else {
+            None
+        }
+    }
+
+    pub fn text_lossy(&self) -> Cow<'_, str> {
+        String::from_utf8_lossy(self.text_bytes())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TypedFloatBits {
+    pub framing: TypedFieldFraming,
+    raw_bits: u32,
+}
+
+impl TypedFloatBits {
+    pub const fn raw_bits(&self) -> u32 {
+        self.raw_bits
+    }
+
+    pub const fn raw_bytes(&self) -> [u8; 4] {
+        self.raw_bits.to_le_bytes()
+    }
+
+    pub const fn as_f32(&self) -> f32 {
+        f32::from_bits(self.raw_bits)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TypedRawU32 {
+    pub framing: TypedFieldFraming,
+    raw_u32: u32,
+}
+
+impl TypedRawU32 {
+    pub const fn raw_u32(&self) -> u32 {
+        self.raw_u32
+    }
+
+    pub const fn raw_bytes(&self) -> [u8; 4] {
+        self.raw_u32.to_le_bytes()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TypedOpaqueField {
+    pub framing: TypedFieldFraming,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GlobV131Fields {
+    pub edid: Option<TypedEditorId>,
+    pub fltv: Option<TypedFloatBits>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KywdV131Fields {
+    pub edid: Option<TypedEditorId>,
+    pub cnam: Option<TypedRawU32>,
+    pub tnam: Option<TypedRawU32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TypedRecordKind {
+    GlobV131(GlobV131Fields),
+    KywdV131(KywdV131Fields),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypedRecordInspectOutput {
+    pub record_type: FourCc,
+    pub internal_version: u16,
+    pub is_compressed: bool,
+    pub decoded_body_bytes: u64,
+    pub total_subrecords: usize,
+    pub fields: TypedRecordKind,
+    pub opaque_fields: Vec<TypedOpaqueField>,
+    pub total_opaque_fields: usize,
+    pub opaque_fields_truncated: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TypedInspectErrorKind {
+    UnsupportedRecordType {
+        record_type: FourCc,
+        internal_version: u16,
+    },
+    UnsupportedInternalVersion {
+        record_type: FourCc,
+        internal_version: u16,
+        supported_version: u16,
+    },
+    SourceMismatch,
+    BodyBudgetExceeded {
+        requested_bytes: u64,
+        budget_bytes: u64,
+    },
+    EdidBudgetExceeded {
+        requested_bytes: usize,
+        budget_bytes: usize,
+    },
+    SubrecordCountLimitExceeded {
+        limit: usize,
+    },
+    DecodeFailed {
+        offset: u64,
+    },
+    MalformedSubrecordFraming {
+        offset: u64,
+    },
+    DuplicateField {
+        tag: FourCc,
+        subrecord_index: usize,
+        offset: u64,
+    },
+    WrongFieldWidth {
+        tag: FourCc,
+        subrecord_index: usize,
+        expected: u64,
+        actual: u64,
+        offset: u64,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypedInspectError {
+    pub kind: TypedInspectErrorKind,
+    pub detail: String,
+}
+
+impl TypedInspectError {
+    pub fn new(kind: TypedInspectErrorKind, detail: impl Into<String>) -> Self {
+        Self {
+            kind,
+            detail: detail.into(),
+        }
+    }
+}
+
+impl fmt::Display for TypedInspectError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:?}: {}", self.kind, self.detail)
+    }
+}
+
+impl std::error::Error for TypedInspectError {}
+
+pub const fn is_supported_typed_record_type(record_type: FourCc) -> bool {
+    record_type.0[0] == FOURCC_GLOB.0[0]
+        && record_type.0[1] == FOURCC_GLOB.0[1]
+        && record_type.0[2] == FOURCC_GLOB.0[2]
+        && record_type.0[3] == FOURCC_GLOB.0[3]
+        || record_type.0[0] == FOURCC_KYWD.0[0]
+            && record_type.0[1] == FOURCC_KYWD.0[1]
+            && record_type.0[2] == FOURCC_KYWD.0[2]
+            && record_type.0[3] == FOURCC_KYWD.0[3]
+}
+
+fn check_supported_header(header: RecordHeader) -> Result<(), TypedInspectError> {
+    if !is_supported_typed_record_type(header.record_type) {
+        return Err(TypedInspectError::new(
+            TypedInspectErrorKind::UnsupportedRecordType {
+                record_type: header.record_type,
+                internal_version: header.internal_version,
+            },
+            format!(
+                "record type {} is not supported by typed GLOB/KYWD v{} inspector",
+                header.record_type, FALLOUT4_INTERNAL_VERSION
+            ),
+        ));
+    }
+    if header.internal_version != FALLOUT4_INTERNAL_VERSION {
+        return Err(TypedInspectError::new(
+            TypedInspectErrorKind::UnsupportedInternalVersion {
+                record_type: header.record_type,
+                internal_version: header.internal_version,
+                supported_version: FALLOUT4_INTERNAL_VERSION,
+            },
+            format!(
+                "record type {} internal version {} is not supported; only v{} is verified",
+                header.record_type, header.internal_version, FALLOUT4_INTERNAL_VERSION
+            ),
+        ));
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn inspect_typed_record_from_memory_source(
+    source: &MemorySource,
+    record_seq: u64,
+    parent_group_id: Option<u64>,
+    depth: u32,
+    header_span: ByteSpan,
+    payload_span: ByteSpan,
+    header: RecordHeader,
+    limits: TypedInspectLimits,
+) -> Result<TypedRecordInspectOutput, TypedInspectError> {
+    check_supported_header(header)?;
+
+    let payload = if header.is_compressed() {
+        if payload_span.len < COMPRESSED_PREFIX_SIZE {
+            return Err(TypedInspectError::new(
+                TypedInspectErrorKind::DecodeFailed {
+                    offset: payload_span.offset,
+                },
+                format!(
+                    "compressed payload shorter than 4-byte prefix ({} bytes)",
+                    payload_span.len
+                ),
+            ));
+        }
+        let prefix_span = ByteSpan::new(payload_span.offset, COMPRESSED_PREFIX_SIZE);
+        let prefix = prefix_span.slice(0, source.as_slice()).map_err(|err| {
+            TypedInspectError::new(
+                TypedInspectErrorKind::DecodeFailed { offset: err.offset },
+                format!("compressed prefix out of bounds: {err}"),
+            )
+        })?;
+        let declared_uncompressed_size =
+            u32::from_le_bytes([prefix[0], prefix[1], prefix[2], prefix[3]]);
+        let stream_offset = payload_span
+            .offset
+            .checked_add(COMPRESSED_PREFIX_SIZE)
+            .ok_or_else(|| {
+                TypedInspectError::new(
+                    TypedInspectErrorKind::DecodeFailed {
+                        offset: payload_span.offset,
+                    },
+                    "compressed stream offset overflow",
+                )
+            })?;
+        let stream_span = ByteSpan::new(stream_offset, payload_span.len - COMPRESSED_PREFIX_SIZE);
+        RecordPayload::Compressed(CompressedEnvelope {
+            declared_uncompressed_size,
+            stream_span,
+        })
+    } else {
+        RecordPayload::Uncompressed {
+            layout: UncompressedLayout::Unchecked,
+        }
+    };
+
+    let event = RecordEvent {
+        seq: record_seq,
+        parent_group_id,
+        depth,
+        header_span,
+        payload_span,
+        header,
+        payload,
+        semantics: RecordSemantics::UnknownSchema,
+        tes4: None,
+    };
+
+    let envelope =
+        VerifiedRecordEnvelope::from_memory_source(source, &event).map_err(map_decode_error)?;
+    let decode_limits = DecodeLimits {
+        max_single_record_bytes: limits.max_body_bytes,
+        max_decoder_buffer_bytes: limits.max_body_bytes,
+        max_compressed_stream_bytes: limits.max_body_bytes,
+        stream_chunk_bytes: DEFAULT_STREAM_CHUNK_BYTES,
+        subrecord_policy: SubrecordPolicy::Strict,
+        retain_streamed_compressed_original: false,
+    };
+    let mut decoder = RecordDecoder::new(decode_limits).map_err(map_decode_error)?;
+    let decoded = decoder
+        .decode_from_memory_source(source, &envelope, None)
+        .map_err(map_decode_error)?;
+    inspect_typed_record_view(&decoded, limits)
+}
+
+pub fn inspect_typed_record_view(
+    view: &DecodedRecordView<'_>,
+    limits: TypedInspectLimits,
+) -> Result<TypedRecordInspectOutput, TypedInspectError> {
+    let header = *view.header();
+    check_supported_header(header)?;
+
+    if view.subrecord_layout() == DecodedSubrecordLayout::Opaque {
+        return Err(TypedInspectError::new(
+            TypedInspectErrorKind::MalformedSubrecordFraming {
+                offset: view.subrecord_base_offset(),
+            },
+            "record body is not valid subrecord framing",
+        ));
+    }
+
+    if let DecodedSubrecordLayout::Subrecords { count } = view.subrecord_layout() {
+        if count > limits.max_subrecords {
+            return Err(TypedInspectError::new(
+                TypedInspectErrorKind::SubrecordCountLimitExceeded {
+                    limit: limits.max_subrecords,
+                },
+                format!(
+                    "record has {count} subrecords, exceeding limit {}",
+                    limits.max_subrecords
+                ),
+            ));
+        }
+    }
+
+    let body = view.body();
+    if body.len() as u64 > limits.max_body_bytes {
+        return Err(TypedInspectError::new(
+            TypedInspectErrorKind::BodyBudgetExceeded {
+                requested_bytes: body.len() as u64,
+                budget_bytes: limits.max_body_bytes,
+            },
+            format!(
+                "decoded body {} bytes exceeds limit {} bytes",
+                body.len(),
+                limits.max_body_bytes
+            ),
+        ));
+    }
+
+    let base_offset = view.subrecord_base_offset();
+    let is_compressed = view.is_compressed();
+    let record_type = header.record_type;
+
+    let mut total_subrecords: usize = 0;
+    let mut edid: Option<TypedEditorId> = None;
+    let mut fltv: Option<TypedFloatBits> = None;
+    let mut cnam: Option<TypedRawU32> = None;
+    let mut tnam: Option<TypedRawU32> = None;
+    let mut opaque_fields: Vec<TypedOpaqueField> = Vec::new();
+    let mut total_opaque_fields: usize = 0;
+    let mut opaque_fields_truncated = false;
+
+    for sub_res in view.subrecords() {
+        let sub = sub_res.map_err(|err| {
+            TypedInspectError::new(
+                TypedInspectErrorKind::MalformedSubrecordFraming { offset: err.offset },
+                format!("malformed subrecord framing: {err}"),
+            )
+        })?;
+
+        total_subrecords += 1;
+        if total_subrecords > limits.max_subrecords {
+            return Err(TypedInspectError::new(
+                TypedInspectErrorKind::SubrecordCountLimitExceeded {
+                    limit: limits.max_subrecords,
+                },
+                format!(
+                    "record subrecord count exceeded limit {}",
+                    limits.max_subrecords
+                ),
+            ));
+        }
+
+        let raw_bytes = sub.data_span.slice(base_offset, body).map_err(|err| {
+            TypedInspectError::new(
+                TypedInspectErrorKind::MalformedSubrecordFraming { offset: err.offset },
+                format!("subrecord payload out of bounds: {err}"),
+            )
+        })?;
+
+        let offset = if is_compressed {
+            TypedFieldOffset::DecodedBody(sub.data_span.offset)
+        } else {
+            TypedFieldOffset::SourceFile(sub.data_span.offset)
+        };
+        let framing = TypedFieldFraming {
+            subrecord_index: sub.index,
+            tag: sub.tag,
+            offset,
+            data_len: sub.data_span.len,
+            extended_size: matches!(sub.size_kind, SubrecordSizeKind::Extended { .. }),
+        };
+
+        if sub.tag == FOURCC_EDID {
+            if edid.is_some() {
+                return Err(TypedInspectError::new(
+                    TypedInspectErrorKind::DuplicateField {
+                        tag: FOURCC_EDID,
+                        subrecord_index: sub.index,
+                        offset: sub.header_span.offset,
+                    },
+                    "duplicate EDID subrecord",
+                ));
+            }
+            edid = Some(decode_edid(framing, raw_bytes, limits.max_edid_bytes)?);
+        } else if record_type == FOURCC_GLOB && sub.tag == FOURCC_FLTV {
+            if fltv.is_some() {
+                return Err(TypedInspectError::new(
+                    TypedInspectErrorKind::DuplicateField {
+                        tag: FOURCC_FLTV,
+                        subrecord_index: sub.index,
+                        offset: sub.header_span.offset,
+                    },
+                    "duplicate FLTV subrecord in GLOB",
+                ));
+            }
+            let raw_bits = decode_u32_le_exact(framing, raw_bytes, sub.data_span.offset)?;
+            fltv = Some(TypedFloatBits { framing, raw_bits });
+        } else if record_type == FOURCC_KYWD && sub.tag == FOURCC_CNAM {
+            if cnam.is_some() {
+                return Err(TypedInspectError::new(
+                    TypedInspectErrorKind::DuplicateField {
+                        tag: FOURCC_CNAM,
+                        subrecord_index: sub.index,
+                        offset: sub.header_span.offset,
+                    },
+                    "duplicate CNAM subrecord in KYWD",
+                ));
+            }
+            let raw_u32 = decode_u32_le_exact(framing, raw_bytes, sub.data_span.offset)?;
+            cnam = Some(TypedRawU32 { framing, raw_u32 });
+        } else if record_type == FOURCC_KYWD && sub.tag == FOURCC_TNAM {
+            if tnam.is_some() {
+                return Err(TypedInspectError::new(
+                    TypedInspectErrorKind::DuplicateField {
+                        tag: FOURCC_TNAM,
+                        subrecord_index: sub.index,
+                        offset: sub.header_span.offset,
+                    },
+                    "duplicate TNAM subrecord in KYWD",
+                ));
+            }
+            let raw_u32 = decode_u32_le_exact(framing, raw_bytes, sub.data_span.offset)?;
+            tnam = Some(TypedRawU32 { framing, raw_u32 });
+        } else {
+            total_opaque_fields += 1;
+            if opaque_fields.len() < limits.max_opaque_fields {
+                opaque_fields.push(TypedOpaqueField { framing });
+            } else {
+                opaque_fields_truncated = true;
+            }
+        }
+    }
+
+    let fields = if record_type == FOURCC_GLOB {
+        TypedRecordKind::GlobV131(GlobV131Fields { edid, fltv })
+    } else {
+        TypedRecordKind::KywdV131(KywdV131Fields { edid, cnam, tnam })
+    };
+
+    Ok(TypedRecordInspectOutput {
+        record_type,
+        internal_version: header.internal_version,
+        is_compressed,
+        decoded_body_bytes: body.len() as u64,
+        total_subrecords,
+        fields,
+        opaque_fields,
+        total_opaque_fields,
+        opaque_fields_truncated,
+    })
+}
+
+fn decode_edid(
+    framing: TypedFieldFraming,
+    raw_bytes: &[u8],
+    max_edid_bytes: usize,
+) -> Result<TypedEditorId, TypedInspectError> {
+    if raw_bytes.len() > max_edid_bytes {
+        return Err(TypedInspectError::new(
+            TypedInspectErrorKind::EdidBudgetExceeded {
+                requested_bytes: raw_bytes.len(),
+                budget_bytes: max_edid_bytes,
+            },
+            format!(
+                "EDID length {} bytes exceeds limit {} bytes",
+                raw_bytes.len(),
+                max_edid_bytes
+            ),
+        ));
+    }
+    let parsed = parse_editor_id(raw_bytes);
+    let utf8_valid = std::str::from_utf8(parsed.text_bytes).is_ok();
+    let mut owned = Vec::new();
+    owned.try_reserve_exact(raw_bytes.len()).map_err(|_| {
+        TypedInspectError::new(
+            TypedInspectErrorKind::EdidBudgetExceeded {
+                requested_bytes: raw_bytes.len(),
+                budget_bytes: max_edid_bytes,
+            },
+            "failed to allocate EDID buffer",
+        )
+    })?;
+    owned.extend_from_slice(raw_bytes);
+    Ok(TypedEditorId {
+        framing,
+        raw_bytes: owned,
+        text_len: parsed.text_bytes.len(),
+        nul_terminated: parsed.nul_terminated,
+        has_interior_nul: parsed.has_interior_nul,
+        utf8_valid,
+    })
+}
+
+fn decode_u32_le_exact(
+    framing: TypedFieldFraming,
+    raw_bytes: &[u8],
+    data_offset: u64,
+) -> Result<u32, TypedInspectError> {
+    if raw_bytes.len() != 4 {
+        return Err(TypedInspectError::new(
+            TypedInspectErrorKind::WrongFieldWidth {
+                tag: framing.tag,
+                subrecord_index: framing.subrecord_index,
+                expected: 4,
+                actual: framing.data_len,
+                offset: data_offset,
+            },
+            format!(
+                "{} subrecord width {} bytes does not match verified 4-byte framing",
+                framing.tag, framing.data_len
+            ),
+        ));
+    }
+    Ok(u32::from_le_bytes([
+        raw_bytes[0],
+        raw_bytes[1],
+        raw_bytes[2],
+        raw_bytes[3],
+    ]))
+}
+
+fn map_decode_error(err: DecodeError) -> TypedInspectError {
+    let detail = err.to_string();
+    let kind = match err.kind {
+        DecodeErrorKind::OutputBudgetExceeded { requested, limit }
+        | DecodeErrorKind::CompressedStreamBudgetExceeded { requested, limit } => {
+            TypedInspectErrorKind::BodyBudgetExceeded {
+                requested_bytes: requested,
+                budget_bytes: limit,
+            }
+        }
+        DecodeErrorKind::SubrecordValidationFailed(fmt_err) => {
+            TypedInspectErrorKind::MalformedSubrecordFraming {
+                offset: fmt_err.offset,
+            }
+        }
+        DecodeErrorKind::SourceBindingMismatch { .. }
+        | DecodeErrorKind::SourceLengthMismatch { .. }
+        | DecodeErrorKind::HeaderMismatch { .. }
+        | DecodeErrorKind::EnvelopeMismatch { .. }
+        | DecodeErrorKind::EnvelopeOutOfBounds { .. } => TypedInspectErrorKind::SourceMismatch,
+        _ => TypedInspectErrorKind::DecodeFailed { offset: err.offset },
+    };
+    TypedInspectError::new(kind, detail)
+}

@@ -135,6 +135,9 @@ fn dispatch(
     if let Some(result) = history_cli::dispatch(doc, tokens) {
         return result;
     }
+    if let Some(result) = crate::typed_inspect_cli::dispatch(doc, tokens) {
+        return result;
+    }
     match tokens[0].as_str() {
         "reader_status" => {
             if tokens.len() != 1 {
@@ -700,6 +703,16 @@ fn format_error(err: &Error) -> String {
             budget_bytes,
         } => format!(
             "error=ResultBudgetExceeded requested_bytes={requested_bytes} budget_bytes={budget_bytes}"
+        ),
+        Error::MalformedRecord(err) => format!(
+            "error=MalformedRecord type={} internal_version={} plugin={} record_seq={} header_offset={} kind={:?} detail={:?}",
+            err.record_type,
+            err.internal_version,
+            err.plugin,
+            err.record_seq,
+            err.header_offset,
+            err.kind,
+            err.detail
         ),
         Error::UnsavedChanges => "error=UnsavedChanges".into(),
         Error::InvalidSelection(msg) => format!("error=InvalidSelection detail={msg:?}"),

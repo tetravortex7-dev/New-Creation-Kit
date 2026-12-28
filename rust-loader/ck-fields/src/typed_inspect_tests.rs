@@ -1,0 +1,333 @@
+use std::io::Write;
+
+use ck_format::{
+    parse_record_header, ByteSpan, FourCc, RECORD_FLAG_COMPRESSED, RECORD_HEADER_SIZE,
+};
+use ck_io::{MemorySource, SourceGeneration};
+use flate2::write::ZlibEncoder;
+use flate2::Compression;
+
+use crate::{
+    inspect_typed_record_from_memory_source, TypedFieldOffset, TypedInspectErrorKind,
+    TypedInspectLimits, TypedRecordKind, FOURCC_CNAM, FOURCC_EDID, FOURCC_FLTV, FOURCC_GLOB,
+    FOURCC_KYWD, FOURCC_TNAM,
+};
+
+fn sub(tag: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(6 + data.len());
+    out.extend_from_slice(tag);
+    out.extend_from_slice(&(data.len() as u16).to_le_bytes());
+    out.extend_from_slice(data);
+    out
+}
+
+fn xxxx_sub(tag: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(16 + data.len());
+    out.extend_from_slice(b"XXXX");
+    out.extend_from_slice(&4u16.to_le_bytes());
+    out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    out.extend_from_slice(tag);
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(data);
+    out
+}
+
+fn build_record(
+    tag: &[u8; 4],
+    form_id: u32,
+    flags: u32,
+    internal_version: u16,
+    payload: &[u8],
+) -> Vec<u8> {
+    let mut out = Vec::with_capacity(24 + payload.len());
+    out.extend_from_slice(tag);
+    out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+    out.extend_from_slice(&flags.to_le_bytes());
+    out.extend_from_slice(&form_id.to_le_bytes());
+    out.extend_from_slice(&[0u8; 4]);
+    out.extend_from_slice(&internal_version.to_le_bytes());
+    out.extend_from_slice(&[0u8; 2]);
+    out.extend_from_slice(payload);
+    out
+}
+
+fn compress_body(body: &[u8]) -> Vec<u8> {
+    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
+    encoder.write_all(body).unwrap();
+    let stream = encoder.finish().unwrap();
+    let mut payload = Vec::with_capacity(4 + stream.len());
+    payload.extend_from_slice(&(body.len() as u32).to_le_bytes());
+    payload.extend_from_slice(&stream);
+    payload
+}
+
+fn inspect_single(
+    raw_record: Vec<u8>,
+    limits: TypedInspectLimits,
+) -> Result<crate::TypedRecordInspectOutput, crate::TypedInspectError> {
+    let header = parse_record_header(&raw_record[..24], 0).unwrap();
+    let payload_len = (raw_record.len() as u64) - RECORD_HEADER_SIZE;
+    let source = MemorySource::from_vec(raw_record, SourceGeneration::new(1));
+    inspect_typed_record_from_memory_source(
+        &source,
+        1,
+        None,
+        0,
+        ByteSpan::new(0, RECORD_HEADER_SIZE),
+        ByteSpan::new(RECORD_HEADER_SIZE, payload_len),
+        header,
+        limits,
+    )
+}
+
+#[test]
+fn glob_v131_exact_fltv_bits_and_edid() {
+    let body = [
+        sub(b"EDID", b"VRWorkshopShared_IsInstalled\0"),
+        sub(b"FLTV", &[0x00, 0x00, 0x00, 0x00]),
+    ]
+    .concat();
+    let rec = build_record(b"GLOB", 0x0024A3C7, 0, 131, &body);
+    let out = inspect_single(rec, TypedInspectLimits::default()).unwrap();
+    assert_eq!(out.record_type, FOURCC_GLOB);
+    assert_eq!(out.internal_version, 131);
+    assert!(!out.is_compressed);
+    assert_eq!(out.total_subrecords, 2);
+    assert_eq!(out.total_opaque_fields, 0);
+    assert!(out.opaque_fields.is_empty());
+    let TypedRecordKind::GlobV131(fields) = out.fields else {
+        panic!("expected GlobV131");
+    };
+    let edid = fields.edid.unwrap();
+    assert_eq!(edid.raw_bytes(), b"VRWorkshopShared_IsInstalled\0");
+    assert_eq!(edid.text_utf8(), Some("VRWorkshopShared_IsInstalled"));
+    assert!(edid.nul_terminated());
+    assert!(!edid.has_interior_nul());
+    assert_eq!(edid.framing.offset, TypedFieldOffset::SourceFile(30));
+    let fltv = fields.fltv.unwrap();
+    assert_eq!(fltv.raw_bits(), 0x0000_0000);
+    assert_eq!(fltv.raw_bytes(), [0, 0, 0, 0]);
+    assert_eq!(fltv.as_f32().to_bits(), 0x0000_0000);
+
+    let nan_bits: u32 = 0x7FC0_1234;
+    let body_nan = [
+        sub(b"EDID", b"NanGlob\0"),
+        sub(b"FNAM", b"f"),
+        sub(b"FLTV", &nan_bits.to_le_bytes()),
+    ]
+    .concat();
+    let rec_nan = build_record(b"GLOB", 0x00000801, 0, 131, &body_nan);
+    let out_nan = inspect_single(rec_nan, TypedInspectLimits::default()).unwrap();
+    assert_eq!(out_nan.total_opaque_fields, 1);
+    assert_eq!(out_nan.opaque_fields[0].framing.tag, FourCc(*b"FNAM"));
+    assert_eq!(out_nan.opaque_fields[0].framing.data_len, 1);
+    let TypedRecordKind::GlobV131(fields_nan) = out_nan.fields else {
+        panic!("expected GlobV131");
+    };
+    let fltv_nan = fields_nan.fltv.unwrap();
+    assert_eq!(fltv_nan.raw_bits(), nan_bits);
+    assert_eq!(fltv_nan.as_f32().to_bits(), nan_bits);
+}
+
+#[test]
+fn kywd_v131_exact_cnam_tnam_and_opaque_full_and_compressed() {
+    let body = [
+        sub(b"EDID", b"BypassDestroyedExplosionTest\0"),
+        sub(b"CNAM", &[0xFF, 0xFF, 0xFF, 0x00]),
+        sub(b"TNAM", &[0x00, 0x00, 0x00, 0x00]),
+        sub(b"FULL", &[0x34, 0x12, 0x00, 0x00]),
+    ]
+    .concat();
+    let compressed = compress_body(&body);
+    let rec = build_record(
+        b"KYWD",
+        0x0024A4C2,
+        RECORD_FLAG_COMPRESSED,
+        131,
+        &compressed,
+    );
+    let out = inspect_single(rec, TypedInspectLimits::default()).unwrap();
+    assert_eq!(out.record_type, FOURCC_KYWD);
+    assert!(out.is_compressed);
+    assert_eq!(out.decoded_body_bytes, body.len() as u64);
+    assert_eq!(out.total_subrecords, 4);
+    assert_eq!(out.total_opaque_fields, 1);
+    assert_eq!(out.opaque_fields[0].framing.tag, FourCc(*b"FULL"));
+    assert_eq!(out.opaque_fields[0].framing.data_len, 4);
+    assert!(matches!(
+        out.opaque_fields[0].framing.offset,
+        TypedFieldOffset::DecodedBody(_)
+    ));
+    let TypedRecordKind::KywdV131(fields) = out.fields else {
+        panic!("expected KywdV131");
+    };
+    let edid = fields.edid.unwrap();
+    assert_eq!(edid.raw_bytes(), b"BypassDestroyedExplosionTest\0");
+    assert_eq!(edid.framing.offset, TypedFieldOffset::DecodedBody(6));
+    let cnam = fields.cnam.unwrap();
+    assert_eq!(cnam.raw_u32(), 0x00FF_FFFF);
+    assert_eq!(cnam.raw_bytes(), [0xFF, 0xFF, 0xFF, 0x00]);
+    let tnam = fields.tnam.unwrap();
+    assert_eq!(tnam.raw_u32(), 0x0000_0000);
+}
+
+#[test]
+fn negative_wrong_version_type_duplicates_widths_truncation_and_budgets() {
+    let wrong_ver = build_record(b"GLOB", 0x801, 0, 130, &sub(b"EDID", b"Old\0"));
+    assert!(matches!(
+        inspect_single(wrong_ver, TypedInspectLimits::default())
+            .unwrap_err()
+            .kind,
+        TypedInspectErrorKind::UnsupportedInternalVersion {
+            record_type,
+            internal_version: 130,
+            supported_version: 131
+        } if record_type == FOURCC_GLOB
+    ));
+
+    let wrong_type = build_record(b"LCTN", 0x801, 0, 131, &sub(b"EDID", b"Loc\0"));
+    assert!(matches!(
+        inspect_single(wrong_type, TypedInspectLimits::default())
+            .unwrap_err()
+            .kind,
+        TypedInspectErrorKind::UnsupportedRecordType {
+            internal_version: 131,
+            ..
+        }
+    ));
+
+    let dup_edid = build_record(
+        b"GLOB",
+        0x801,
+        0,
+        131,
+        &[sub(b"EDID", b"A\0"), sub(b"EDID", b"B\0")].concat(),
+    );
+    assert!(matches!(
+        inspect_single(dup_edid, TypedInspectLimits::default())
+            .unwrap_err()
+            .kind,
+        TypedInspectErrorKind::DuplicateField {
+            tag,
+            subrecord_index: 1,
+            ..
+        } if tag == FOURCC_EDID
+    ));
+
+    let dup_fltv = build_record(
+        b"GLOB",
+        0x801,
+        0,
+        131,
+        &[sub(b"FLTV", &[0; 4]), sub(b"FLTV", &[1, 0, 0, 0])].concat(),
+    );
+    assert!(matches!(
+        inspect_single(dup_fltv, TypedInspectLimits::default())
+            .unwrap_err()
+            .kind,
+        TypedInspectErrorKind::DuplicateField {
+            tag,
+            subrecord_index: 1,
+            ..
+        } if tag == FOURCC_FLTV
+    ));
+
+    let dup_cnam = build_record(
+        b"KYWD",
+        0x801,
+        0,
+        131,
+        &[sub(b"CNAM", &[0; 4]), sub(b"CNAM", &[0; 4])].concat(),
+    );
+    assert!(matches!(
+        inspect_single(dup_cnam, TypedInspectLimits::default())
+            .unwrap_err()
+            .kind,
+        TypedInspectErrorKind::DuplicateField {
+            tag,
+            subrecord_index: 1,
+            ..
+        } if tag == FOURCC_CNAM
+    ));
+
+    let bad_fltv_width = build_record(b"GLOB", 0x801, 0, 131, &sub(b"FLTV", &[0; 2]));
+    assert!(matches!(
+        inspect_single(bad_fltv_width, TypedInspectLimits::default())
+            .unwrap_err()
+            .kind,
+        TypedInspectErrorKind::WrongFieldWidth {
+            tag,
+            expected: 4,
+            actual: 2,
+            ..
+        } if tag == FOURCC_FLTV
+    ));
+
+    let bad_tnam_width = build_record(b"KYWD", 0x801, 0, 131, &sub(b"TNAM", &[0; 8]));
+    assert!(matches!(
+        inspect_single(bad_tnam_width, TypedInspectLimits::default())
+            .unwrap_err()
+            .kind,
+        TypedInspectErrorKind::WrongFieldWidth {
+            tag,
+            expected: 4,
+            actual: 8,
+            ..
+        } if tag == FOURCC_TNAM
+    ));
+
+    let truncated_sub = build_record(b"GLOB", 0x801, 0, 131, b"FLTV\x04\x00\x01\x02");
+    assert!(matches!(
+        inspect_single(truncated_sub, TypedInspectLimits::default())
+            .unwrap_err()
+            .kind,
+        TypedInspectErrorKind::MalformedSubrecordFraming { .. }
+    ));
+
+    let corrupt_zlib = build_record(
+        b"KYWD",
+        0x801,
+        RECORD_FLAG_COMPRESSED,
+        131,
+        &[10, 0, 0, 0, 0xFF, 0xFF, 0x00],
+    );
+    assert!(matches!(
+        inspect_single(corrupt_zlib, TypedInspectLimits::default())
+            .unwrap_err()
+            .kind,
+        TypedInspectErrorKind::DecodeFailed { .. }
+    ));
+
+    let oversized_edid = build_record(b"GLOB", 0x801, 0, 131, &xxxx_sub(b"EDID", &vec![b'a'; 128]));
+    let tight = TypedInspectLimits {
+        max_edid_bytes: 64,
+        ..TypedInspectLimits::default()
+    };
+    assert!(matches!(
+        inspect_single(oversized_edid, tight).unwrap_err().kind,
+        TypedInspectErrorKind::EdidBudgetExceeded {
+            requested_bytes: 128,
+            budget_bytes: 64
+        }
+    ));
+
+    let many_opaque = build_record(b"KYWD", 0x801, 0, 131, &sub(b"ZZZZ", &[]).repeat(5));
+    let small_opaque = TypedInspectLimits {
+        max_opaque_fields: 2,
+        ..TypedInspectLimits::default()
+    };
+    let out_opaque = inspect_single(many_opaque, small_opaque).unwrap();
+    assert_eq!(out_opaque.total_opaque_fields, 5);
+    assert_eq!(out_opaque.opaque_fields.len(), 2);
+    assert!(out_opaque.opaque_fields_truncated);
+
+    let too_many_subs = build_record(b"KYWD", 0x801, 0, 131, &sub(b"ZZZZ", &[]).repeat(5));
+    let small_sub = TypedInspectLimits {
+        max_subrecords: 3,
+        ..TypedInspectLimits::default()
+    };
+    assert!(matches!(
+        inspect_single(too_many_subs, small_sub).unwrap_err().kind,
+        TypedInspectErrorKind::SubrecordCountLimitExceeded { limit: 3 }
+    ));
+}

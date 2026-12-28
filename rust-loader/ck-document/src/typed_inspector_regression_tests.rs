@@ -1,0 +1,298 @@
+use crate::catalog_tests::{group, record, sub, tes4};
+use crate::typed_inspector_tests::open_doc;
+use crate::{
+    CancelControl, Document, DocumentConfig, Error, FourCc, InspectorProjection, LoadProfile,
+    OpenRequest, PluginInput, SlotRange, TypedFieldOffset, TypedInspectionCoverage,
+    TypedInspectionPayload, TypedRecordErrorKind, MAX_TYPED_OPAQUE_FIELDS,
+};
+use ck_format::{FILE_FLAG_ESM, RECORD_FLAG_COMPRESSED};
+use std::path::PathBuf;
+
+fn xxxx_sub(tag: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    [
+        b"XXXX".as_slice(),
+        &4u16.to_le_bytes(),
+        &(data.len() as u32).to_le_bytes(),
+        tag.as_slice(),
+        &0u16.to_le_bytes(),
+        data,
+    ]
+    .concat()
+}
+
+fn zlib_stored_payload(body: &[u8]) -> Vec<u8> {
+    assert!(body.len() <= u16::MAX as usize);
+    let len = body.len() as u16;
+    let nlen = !len;
+    let mut a: u32 = 1;
+    let mut b: u32 = 0;
+    for &byte in body {
+        a = (a + u32::from(byte)) % 65521;
+        b = (b + a) % 65521;
+    }
+    let adler = ((b << 16) | a).to_be_bytes();
+    let mut out = Vec::with_capacity(4 + 2 + 5 + body.len() + 4);
+    out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+    out.extend_from_slice(&[0x78, 0x01, 0x01]);
+    out.extend_from_slice(&len.to_le_bytes());
+    out.extend_from_slice(&nlen.to_le_bytes());
+    out.extend_from_slice(body);
+    out.extend_from_slice(&adler);
+    out
+}
+
+#[test]
+fn malformed_duplicates_wrong_widths_truncation_compressed_and_budgets() {
+    let dup_edid = record(
+        b"GLOB",
+        0x801,
+        0,
+        &[sub(b"EDID", b"A\0"), sub(b"EDID", b"B\0")].concat(),
+    );
+    let dup_fltv = record(
+        b"GLOB",
+        0x802,
+        0,
+        &[sub(b"FLTV", &[0; 4]), sub(b"FLTV", &[1, 0, 0, 0])].concat(),
+    );
+    let bad_fltv = record(b"GLOB", 0x803, 0, &sub(b"FLTV", &[0; 2]));
+    let trunc_glob = record(b"GLOB", 0x804, 0, b"FLTV\x04\x00\x01\x02");
+    let big_edid = record(b"GLOB", 0x805, 0, &xxxx_sub(b"EDID", &vec![b'X'; 65_537]));
+    let compressed_ok_body = [
+        sub(b"EDID", b"CompGlob\0"),
+        sub(b"FLTV", &3.25f32.to_bits().to_le_bytes()),
+    ]
+    .concat();
+    let comp_glob = record(
+        b"GLOB",
+        0x806,
+        RECORD_FLAG_COMPRESSED,
+        &zlib_stored_payload(&compressed_ok_body),
+    );
+    let comp_trunc = record(
+        b"GLOB",
+        0x807,
+        RECORD_FLAG_COMPRESSED,
+        &zlib_stored_payload(b"EDI"),
+    );
+
+    let dup_cnam = record(
+        b"KYWD",
+        0x810,
+        0,
+        &[sub(b"CNAM", &[0; 4]), sub(b"CNAM", &[0; 4])].concat(),
+    );
+    let dup_tnam = record(
+        b"KYWD",
+        0x811,
+        0,
+        &[sub(b"TNAM", &[0; 4]), sub(b"TNAM", &[0; 4])].concat(),
+    );
+    let bad_cnam = record(b"KYWD", 0x812, 0, &sub(b"CNAM", &[0; 3]));
+    let bad_tnam = record(b"KYWD", 0x813, 0, &sub(b"TNAM", &[0; 8]));
+    let many_opaque = record(b"KYWD", 0x814, 0, &sub(b"ZZZZ", &[]).repeat(260));
+
+    let plugin = [
+        tes4(FILE_FLAG_ESM, 12, &[]),
+        group(
+            b"GLOB",
+            &[
+                dup_edid, dup_fltv, bad_fltv, trunc_glob, big_edid, comp_glob, comp_trunc,
+            ],
+        ),
+        group(
+            b"KYWD",
+            &[dup_cnam, dup_tnam, bad_cnam, bad_tnam, many_opaque],
+        ),
+    ]
+    .concat();
+
+    let doc = open_doc(vec![PluginInput::from_memory("Edge.esm", plugin, false)]);
+    let rev = doc.revision();
+
+    assert!(matches!(
+        doc.inspect_typed_by_key(&rev, "edge.esm", 0x801),
+        Err(Error::MalformedRecord(err))
+            if matches!(err.kind, TypedRecordErrorKind::DuplicateField { tag, .. } if tag == FourCc(*b"EDID"))
+    ));
+    assert!(matches!(
+        doc.inspect_typed_by_key(&rev, "edge.esm", 0x802),
+        Err(Error::MalformedRecord(err))
+            if matches!(err.kind, TypedRecordErrorKind::DuplicateField { tag, .. } if tag == FourCc(*b"FLTV"))
+    ));
+    assert!(matches!(
+        doc.inspect_typed_by_key(&rev, "edge.esm", 0x803),
+        Err(Error::MalformedRecord(err))
+            if matches!(err.kind, TypedRecordErrorKind::WrongFieldWidth { tag, expected: 4, actual: 2, .. } if tag == FourCc(*b"FLTV"))
+    ));
+    assert!(matches!(
+        doc.inspect_typed_by_key(&rev, "edge.esm", 0x804),
+        Err(Error::MalformedRecord(err))
+            if matches!(err.kind, TypedRecordErrorKind::MalformedSubrecordFraming { .. })
+    ));
+    assert!(matches!(
+        doc.inspect_typed_by_key(&rev, "edge.esm", 0x805),
+        Err(Error::ResultBudgetExceeded { .. })
+    ));
+
+    let comp = doc.inspect_typed_by_key(&rev, "edge.esm", 0x806).unwrap();
+    assert_eq!(comp.winner_is_compressed, Some(true));
+    let TypedInspectionPayload::GlobV131 { fields, .. } = comp.payload else {
+        panic!("expected compressed GlobV131");
+    };
+    let edid = fields.edid.unwrap();
+    assert_eq!(edid.text_utf8(), Some("CompGlob"));
+    assert_eq!(edid.framing.offset, TypedFieldOffset::DecodedBody(6));
+    let fltv = fields.fltv.unwrap();
+    assert_eq!(fltv.raw_bits(), 3.25f32.to_bits());
+    assert!(matches!(
+        fltv.framing.offset,
+        TypedFieldOffset::DecodedBody(_)
+    ));
+
+    assert!(matches!(
+        doc.inspect_typed_by_key(&rev, "edge.esm", 0x807),
+        Err(Error::MalformedRecord(err))
+            if matches!(err.kind, TypedRecordErrorKind::MalformedSubrecordFraming { .. })
+    ));
+    assert!(matches!(
+        doc.inspect_typed_by_key(&rev, "edge.esm", 0x810),
+        Err(Error::MalformedRecord(err))
+            if matches!(err.kind, TypedRecordErrorKind::DuplicateField { tag, .. } if tag == FourCc(*b"CNAM"))
+    ));
+    assert!(matches!(
+        doc.inspect_typed_by_key(&rev, "edge.esm", 0x811),
+        Err(Error::MalformedRecord(err))
+            if matches!(err.kind, TypedRecordErrorKind::DuplicateField { tag, .. } if tag == FourCc(*b"TNAM"))
+    ));
+    assert!(matches!(
+        doc.inspect_typed_by_key(&rev, "edge.esm", 0x812),
+        Err(Error::MalformedRecord(err))
+            if matches!(err.kind, TypedRecordErrorKind::WrongFieldWidth { tag, expected: 4, actual: 3, .. } if tag == FourCc(*b"CNAM"))
+    ));
+    assert!(matches!(
+        doc.inspect_typed_by_key(&rev, "edge.esm", 0x813),
+        Err(Error::MalformedRecord(err))
+            if matches!(err.kind, TypedRecordErrorKind::WrongFieldWidth { tag, expected: 4, actual: 8, .. } if tag == FourCc(*b"TNAM"))
+    ));
+
+    let capped = doc.inspect_typed_by_key(&rev, "edge.esm", 0x814).unwrap();
+    let TypedInspectionPayload::KywdV131 {
+        opaque_fields,
+        total_opaque_fields,
+        opaque_fields_truncated,
+        ..
+    } = capped.payload
+    else {
+        panic!("expected KywdV131");
+    };
+    assert_eq!(total_opaque_fields, 260);
+    assert_eq!(opaque_fields.len(), MAX_TYPED_OPAQUE_FIELDS);
+    assert!(opaque_fields_truncated);
+
+    let comp_handle = doc.find_form("edge.esm", 0x806).unwrap();
+    assert!(matches!(
+        doc.inspect_typed_form_with_budget(&rev, comp_handle, 64),
+        Err(Error::ResultBudgetExceeded {
+            budget_bytes: 64,
+            ..
+        })
+    ));
+}
+
+#[test]
+#[ignore]
+fn opt_in_installed_fallout4_esm_glob_and_kywd_read_only() {
+    let path = std::env::var_os("NCK_FALLOUT4_ESM").map_or_else(
+        || {
+            PathBuf::from(
+                r"C:\Program Files (x86)\Steam\steamapps\common\Fallout 4\Data\Fallout4.esm",
+            )
+        },
+        PathBuf::from,
+    );
+    assert!(
+        path.is_file(),
+        "Fallout4.esm not found at {path:?}; set NCK_FALLOUT4_ESM to run opt-in master test"
+    );
+
+    let mut doc = Document::new(DocumentConfig::from_profile(
+        LoadProfile::FullCompatibleCk111246,
+    ));
+    let opened = doc
+        .open(
+            OpenRequest::new(vec![PluginInput::from_file(path, false).unwrap()]),
+            CancelControl::none(),
+        )
+        .unwrap();
+    let rev = opened.revision;
+    let status_before = doc.status();
+    assert!(!status_before.is_dirty);
+    assert_eq!(status_before.edit_sequence, 0);
+
+    let glob = doc
+        .inspect_typed_by_key(&rev, "fallout4.esm", 0x0024A3C7)
+        .unwrap();
+    assert!(glob.read_only);
+    assert_eq!(
+        glob.coverage,
+        TypedInspectionCoverage::PartialObservedFraming
+    );
+    assert_eq!(glob.winner_record_type, Some(FourCc(*b"GLOB")));
+    assert_eq!(glob.winner_internal_version, Some(131));
+    assert_eq!(glob.winner_plugin_localized, Some(true));
+    let TypedInspectionPayload::GlobV131 { fields: gf, .. } = glob.payload else {
+        panic!("expected GlobV131 for fallout4.esm:0024A3C7");
+    };
+    let g_edid = gf.edid.expect("expected EDID on GLOB 0024A3C7");
+    assert_eq!(g_edid.raw_bytes(), b"VRWorkshopShared_IsInstalled\0");
+    assert_eq!(g_edid.text_utf8(), Some("VRWorkshopShared_IsInstalled"));
+    assert!(g_edid.nul_terminated());
+    assert!(!g_edid.has_interior_nul());
+    let fltv = gf.fltv.expect("expected FLTV on GLOB 0024A3C7");
+    assert_eq!(fltv.raw_bits(), 0x0000_0000);
+    assert_eq!(fltv.raw_bytes(), [0x00, 0x00, 0x00, 0x00]);
+
+    let kywd = doc
+        .inspect_typed_by_key(&rev, "fallout4.esm", 0x0024A4C2)
+        .unwrap();
+    assert!(kywd.read_only);
+    assert_eq!(
+        kywd.coverage,
+        TypedInspectionCoverage::PartialObservedFraming
+    );
+    assert_eq!(kywd.winner_record_type, Some(FourCc(*b"KYWD")));
+    assert_eq!(kywd.winner_internal_version, Some(131));
+    assert_eq!(kywd.winner_plugin_localized, Some(true));
+    let TypedInspectionPayload::KywdV131 { fields: kf, .. } = kywd.payload else {
+        panic!("expected KywdV131 for fallout4.esm:0024A4C2");
+    };
+    let k_edid = kf.edid.expect("expected EDID on KYWD 0024A4C2");
+    assert_eq!(k_edid.raw_bytes(), b"BypassDestroyedExplosionTest\0");
+    assert_eq!(k_edid.text_utf8(), Some("BypassDestroyedExplosionTest"));
+    assert!(k_edid.nul_terminated());
+    assert!(!k_edid.has_interior_nul());
+    let cnam = kf.cnam.expect("expected CNAM on KYWD 0024A4C2");
+    assert_eq!(cnam.raw_u32(), 0x00FF_FFFF);
+    assert_eq!(cnam.raw_bytes(), [0xFF, 0xFF, 0xFF, 0x00]);
+    let tnam = kf.tnam.expect("expected TNAM on KYWD 0024A4C2");
+    assert_eq!(tnam.raw_u32(), 0x0000_0000);
+    assert_eq!(tnam.raw_bytes(), [0x00, 0x00, 0x00, 0x00]);
+
+    let legacy_glob = doc
+        .inspect_form(&rev, glob.handle, SlotRange::default())
+        .unwrap();
+    assert!(matches!(
+        legacy_glob.projection,
+        InspectorProjection::NativeOnlyOpaque { .. }
+    ));
+    let legacy_kywd = doc
+        .inspect_form(&rev, kywd.handle, SlotRange::default())
+        .unwrap();
+    assert!(matches!(
+        legacy_kywd.projection,
+        InspectorProjection::NativeOnlyOpaque { .. }
+    ));
+
+    assert_eq!(doc.status(), status_before);
+}

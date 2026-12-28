@@ -31,7 +31,7 @@ pub(crate) struct IncomingContext<'a> {
 pub(crate) struct OpenState {
     pub(crate) view: View,
     pub(crate) plugin_names: Box<[SharedName]>,
-    pinned: Vec<PinnedPlugin>,
+    pub(crate) pinned: Vec<PinnedPlugin>,
     plugins: Vec<PluginSummary>,
     active_plugin: Option<String>,
     pub(crate) history: EditHistory,

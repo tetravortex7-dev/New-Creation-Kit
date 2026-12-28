@@ -14,6 +14,7 @@ mod pending_changes;
 mod profile;
 mod read_model;
 mod selection;
+mod typed_inspector;
 mod types;
 mod version_compare;
 
@@ -74,6 +75,11 @@ pub use ck_edit::{
     DEFAULT_GROUP_HISTORY_BUDGET_BYTES, MOVE_GROUP_HISTORY_SLOT_BYTES,
     REVERT_ALL_GROUP_HISTORY_SLOT_BYTES, SWAP_GROUP_HISTORY_ENTRY_BYTES,
 };
+pub use ck_fields::{
+    GlobV131Fields, KywdV131Fields, TypedEditorId, TypedFieldFraming, TypedFieldOffset,
+    TypedFloatBits, TypedOpaqueField, TypedRawU32, MAX_TYPED_BODY_BYTES, MAX_TYPED_EDID_BYTES,
+    MAX_TYPED_OPAQUE_FIELDS, MAX_TYPED_SUBRECORDS,
+};
 pub use ck_format::FourCc;
 pub use ck_keys::FormNamespaceClass;
 pub use ck_session::Phase;
@@ -118,6 +124,10 @@ pub use read_model::{
     MAX_RESULT_ALLOCATION_BYTES,
 };
 pub use selection::FormSelection;
+pub use typed_inspector::{
+    TypedFormInspector, TypedInspectionCoverage, TypedInspectionPayload,
+    TypedInspectionUnavailable, TypedRecordError, TypedRecordErrorKind,
+};
 pub use types::{
     CancelControl, CandidateDiagnostics, DocumentConfig, DocumentRevision, DocumentStatus,
     FormSummary, HistoryStepReport, OpenReport, OpenRequest, PluginInput, PluginSource,
@@ -133,3 +143,8 @@ mod version_compare_tests;
 
 #[cfg(test)]
 mod batch_tests;
+
+#[cfg(test)]
+mod typed_inspector_regression_tests;
+#[cfg(test)]
+mod typed_inspector_tests;

@@ -10,7 +10,11 @@ pub mod materialize;
 pub mod prep;
 pub mod reconstruct;
 pub mod schema;
+pub mod typed_inspect;
 pub mod types;
+
+#[cfg(test)]
+mod typed_inspect_tests;
 
 pub use binding::{
     inspect_plugin_source, BoundPluginContext, PluginPrepBinding, PluginSourceSnapshot,
@@ -30,6 +34,14 @@ pub use reconstruct::{reconstruct_body_from_owned, reconstruct_body_from_view};
 pub use schema::{
     Cardinality, FieldKind, FieldRule, LocalizedTableKind, OrderConstraint, RecordSchema,
     SchemaCoverage, SchemaMatch, SchemaRegistry, SchemaRegistryBuilder, VersionSpec,
+};
+pub use typed_inspect::{
+    inspect_typed_record_from_memory_source, inspect_typed_record_view,
+    is_supported_typed_record_type, GlobV131Fields, KywdV131Fields, TypedEditorId,
+    TypedFieldFraming, TypedFieldOffset, TypedFloatBits, TypedInspectError, TypedInspectErrorKind,
+    TypedInspectLimits, TypedOpaqueField, TypedRawU32, TypedRecordInspectOutput, TypedRecordKind,
+    FOURCC_CNAM, FOURCC_FLTV, FOURCC_GLOB, FOURCC_KYWD, FOURCC_TNAM, MAX_TYPED_BODY_BYTES,
+    MAX_TYPED_EDID_BYTES, MAX_TYPED_OPAQUE_FIELDS, MAX_TYPED_SUBRECORDS,
 };
 pub use types::{
     EditorIdOwned, EditorIdView, ExtractLimits, FieldEntryOwned, FieldEntryView, FieldPath,

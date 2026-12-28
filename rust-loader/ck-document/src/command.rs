@@ -32,6 +32,7 @@ pub enum Error {
         requested_bytes: usize,
         budget_bytes: usize,
     },
+    MalformedRecord(crate::typed_inspector::TypedRecordError),
     UnsavedChanges,
     InvalidSelection(String),
     SourceBudgetExceeded {
