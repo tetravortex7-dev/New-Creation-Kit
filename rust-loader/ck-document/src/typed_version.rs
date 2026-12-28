@@ -10,8 +10,8 @@ use crate::typed_inspector::{decode_version_typed_output, TypedInspectionCoverag
 use crate::types::DocumentRevision;
 use crate::version_compare::VersionSelector;
 use ck_fields::{
-    is_supported_typed_record_type, DobjV131Fields, GlobV131Fields, GmstV131Fields, KywdV131Fields,
-    TypedEditorId, TypedOpaqueField, TypedRecordKind, FALLOUT4_INTERNAL_VERSION,
+    is_supported_typed_record_type, AvifV131Fields, DobjV131Fields, GlobV131Fields, GmstV131Fields,
+    KywdV131Fields, TypedEditorId, TypedOpaqueField, TypedRecordKind, FALLOUT4_INTERNAL_VERSION,
 };
 use ck_format::FourCc;
 use ck_keys::FormNamespaceClass;
@@ -97,6 +97,14 @@ pub enum TypedVersionPayload {
         total_opaque_fields: usize,
         opaque_fields_truncated: bool,
     },
+    AvifV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: AvifV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
     KywdV131 {
         decoded_body_bytes: u64,
         total_subrecords: usize,
@@ -178,6 +186,23 @@ impl GlobV131FieldDiffs {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AvifV131FieldDiffs {
+    pub edid: TypedFieldDifference,
+    pub nam0: TypedFieldDifference,
+    pub avfl: TypedFieldDifference,
+    pub nam1: TypedFieldDifference,
+}
+
+impl AvifV131FieldDiffs {
+    pub const fn any_known_field_different(self) -> bool {
+        self.edid.is_different()
+            || self.nam0.is_different()
+            || self.avfl.is_different()
+            || self.nam1.is_different()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KywdV131FieldDiffs {
     pub edid: TypedFieldDifference,
     pub cnam: TypedFieldDifference,
@@ -242,6 +267,13 @@ pub enum TypedVersionCompareOutcome {
     },
     GlobV131 {
         fields: GlobV131FieldDiffs,
+        any_known_field_different: bool,
+        left_opaque_fields: usize,
+        right_opaque_fields: usize,
+        opaque_fields_compared: bool,
+    },
+    AvifV131 {
+        fields: AvifV131FieldDiffs,
         any_known_field_different: bool,
         left_opaque_fields: usize,
         right_opaque_fields: usize,
@@ -549,6 +581,14 @@ fn inspect_version_side(
             total_opaque_fields: output.total_opaque_fields,
             opaque_fields_truncated: output.opaque_fields_truncated,
         },
+        TypedRecordKind::AvifV131(fields) => TypedVersionPayload::AvifV131 {
+            decoded_body_bytes: output.decoded_body_bytes,
+            total_subrecords: output.total_subrecords,
+            fields,
+            opaque_fields: output.opaque_fields,
+            total_opaque_fields: output.total_opaque_fields,
+            opaque_fields_truncated: output.opaque_fields_truncated,
+        },
         TypedRecordKind::KywdV131(fields) => TypedVersionPayload::KywdV131 {
             decoded_body_bytes: output.decoded_body_bytes,
             total_subrecords: output.total_subrecords,
@@ -621,179 +661,5 @@ fn build_metadata_diffs(
     }
 }
 
-pub(crate) fn compare_sides(
-    scope: Scope,
-    left: &TypedVersionSide,
-    right: &TypedVersionSide,
-) -> (TypedVersionCompareCoverage, TypedVersionCompareOutcome) {
-    if scope == Scope::Blocked {
-        return (
-            TypedVersionCompareCoverage::Unavailable,
-            TypedVersionCompareOutcome::Unavailable(TypedVersionCompareUnavailable::Blocked {
-                reason: "validation_blocked_typed_version_comparison",
-            }),
-        );
-    }
-    match (&left.payload, &right.payload) {
-        (
-            TypedVersionPayload::DobjV131 {
-                fields: lf,
-                total_opaque_fields: lo,
-                ..
-            },
-            TypedVersionPayload::DobjV131 {
-                fields: rf,
-                total_opaque_fields: ro,
-                ..
-            },
-        ) => {
-            let dnam = diff_value(
-                lf.dnam.as_ref().map(|v| &v.entries),
-                rf.dnam.as_ref().map(|v| &v.entries),
-            );
-            (
-                TypedVersionCompareCoverage::KnownFieldsOnly,
-                TypedVersionCompareOutcome::DobjV131 {
-                    dnam,
-                    any_known_field_different: dnam.is_different(),
-                    left_opaque_fields: *lo,
-                    right_opaque_fields: *ro,
-                    opaque_fields_compared: false,
-                },
-            )
-        }
-        (
-            TypedVersionPayload::GmstV131 {
-                fields: lf,
-                total_opaque_fields: lo,
-                ..
-            },
-            TypedVersionPayload::GmstV131 {
-                fields: rf,
-                total_opaque_fields: ro,
-                ..
-            },
-        ) => {
-            let fields = GmstV131FieldDiffs {
-                edid: diff_edid(lf.edid.as_ref(), rf.edid.as_ref()),
-                data: diff_by(
-                    lf.data.as_ref(),
-                    rf.data.as_ref(),
-                    crate::GmstData::same_value,
-                ),
-            };
-            (
-                TypedVersionCompareCoverage::KnownFieldsOnly,
-                TypedVersionCompareOutcome::GmstV131 {
-                    any_known_field_different: fields.any_known_field_different(),
-                    fields,
-                    left_opaque_fields: *lo,
-                    right_opaque_fields: *ro,
-                    opaque_fields_compared: false,
-                },
-            )
-        }
-        (
-            TypedVersionPayload::GlobV131 {
-                fields: lf,
-                total_opaque_fields: lo,
-                ..
-            },
-            TypedVersionPayload::GlobV131 {
-                fields: rf,
-                total_opaque_fields: ro,
-                ..
-            },
-        ) => {
-            let fields = GlobV131FieldDiffs {
-                edid: diff_edid(lf.edid.as_ref(), rf.edid.as_ref()),
-                fltv: diff_value(lf.fltv.map(|v| v.raw_bits()), rf.fltv.map(|v| v.raw_bits())),
-            };
-            (
-                TypedVersionCompareCoverage::KnownFieldsOnly,
-                TypedVersionCompareOutcome::GlobV131 {
-                    any_known_field_different: fields.any_known_field_different(),
-                    fields,
-                    left_opaque_fields: *lo,
-                    right_opaque_fields: *ro,
-                    opaque_fields_compared: false,
-                },
-            )
-        }
-        (
-            TypedVersionPayload::KywdV131 {
-                fields: lf,
-                total_opaque_fields: lo,
-                ..
-            },
-            TypedVersionPayload::KywdV131 {
-                fields: rf,
-                total_opaque_fields: ro,
-                ..
-            },
-        ) => {
-            let fields = KywdV131FieldDiffs {
-                edid: diff_edid(lf.edid.as_ref(), rf.edid.as_ref()),
-                cnam: diff_value(lf.cnam.map(|v| v.raw_u32()), rf.cnam.map(|v| v.raw_u32())),
-                tnam: diff_value(lf.tnam.map(|v| v.raw_u32()), rf.tnam.map(|v| v.raw_u32())),
-            };
-            (
-                TypedVersionCompareCoverage::KnownFieldsOnly,
-                TypedVersionCompareOutcome::KywdV131 {
-                    any_known_field_different: fields.any_known_field_different(),
-                    fields,
-                    left_opaque_fields: *lo,
-                    right_opaque_fields: *ro,
-                    opaque_fields_compared: false,
-                },
-            )
-        }
-        (lp, rp)
-            if !matches!(lp, TypedVersionPayload::Unavailable(_))
-                && !matches!(rp, TypedVersionPayload::Unavailable(_)) =>
-        {
-            (
-                TypedVersionCompareCoverage::Unavailable,
-                TypedVersionCompareOutcome::Unavailable(
-                    TypedVersionCompareUnavailable::IncompatibleRecordTypes {
-                        left_type: left.provenance.record_type,
-                        right_type: right.provenance.record_type,
-                        reason: "cannot_compare_typed_fields_across_different_record_types",
-                    },
-                ),
-            )
-        }
-        (lp, rp) => (
-            TypedVersionCompareCoverage::Unavailable,
-            TypedVersionCompareOutcome::Unavailable(
-                TypedVersionCompareUnavailable::SideUnavailable {
-                    left_available: !matches!(lp, TypedVersionPayload::Unavailable(_)),
-                    right_available: !matches!(rp, TypedVersionPayload::Unavailable(_)),
-                    reason: "one_or_both_versions_unavailable_for_typed_comparison",
-                },
-            ),
-        ),
-    }
-}
-
-fn diff_by<T: Copy>(
-    left: Option<T>,
-    right: Option<T>,
-    equal: impl FnOnce(T, T) -> bool,
-) -> TypedFieldDifference {
-    match (left, right) {
-        (None, None) => TypedFieldDifference::BothAbsent,
-        (None, Some(_)) => TypedFieldDifference::AddedOnRight,
-        (Some(_), None) => TypedFieldDifference::RemovedOnRight,
-        (Some(l), Some(r)) if equal(l, r) => TypedFieldDifference::Same,
-        _ => TypedFieldDifference::DifferentValue,
-    }
-}
-
-fn diff_value<T: Eq + Copy>(left: Option<T>, right: Option<T>) -> TypedFieldDifference {
-    diff_by(left, right, |a, b| a == b)
-}
-
-fn diff_edid(left: Option<&TypedEditorId>, right: Option<&TypedEditorId>) -> TypedFieldDifference {
-    diff_by(left, right, |a, b| a.raw_bytes() == b.raw_bytes())
-}
+mod compare;
+pub(crate) use compare::compare_sides;

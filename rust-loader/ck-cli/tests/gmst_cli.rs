@@ -537,6 +537,16 @@ status",
             "retained_edit_sequence=0 retained_dirty=false",
         ],
     );
+    for (line, plugin) in [(6, "patch.esp"), (7, "base.esm")] {
+        assert!(
+            out.lines().any(|row| row.starts_with(&format!(
+                "line={line} expect_err=ok error=MalformedRecord type=DOBJ internal_version=131 plugin={plugin} "
+            ))
+                && row.contains("kind=WrongFieldWidth")
+                && row.contains("expected: 8, actual: 1,")),
+            "{out}"
+        );
+    }
     for (line, entries) in [
         (3, "41424344:00000001,41424344:00000000"),
         (4, "41424344:00000000,41424344:00000001"),
@@ -573,4 +583,99 @@ compare-typed-versions Fallout4.esm:800 0 0"#,
         ],
     );
     assert_eq!(out.matches("tag=DNAM ").count(), 4);
+}
+
+#[test]
+fn avif_cli() {
+    let dir = ScratchDir::new("avif");
+    for patch in [false, true] {
+        let mut bytes = plugin(patch);
+        let mut old = record(b"AVIF", 0x823, 0, &sub(b"AVFL", &[0]));
+        old[20] = 130;
+        let mut body = sub(b"EDID", b"AV\0");
+        body.extend(sub(b"AVFL", &[1, 2, 3, 4]));
+        if patch {
+            body.extend(sub(b"NAM1", &[0; 4]));
+        }
+        bytes.extend(group(
+            b"AVIF",
+            &[
+                record(b"AVIF", 0x820, 0, &body),
+                record(b"AVIF", 0x821, 0, &sub(b"NAM0", &[1; 5])),
+                record(b"AVIF", 0x822, 0, &sub(b"AVFL", &[0; 4]).repeat(2)),
+                old,
+            ],
+        ));
+        fs::write(
+            dir.path()
+                .join(if patch { "Patch.esp" } else { "Base.esm" }),
+            bytes,
+        )
+        .unwrap();
+    }
+    let out = run(
+        &dir,
+        "strict",
+        "open active=Patch.esp Base.esm Patch.esp
+select Base.esm:820
+inspect-typed
+inspect-typed-version Base.esm:820 0
+compare-typed-versions Base.esm:820 0 1
+expect_err inspect-typed Base.esm:821
+expect_err compare-typed-versions Base.esm:822 0 1
+inspect-typed-version Base.esm:823 0
+inspect-typed",
+        &["kind=unsupported_version type=AVIF version=130"],
+    );
+    let expected = [
+        (3, "cmd=typed_avif edid_present=true nam0_present=false avfl_present=true nam1_present=true"),
+        (4, "nam1_present=false"),
+        (5, "kind=avif_v131 any_known_field_different=true edid=same nam0=both_absent avfl=same nam1=added_on_right"),
+        (5, "side=right tag=NAM1 index=2"),
+        (6, "kind=WrongFieldWidth"),
+        (6, "expected: 4, actual: 5"),
+        (7, "kind=DuplicateField"),
+        (9, "raw_u32=04030201"),
+    ];
+    for (n, part) in expected {
+        let prefix = format!("line={n} ");
+        assert!(
+            out.lines()
+                .any(|row| row.starts_with(&prefix) && row.contains(part)),
+            "{out}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires installed Fallout4.esm and DLCRobot.esm via CK_CLI_DATA"]
+fn installed_avif_read_only() {
+    let dir = ScratchDir::new("avif-installed");
+    let data = PathBuf::from(std::env::var_os("CK_CLI_DATA").unwrap());
+    let script = format!(
+        r#"open "{}" "{}"
+inspect-typed Fallout4.esm:24A03A
+inspect-typed-version Fallout4.esm:24A03A 0
+compare-typed-versions Fallout4.esm:24A03A 0 0
+inspect-typed DLCRobot.esm:26B8
+inspect-typed-version DLCRobot.esm:26B8 0
+compare-typed-versions DLCRobot.esm:26B8 0 0"#,
+        data.join("Fallout4.esm").display(),
+        data.join("DLCRobot.esm").display()
+    );
+    let expected = [
+        "kind=avif_v131 any_known_field_different=false edid=same nam0=same avfl=same nam1=both_absent",
+        "nam1=same",
+        "tag=DESC index=1",
+    ];
+    let out = run(&dir, "full-ck-1.11.246", &script, &expected);
+    for marker in [
+        "WorkshopCanBePoweredAV",
+        "offset=325113866 len=4 extended=false raw_u32=80000400",
+        "DLC01Bot_BurnDamage_AV",
+        "raw_u32=00000400",
+        "raw_u32=00000008",
+    ] {
+        assert_eq!(out.matches(marker).count(), 4, "{out}");
+    }
 }

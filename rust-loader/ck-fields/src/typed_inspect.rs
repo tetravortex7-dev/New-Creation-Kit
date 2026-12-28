@@ -14,6 +14,7 @@ use ck_io::MemorySource;
 use crate::decode_field::parse_editor_id;
 use crate::{FALLOUT4_INTERNAL_VERSION, FOURCC_EDID};
 
+pub const FOURCC_AVIF: FourCc = FourCc(*b"AVIF");
 pub const FOURCC_DOBJ: FourCc = FourCc(*b"DOBJ");
 pub const FOURCC_DNAM: FourCc = FourCc(*b"DNAM");
 pub const FOURCC_GMST: FourCc = FourCc(*b"GMST");
@@ -174,6 +175,14 @@ pub struct GlobV131Fields {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AvifV131Fields {
+    pub edid: Option<TypedEditorId>,
+    pub nam0: Option<TypedRawU32>,
+    pub avfl: Option<TypedRawU32>,
+    pub nam1: Option<TypedRawU32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KywdV131Fields {
     pub edid: Option<TypedEditorId>,
     pub cnam: Option<TypedRawU32>,
@@ -182,6 +191,7 @@ pub struct KywdV131Fields {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedRecordKind {
+    AvifV131(AvifV131Fields),
     DobjV131(crate::DobjV131Fields),
     GmstV131(crate::GmstV131Fields),
     GlobV131(GlobV131Fields),
@@ -274,7 +284,7 @@ impl std::error::Error for TypedInspectError {}
 pub const fn is_supported_typed_record_type(record_type: FourCc) -> bool {
     matches!(
         record_type,
-        FOURCC_GLOB | FOURCC_KYWD | FOURCC_GMST | FOURCC_DOBJ
+        FOURCC_GLOB | FOURCC_KYWD | FOURCC_GMST | FOURCC_DOBJ | FOURCC_AVIF
     )
 }
 
@@ -286,7 +296,7 @@ fn check_supported_header(header: RecordHeader) -> Result<(), TypedInspectError>
                 internal_version: header.internal_version,
             },
             format!(
-                "record type {} is not supported by typed GLOB/KYWD/GMST/DOBJ v{} inspector",
+                "record type {} is not supported by typed GLOB/KYWD/GMST/DOBJ/AVIF v{} inspector",
                 header.record_type, FALLOUT4_INTERNAL_VERSION
             ),
         ));
@@ -445,6 +455,7 @@ pub fn inspect_typed_record_view(
     let mut edid_source: Option<(TypedFieldFraming, &[u8])> = None;
     let mut data_source = None;
     let mut fltv: Option<TypedFloatBits> = None;
+    let (mut nam0, mut avfl, mut nam1) = (None, None, None);
     let mut cnam: Option<TypedRawU32> = None;
     let mut tnam: Option<TypedRawU32> = None;
     let mut opaque_pending = [None; MAX_TYPED_OPAQUE_FIELDS];
@@ -530,33 +541,30 @@ pub fn inspect_typed_record_view(
             }
             let raw_bits = decode_u32_le_exact(framing, raw_bytes, sub.data_span.offset)?;
             fltv = Some(TypedFloatBits { framing, raw_bits });
-        } else if record_type == FOURCC_KYWD && sub.tag == FOURCC_CNAM {
-            if cnam.is_some() {
-                return Err(TypedInspectError::new(
-                    TypedInspectErrorKind::DuplicateField {
-                        tag: FOURCC_CNAM,
-                        subrecord_index: sub.index,
-                        offset: sub.header_span.offset,
-                    },
-                    "duplicate CNAM subrecord in KYWD",
-                ));
-            }
-            let raw_u32 = decode_u32_le_exact(framing, raw_bytes, sub.data_span.offset)?;
-            cnam = Some(TypedRawU32 { framing, raw_u32 });
-        } else if record_type == FOURCC_KYWD && sub.tag == FOURCC_TNAM {
-            if tnam.is_some() {
-                return Err(TypedInspectError::new(
-                    TypedInspectErrorKind::DuplicateField {
-                        tag: FOURCC_TNAM,
-                        subrecord_index: sub.index,
-                        offset: sub.header_span.offset,
-                    },
-                    "duplicate TNAM subrecord in KYWD",
-                ));
-            }
-            let raw_u32 = decode_u32_le_exact(framing, raw_bytes, sub.data_span.offset)?;
-            tnam = Some(TypedRawU32 { framing, raw_u32 });
         } else {
+            let slot = match (record_type, &sub.tag.0) {
+                (FOURCC_KYWD, b"CNAM") => Some(&mut cnam),
+                (FOURCC_KYWD, b"TNAM") => Some(&mut tnam),
+                (FOURCC_AVIF, b"NAM0") => Some(&mut nam0),
+                (FOURCC_AVIF, b"AVFL") => Some(&mut avfl),
+                (FOURCC_AVIF, b"NAM1") => Some(&mut nam1),
+                _ => None,
+            };
+            if let Some(slot) = slot {
+                if slot.is_some() {
+                    return Err(TypedInspectError::new(
+                        TypedInspectErrorKind::DuplicateField {
+                            tag: sub.tag,
+                            subrecord_index: sub.index,
+                            offset: sub.header_span.offset,
+                        },
+                        format!("duplicate {} subrecord in {record_type}", sub.tag),
+                    ));
+                }
+                let raw_u32 = decode_u32_le_exact(framing, raw_bytes, sub.data_span.offset)?;
+                *slot = Some(TypedRawU32 { framing, raw_u32 });
+                continue;
+            }
             total_opaque_fields += 1;
             if opaque_count < limits.max_opaque_fields.min(MAX_TYPED_OPAQUE_FIELDS) {
                 opaque_pending[opaque_count] = Some(TypedOpaqueField { framing });
@@ -598,7 +606,14 @@ pub fn inspect_typed_record_view(
     )?;
     opaque_fields.extend(opaque_pending.into_iter().take(opaque_count).flatten());
 
-    let fields = if record_type == FOURCC_DOBJ {
+    let fields = if record_type == FOURCC_AVIF {
+        TypedRecordKind::AvifV131(AvifV131Fields {
+            edid,
+            nam0,
+            avfl,
+            nam1,
+        })
+    } else if record_type == FOURCC_DOBJ {
         let used = opaque_fields.capacity() * std::mem::size_of::<TypedOpaqueField>();
         let dnam = data_source
             .map(|(frame, bytes, offset)| {
@@ -772,27 +787,5 @@ fn decode_u32_le_exact(
     ]))
 }
 
-fn map_decode_error(err: DecodeError) -> TypedInspectError {
-    let detail = err.to_string();
-    let kind = match err.kind {
-        DecodeErrorKind::OutputBudgetExceeded { requested, limit }
-        | DecodeErrorKind::CompressedStreamBudgetExceeded { requested, limit } => {
-            TypedInspectErrorKind::BodyBudgetExceeded {
-                requested_bytes: requested,
-                budget_bytes: limit,
-            }
-        }
-        DecodeErrorKind::SubrecordValidationFailed(fmt_err) => {
-            TypedInspectErrorKind::MalformedSubrecordFraming {
-                offset: fmt_err.offset,
-            }
-        }
-        DecodeErrorKind::SourceBindingMismatch { .. }
-        | DecodeErrorKind::SourceLengthMismatch { .. }
-        | DecodeErrorKind::HeaderMismatch { .. }
-        | DecodeErrorKind::EnvelopeMismatch { .. }
-        | DecodeErrorKind::EnvelopeOutOfBounds { .. } => TypedInspectErrorKind::SourceMismatch,
-        _ => TypedInspectErrorKind::DecodeFailed { offset: err.offset },
-    };
-    TypedInspectError::new(kind, detail)
-}
+mod decode_error;
+use decode_error::map_decode_error;

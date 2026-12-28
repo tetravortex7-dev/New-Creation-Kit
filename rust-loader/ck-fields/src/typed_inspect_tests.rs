@@ -531,3 +531,79 @@ fn dobj_extended_compressed_binary_codes_and_invalid_entries() {
         }
     ));
 }
+
+#[test]
+fn avif_compressed_extended_and_malformed_fields() {
+    let limits = TypedInspectLimits::default();
+    let body = xxxx_sub(b"AVFL", &[1, 2, 3, 4]);
+    let raw = build_record(
+        b"AVIF",
+        0x800,
+        RECORD_FLAG_COMPRESSED,
+        131,
+        &compress_body(&body),
+    );
+    let TypedRecordKind::AvifV131(fields) = inspect_single(raw, limits).unwrap().fields else {
+        panic!()
+    };
+    let avfl = fields.avfl.unwrap();
+    assert_eq!(avfl.framing.offset, TypedFieldOffset::DecodedBody(16));
+    assert!(avfl.framing.extended_size);
+    assert_eq!(avfl.raw_u32(), 0x04030201);
+    for name in [b"NAM0", b"AVFL", b"NAM1", b"EDID"] {
+        let raw = build_record(b"AVIF", 0x800, 0, 131, &sub(name, &[0; 4]).repeat(2));
+        assert!(matches!(
+            inspect_single(raw, limits).unwrap_err().kind,
+            TypedInspectErrorKind::DuplicateField { tag, subrecord_index: 1, offset: 34 }
+                if tag.0 == *name
+        ));
+        if name == b"EDID" {
+            continue;
+        }
+        for n in [0, 3, 5] {
+            let raw = build_record(
+                b"AVIF",
+                0x800,
+                RECORD_FLAG_COMPRESSED,
+                131,
+                &compress_body(&sub(name, &vec![0; n])),
+            );
+            assert!(matches!(
+                inspect_single(raw, limits).unwrap_err().kind,
+                TypedInspectErrorKind::WrongFieldWidth {
+                    tag, subrecord_index: 0, expected: 4, actual, offset: 6
+                } if tag.0 == *name && actual as usize == n
+            ));
+        }
+    }
+}
+
+#[test]
+fn avif_edid_bound_and_dobj_opaque_edid() {
+    let limits = TypedInspectLimits::default();
+    for n in [65536, 65537] {
+        let body = xxxx_sub(b"EDID", &vec![0; n]);
+        let avif = inspect_single(build_record(b"AVIF", 0x800, 0, 131, &body), limits);
+        if n == 65536 {
+            assert!(avif.is_ok());
+        } else {
+            assert!(matches!(
+                avif.unwrap_err().kind,
+                TypedInspectErrorKind::EdidBudgetExceeded {
+                    requested_bytes: 65537,
+                    budget_bytes: 65536
+                }
+            ));
+        }
+        let dobj = inspect_single(
+            build_record(b"DOBJ", 0x800, 0, 131, &body.repeat(2)),
+            TypedInspectLimits {
+                max_edid_bytes: 0,
+                ..limits
+            },
+        )
+        .unwrap();
+        assert_eq!(dobj.total_opaque_fields, 2);
+        assert_eq!(dobj.opaque_fields[1].framing.data_len as usize, n);
+    }
+}

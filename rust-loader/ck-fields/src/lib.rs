@@ -41,11 +41,11 @@ pub use schema::{
 };
 pub use typed_inspect::{
     inspect_typed_record_from_memory_source, inspect_typed_record_view,
-    is_supported_typed_record_type, GlobV131Fields, KywdV131Fields, TypedEditorId,
+    is_supported_typed_record_type, AvifV131Fields, GlobV131Fields, KywdV131Fields, TypedEditorId,
     TypedFieldFraming, TypedFieldOffset, TypedFloatBits, TypedInspectError, TypedInspectErrorKind,
     TypedInspectLimits, TypedOpaqueField, TypedRawU32, TypedRecordInspectOutput, TypedRecordKind,
-    FOURCC_CNAM, FOURCC_DNAM, FOURCC_DOBJ, FOURCC_FLTV, FOURCC_GLOB, FOURCC_GMST, FOURCC_KYWD,
-    FOURCC_TNAM, MAX_TYPED_BODY_BYTES, MAX_TYPED_EDID_BYTES, MAX_TYPED_OPAQUE_FIELDS,
+    FOURCC_AVIF, FOURCC_CNAM, FOURCC_DNAM, FOURCC_DOBJ, FOURCC_FLTV, FOURCC_GLOB, FOURCC_GMST,
+    FOURCC_KYWD, FOURCC_TNAM, MAX_TYPED_BODY_BYTES, MAX_TYPED_EDID_BYTES, MAX_TYPED_OPAQUE_FIELDS,
     MAX_TYPED_SUBRECORDS,
 };
 pub use types::{

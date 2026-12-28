@@ -168,6 +168,21 @@ fn format_typed_version_comparison(cmp: &TypedVersionComparison) -> Vec<String> 
                 format_field_diff(fields.fltv)
             ));
         }
+        TypedVersionCompareOutcome::AvifV131 {
+            fields,
+            any_known_field_different,
+            left_opaque_fields,
+            right_opaque_fields,
+            opaque_fields_compared,
+        } => {
+            lines.push(format!(
+                "cmd=typed_version_diff kind=avif_v131 any_known_field_different={any_known_field_different} edid={} nam0={} avfl={} nam1={} left_opaque_fields={left_opaque_fields} right_opaque_fields={right_opaque_fields} opaque_fields_compared={opaque_fields_compared}",
+                format_field_diff(fields.edid),
+                format_field_diff(fields.nam0),
+                format_field_diff(fields.avfl),
+                format_field_diff(fields.nam1)
+            ));
+        }
         TypedVersionCompareOutcome::KywdV131 {
             fields,
             any_known_field_different,
@@ -247,6 +262,27 @@ fn append_version_payload(
 ) {
     let prefix = side.map_or_else(String::new, |s| format!("side={s} "));
     match payload {
+        TypedVersionPayload::AvifV131 {
+            decoded_body_bytes,
+            total_subrecords,
+            fields,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
+        } => {
+            crate::typed_version_cli::append_avif(
+                lines,
+                &prefix,
+                *decoded_body_bytes,
+                *total_subrecords,
+                fields,
+                *total_opaque_fields,
+                *opaque_fields_truncated,
+            );
+            for opaque in opaque_fields {
+                lines.push(format_opaque(&prefix, opaque));
+            }
+        }
         TypedVersionPayload::DobjV131 {
             decoded_body_bytes,
             total_subrecords,
@@ -416,60 +452,9 @@ fn format_field_diff(diff: TypedFieldDifference) -> &'static str {
     }
 }
 
-fn format_offset(offset: TypedFieldOffset) -> (&'static str, u64) {
-    match offset {
-        TypedFieldOffset::SourceFile(off) => ("file", off),
-        TypedFieldOffset::DecodedBody(off) => ("decoded", off),
-    }
-}
-
-fn format_edid(prefix: &str, edid: &TypedEditorId) -> String {
-    let (space, offset) = format_offset(edid.framing.offset);
-    format!(
-        "cmd=typed_field {prefix}tag=EDID index={} space={space} offset={offset} len={} extended={} nul_terminated={} interior_nul={} utf8_valid={} text={:?}",
-        edid.framing.subrecord_index,
-        edid.framing.data_len,
-        edid.framing.extended_size,
-        edid.nul_terminated(),
-        edid.has_interior_nul(),
-        edid.is_utf8_valid(),
-        edid.text_lossy()
-    )
-}
-
-fn format_fltv(prefix: &str, fltv: &TypedFloatBits) -> String {
-    let (space, offset) = format_offset(fltv.framing.offset);
-    format!(
-        "cmd=typed_field {prefix}tag=FLTV index={} space={space} offset={offset} len={} extended={} raw_bits={:08X} f32_view={}",
-        fltv.framing.subrecord_index,
-        fltv.framing.data_len,
-        fltv.framing.extended_size,
-        fltv.raw_bits(),
-        fltv.as_f32()
-    )
-}
-
-fn format_raw_u32(prefix: &str, tag: &str, field: &TypedRawU32) -> String {
-    let (space, offset) = format_offset(field.framing.offset);
-    format!(
-        "cmd=typed_field {prefix}tag={tag} index={} space={space} offset={offset} len={} extended={} raw_u32={:08X}",
-        field.framing.subrecord_index,
-        field.framing.data_len,
-        field.framing.extended_size,
-        field.raw_u32()
-    )
-}
-
-fn format_opaque(prefix: &str, opaque: &TypedOpaqueField) -> String {
-    let (space, offset) = format_offset(opaque.framing.offset);
-    format!(
-        "cmd=typed_opaque {prefix}tag={} index={} space={space} offset={offset} len={} extended={}",
-        opaque.framing.tag,
-        opaque.framing.subrecord_index,
-        opaque.framing.data_len,
-        opaque.framing.extended_size
-    )
-}
+mod fields;
+pub(crate) use fields::append_avif;
+use fields::{format_edid, format_fltv, format_opaque, format_raw_u32};
 
 #[cfg(test)]
 mod tests {
