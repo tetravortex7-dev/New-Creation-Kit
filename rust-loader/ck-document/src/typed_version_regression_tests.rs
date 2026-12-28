@@ -535,6 +535,25 @@ fn compressed_framing_malformed_and_exact_shared_budget() {
         )
         .unwrap();
     assert_eq!(exact_cmp.result_bytes, total_cmp);
+    let repeated_total = cmp_base + 2 * side0_dyn;
+    let repeated = [VersionSelector::Index(0), VersionSelector::Index(0)];
+    assert!(matches!(
+        doc.compare_typed_versions_with_budget(&rev, &sel_budget, repeated, repeated_total - 1),
+        Err(Error::ResultBudgetExceeded { requested_bytes, budget_bytes })
+            if requested_bytes == repeated_total && budget_bytes == repeated_total - 1
+    ));
+    let exact_repeated = doc
+        .compare_typed_versions_with_budget(&rev, &sel_budget, repeated, repeated_total)
+        .unwrap();
+    assert_eq!(exact_repeated.result_bytes, repeated_total);
+    assert!(exact_repeated.metadata_differences.same_version_handle);
+    assert!(matches!(
+        exact_repeated.outcome,
+        TypedVersionCompareOutcome::GlobV131 {
+            any_known_field_different: false,
+            ..
+        }
+    ));
 
     let sel_conf = doc
         .resolve_selection_by_key(&rev, "base.esm", 0x805)
