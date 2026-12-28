@@ -24,6 +24,10 @@ mod incoming_tests;
 #[cfg(test)]
 mod inspector_tests;
 #[cfg(test)]
+mod move_slot_regression_tests;
+#[cfg(test)]
+mod move_slot_tests;
+#[cfg(test)]
 mod pending_changes_regression_tests;
 #[cfg(test)]
 mod pending_changes_tests;
@@ -47,7 +51,10 @@ pub use catalog::{
     EditorIdAvailability, WinnerSummary, DEFAULT_CATALOG_PAGE_SIZE,
     MAX_CATALOG_CANDIDATES_PER_CALL, MAX_CATALOG_PAGE_SIZE, MAX_FILTER_INPUT_LEN,
 };
-pub use ck_edit::{DEFAULT_GROUP_HISTORY_BUDGET_BYTES, SWAP_GROUP_HISTORY_ENTRY_BYTES};
+pub use ck_edit::{
+    move_group_history_entry_bytes, DEFAULT_GROUP_HISTORY_BUDGET_BYTES,
+    MOVE_GROUP_HISTORY_SLOT_BYTES, SWAP_GROUP_HISTORY_ENTRY_BYTES,
+};
 pub use ck_format::FourCc;
 pub use ck_keys::FormNamespaceClass;
 pub use ck_session::Phase;

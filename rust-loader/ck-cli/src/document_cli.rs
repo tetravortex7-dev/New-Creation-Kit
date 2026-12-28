@@ -281,6 +281,45 @@ fn dispatch(
                 doc.redo_depth()
             )])
         }
+        "move-slot" => {
+            if tokens.len() != 5 {
+                return Err(Error::InvalidSelection(
+                    "usage: move-slot <gen>:<seq> <namespace>:<local_hex> <from> <to>".into(),
+                ));
+            }
+            let rev = parse_revision(doc, &tokens[1])?;
+            doc.check_revision(&rev)?;
+            let (ns, local_id) = catalog_cli::parse_form_spec(&tokens[2])?;
+            let selection = doc.resolve_selection_by_key(&rev, ns, local_id)?;
+            let from_index = parse_usize(&tokens[3], "from")?;
+            let to_index = parse_usize(&tokens[4], "to")?;
+            let CommandOutput::Edited {
+                revision,
+                is_dirty,
+                change_count,
+            } = doc.execute(Command::MoveListSlot {
+                revision: rev,
+                form: selection.handle(),
+                from_index,
+                to_index,
+            })?
+            else {
+                unreachable!()
+            };
+            Ok(vec![format!(
+                "cmd=move-slot status=ok generation={} edit_sequence={} form={}:{:06X} from={} to={} dirty={} changes={} undo_depth={} redo_depth={}",
+                revision.generation(),
+                revision.edit_sequence(),
+                selection.namespace(),
+                selection.local_id(),
+                from_index,
+                to_index,
+                is_dirty,
+                change_count,
+                doc.undo_depth(),
+                doc.redo_depth()
+            )])
+        }
         "undo" => {
             if tokens.len() != 2 {
                 return Err(Error::InvalidSelection("usage: undo <gen>:<seq>".into()));

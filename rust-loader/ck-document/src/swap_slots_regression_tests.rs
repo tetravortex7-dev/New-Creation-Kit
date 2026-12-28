@@ -541,3 +541,50 @@ fn grouped_budget_limits_and_cumulative_interplay_with_revert_form() {
     assert!(!d6 && c6 == 0);
     assert_eq!(b6.edit_sequence(), 6);
 }
+
+#[test]
+fn pending_changes_cursor_survives_swap_noop_and_is_stale_after_real_swap() {
+    let (mut doc, rev0, _) = open_swap_doc(DocumentConfig::default(), true);
+    let flst_a = doc.find_form("mod.esp", 0x00000801).unwrap();
+    let flst_b = doc.find_form("mod.esp", 0x00000802).unwrap();
+    let flst_dup = doc.find_form("mod.esp", 0x00000803).unwrap();
+
+    let (rev1, _, _) = exec_replace(&mut doc, &rev0, flst_a, 0, 1);
+    let (rev2, _, _) = exec_replace(&mut doc, &rev1, flst_b, 0, 1);
+    assert_eq!(doc.changes().len(), 2);
+
+    let page = doc
+        .pending_changes(&rev2, &PendingChangesQuery::new().with_page_size(1), None)
+        .unwrap();
+    assert_eq!(page.changes.len(), 1);
+    assert!(!page.exhausted);
+    let cursor = page.next_cursor.unwrap();
+
+    for (form, index_a, index_b) in [(flst_a, 0, 0), (flst_a, 0, 1), (flst_dup, 0, 1)] {
+        let (nr, nd, nc) = exec_swap(&mut doc, &rev2, form, index_a, index_b);
+        assert_eq!(nr.edit_sequence(), rev2.edit_sequence());
+        assert!(nd && nc == 2);
+        let page2 = doc
+            .pending_changes(
+                &rev2,
+                &PendingChangesQuery::new().with_page_size(1),
+                Some(&cursor),
+            )
+            .unwrap();
+        assert_eq!(page2.changes.len(), 1);
+        assert!(page2.exhausted);
+    }
+
+    let (rev3, dirty3, cnt3) = exec_swap(&mut doc, &rev2, flst_a, 0, 2);
+    assert!(dirty3 && cnt3 == 3);
+    assert_eq!(rev3.edit_sequence(), 3);
+    assert!(matches!(
+        doc.pending_changes(
+            &rev3,
+            &PendingChangesQuery::new().with_page_size(1),
+            Some(&cursor),
+        )
+        .unwrap_err(),
+        Error::StaleCursor
+    ));
+}

@@ -533,6 +533,12 @@ impl Document {
                 index_a,
                 index_b,
             } => self.swap_list_slots(&revision, form, index_a, index_b),
+            Command::MoveListSlot {
+                revision,
+                form,
+                from_index,
+                to_index,
+            } => self.move_list_slot(&revision, form, from_index, to_index),
             Command::RevertFormChanges { revision, form } => {
                 self.revert_form_changes(&revision, form)
             }

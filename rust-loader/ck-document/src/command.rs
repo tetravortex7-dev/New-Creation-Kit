@@ -91,6 +91,12 @@ pub enum Command {
         index_a: usize,
         index_b: usize,
     },
+    MoveListSlot {
+        revision: DocumentRevision,
+        form: FormHandle,
+        from_index: usize,
+        to_index: usize,
+    },
     RevertFormChanges {
         revision: DocumentRevision,
         form: FormHandle,
