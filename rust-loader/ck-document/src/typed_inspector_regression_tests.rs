@@ -20,7 +20,7 @@ fn xxxx_sub(tag: &[u8; 4], data: &[u8]) -> Vec<u8> {
     .concat()
 }
 
-fn zlib_stored_payload(body: &[u8]) -> Vec<u8> {
+pub(crate) fn zlib_stored_payload(body: &[u8]) -> Vec<u8> {
     assert!(body.len() <= u16::MAX as usize);
     let len = body.len() as u16;
     let nlen = !len;

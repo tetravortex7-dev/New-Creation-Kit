@@ -14,12 +14,13 @@ This reference describes the existing `ck_document::Error` envelope and the edit
 | FormNotFound | Form cannot be resolved in the current snapshot. | Check namespace, local ID, and load order. |
 | NoSelection | No current selection for a selection-based operation. | Select a form or use the explicit keyed operation. |
 | InvalidQuery(String) | Filter, range, limit or query arguments invalid. | Read detail; correct the arguments using the documented bounds. |
+| BatchReplayBudgetExceeded { requested_bytes, budget_bytes } | Applied batch replay pair-payload plus the new changing `BatchCopyListSlots` would exceed `BATCH_REPLAY_BUDGET_BYTES` (1 MiB). | Reduce pairs in the batch or save/reopen a verified copy before continuing. |
 | ResultBudgetExceeded { requested_bytes, budget_bytes } | Page cannot fit the result budget. | Reduce page size/range; if still failing, report the oversized result. |
 | MalformedRecord(TypedRecordError) | On-demand typed inspection or comparison of a supported `GLOB`/`KYWD` v131 winner or immutable contribution failed source/envelope binding, decompression, subrecord framing, field width/cardinality, or subrecord count bounds. | Inspect `record_type`, `internal_version`, `plugin`, `record_seq`, `header_offset`, `kind`, and `detail`; do not fabricate field values or bypass validation. |
 | UnsavedChanges | Open or close would discard a dirty draft without permission. | Save a verified copy or obtain explicit discard authorization. |
 | InvalidSelection(String) | Invalid input/selection, or malformed CLI arguments. | Read detail; correct the selection, paths, indices or syntax. |
 | SourceBudgetExceeded { plugin, size, remaining } | Input snapshot exceeds source capacity. | Reduce selection or choose an explicitly suitable profile/budget. Do not omit required masters. |
-| SourceLoad { plugin, detail } | Source could not be opened, validated or pinned. | Check plugin path, permissions, identity and coherence; use a verified separate copy if appropriate. |
+| SourceLoad { plugin, detail } | Source could not be canonicalized to an absolute path, opened autonomously, validated for strong `ck-io` physical identity/coherence, or snapshotted within budget. | Check plugin path, permissions, local fixed storage, hard-link/reparse status, and concurrent writers; use a verified separate copy if appropriate. |
 | Cancelled { phase, diagnostics } | Open interrupted before publication. | Previous document remains available; report phase, then retry only if needed. |
 | OpenFailed { phase, detail, diagnostics } | Candidate failed during a load stage. | Use phase and diagnostics to identify the failing input/stage. No partial candidate is published. |
 | Edit(ck_edit::Error) | Draft operation refused. | Use the nested edit reason below. |
@@ -92,15 +93,15 @@ Typed inspection is strictly read-only and never mutates document state, revisio
 
 ## SetGlobFltv and projected_glob_fltv
 
-Both require an open document (`NoDocument`), current revision (`StaleRevision`), active file (`Edit(NoActiveFile)`) and matching handle (`Edit(UnknownForm)`). Open the intended plugin and resolve the key again. CLI `glob-fltv` and `set-glob-fltv` can return `FormNotFound` for missing keys or `InvalidSelection` for malformed arguments. Use a valid revision, namespace and local hex ID, with exactly eight hex digits for a write. CLI errors include `error=Edit reason=<variant>` or `error=InvalidSelection detail=<message>`.
+Both require an open document (`NoDocument`), current revision (`StaleRevision`), active file (`Edit(NoActiveFile)`) and matching handle (`Edit(UnknownForm)`). Open the intended plugin and resolve the key again. CLI `glob-fltv` and `set-glob-fltv` return `FormNotFound` for missing keys and `InvalidSelection` for wrong arity, invalid revision syntax, malformed `<ns>:<local_hex>` keys, or non-8-hex-digit FLTV arguments (for example signs, prefixes, wrong length, or non-hex bytes). CLI errors include `error=Edit reason=<variant>` or `error=InvalidSelection detail=<message>`.
 
 | Refusal | Cause and recovery |
 |---|---|
-| Edit(NotActiveOwnDefinition) | No active winner, non-own contribution, multiple versions, light namespace or unsupported active plugin. Choose a unique active-owned record in a regular unflagged ESP. |
-| Edit(IncompleteSchema) | Wrong scope, type, version, flags, compression, inconsistent source binding, malformed or unsupported EDID/FLTV framing, extra fields or decode limits. Reopen trusted bytes and inspect the immutable record. Skip unsupported records. |
+| Edit(NotActiveOwnDefinition) | No active winner, non-own contribution, multiple versions, light plugin/namespace or unsupported active plugin. Choose a unique active-owned record in a regular unflagged ESP. |
+| Edit(IncompleteSchema) | Wrong scope, type, version, flags, compression, inconsistent source binding, invalid/reversed/missing EDID or FLTV framing, extra fields or decode limits. Reopen trusted bytes and inspect the immutable record. Skip unsupported records. |
 | Edit(UsageNotRebuildable) | Supplied usage cannot be regenerated. Keep the snapshot read-only. |
-| Edit(HistoryLimit), Edit(HistoryBudgetExceeded), RevisionExhausted | A changing write needs depth and a new sequence. Mixed revert and replay also enforce grouped bytes. Preserve the draft and save/reopen a verified copy where supported. |
-| Save(Binding), Save(InvalidChange), Save(Mismatch) | File source unreadable or changed, patch proof failed, or output differs from the draft. Retain the draft, verify original inputs and use a fresh destination. A candidate mismatch after export is wrapped in ReopenFailedAfterSave. |
+| Edit(HistoryLimit), Edit(HistoryBudgetExceeded), RevisionExhausted | A changing write needs depth and a new sequence. Mixed revert and replay also enforce cumulative grouped history bytes. Preserve the draft and save/reopen a verified copy where supported. |
+| Save(Binding), Save(InvalidChange), Save(Mismatch) | File-backed source unreadable, modified (bytes/length/mtime), replaced by another physical object (even a byte-identical copy), lacking reliable `ck-io` identity/coherence, patch proof/expected-bits/offset/overlap failed, or output differs from the draft. Retain the draft, verify original inputs and use a fresh destination. A candidate mismatch after export is wrapped in ReopenFailedAfterSave. |
 | Save(Unsupported) | Existing export limits still apply, including localized masters for modified copies. Keep the draft and use supported inputs for export. |
 
 Failures preserve the current draft, selection, revision and both stacks. `glob_changes()` is infallible.
@@ -136,13 +137,15 @@ The public document error wraps these as Edit(reason). Failed and no-op edits pr
 | IncompleteSchema | Record shape/flags are not supported by the current edit schema. | Inspect capabilities and stop unsupported edit. |
 | UsageNotRebuildable | Usage evidence cannot be safely rebuilt. | Preserve state; report incomplete semantic coverage. |
 | NoSlot | Slot does not exist or index is outside supported list. | Inspect slot count and correct the zero-based indices. |
+| InvalidBatchCount { requested, maximum } | `SlotCopies::new` received zero or more than `maximum` (256) pairs. | Pass `1..=256` `(destination, source)` pairs. |
+| DuplicateDestination { index } | `SlotCopies::new` received duplicate destination slot `index`. | Supply at most one copy pair per destination slot. |
 | UnsupportedRemap | Requested remap/create/duplicate behavior is not supported. | Use only supported slot operations. |
 | IncompleteDependencies | Dependency evidence is insufficient for deletion/override removal. | Stop and report unsupported operation. |
 | NoHistory | Requested single-step Undo/Redo stack is empty (or a replayed redo step produced no change). | Read undo_depth/redo_depth; disable unavailable action. |
 | InvalidStepCount { requested } | Multi-step UndoSteps/RedoSteps (or `Editor::undo_steps`) requested `0` steps (`steps` must be `>= 1`). | Pass a positive step count within `1..=available`; previous draft, history, selection, cursors, and revision are unchanged. |
 | InsufficientHistory { requested, available } | Multi-step UndoSteps/RedoSteps (or `Editor::undo_steps`) requested more logical steps than are currently available in that stack. | Use `available` (or refresh `status().undo_depth`/`redo_depth`) to clamp or reject the request; no steps were applied and all state is unchanged. |
 | HistoryLimit | History capacity reached (`undo_depth + redo_depth > history_limit` or undo stack full). | Stop; preserve draft. If appropriate, save/reopen explicitly to start a clean history. |
-| HistoryBudgetExceeded { requested_bytes, budget_bytes } | Grouped history payload (including cumulative multi-step redo replay) exceeds budget. | Reduce scope or step count if semantically acceptable; otherwise preserve state and report required/configured bytes. |
+| HistoryBudgetExceeded { requested_bytes, budget_bytes } | Cumulative grouped history payload (`RevertFormChanges`, `SwapListSlots`, `BatchCopyListSlots`, `MoveListSlot`, and mixed FLST+GLOB `RevertAllChanges`, including multi-step redo replay) exceeds budget. | Reduce scope or step count if semantically acceptable; otherwise preserve state and report required/configured bytes. |
 | RevisionExhausted | Edit-sequence counter exhausted (`u64::MAX`, checked before mutating single-step or multi-step operations). | Stop edits and preserve draft; export/reopen only through supported workflow. |
 
 ## Save causes
@@ -151,7 +154,7 @@ The public document error wraps these as Save(reason). Failed export before publ
 
 | Reason | Cause | Caller action |
 |---|---|---|
-| Binding | Pinned source identity, order, revision or active binding mismatched. | Refresh document status and inspect inputs; do not silently substitute another source. |
+| Binding | Pinned source identity, order, revision or active binding mismatched; or on modified `SaveAs`, a file-backed source at its pinned canonical absolute path is missing, unreadable, sharing-violated, modified (bytes/length/mtime), replaced by another physical object (even a byte-identical copy), or cannot be reliably verified for strong `ck-io` physical identity and publication coherence. | Refresh document status and inspect inputs; do not silently substitute another source or bypass identity checks. |
 | Unsupported | Source/plugin/field/localization is outside supported export scope. | Report limitation; do not overwrite originals or bypass checks. |
 | InvalidChange | Pending change proof does not match its expected source slot/offset/value. | Preserve draft and inspect source provenance; treat inconsistency as an error. |
 | Budget | Save byte limit exceeded. | Use a suitable explicit limit if justified, otherwise stop. |

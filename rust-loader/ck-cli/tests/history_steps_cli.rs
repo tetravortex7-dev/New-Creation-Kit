@@ -509,30 +509,56 @@ fn glob_exact_cli() {
         ),
     ]
     .concat();
-    fs::write(&path, bytes).unwrap();
+    fs::write(&path, &bytes).unwrap();
     let commands = format!(
-        r#"open "{}" active=Mod.esp
+        r#"open Mod.esp active=Mod.esp
 expect_err set-glob-fltv 1:0 Mod.esp:801 +0000001
+expect_err set-glob-fltv 1:0 Mod.esp:801 0x00000001
+expect_err set-glob-fltv 1:0 Mod.esp:801 1234567
+expect_err glob-fltv 1:0 Mod.esp:801 extra
 set-glob-fltv 1:0 Mod.esp:801 7fc01234
 glob-fltv 1:1 Mod.esp:801
 save_as_reopen 1:1 "{}" out
 glob-fltv 2:0 Mod.esp:801"#,
-        path.display(),
         dir.path().display()
     );
     fs::write(&script, commands).unwrap();
-    let out = run_doc_script(&script);
-    let line = out.lines().find(|s| s.starts_with("line=3 ")).unwrap();
-    assert_eq!(line,"line=3 cmd=set-glob-fltv status=ok generation=1 edit_sequence=1 form=mod.esp:000801 original_bits=00000000 effective_bits=7FC01234 pending=true dirty=true changes=1 changed_slots=0 changed_globs=1 undo_depth=1 redo_depth=0");
+    let output = Command::new(env!("CARGO_BIN_EXE_ck-cli"))
+        .current_dir(dir.path())
+        .arg("--document-script")
+        .arg(&script)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "ck-cli failed:\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let out = String::from_utf8(output.stdout).unwrap();
+    let lines: Vec<&str> = out.lines().collect();
+    for line_no in 2..=5 {
+        let payload = &line_payloads(&lines, line_no)[0];
+        assert!(
+            payload.starts_with("expect_err=ok error=InvalidSelection ")
+                && payload.contains(
+                    "retained_open=true retained_generation=1 retained_edit_sequence=0 retained_dirty=false retained_changes=0 retained_active=Some(\"Mod.esp\") retained_undo_depth=0 retained_redo_depth=0"
+                ),
+            "unexpected line {line_no}: {payload}"
+        );
+    }
+    let line = out.lines().find(|s| s.starts_with("line=6 ")).unwrap();
+    assert_eq!(line,"line=6 cmd=set-glob-fltv status=ok generation=1 edit_sequence=1 form=mod.esp:000801 original_bits=00000000 effective_bits=7FC01234 pending=true dirty=true changes=1 changed_slots=0 changed_globs=1 undo_depth=1 redo_depth=0");
     assert_eq!(
-        out.lines().find(|s| s.starts_with("line=4 ")).unwrap(),
-        line.replace("line=3 cmd=set-", "line=4 cmd=")
+        out.lines().find(|s| s.starts_with("line=7 ")).unwrap(),
+        line.replace("line=6 cmd=set-", "line=7 cmd=")
     );
     assert!(out
         .lines()
-        .any(|s| s.starts_with("line=5 ") && s.ends_with(" changed_globs=1")));
+        .any(|s| s.starts_with("line=8 ") && s.ends_with(" changed_globs=1")));
     assert!(
         out.contains("original_bits=7FC01234 effective_bits=7FC01234 pending=false dirty=false"),
         "{out}"
     );
+    assert_eq!(fs::read(&path).unwrap(), bytes);
 }

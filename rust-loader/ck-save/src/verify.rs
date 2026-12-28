@@ -114,29 +114,48 @@ pub(crate) fn patches(
             || proof.original() != c.before
             || c.before == c.after
             || proof.file_offset() != c.file_offset
-            || body.len() < 18
-            || &body[..4] != b"EDID"
         {
             return Err(Error::InvalidChange);
         }
-        let start = 6 + usize::from(u16::from_le_bytes([body[4], body[5]]));
-        if body.len() != start + 10
-            || &body[start..start + 6] != b"FLTV\x04\0"
-            || body[start + 6..] != c.before.to_le_bytes()
-            || v.payload_span.offset.checked_add((start + 6) as u64) != Some(c.file_offset)
-        {
-            return Err(Error::InvalidChange);
-        }
+        verify_glob_body(body, v.payload_span.offset, c.before, c.file_offset)?;
         patches.push((
             usize::try_from(c.file_offset).map_err(|_| Error::InvalidChange)?,
             c.after,
         ));
     }
-    patches.sort_unstable_by_key(|x| x.0);
-    if patches.windows(2).any(|p| p[0].0 + 4 > p[1].0) {
+    finalize_patches(&mut patches)?;
+    Ok(patches)
+}
+
+fn verify_glob_body(
+    body: &[u8],
+    payload_offset: u64,
+    expected_before: u32,
+    expected_offset: u64,
+) -> Result<(), Error> {
+    if body.len() < 18 || &body[..4] != b"EDID" {
         return Err(Error::InvalidChange);
     }
-    Ok(patches)
+    let start = 6 + usize::from(u16::from_le_bytes([body[4], body[5]]));
+    if body.len() != start + 10
+        || &body[start..start + 6] != b"FLTV\x04\0"
+        || body[start + 6..] != expected_before.to_le_bytes()
+        || payload_offset.checked_add((start + 6) as u64) != Some(expected_offset)
+    {
+        return Err(Error::InvalidChange);
+    }
+    Ok(())
+}
+
+fn finalize_patches(patches: &mut [(usize, u32)]) -> Result<(), Error> {
+    patches.sort_unstable_by_key(|x| x.0);
+    if patches
+        .windows(2)
+        .any(|p| p[0].0.saturating_add(4) > p[1].0)
+    {
+        return Err(Error::InvalidChange);
+    }
+    Ok(())
 }
 
 pub(crate) fn projection(
@@ -252,4 +271,47 @@ pub(crate) fn projection(
         return Err(Error::Mismatch);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{finalize_patches, verify_glob_body};
+    use crate::Error;
+
+    #[test]
+    fn glob_body_rejects_wrong_expected_bits_and_offset() {
+        let mut body = Vec::new();
+        body.extend_from_slice(b"EDID");
+        body.extend_from_slice(&7u16.to_le_bytes());
+        body.extend_from_slice(b"Scalar\0");
+        body.extend_from_slice(b"FLTV");
+        body.extend_from_slice(&4u16.to_le_bytes());
+        body.extend_from_slice(&0x3f800000u32.to_le_bytes());
+        let payload_offset = 100u64;
+        let fltv_offset = payload_offset + 6 + 7 + 6;
+        assert!(verify_glob_body(&body, payload_offset, 0x3f800000, fltv_offset).is_ok());
+        assert!(matches!(
+            verify_glob_body(&body, payload_offset, 0x3f800001, fltv_offset),
+            Err(Error::InvalidChange)
+        ));
+        assert!(matches!(
+            verify_glob_body(&body, payload_offset, 0x3f800000, fltv_offset + 1),
+            Err(Error::InvalidChange)
+        ));
+        assert!(matches!(
+            verify_glob_body(&body, u64::MAX - 4, 0x3f800000, fltv_offset),
+            Err(Error::InvalidChange)
+        ));
+    }
+
+    #[test]
+    fn finalize_patches_rejects_overlap_and_accepts_adjacent() {
+        assert!(finalize_patches(&mut [(20, 1), (24, 2)]).is_ok());
+        for mut bad in [[(20, 1), (20, 2)], [(20, 1), (22, 2)], [(23, 2), (20, 1)]] {
+            assert!(matches!(
+                finalize_patches(&mut bad),
+                Err(Error::InvalidChange)
+            ));
+        }
+    }
 }

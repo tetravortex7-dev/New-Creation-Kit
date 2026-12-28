@@ -3,7 +3,9 @@ use crate::types::{
     CancelControl, CandidateDiagnostics, PluginInput, PluginSource, PluginSummary, ScopeCounts,
     ValidationDiagnostic, MAX_DIAGNOSTIC_SAMPLES,
 };
-use ck_io::{snapshot_coherent_within_budget, FileSource, MemorySource, SourceGeneration};
+use ck_io::{
+    snapshot_coherent_within_budget, ByteSource, FileSource, MemorySource, SourceGeneration,
+};
 use ck_masters::SourceRevision;
 use ck_session::{Phase, Plugin, Progress, Session, View};
 use ck_validate::{Scope, UsageEvidence};
@@ -74,7 +76,11 @@ pub(crate) fn load_pinned_sources(
         let revision = alloc_revision()?;
         let (source, path) = match &item.source {
             PluginSource::File(path) => {
-                let file = FileSource::open_autonomous(path, generation).map_err(|e| {
+                let abs_path = std::fs::canonicalize(path).map_err(|e| Error::SourceLoad {
+                    plugin: item.name.clone(),
+                    detail: format!("canonicalize {e}"),
+                })?;
+                let file = FileSource::open_autonomous(&abs_path, generation).map_err(|e| {
                     Error::SourceLoad {
                         plugin: item.name.clone(),
                         detail: format!("open {e:?}"),
@@ -85,7 +91,22 @@ pub(crate) fn load_pinned_sources(
                         plugin: item.name.clone(),
                         detail: format!("snapshot {e:?}"),
                     })?;
-                (snapshot, Some(path.clone()))
+                let Some(file_id) = snapshot.identity().file_identity() else {
+                    return Err(Error::SourceLoad {
+                        plugin: item.name.clone(),
+                        detail: "missing pinned file identity".into(),
+                    });
+                };
+                if !abs_path.is_absolute()
+                    || file_id.path.as_deref() != Some(abs_path.as_path())
+                    || !file_id.snapshot.identity.has_strong_file_id()
+                {
+                    return Err(Error::SourceLoad {
+                        plugin: item.name.clone(),
+                        detail: "unverifiable pinned file identity".into(),
+                    });
+                }
+                (snapshot, Some(abs_path))
             }
             PluginSource::Memory(bytes) => {
                 let size = bytes.len() as u64;

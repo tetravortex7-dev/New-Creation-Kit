@@ -665,7 +665,7 @@ impl Document {
             .map(PinnedPlugin::as_save_input)
             .collect();
         let byte_limit = request.byte_limit.unwrap_or(self.config.save_byte_limit);
-        if editor.glob_changes().len() != 0 {
+        if editor.change_count() != 0 {
             state.verify_files()?;
         }
         let report = ck_save::save_copy(
@@ -724,7 +724,11 @@ impl Document {
             plugins: reopen_plugins,
             discard_unsaved: true,
         };
-        match self.open_candidate(open_request, cancel, save.changed_globs != 0) {
+        match self.open_candidate(
+            open_request,
+            cancel,
+            save.changed_slots != 0 || save.changed_globs != 0,
+        ) {
             Ok(open) => Ok(SaveReopenReport { save, open }),
             Err(error) => Err(Error::ReopenFailedAfterSave {
                 saved: save,
