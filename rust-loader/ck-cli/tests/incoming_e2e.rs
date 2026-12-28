@@ -328,3 +328,57 @@ fn cli_incoming_exact_namespaces_leading_space_and_equals() {
     assert!(stdout.contains("returned=4 cumulative_returned=4"));
     assert!(stdout.contains("returned=2 cumulative_returned=2"));
 }
+
+#[test]
+fn outgoing_script_edits_and_empty_filtered_continuations() {
+    let dir = ScratchDir::new("outgoing");
+    let base = dir.path().join("Base.esm");
+    let child = dir.path().join("Mod.esp");
+    fs::write(&base, base_bytes()).unwrap();
+    let original = mod_bytes();
+    fs::write(&child, &original).unwrap();
+    let lines = vec![
+        "expect_err outgoing".into(),
+        format!("open active=Mod.esp {} {}", q(&base), q(&child)),
+        "expect_err outgoing".into(),
+        "select mod.esp:801".into(),
+        "outgoing ns=BASE.ESM origin=physical type=GLOB fields=1".into(),
+        "expect_err outgoing-next type=KYWD".into(),
+        "outgoing-next limit=1".into(),
+        "expect_err outgoing-next base.esm:801".into(),
+        "outgoing-next fields=8".into(),
+        "outgoing mod.esp:801 limit=1".into(),
+        "replace 1:0 mod.esp:801 0 1".into(),
+        "expect_err outgoing-next".into(),
+        "outgoing 1:1 mod.esp:801 limit=1".into(),
+        "outgoing base.esm:801".into(),
+        "outgoing mod.esp:802".into(),
+        "expect_err outgoing-next".into(),
+        "expect_err outgoing mod.esp:801 origin=guessed".into(),
+    ];
+    let (ok, out, err) = run_script(dir.path(), "outgoing.txt", &lines);
+    assert!(ok, "{out}\n{err}");
+    let at = |n: usize| {
+        out.lines()
+            .filter(|s| s.starts_with(&format!("line={n} ")))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    assert!(at(1).contains("error=NoDocument"));
+    assert!(at(3).contains("error=NoSelection"));
+    assert!(at(5).contains("scan_status=incomplete"));
+    assert!(at(5).contains("fields=0:1 slots=0:1 returned=0 cumulative_returned=0 has_more=true"));
+    assert!(at(6).contains("error=CursorFilterMismatch"));
+    assert!(at(7).contains("origin=physical target=base.esm:000810"));
+    assert!(at(8).contains("error=CursorFilterMismatch"));
+    assert!(at(9).contains("slot=3 space=file"));
+    assert!(at(12).contains("error=StaleCursor"));
+    assert!(at(13).contains("original_raw=00000801 raw=00000810 modified=true"));
+    assert!(at(14).contains("scan_status=unavailable"));
+    assert!(at(14).contains("projected_slots=unknown"));
+    assert!(at(15).contains("scan_status=complete_projected_lnam"));
+    assert!(at(15).contains("projected_slots=0"));
+    assert!(at(16).contains("error=InvalidSelection"));
+    assert!(at(17).contains("error=InvalidQuery"));
+    assert_eq!(fs::read(child).unwrap(), original);
+}

@@ -29,6 +29,22 @@ This reference describes the existing `ck_document::Error` envelope and the edit
 
 UnsupportedFeature variants: SaveInPlace, VersionControl, CompactFormIds, ConvertToLightMaster, NativePreferences.
 
+## Outgoing references
+
+No read changes document state. Errors do not consume the CLI's previous outgoing cursor.
+
+| Result | Cause and recovery |
+|---|---|
+| NoDocument / StaleRevision | Open the intended plugins and use the current revision from this document. A revision from another document is not interchangeable. |
+| NoSelection / InvalidSelection | Select a source or pass its key. Correct a malformed key/hex or a local ID outside 1..0xFFFFFF. For CLI `outgoing-next` with no live cursor, start with `outgoing`. |
+| FormNotFound / StaleHandle | Missing physical source, local ID outside the loaded namespace's class width, or invalid/foreign handle or old selection. Re-resolve the correct stable key. Builtin-only target IDs cannot be queried as physical sources. If a fresh valid source still returns StaleHandle, report inconsistent snapshot data rather than treating it as a zero count. |
+| InvalidQuery | Correct page/field bounds, namespace bytes/length, FourCC, CLI origin, option or number. See the outgoing query limits in API.md. |
+| StaleCursor | Cursor owner, generation or edit sequence differs. Start with no cursor on the current revision. A changing edit, undo/redo or reopen invalidates it. |
+| CursorFilterMismatch | The resolved source or a normalized target filter changed. Restore those values to continue or restart with no cursor. Page/scan sizes alone do not cause mismatch. |
+| ResultBudgetExceeded | Shrink page size or narrow filters; if a single matching row cannot fit, report the limitation. Do not request an unbounded scan. |
+
+`Unavailable` and an empty `Incomplete` page are successful coverage/progress results, not errors and not negative evidence. Only `CompleteProjectedLnam` ends a supported scan, and only for the documented root LNAM projection.
+
 ## CopyCurrentListSlot
 
 Failures preserve the draft, revision, selection, cursors and both history stacks. Even a same-index copy requires a valid writable list and two in-range indices.

@@ -190,7 +190,7 @@ fn apply_query_args(query: &mut CatalogQuery, args: &[String]) -> Result<(), Err
     Ok(())
 }
 
-fn parse_fourcc(value: &str) -> Result<FourCc, Error> {
+pub(crate) fn parse_fourcc(value: &str) -> Result<FourCc, Error> {
     let bytes = value.as_bytes();
     if bytes.len() != 4 || !bytes.iter().all(|b| (0x20..=0x7E).contains(b)) {
         return Err(Error::InvalidQuery(format!("invalid FourCC {value:?}")));

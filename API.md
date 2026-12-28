@@ -39,6 +39,7 @@ All bounded reads use the current revision; cursors are opaque and must be reuse
 | `inspect_selection` / `inspect_selected` | revision, selection (first only), SlotRange | FormInspector for that selection. |
 | `incoming_references` | revision, target handle, IncomingQuery, optional IncomingCursor | IncomingReferencesPage; physical FLST LNAM references, scan/coverage evidence and pagination. |
 | `incoming_references_for_selection` / `incoming_references_for_selected` / `incoming_references_by_key` | revision, target selector, query, optional cursor | Same bounded incoming reference page. |
+| `outgoing_references` | revision, OutgoingSource, OutgoingQuery, optional OutgoingCursor | Current root LNAM targets of one projected physical FLST; see below. |
 | `pending_changes` | revision, PendingChangesQuery, optional PendingChangesCursor | PendingChangesPage; dirty status, active plugin, changed form/slot counts and before/after values. |
 
 ### Query limits and results
@@ -54,6 +55,24 @@ All bounded reads use the current revision; cursors are opaque and must be reuse
 - CatalogPage: revision, rows, total_forms_in_document, start_position, next_position, candidates_scanned, cumulative_returned, edid_availability, edid_unavailable_skipped, exhausted, next_cursor, result_bytes. CatalogRow includes namespace, namespace_class, local_id, handle, form_type, scope, winner, winner_plugin, editor_id, version_count, slot_count and is_active_own.
 - IncomingReferencesPage: revision, coverage, scan_status, target, references, total_forms_in_document, start_row/start_slot_index, next_row/next_slot_index, forms_scanned, slots_scanned, cumulative_returned, cumulative_forms_scanned, cumulative_slots_scanned, exhausted, next_cursor, result_bytes. Each reference has source identity/handle, source scope/winner/EDID, slot_index, original_raw, effective_raw, is_modified and target_version.
 - PendingChangesPage: revision, coverage, is_dirty, active_plugin, total_changed_forms, total_changed_slots, start_index, next_index, cumulative_returned, changes, exhausted, next_cursor, result_bytes. Each change has source identity/handle/version, slot_index, file_offset and before/after target references.
+
+### Outgoing references from one form
+
+`Document::outgoing_references(&revision, source, &query, cursor: Option<&OutgoingCursor>) -> Result<OutgoingReferencesPage, Error>` does not select or edit anything. `OutgoingSource` is `Handle(FormHandle)`, `Selection(&FormSelection)`, `Selected`, or `Key { namespace: &str, local_id: u32 }`. The source is a physical form, not a builtin-only ID. Key lookup uses the document's plugin-name policy, a nonzero regular local ID (at most 0xFFFFFF) and the namespace's class width (light: at most 0xFFF).
+
+`OutgoingQuery` sets `page_size` (1–256, default 100) and `max_fields_scanned` (1–8192, default 8192). The latter counts **all retained source subrecords visited**, even unrelated/opaque fields. Its `filter: OutgoingFilter` accepts optional `target_namespace` (1–256 printable ASCII bytes, exact after name-policy normalization, no trimming), `target_origin` (Physical or Builtin), and `target_type` (four printable ASCII bytes, case-sensitive). All filters apply to the **effective** target and combine with AND. A valid absent namespace yields no matches, not an error.
+
+The page gives the revision-bound source selection (handle, canonical row, namespace, class, local ID), winner and active winner plugin if any, source coverage (Scope), optional total projected slots **before filtering**, cumulative returned count, result_bytes (1 MiB result limit), and half-open field and LNAM-slot ranges (`start_field..next_field`, `start_slot..next_slot`). Both indices start at zero. Rows are in source order; multiple occurrences of the same target are separate rows.
+
+| Scan status | Meaning |
+|---|---|
+| Incomplete | A limit stopped the scan. Follow next_cursor, even when zero matches were returned. |
+| CompleteProjectedLnam | Exhausted the projected root LNAM fields in this FLST v131 winner. Only `cumulative_returned == 0` on the completed scan means no matching projected slots. An empty final page alone says nothing about earlier pages or arbitrary fields. |
+| Unavailable | NativeOnly, Inactive, or Blocked scope. No cursor and no known slot total; zero result rows do not establish absence. |
+
+Each row has field_index, slot_index, original_raw, is_modified, offset and target. `offset` is the start of the original LNAM payload in the winner plugin (`SourceFile`) or in the decompressed record body (`DecodedBody`); never use the latter as a file offset. `target.raw` is the current draft value and is not necessarily equal to the target's local ID. The shared target descriptor includes origin, canonical namespace, namespace class, local ID, record type and EDID evidence. Physical targets have exact form/version handles, canonical row, scope and usage evidence. Profile builtins have none of those physical fields and must not be joined to physical forms by numeric ID alone.
+
+Continue with the same document, revision, resolved source and normalized filters. Page and field limits may change. A new read with no cursor restarts. The CLI saves only the latest successful continuation; failures do not consume it. Without an explicit source, `outgoing` uses the script's last selected form and `outgoing-next` resumes the original source. Supply `source=<namespace>:<hex>` in the first source position for an unambiguous key, especially when the filename begins with a CLI option name. Output consists of a page header and zero or more `cmd=outgoing_ref` lines. CLI physical version slots are scoped to this session, not stable identifiers.
 
 ## Draft mutations
 
@@ -109,6 +128,7 @@ A script uses one document, one command per line; quote paths and keys containin
 | select [<gen>:<seq>] <ns>:<hex> | Resolve and select a form. |
 | inspect [<gen>:<seq>] [<ns>:<hex>] [offset=<n>] [limit=<n>] | Inspect selected/keyed form. |
 | incoming [<gen>:<seq>] [<ns>:<hex>] [ns=<source>] [limit=<n>] [forms=<n>] [slots=<n>] / incoming-next [<gen>:<seq>] | Bounded incoming FLST references. |
+| outgoing / outgoing-next [<gen>:<seq>] [[source=]<ns>:<hex>] [ns=<target>] [origin=<physical or builtin>] [type=<FourCC>] [limit=<n>] [fields=<n>] | Bounded current outgoing FLST links; limits may change on continuation. |
 | changes [<gen>:<seq>] [ns=<name>] [limit=<n>] / changes-next [<gen>:<seq>] | Bounded pending edits. |
 | replace <gen>:<seq> <ns>:<hex> <index> <from_index> | Replace using original slot value. |
 | swap-slots <gen>:<seq> <ns>:<hex> <index_a> <index_b> | Swap current slots. |

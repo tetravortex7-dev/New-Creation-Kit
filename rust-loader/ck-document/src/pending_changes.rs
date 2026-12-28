@@ -379,16 +379,33 @@ fn build_target_ref(
     slot: Slot,
     budget: &mut ResultBudget,
 ) -> Result<PendingTargetRef, Error> {
+    filtered_target_ref(view, plugin_names, slot, budget, |_, _, _| true)?.ok_or(Error::StaleHandle)
+}
+
+pub(crate) fn filtered_target_ref(
+    view: &View,
+    plugin_names: &[SharedName],
+    slot: Slot,
+    budget: &mut ResultBudget,
+    accept: impl FnOnce(SlotTargetOrigin, &str, FourCc) -> bool,
+) -> Result<Option<PendingTargetRef>, Error> {
     let reg = view.registry();
     match slot.target {
         Target::Physical(vh) => {
             let ver = reg.version(vh).map_err(|_| Error::StaleHandle)?;
             let handle = ver.form_handle;
+            let entry = reg.form(handle).map_err(|_| Error::StaleHandle)?;
+            if !accept(
+                SlotTargetOrigin::Physical,
+                entry.stable_key.namespace().canonical_name(),
+                ver.record_type(),
+            ) {
+                return Ok(None);
+            }
             let row = canonical_row_for_handle(view, handle)?;
             let form = view.forms().get(row).ok_or(Error::StaleHandle)?;
-            let entry = reg.form(handle).map_err(|_| Error::StaleHandle)?;
             let editor_id = proven_edid_for_version(ver, budget)?;
-            Ok(PendingTargetRef {
+            Ok(Some(PendingTargetRef {
                 raw: slot.raw,
                 origin: SlotTargetOrigin::Physical,
                 handle: Some(handle),
@@ -401,21 +418,27 @@ fn build_target_ref(
                 scope: Some(form.scope),
                 usage: Some(map_usage(&form.usage)),
                 editor_id,
-            })
+            }))
         }
-        Target::Builtin(builtin) => Ok(PendingTargetRef {
-            raw: slot.raw,
-            origin: SlotTargetOrigin::Builtin,
-            handle: None,
-            version: None,
-            canonical_row: None,
-            namespace: builtin_fallout4_namespace(),
-            namespace_class: FormNamespaceClass::Regular,
-            local_id: builtin.numeric_id(),
-            record_type: builtin.kind(),
-            scope: None,
-            usage: None,
-            editor_id: ProvenEditorIdStatus::BuiltinProfile(builtin.editor_id()),
-        }),
+        Target::Builtin(builtin) => {
+            let namespace = builtin_fallout4_namespace();
+            if !accept(SlotTargetOrigin::Builtin, &namespace, builtin.kind()) {
+                return Ok(None);
+            }
+            Ok(Some(PendingTargetRef {
+                raw: slot.raw,
+                origin: SlotTargetOrigin::Builtin,
+                handle: None,
+                version: None,
+                canonical_row: None,
+                namespace,
+                namespace_class: FormNamespaceClass::Regular,
+                local_id: builtin.numeric_id(),
+                record_type: builtin.kind(),
+                scope: None,
+                usage: None,
+                editor_id: ProvenEditorIdStatus::BuiltinProfile(builtin.editor_id()),
+            }))
+        }
     }
 }

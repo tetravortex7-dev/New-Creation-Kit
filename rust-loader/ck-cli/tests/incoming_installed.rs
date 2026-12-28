@@ -515,3 +515,89 @@ fn opt_in_installed_fallout4_incoming_bounded_page_benchmark() {
     assert!(total_matches >= 1);
     assert!(max_heap_bytes <= MAX_RESULT_ALLOCATION_BYTES);
 }
+
+#[test]
+#[ignore = "requires installed Fallout4.esm fixture via CK_CLI_DATA"]
+fn installed_outgoing_cli_hc_rules_and_mixed_origins() {
+    let base = PathBuf::from(std::env::var_os("CK_CLI_DATA").unwrap()).join("Fallout4.esm");
+    let scratch = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("target")
+        .join(format!(
+            "outgoing-installed-{}-{}",
+            std::process::id(),
+            DIR_SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+    fs::create_dir_all(&scratch).unwrap();
+    let plugin = scratch.join("BuiltinCheck.esp");
+    fs::write(&plugin, builtin_check_esp_bytes()).unwrap();
+    let script = scratch.join("outgoing.txt");
+    fs::write(
+        &script,
+        [
+            format!("open {} {}", q(&base), q(&plugin)),
+            "outgoing fallout4.esm:876 limit=2".into(),
+            "outgoing-next limit=7".into(),
+            "outgoing builtincheck.esp:801".into(),
+            "outgoing builtincheck.esp:801 origin=builtin".into(),
+            "outgoing builtincheck.esp:801 origin=physical type=AVIF".into(),
+            "outgoing fallout4.esm:80D".into(),
+            "status".into(),
+            "close".into(),
+        ]
+        .join("\n"),
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_ck-cli"))
+        .args(["--profile", "full-ck-1.11.246", "--document-script"])
+        .arg(&script)
+        .output()
+        .unwrap();
+    fs::remove_dir_all(&scratch).unwrap();
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        output.status.success(),
+        "{stdout}\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let refs = |n: usize| {
+        stdout
+            .lines()
+            .filter(|s| s.starts_with(&format!("line={n} cmd=outgoing_ref ")))
+            .collect::<Vec<_>>()
+    };
+    let rows: Vec<_> = refs(2).into_iter().chain(refs(3)).collect();
+    let expected: Vec<_> = include_str!("ck-1.11.246.tsv")
+        .lines()
+        .map(|l| l.split('\t').collect::<Vec<_>>())
+        .filter(|r| r[0] == "HC_Rules")
+        .collect();
+    assert_eq!(expected.len(), 9);
+    assert_eq!(rows.len(), expected.len());
+    for (row, oracle) in rows.iter().zip(expected) {
+        let id = u32::from_str_radix(oracle[3], 16).unwrap();
+        assert!(row.contains(&format!("slot={} ", oracle[1])));
+        assert!(row.contains(&format!(
+            "raw={:08X} modified=false origin=physical target=fallout4.esm:{id:06X}",
+            0x0100_0000 | id
+        )));
+        assert!(row.contains("target_type=GLOB"));
+        assert!(!row.contains("target_version_slot=-"));
+    }
+    let mixed = refs(4);
+    assert_eq!(mixed.len(), 3);
+    assert!(mixed[0].contains("origin=builtin target=fallout4.esm:000310"));
+    assert!(mixed[0].contains("target_type=AVIF target_row=- target_version_slot=-"));
+    assert!(mixed[1].contains("origin=physical target=fallout4.esm:0002D5"));
+    assert!(!mixed[1].contains("target_version_slot=-"));
+    assert!(mixed[2].contains("origin=physical target=fallout4.esm:00080D"));
+    assert_eq!(refs(5).len(), 1);
+    assert_eq!(refs(6).len(), 1);
+    assert!(refs(5)[0].contains("slot=0 "));
+    assert!(refs(6)[0].contains("slot=1 "));
+    assert!(stdout.contains(
+        "line=7 cmd=outgoing status=ok scan_status=unavailable coverage=NativeOnly(GLOB:v131)"
+    ));
+    assert!(stdout.contains(
+        "line=8 cmd=status open=true generation=1 edit_sequence=0 dirty=false changes=0"
+    ));
+}

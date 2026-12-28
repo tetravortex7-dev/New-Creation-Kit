@@ -184,6 +184,12 @@ Atomic single-step revert of every pending active-own `FLST` v131 `LNAM` slot ov
   - `changes [<gen>:<seq>] [ns=<source_ns>] [limit=<1..=256>]`
   - `changes-next [<gen>:<seq>] [ns=<source_ns>] [limit=<1..=256>]`
 
+## Bounded outgoing references
+
+Read one source at one document revision with `Document::outgoing_references` or script `outgoing` / `outgoing-next`. Only the published partial FLST v131 root LNAM projection is supported. Use original retained field framing for locations, the published slot binding for original identity and the sparse draft overlay for current values. Unrelated fields count against the independent field budget and are never interpreted. No whole-form slot enumeration or global dependency index. Physical and builtin targets are distinct. See [API](../../API.md#outgoing-references-from-one-form) and [errors](../../API_ERRORS.md#outgoing-references) for arguments, cursors and unavailable scope.
+
+With `CK_CLI_DATA` set, run `cargo test --offline --locked --manifest-path rust-loader/ck-cli/Cargo.toml --test incoming_installed installed_outgoing_cli_hc_rules_and_mixed_origins -- --ignored --exact` to verify the nine HC_Rules targets against the captured table and builtin/physical identities using a disposable plugin; installed files are read-only.
+
 ## Verification
 
 - `cargo fmt --check --manifest-path rust-loader/ck-edit/Cargo.toml`
