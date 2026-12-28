@@ -7,3 +7,7 @@ The loader was developed in the existing CKPE fork and imported at original comm
 First build from the existing individual Cargo manifests. Read the module contracts and the CLI README under `rust-loader/`. Use real fixtures read-only, save only disposable copies, and verify output before merging changes.
 
 Long-term: validated native integration and independently implemented Rust UI, followed by a shared command layer for GUI and MCP.
+
+## External interface
+
+See [API reference](API.md) and [error reference](API_ERRORS.md) for the current document interface, command syntax, and future MCP/UI contract.

@@ -1,0 +1,101 @@
+# External API errors
+
+This reference describes the existing `ck_document::Error` envelope and the edit/save causes that a caller can receive. No MCP error-code transport is implemented yet. Every operation returning Result must be checked. Treat unknown or unsupported semantics as unavailable, not as an empty or successful result.
+
+## Document errors
+
+| Error variant | Cause / detail | Caller action |
+|---|---|---|
+| NoDocument | No published document is open. | Open valid inputs, then read status. |
+| StaleRevision | Revision belongs to another document, generation or edit sequence. | Read current revision; inspect/resolve again before retry. Do not blindly replay edits. |
+| StaleCursor | Page cursor belongs to a different generation/revision. | Restart the query without a cursor. |
+| CursorFilterMismatch | Cursor was created with different query filters. | Restore the exact query or restart without a cursor. |
+| StaleHandle | Form handle is not valid for the current document generation. | Resolve canonical namespace/local ID again. |
+| FormNotFound | Form cannot be resolved in the current snapshot. | Check namespace, local ID, and load order. |
+| NoSelection | No current selection for a selection-based operation. | Select a form or use the explicit keyed operation. |
+| InvalidQuery(String) | Filter, range, limit or query arguments invalid. | Read detail; correct the arguments using the documented bounds. |
+| ResultBudgetExceeded { requested_bytes, budget_bytes } | Page cannot fit the result budget. | Reduce page size/range; if still failing, report the oversized result. |
+| UnsavedChanges | Open or close would discard a dirty draft without permission. | Save a verified copy or obtain explicit discard authorization. |
+| InvalidSelection(String) | Invalid input/selection, or malformed CLI arguments. | Read detail; correct the selection, paths, indices or syntax. |
+| SourceBudgetExceeded { plugin, size, remaining } | Input snapshot exceeds source capacity. | Reduce selection or choose an explicitly suitable profile/budget. Do not omit required masters. |
+| SourceLoad { plugin, detail } | Source could not be opened, validated or pinned. | Check plugin path, permissions, identity and coherence; use a verified separate copy if appropriate. |
+| Cancelled { phase, diagnostics } | Open interrupted before publication. | Previous document remains available; report phase, then retry only if needed. |
+| OpenFailed { phase, detail, diagnostics } | Candidate failed during a load stage. | Use phase and diagnostics to identify the failing input/stage. No partial candidate is published. |
+| Edit(ck_edit::Error) | Draft operation refused. | Use the nested edit reason below. |
+| Save(ck_save::Error) | Verified export failed. | Use the nested save reason below; do not assume output was published. |
+| ReopenFailedAfterSave { saved, source } | Export succeeded; subsequent reopening failed. | Preserve saved output; report saved location and nested source. Current document remains intact. Do not retry the same output directory blindly. |
+| RevisionExhausted | Document revision counter cannot advance. | Stop mutations; preserve the draft and use a safe export/reopen workflow if possible. |
+| Unsupported(UnsupportedFeature) | Operation has no supported implementation. | Do not simulate success. Report unsupported feature and available alternatives. |
+
+UnsupportedFeature variants: SaveInPlace, VersionControl, CompactFormIds, ConvertToLightMaster, NativePreferences.
+
+## Edit causes
+
+The public document error wraps these as Edit(reason). Failed and no-op edits preserve document state and history. An unsupported capability is not a request to bypass validation.
+
+| Reason | Cause | Caller action |
+|---|---|---|
+| NoSnapshot | No pinned/published edit snapshot. | Open valid input. |
+| NoActiveFile | No active file bound for editing. | Open ordered selection with an eligible active plugin. |
+| StaleRevision | Editor revision does not match. | Refresh status and inspect the target before retry. |
+| UnknownForm | Form is not bound to this editor snapshot. | Resolve fresh stable key. |
+| NotActiveOwnDefinition | Target is not a unique active-owned definition. | Pick an eligible active-owned form; do not edit a master, override or ambiguous definition. |
+| IncompleteSchema | Record shape/flags are not supported by the current edit schema. | Inspect capabilities and stop unsupported edit. |
+| UsageNotRebuildable | Usage evidence cannot be safely rebuilt. | Preserve state; report incomplete semantic coverage. |
+| NoSlot | Slot does not exist or index is outside supported list. | Inspect slot count and correct the zero-based indices. |
+| UnsupportedRemap | Requested remap/create/duplicate behavior is not supported. | Use only supported slot operations. |
+| IncompleteDependencies | Dependency evidence is insufficient for deletion/override removal. | Stop and report unsupported operation. |
+| NoHistory | Requested Undo/Redo stack is empty. | Read undo_depth/redo_depth; disable unavailable action. |
+| HistoryLimit | History capacity reached. | Stop; preserve draft. If appropriate, save/reopen explicitly to start a clean history. |
+| HistoryBudgetExceeded { requested_bytes, budget_bytes } | Grouped history payload exceeds budget. | Reduce scope if semantically acceptable; otherwise preserve state and report required/configured bytes. |
+| RevisionExhausted | Edit-sequence counter exhausted. | Stop edits and preserve draft; export/reopen only through supported workflow. |
+
+## Save causes
+
+The public document error wraps these as Save(reason). Failed export before publication does not publish an output; staging cleanup is attempted. Process interruption may leave staging debris. ReopenFailedAfterSave is different: output was saved and must be preserved.
+
+| Reason | Cause | Caller action |
+|---|---|---|
+| Binding | Pinned source identity, order, revision or active binding mismatched. | Refresh document status and inspect inputs; do not silently substitute another source. |
+| Unsupported | Source/plugin/field/localization is outside supported export scope. | Report limitation; do not overwrite originals or bypass checks. |
+| InvalidChange | Pending change proof does not match its expected source slot/offset/value. | Preserve draft and inspect source provenance; treat inconsistency as an error. |
+| Budget | Save byte limit exceeded. | Use a suitable explicit limit if justified, otherwise stop. |
+| Output | Output directory/name invalid, conflicting or already exists. | Select a new plain directory under a trusted workspace. Never overwrite. |
+| Io(io::Error) | Filesystem read/write/permission/storage or link failure. | Read OS error; fix filesystem condition with an eligible output location. |
+| Reload(ck_session::Error) | Independent output reload failed. | Inspect nested load error, sources, masters and limits. Do not publish unverified output. |
+| Mismatch | Verified bytes or reloaded semantic projection differ. | Stop; report verification failure and preserve evidence. Never bypass validation. |
+
+## Open phase diagnostics
+
+Cancelled and OpenFailed contain phase, candidate diagnostics and (for OpenFailed) detail text. Phase is structured; detail is diagnostic text, not a stable machine error identifier. Counts describe candidate progress before publication, not the previous document.
+
+| Phase | What failed / what to examine |
+|---|---|
+| Admission | Selection/configuration, resource or admission limits. |
+| Sources | File access, snapshot/identity/coherence, byte budgets. |
+| Masters | Required masters, load order, duplicates or dependency graph. |
+| Keys | Form identity and local-ID/namespace resolution. |
+| PrepareStore | Record framing, decoding, registry/structural limits. |
+| Resources | Supported resource acquisition and table input. |
+| Strings | String tables and coverage; check localization settings. |
+| Links | Physical references and resolution evidence. |
+| Usage | Available usage source/capacity; unavailable is not zero usage. |
+| Init | Initialization and partial semantic projection. |
+| Validate | Validation evidence, unsupported or blocked forms. |
+| Publish | Final admission, revision or publication failure. |
+
+CandidateDiagnostics includes phase history and observed optional counts (prepared forms, versions, unkeyed, edges, table coverage, scope counts, validation samples, cancellation). Inspect actual present values; missing fields do not imply zero. Validation samples can identify file offsets, record sequence, raw FormID and reason. Report the first actionable fault, not invented remediation.
+
+## Non-error limitations
+
+Inspector capabilities distinguish unsupported semantics (NativeOnlyOpaqueRecord, InactiveWinner, BlockedValidation, NotActiveOwnDefinition, IncompleteSchemaOrFlags, NoSlotsToReplace, UnsupportedRemap, IncompleteDependencies). These are capability/coverage facts, not proof of corruption. EDID availability uses explicit ProvenEditorIdStatus; absent/unknown evidence is not a confirmed empty string. Incoming references only cover the documented physical FLST scope. Usage NotSupplied does not mean no references.
+
+## Client handling
+
+- Treat successful responses and warnings separately from errors. Preserve revisions, history depth and dirty state.
+- For failed reads or edits, fetch current status if necessary; do not perform automatic destructive recovery.
+- ReopenFailedAfterSave must carry both the saved output and nested failure. Successful save alone never clears dirty state.
+- CLI emits error variants and contextual detail as text (e.g. error=Edit reason=NoHistory). An unexpected error terminates the script. expect_err reports retained state for regression tests.
+- When MCP is added, map actual enum variants to stable machine-readable codes, include operation, typed detail, nested cause, revision/state and actionable retry guidance. Do not parse prose as a stable API. This is a recommendation for the future adapter, not an existing JSON contract.
+
+See [external API reference](API.md) for operation inputs and outputs.

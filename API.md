@@ -1,0 +1,117 @@
+# External API reference
+
+Scope: current Rust document interface and its command-line adapter at a64551c. The GUI and MCP transport are not implemented. This is the contract to use when designing them, not a list of internal crate APIs. All edits apply to a draft in memory; installed plugins are not modified.
+
+## Session and identity
+
+Use one `ck_document::Document` per editing session. Calls that change the document require exclusive mutable access; do not race edits. Use `Document::new(DocumentConfig)`; the default is strict. Select `DocumentConfig::from_profile(LoadProfile)` for FullStandalone or FullCompatibleCk111246 when required. Stage overrides accept optional compatibility, worker count (1, 2, 4, 6) and batch size (1, 8, 32, 64, 128, 256). Invalid stage overrides return an error before opening. with_session_budget accepts 1–7168 MiB (in bytes); with_max_generations accepts 1–4 (default 2). Strict default source and retained-session budgets are each 512 MiB; the full profiles default to 5120 MiB retained session. The compatible profile defaults to 4 workers / 128 batch.
+
+A `DocumentRevision` belongs to one document, and contains generation and edit sequence. Obtain it from `revision()` or an operation's response. Opening/reopening a snapshot creates a new generation with edit sequence 0. Changing an edit advances the sequence and invalidates selections and pagination cursors. A no-op retains the previous revision and history. Never guess a revision. `revision_for_coordinates(generation, edit_sequence)` binds coordinates to this document; `check_revision(&revision)` validates them.
+
+Use canonical namespace and local ID for stable form identity (CLI: `namespace:local_hex`). A regular local ID is 24-bit; a light local ID is 12-bit. The full runtime FormID is not a stable key. A `FormHandle` is session/generation-scoped. Resolve again after opening a new generation.
+
+## Lifecycle
+
+| Operation | Input | Returns / behavior |
+|---|---|---|
+| `Document::open` | `OpenRequest`, `CancelControl` | `OpenReport`: revision, generation, plugins, active plugin, form count, retained bytes, diagnostics. Atomically replaces the session only after successful validation. |
+| `Document::close` | `discard_unsaved: bool` | `DocumentRevision`. Refuses dirty documents unless explicitly allowed to discard. Does not save. |
+| `Document::status` | None | `DocumentStatus`: is_open, generation, edit_sequence, is_dirty, change_count, undo_depth, redo_depth, active_plugin, plugin_count, form_count. |
+| `Document::load_order` | None | Ordered slice of PluginSummary. |
+| `Document::active_plugin` | None | Optional active plugin name. |
+| `Document::revision` | None | Current DocumentRevision. |
+
+`PluginInput::from_file(path: PathBuf, active: bool)` creates an input from disk; `from_memory(name, bytes, active)` supplies memory-backed data. `OpenRequest::new(inputs)` preserves order; at most one active plugin. `OpenRequest::from_paths(paths, active_name, discard_unsaved)` is the path-based constructor. Set discard only on explicit authorization. `CancelControl::none()`, `from_flag`, or `at_phase` control cancellation. Failure or cancellation preserves the previous published session, including dirty edits, revision and history.
+
+## Read operations
+
+All bounded reads use the current revision; cursors are opaque and must be reused with the same revision and filters.
+
+| Operation | Input | Returns / behavior |
+|---|---|---|
+| `catalog_page` | revision, CatalogQuery, optional CatalogCursor | CatalogPage containing identity/type/scope/winner, EDID evidence, slot counts, pagination and scanned counts. |
+| `resolve_selection_by_key` | revision, namespace, local ID | FormSelection (no selection change). |
+| `resolve_selection_by_handle` | revision, FormHandle | FormSelection (no selection change). |
+| `select_form` / `select_handle` | revision and stable key / handle | FormSelection; sets current selection. |
+| `current_selection` | None | Optional current FormSelection, or error. |
+| `clear_selection` | revision | Unit; clears current selection. |
+| `inspect_form` | revision, FormHandle, SlotRange | FormInspector: capabilities, provenance, versions, type, scope, EDID, slot values, ranges, coverage. |
+| `inspect_selection` / `inspect_selected` | revision, selection (first only), SlotRange | FormInspector for that selection. |
+| `incoming_references` | revision, target handle, IncomingQuery, optional IncomingCursor | IncomingReferencesPage; physical FLST LNAM references, scan/coverage evidence and pagination. |
+| `incoming_references_for_selection` / `incoming_references_for_selected` / `incoming_references_by_key` | revision, target selector, query, optional cursor | Same bounded incoming reference page. |
+| `pending_changes` | revision, PendingChangesQuery, optional PendingChangesCursor | PendingChangesPage; dirty status, active plugin, changed form/slot counts and before/after values. |
+
+### Query limits and results
+
+- CatalogQuery: optional namespace, record type (FourCc), scope (CatalogScopeFilter), local ID, editor ID; use with_namespace, with_record_type, with_scope, with_local_id, with_editor_id. with_page_size: 1–256, default 100. with_max_candidates: bounded at 8192; filters up to 256 bytes. Result cap 1 MiB. Use next_cursor and exhausted; an incomplete empty page is not proof of absence.
+- SlotRange: offset and limit (1–256; default 256). Offset may equal slot count. Inspector provides original/effective raw slot values, target identity/origin, modified flag, and next range. Version list is bounded at 256; inspect coverage/truncation. Opaque, inactive and blocked records are not editable.
+- IncomingQuery: optional source_namespace, page size 1–256 (default 100), maximum candidates and slots scanned 1–8192 (default 8192 each). Result cap 1 MiB. Coverage is PartialPhysicalFlst; builtin-only evidence is not a physical reference. Do not present this as complete usage of arbitrary records.
+- PendingChangesQuery: optional namespace, page size 1–256 (default 100), result cap 1 MiB. Each change contains form identity, slot index, before/after raw values and source location. Coverage is active-owned FLST only.
+- Use the returned cursor, never construct one. If a revision or filter changes, restart the query. Do not use unbounded diagnostic forms/slots enumeration or raw Reader handles in the future MCP interface.
+
+### Key response fields
+
+- CatalogPage: revision, rows, total_forms_in_document, start_position, next_position, candidates_scanned, cumulative_returned, edid_availability, edid_unavailable_skipped, exhausted, next_cursor, result_bytes. CatalogRow includes namespace, namespace_class, local_id, handle, form_type, scope, winner, winner_plugin, editor_id, version_count, slot_count and is_active_own.
+- IncomingReferencesPage: revision, coverage, scan_status, target, references, total_forms_in_document, start_row/start_slot_index, next_row/next_slot_index, forms_scanned, slots_scanned, cumulative_returned, cumulative_forms_scanned, cumulative_slots_scanned, exhausted, next_cursor, result_bytes. Each reference has source identity/handle, source scope/winner/EDID, slot_index, original_raw, effective_raw, is_modified and target_version.
+- PendingChangesPage: revision, coverage, is_dirty, active_plugin, total_changed_forms, total_changed_slots, start_index, next_index, cumulative_returned, changes, exhausted, next_cursor, result_bytes. Each change has source identity/handle/version, slot_index, file_offset and before/after target references.
+
+## Draft mutations
+
+Call `Document::execute(Command) -> Result<CommandOutput, Error>`. All commands below accept the latest DocumentRevision. Form-related commands take a current FormHandle. Each successful changing command represents one logical history step and returns `CommandOutput::Edited { revision, is_dirty, change_count }`. Slot indices are zero-based.
+
+| Command | Additional inputs | Behavior |
+|---|---|---|
+| ReplaceListSlot | form, index, original_value_from | Replace a LNAM slot with the source slot's **original/base** raw value and target. Not its projected current value. |
+| SwapListSlots | form, index_a, index_b | Swap two current projected slot values. |
+| MoveListSlot | form, from_index, to_index | Move a current value and shift intervening slots; count unchanged. |
+| RevertFormChanges | form | Remove all pending changes for one form. One undoable operation. |
+| RevertAllChanges | None | Remove all pending changes in the document. One undoable operation; no save or close. |
+| Undo | None | Undo one logical history step, including a grouped edit. |
+| Redo | None | Redo one logical history step. |
+
+Supported edit scope is unique active-owned, validated, uncompressed FLST v131 LNAM with supported schema and flags. Respect inspector capabilities. Unknown/opaque fields, create/duplicate/delete, override removal and arbitrary remapping are not implemented, even though CreateForm, DuplicateForm, DeleteForm and RemoveOverride command variants exist and refuse unsupported operations.
+
+A successful changing edit clears redo history and invalidates existing selection/cursors; no-op and failed operations preserve state. Undo/Redo restore the prior/next logical draft state. `status().undo_depth` and `status().redo_depth` give the number of available steps. History default: 64 steps; grouped history byte budget defaults to 1 MiB. Dirty means net pending changes, not history length.
+
+**Multiple steps:** current Undo/Redo accept only one step. A client may read the available depth then issue sequential one-step commands using each returned revision; stop on error and report completed steps. This sequence is not atomic. A future MCP `steps` parameter must define bounds, error behavior and atomicity explicitly; it does not exist today.
+
+## Save
+
+| Operation | Input | Result |
+|---|---|---|
+| `save_as` / SaveAs | revision, SaveAsRequest | SaveAsReport: output location, bytes, changed slots, edit sequence. Verified new copy; document and history unchanged. |
+| `save_as_and_reopen` / SaveAsAndReopen | revision, SaveAsRequest, CancelControl | SaveReopenReport (save and open reports); success publishes a new clean generation. |
+
+Construct `SaveAsRequest::new(workspace: PathBuf, directory)`, optional `with_byte_limit`; default 512 MiB. Use a trusted existing workspace and a new plain directory name. No overwrite, no same-file save, no installed original modification. Modified output is limited to supported ordinary non-localized active ESP and non-localized masters. Unmodified output has a narrow compatible-profile exception for localized non-active masters without external tables; no localized active plugin or active ESM. No claim of unrestricted localized export. Consult supported scope in [save contract](rust-loader/ck-save/CONTRACT.md). Save verifies bytes and reload result before publishing. If the subsequent reopen fails, the saved copy exists and the current document remains intact; see ReopenFailedAfterSave in [API errors](API_ERRORS.md).
+
+## CLI adapter
+
+Run from rust-loader after building the existing ck-cli Cargo manifest:
+
+    ck-cli --document-script <script>
+    ck-cli --profile full-ck-1.11.246 --document-script <script>
+
+A script uses one document, one command per line; quote paths and keys containing spaces. For a safe smoke check without any plugins, use two lines: status and expect_err undo 0:0. The adapter prints text, not JSON. Use the current generation:edit_sequence from status or edit output. This is a diagnostic/automation harness, not an MCP server.
+
+| Command syntax | Purpose |
+|---|---|
+| status | Current document state and history depths. |
+| open [active=<name>] [discard] [cancel=<Phase>] <paths...> | Open ordered inputs. |
+| close [discard] | Close the session. |
+| catalog [<gen>:<seq>] [ns=<name>] [type=<FourCC>] [scope=<scope>] [local=<hex>] [edid=<text>] [limit=<n>] [candidates=<n>] / next [<gen>:<seq>] | Bounded catalog query/continuation; scope: partial_flst, native_only, inactive, blocked. |
+| select [<gen>:<seq>] <ns>:<hex> | Resolve and select a form. |
+| inspect [<gen>:<seq>] [<ns>:<hex>] [offset=<n>] [limit=<n>] | Inspect selected/keyed form. |
+| incoming [<gen>:<seq>] [<ns>:<hex>] [ns=<source>] [limit=<n>] [forms=<n>] [slots=<n>] / incoming-next [<gen>:<seq>] | Bounded incoming FLST references. |
+| changes [<gen>:<seq>] [ns=<name>] [limit=<n>] / changes-next [<gen>:<seq>] | Bounded pending edits. |
+| replace <gen>:<seq> <ns>:<hex> <index> <from_index> | Replace using original slot value. |
+| swap-slots <gen>:<seq> <ns>:<hex> <index_a> <index_b> | Swap current slots. |
+| move-slot <gen>:<seq> <ns>:<hex> <from_index> <to_index> | Move current slot. |
+| revert-form <gen>:<seq> <ns>:<hex> | Revert one form. |
+| revert-all <gen>:<seq> | Revert all draft changes. |
+| undo <gen>:<seq> / redo <gen>:<seq> | One history step. |
+| save_as <gen>:<seq> <workspace> <directory> | Export verified copy. |
+| save_as_reopen <gen>:<seq> <workspace> <directory> [cancel=<Phase>] | Export and reopen. |
+
+Query continuations reuse prior filters; explicit options must match. For implementation details, use [catalog adapter](rust-loader/ck-cli/src/catalog_cli.rs), [incoming adapter](rust-loader/ck-cli/src/incoming_cli.rs), [changes adapter](rust-loader/ck-cli/src/pending_changes_cli.rs), and [document adapter](rust-loader/ck-cli/src/document_cli.rs). Diagnostic `expect_err <command>` asserts failure and prints retained state; unanticipated failure stops execution. `reader_status`, `forms` and `slots` are diagnostic helpers, not proposed MCP operations.
+
+See [error reference](API_ERRORS.md) for the result/error contract. The future MCP interface should wrap these operations rather than duplicate the editor logic.
