@@ -212,6 +212,48 @@ fn cursors_bind_owner_revision_source_filters_but_not_limits_or_selection() {
         (0x801, 0x810, true)
     );
     assert!(!after.references[1].is_modified);
+    assert_eq!(after.references[0].target.record_type, FourCc(*b"GLOB"));
+    assert_eq!(
+        after.references[0].target.handle,
+        Some(d.find_form("base.esm", 0x810).unwrap())
+    );
+    assert_eq!(
+        after.references[0].target.version,
+        after.references[1].target.version
+    );
+    let filtered_q = OutgoingQuery {
+        filter: OutgoingFilter {
+            target_type: Some(FourCc(*b"GLOB")),
+            ..Default::default()
+        },
+        page_size: 1,
+        ..Default::default()
+    };
+    let filtered = d
+        .outgoing_references(&d.revision(), key(0x801), &filtered_q, None)
+        .unwrap();
+    assert_eq!(filtered.references.len(), 1);
+    assert_eq!(filtered.references[0].slot_index, 0);
+    assert!(filtered.references[0].is_modified);
+    assert_eq!(
+        filtered.references[0].target.version,
+        after.references[0].target.version
+    );
+    let next = d
+        .outgoing_references(
+            &d.revision(),
+            key(0x801),
+            &filtered_q,
+            filtered.next_cursor.as_ref(),
+        )
+        .unwrap();
+    assert_eq!(next.references.len(), 1);
+    assert_eq!(next.references[0].slot_index, 1);
+    assert!(!next.references[0].is_modified);
+    assert_eq!(
+        next.references[0].target.version,
+        filtered.references[0].target.version
+    );
     assert_eq!(d.changes().len(), 1);
     d.close(true).unwrap();
     d.open(request(), CancelControl::none()).unwrap();

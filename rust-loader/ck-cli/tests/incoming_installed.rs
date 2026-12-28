@@ -565,6 +565,8 @@ fn installed_outgoing_cli_hc_rules_and_mixed_origins() {
             .filter(|s| s.starts_with(&format!("line={n} cmd=outgoing_ref ")))
             .collect::<Vec<_>>()
     };
+    assert_eq!(refs(2).len(), 2);
+    assert_eq!(refs(3).len(), 7);
     let rows: Vec<_> = refs(2).into_iter().chain(refs(3)).collect();
     let expected: Vec<_> = include_str!("ck-1.11.246.tsv")
         .lines()
@@ -575,7 +577,9 @@ fn installed_outgoing_cli_hc_rules_and_mixed_origins() {
     assert_eq!(rows.len(), expected.len());
     for (row, oracle) in rows.iter().zip(expected) {
         let id = u32::from_str_radix(oracle[3], 16).unwrap();
-        assert!(row.contains(&format!("slot={} ", oracle[1])));
+        assert!(row
+            .split_whitespace()
+            .any(|token| token == format!("slot={}", oracle[1])));
         assert!(row.contains(&format!(
             "raw={:08X} modified=false origin=physical target=fallout4.esm:{id:06X}",
             0x0100_0000 | id
@@ -592,8 +596,8 @@ fn installed_outgoing_cli_hc_rules_and_mixed_origins() {
     assert!(mixed[2].contains("origin=physical target=fallout4.esm:00080D"));
     assert_eq!(refs(5).len(), 1);
     assert_eq!(refs(6).len(), 1);
-    assert!(refs(5)[0].contains("slot=0 "));
-    assert!(refs(6)[0].contains("slot=1 "));
+    assert!(refs(5)[0].split_whitespace().any(|token| token == "slot=0"));
+    assert!(refs(6)[0].split_whitespace().any(|token| token == "slot=1"));
     assert!(stdout.contains(
         "line=7 cmd=outgoing status=ok scan_status=unavailable coverage=NativeOnly(GLOB:v131)"
     ));
