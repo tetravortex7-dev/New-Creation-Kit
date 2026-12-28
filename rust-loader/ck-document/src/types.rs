@@ -285,6 +285,7 @@ pub struct DocumentStatus {
     pub is_dirty: bool,
     pub change_count: usize,
     pub undo_depth: usize,
+    pub redo_depth: usize,
     pub active_plugin: Option<String>,
     pub plugin_count: usize,
     pub form_count: usize,

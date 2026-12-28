@@ -3,6 +3,7 @@
 mod catalog;
 mod command;
 mod document;
+mod history;
 mod incoming;
 mod inspector;
 mod open;
@@ -21,6 +22,10 @@ mod incoming_regression_tests;
 mod incoming_tests;
 #[cfg(test)]
 mod inspector_tests;
+#[cfg(test)]
+mod redo_regression_tests;
+#[cfg(test)]
+mod redo_tests;
 #[cfg(test)]
 mod tests;
 

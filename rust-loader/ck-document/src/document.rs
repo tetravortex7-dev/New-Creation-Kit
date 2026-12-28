@@ -1,5 +1,6 @@
 use crate::catalog::{query_catalog_page, CatalogCursor, CatalogPage, CatalogQuery};
 use crate::command::{Command, CommandOutput, Error};
+use crate::history::{build_replayed_editor, EditHistory};
 use crate::inspector::{inspect_row, FormInspector, SlotRange};
 use crate::open::{load_pinned_sources, run_candidate, PinnedPlugin};
 use crate::read_model::{SharedName, MAX_RESULT_ALLOCATION_BYTES};
@@ -12,7 +13,7 @@ use crate::types::{
     OpenRequest, PluginInput, PluginSource, PluginSummary, SaveAsReport, SaveAsRequest,
     SaveReopenReport,
 };
-use ck_edit::{Change, Editor, Operation};
+use ck_edit::{Change, Operation};
 use ck_io::SourceGeneration;
 use ck_masters::SourceRevision;
 use ck_session::{Reader, Session, Slot, View};
@@ -27,23 +28,22 @@ pub(crate) struct IncomingContext<'a> {
     pub(crate) selected: Option<&'a FormSelection>,
 }
 
-struct OpenState {
-    view: View,
+pub(crate) struct OpenState {
+    pub(crate) view: View,
     plugin_names: Box<[SharedName]>,
     pinned: Vec<PinnedPlugin>,
     plugins: Vec<PluginSummary>,
     active_plugin: Option<String>,
-    applied_ops: Vec<Operation>,
-    changes: Vec<Change>,
-    edit_sequence: u64,
-    selected: Option<FormSelection>,
+    pub(crate) history: EditHistory,
+    pub(crate) edit_sequence: u64,
+    pub(crate) selected: Option<FormSelection>,
 }
 
 pub struct Document {
     owner: Arc<()>,
-    config: DocumentConfig,
-    session: Session,
-    state: Option<OpenState>,
+    pub(crate) config: DocumentConfig,
+    pub(crate) session: Session,
+    pub(crate) state: Option<OpenState>,
     closed_sequence: u64,
     next_source_generation: u64,
     next_source_revision: u64,
@@ -77,15 +77,19 @@ impl Document {
     }
 
     pub fn is_dirty(&self) -> bool {
-        self.state.as_ref().is_some_and(|s| !s.changes.is_empty())
+        self.state.as_ref().is_some_and(|s| s.history.is_dirty())
     }
 
     pub fn changes(&self) -> &[Change] {
-        self.state.as_ref().map_or(&[], |s| s.changes.as_slice())
+        self.state.as_ref().map_or(&[], |s| s.history.changes())
     }
 
     pub fn undo_depth(&self) -> usize {
-        self.state.as_ref().map_or(0, |s| s.applied_ops.len())
+        self.state.as_ref().map_or(0, |s| s.history.undo_depth())
+    }
+
+    pub fn redo_depth(&self) -> usize {
+        self.state.as_ref().map_or(0, |s| s.history.redo_depth())
     }
 
     pub fn generation(&self) -> u64 {
@@ -129,9 +133,10 @@ impl Document {
                 is_open: true,
                 generation: state.view.generation(),
                 edit_sequence: state.edit_sequence,
-                is_dirty: !state.changes.is_empty(),
-                change_count: state.changes.len(),
-                undo_depth: state.applied_ops.len(),
+                is_dirty: state.history.is_dirty(),
+                change_count: state.history.changes().len(),
+                undo_depth: state.history.undo_depth(),
+                redo_depth: state.history.redo_depth(),
                 active_plugin: state.active_plugin.clone(),
                 plugin_count: state.plugins.len(),
                 form_count: state.view.forms().len(),
@@ -143,6 +148,7 @@ impl Document {
                 is_dirty: false,
                 change_count: 0,
                 undo_depth: 0,
+                redo_depth: 0,
                 active_plugin: None,
                 plugin_count: 0,
                 form_count: 0,
@@ -310,7 +316,7 @@ impl Document {
             &state.view,
             &state.plugin_names,
             self.revision(),
-            &state.changes,
+            state.history.changes(),
             row,
             slot_range,
             budget_limit,
@@ -331,7 +337,7 @@ impl Document {
             &state.view,
             &state.plugin_names,
             current,
-            &state.changes,
+            state.history.changes(),
             row,
             slot_range,
             MAX_RESULT_ALLOCATION_BYTES,
@@ -352,7 +358,7 @@ impl Document {
             &state.view,
             &state.plugin_names,
             current,
-            &state.changes,
+            state.history.changes(),
             row,
             slot_range,
             MAX_RESULT_ALLOCATION_BYTES,
@@ -369,7 +375,7 @@ impl Document {
             view: &state.view,
             plugin_names: &state.plugin_names,
             revision: self.revision(),
-            changes: &state.changes,
+            changes: state.history.changes(),
             selected: state.selected.as_ref(),
         })
     }
@@ -385,7 +391,8 @@ impl Document {
         let mut out = Vec::with_capacity(base_slots.len());
         for (index, &original) in base_slots.iter().enumerate() {
             let value = state
-                .changes
+                .history
+                .changes()
                 .iter()
                 .find(|c| c.form == form && c.index == index)
                 .map_or(original, |c| c.after);
@@ -402,8 +409,9 @@ impl Document {
             .state
             .as_ref()
             .ok_or(Error::NoDocument)?
-            .applied_ops
-            .clone();
+            .history
+            .applied_ops()
+            .to_vec();
         let editor = build_replayed_editor(&mut self.session, self.config.history_limit, &ops)?;
         Ok(editor.projected_incoming(target)?)
     }
@@ -457,8 +465,7 @@ impl Document {
             pinned: outcome.pinned,
             plugins: outcome.plugins,
             active_plugin: active_plugin.clone(),
-            applied_ops: Vec::new(),
-            changes: Vec::new(),
+            history: EditHistory::new(),
             edit_sequence: 0,
             selected: None,
         });
@@ -512,6 +519,7 @@ impl Document {
                 },
             ),
             Command::Undo { revision } => self.undo(&revision),
+            Command::Redo { revision } => self.redo(&revision),
             Command::CreateForm { revision } => self.apply_edit(&revision, Operation::CreateForm),
             Command::DuplicateForm { revision, form } => {
                 self.apply_edit(&revision, Operation::DuplicateForm(form))
@@ -540,7 +548,7 @@ impl Document {
         self.check_open_revision(revision)
     }
 
-    fn check_open_revision(&self, revision: &DocumentRevision) -> Result<(), Error> {
+    pub(crate) fn check_open_revision(&self, revision: &DocumentRevision) -> Result<(), Error> {
         if self.state.is_none() {
             return Err(Error::NoDocument);
         }
@@ -550,63 +558,11 @@ impl Document {
         Ok(())
     }
 
-    fn apply_edit(
-        &mut self,
-        revision: &DocumentRevision,
-        op: Operation,
-    ) -> Result<CommandOutput, Error> {
-        self.check_open_revision(revision)?;
-        let ops = self.state.as_ref().unwrap().applied_ops.clone();
-        let mut editor = build_replayed_editor(&mut self.session, self.config.history_limit, &ops)?;
-        let before_rev = editor.revision();
-        let after_rev = editor.apply(&before_rev, op)?;
-        let changed = after_rev.sequence() != before_rev.sequence();
-        let next_changes: Vec<Change> = editor.changes().copied().collect();
-        drop(editor);
-        let state = self.state.as_mut().unwrap();
-        if changed {
-            let next_seq = state
-                .edit_sequence
-                .checked_add(1)
-                .ok_or(Error::RevisionExhausted)?;
-            state.applied_ops.push(op);
-            state.changes = next_changes;
-            state.edit_sequence = next_seq;
-            state.selected = None;
+    #[cfg(test)]
+    pub(crate) fn set_edit_sequence_for_test(&mut self, edit_sequence: u64) {
+        if let Some(state) = self.state.as_mut() {
+            state.edit_sequence = edit_sequence;
         }
-        let change_count = state.changes.len();
-        let is_dirty = change_count != 0;
-        Ok(CommandOutput::Edited {
-            revision: self.revision(),
-            is_dirty,
-            change_count,
-        })
-    }
-
-    fn undo(&mut self, revision: &DocumentRevision) -> Result<CommandOutput, Error> {
-        self.check_open_revision(revision)?;
-        let ops = self.state.as_ref().unwrap().applied_ops.clone();
-        let mut editor = build_replayed_editor(&mut self.session, self.config.history_limit, &ops)?;
-        let before_rev = editor.revision();
-        editor.undo(&before_rev)?;
-        let next_changes: Vec<Change> = editor.changes().copied().collect();
-        drop(editor);
-        let state = self.state.as_mut().unwrap();
-        let next_seq = state
-            .edit_sequence
-            .checked_add(1)
-            .ok_or(Error::RevisionExhausted)?;
-        state.applied_ops.pop();
-        state.changes = next_changes;
-        state.edit_sequence = next_seq;
-        state.selected = None;
-        let change_count = state.changes.len();
-        let is_dirty = change_count != 0;
-        Ok(CommandOutput::Edited {
-            revision: self.revision(),
-            is_dirty,
-            change_count,
-        })
     }
 
     pub fn save_as(
@@ -617,7 +573,7 @@ impl Document {
         self.check_open_revision(revision)?;
         let (ops, edit_sequence) = {
             let state = self.state.as_ref().unwrap();
-            (state.applied_ops.clone(), state.edit_sequence)
+            (state.history.applied_ops().to_vec(), state.edit_sequence)
         };
         let editor = build_replayed_editor(&mut self.session, self.config.history_limit, &ops)?;
         let state = self.state.as_ref().unwrap();
@@ -690,17 +646,4 @@ impl Document {
             }),
         }
     }
-}
-
-fn build_replayed_editor<'s>(
-    session: &'s mut Session,
-    history_limit: usize,
-    ops: &[Operation],
-) -> Result<Editor<'s>, Error> {
-    let mut editor = Editor::new(session, history_limit)?;
-    for &op in ops {
-        let rev = editor.revision();
-        editor.apply(&rev, op)?;
-    }
-    Ok(editor)
 }

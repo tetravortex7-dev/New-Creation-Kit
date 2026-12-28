@@ -88,6 +88,9 @@ pub enum Command {
     Undo {
         revision: DocumentRevision,
     },
+    Redo {
+        revision: DocumentRevision,
+    },
     CreateForm {
         revision: DocumentRevision,
     },

@@ -72,14 +72,16 @@ pub fn run_script(path: &Path, config: DocumentConfig) -> Result<(), String> {
             (true, Err(err)) => {
                 let status = doc.status();
                 println!(
-                    "line={line_no} expect_err=ok {} retained_open={} retained_generation={} retained_edit_sequence={} retained_dirty={} retained_changes={} retained_active={:?}",
+                    "line={line_no} expect_err=ok {} retained_open={} retained_generation={} retained_edit_sequence={} retained_dirty={} retained_changes={} retained_active={:?} retained_undo_depth={} retained_redo_depth={}",
                     format_error(&err),
                     status.is_open,
                     status.generation,
                     status.edit_sequence,
                     status.is_dirty,
                     status.change_count,
-                    status.active_plugin
+                    status.active_plugin,
+                    status.undo_depth,
+                    status.redo_depth
                 );
             }
             (true, Ok(line_out)) => {
@@ -133,7 +135,7 @@ fn dispatch(
                 .map(|p| p.canonical_name.as_str())
                 .collect();
             Ok(vec![format!(
-                "cmd=status open={} generation={} edit_sequence={} dirty={} changes={} undo_depth={} active={:?} plugins={plugins:?} forms={}",
+                "cmd=status open={} generation={} edit_sequence={} dirty={} changes={} undo_depth={} active={:?} plugins={plugins:?} forms={} redo_depth={}",
                 s.is_open,
                 s.generation,
                 s.edit_sequence,
@@ -141,7 +143,8 @@ fn dispatch(
                 s.change_count,
                 s.undo_depth,
                 s.active_plugin,
-                s.form_count
+                s.form_count,
+                s.redo_depth
             )])
         }
         "open" => run_open(doc, &tokens[1..]),
@@ -250,6 +253,29 @@ fn dispatch(
                 revision.edit_sequence(),
                 is_dirty,
                 change_count
+            )])
+        }
+        "redo" => {
+            if tokens.len() != 2 {
+                return Err(Error::InvalidSelection("usage: redo <gen>:<seq>".into()));
+            }
+            let rev = parse_revision(doc, &tokens[1])?;
+            let CommandOutput::Edited {
+                revision,
+                is_dirty,
+                change_count,
+            } = doc.execute(Command::Redo { revision: rev })?
+            else {
+                unreachable!()
+            };
+            Ok(vec![format!(
+                "cmd=redo status=ok generation={} edit_sequence={} dirty={} changes={} undo_depth={} redo_depth={}",
+                revision.generation(),
+                revision.edit_sequence(),
+                is_dirty,
+                change_count,
+                doc.undo_depth(),
+                doc.redo_depth()
             )])
         }
         "create_form" => {
