@@ -401,9 +401,10 @@ fn decode_winner_typed_payload(
     };
     let limits = TypedInspectLimits {
         max_body_bytes: MAX_TYPED_BODY_BYTES,
-        max_edid_bytes: MAX_TYPED_EDID_BYTES.min(budget_limit),
+        max_edid_bytes: MAX_TYPED_EDID_BYTES,
         max_subrecords: MAX_TYPED_SUBRECORDS,
         max_opaque_fields: MAX_TYPED_OPAQUE_FIELDS,
+        max_result_bytes: budget_limit.saturating_sub(budget.used()),
     };
     let output = inspect_typed_record_from_memory_source(
         &pinned_plugin.source,
@@ -415,14 +416,22 @@ fn decode_winner_typed_payload(
         ver.raw_header,
         limits,
     )
-    .map_err(|err| map_typed_inspect_error(err, ver, plugin_name))?;
+    .map_err(|err| match err.kind {
+        TypedInspectErrorKind::ResultBudgetExceeded {
+            requested_bytes, ..
+        } => Error::ResultBudgetExceeded {
+            requested_bytes: budget.used().saturating_add(requested_bytes),
+            budget_bytes: budget_limit,
+        },
+        _ => map_typed_inspect_error(err, ver, plugin_name),
+    })?;
 
     let edid_bytes = match &output.fields {
-        TypedRecordKind::GlobV131(f) => f.edid.as_ref().map_or(0, |e| e.raw_bytes().len()),
-        TypedRecordKind::KywdV131(f) => f.edid.as_ref().map_or(0, |e| e.raw_bytes().len()),
+        TypedRecordKind::GlobV131(f) => f.edid.as_ref().map_or(0, |e| e.allocated_bytes()),
+        TypedRecordKind::KywdV131(f) => f.edid.as_ref().map_or(0, |e| e.allocated_bytes()),
     };
     budget.charge(edid_bytes)?;
-    budget.charge(output.opaque_fields.len() * size_of::<TypedOpaqueField>())?;
+    budget.charge(output.opaque_fields.capacity() * size_of::<TypedOpaqueField>())?;
 
     Ok(match output.fields {
         TypedRecordKind::GlobV131(fields) => TypedInspectionPayload::GlobV131 {
@@ -503,7 +512,8 @@ fn map_typed_inspect_error(
                     TypedRecordErrorKind::SubrecordCountLimitExceeded { limit }
                 }
                 TypedInspectErrorKind::BodyBudgetExceeded { .. }
-                | TypedInspectErrorKind::EdidBudgetExceeded { .. } => unreachable!(),
+                | TypedInspectErrorKind::EdidBudgetExceeded { .. }
+                | TypedInspectErrorKind::ResultBudgetExceeded { .. } => unreachable!(),
             };
             Error::MalformedRecord(TypedRecordError {
                 record_type: ver.record_type(),

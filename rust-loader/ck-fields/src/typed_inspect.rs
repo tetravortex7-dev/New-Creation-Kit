@@ -31,6 +31,7 @@ pub struct TypedInspectLimits {
     pub max_edid_bytes: usize,
     pub max_subrecords: usize,
     pub max_opaque_fields: usize,
+    pub max_result_bytes: usize,
 }
 
 impl TypedInspectLimits {
@@ -40,6 +41,7 @@ impl TypedInspectLimits {
             max_edid_bytes: MAX_TYPED_EDID_BYTES,
             max_subrecords: MAX_TYPED_SUBRECORDS,
             max_opaque_fields: MAX_TYPED_OPAQUE_FIELDS,
+            max_result_bytes: MAX_TYPED_BODY_BYTES as usize,
         }
     }
 }
@@ -76,6 +78,10 @@ pub struct TypedEditorId {
 }
 
 impl TypedEditorId {
+    pub fn allocated_bytes(&self) -> usize {
+        self.raw_bytes.capacity()
+    }
+
     pub fn raw_bytes(&self) -> &[u8] {
         &self.raw_bytes
     }
@@ -207,6 +213,10 @@ pub enum TypedInspectErrorKind {
         budget_bytes: u64,
     },
     EdidBudgetExceeded {
+        requested_bytes: usize,
+        budget_bytes: usize,
+    },
+    ResultBudgetExceeded {
         requested_bytes: usize,
         budget_bytes: usize,
     },
@@ -371,7 +381,7 @@ pub fn inspect_typed_record_from_memory_source(
         max_decoder_buffer_bytes: limits.max_body_bytes,
         max_compressed_stream_bytes: limits.max_body_bytes,
         stream_chunk_bytes: DEFAULT_STREAM_CHUNK_BYTES,
-        subrecord_policy: SubrecordPolicy::Strict,
+        subrecord_policy: SubrecordPolicy::Deferred,
         retain_streamed_compressed_original: false,
     };
     let mut decoder = RecordDecoder::new(decode_limits).map_err(map_decode_error)?;
@@ -431,14 +441,19 @@ pub fn inspect_typed_record_view(
     let record_type = header.record_type;
 
     let mut total_subrecords: usize = 0;
-    let mut edid: Option<TypedEditorId> = None;
+    let mut edid_source: Option<(TypedFieldFraming, &[u8])> = None;
     let mut fltv: Option<TypedFloatBits> = None;
     let mut cnam: Option<TypedRawU32> = None;
     let mut tnam: Option<TypedRawU32> = None;
-    let mut opaque_fields: Vec<TypedOpaqueField> = Vec::new();
+    let mut opaque_pending = [None; MAX_TYPED_OPAQUE_FIELDS];
+    let mut opaque_count = 0usize;
     let mut total_opaque_fields: usize = 0;
     let mut opaque_fields_truncated = false;
 
+    if limits.max_subrecords == 0 && !body.is_empty() {
+        return Err(subrecord_limit(0));
+    }
+    let body_end = base_offset.checked_add(body.len() as u64);
     for sub_res in view.subrecords() {
         let sub = sub_res.map_err(|err| {
             TypedInspectError::new(
@@ -448,16 +463,8 @@ pub fn inspect_typed_record_view(
         })?;
 
         total_subrecords += 1;
-        if total_subrecords > limits.max_subrecords {
-            return Err(TypedInspectError::new(
-                TypedInspectErrorKind::SubrecordCountLimitExceeded {
-                    limit: limits.max_subrecords,
-                },
-                format!(
-                    "record subrecord count exceeded limit {}",
-                    limits.max_subrecords
-                ),
-            ));
+        if total_subrecords == limits.max_subrecords && sub.data_span.checked_end() != body_end {
+            return Err(subrecord_limit(limits.max_subrecords));
         }
 
         let raw_bytes = sub.data_span.slice(base_offset, body).map_err(|err| {
@@ -481,7 +488,7 @@ pub fn inspect_typed_record_view(
         };
 
         if sub.tag == FOURCC_EDID {
-            if edid.is_some() {
+            if edid_source.is_some() {
                 return Err(TypedInspectError::new(
                     TypedInspectErrorKind::DuplicateField {
                         tag: FOURCC_EDID,
@@ -491,7 +498,7 @@ pub fn inspect_typed_record_view(
                     "duplicate EDID subrecord",
                 ));
             }
-            edid = Some(decode_edid(framing, raw_bytes, limits.max_edid_bytes)?);
+            edid_source = Some((framing, raw_bytes));
         } else if record_type == FOURCC_GLOB && sub.tag == FOURCC_FLTV {
             if fltv.is_some() {
                 return Err(TypedInspectError::new(
@@ -533,13 +540,45 @@ pub fn inspect_typed_record_view(
             tnam = Some(TypedRawU32 { framing, raw_u32 });
         } else {
             total_opaque_fields += 1;
-            if opaque_fields.len() < limits.max_opaque_fields {
-                opaque_fields.push(TypedOpaqueField { framing });
+            if opaque_count < limits.max_opaque_fields.min(MAX_TYPED_OPAQUE_FIELDS) {
+                opaque_pending[opaque_count] = Some(TypedOpaqueField { framing });
+                opaque_count += 1;
             } else {
                 opaque_fields_truncated = true;
             }
         }
     }
+
+    let edid_len = edid_source.map_or(0, |(_, bytes)| bytes.len());
+    if edid_len > limits.max_edid_bytes {
+        return Err(edid_budget_error(edid_len, limits.max_edid_bytes));
+    }
+    let opaque_bytes = opaque_count * std::mem::size_of::<TypedOpaqueField>();
+    check_result_budget(
+        edid_len.saturating_add(opaque_bytes),
+        limits.max_result_bytes,
+    )?;
+    let edid = edid_source
+        .map(|(framing, bytes)| decode_edid(framing, bytes, limits.max_edid_bytes))
+        .transpose()?;
+    let edid_capacity = edid.as_ref().map_or(0, TypedEditorId::allocated_bytes);
+    check_result_budget(
+        edid_capacity.saturating_add(opaque_bytes),
+        limits.max_result_bytes,
+    )?;
+    let mut opaque_fields = Vec::new();
+    opaque_fields.try_reserve_exact(opaque_count).map_err(|_| {
+        result_budget_error(
+            edid_capacity.saturating_add(opaque_bytes),
+            limits.max_result_bytes,
+        )
+    })?;
+    check_result_budget(
+        edid_capacity
+            .saturating_add(opaque_fields.capacity() * std::mem::size_of::<TypedOpaqueField>()),
+        limits.max_result_bytes,
+    )?;
+    opaque_fields.extend(opaque_pending.into_iter().take(opaque_count).flatten());
 
     let fields = if record_type == FOURCC_GLOB {
         TypedRecordKind::GlobV131(GlobV131Fields { edid, fltv })
@@ -560,23 +599,48 @@ pub fn inspect_typed_record_view(
     })
 }
 
+fn subrecord_limit(limit: usize) -> TypedInspectError {
+    TypedInspectError::new(
+        TypedInspectErrorKind::SubrecordCountLimitExceeded { limit },
+        format!("record body exceeds {limit} subrecords"),
+    )
+}
+
+fn result_budget_error(requested_bytes: usize, budget_bytes: usize) -> TypedInspectError {
+    TypedInspectError::new(
+        TypedInspectErrorKind::ResultBudgetExceeded {
+            requested_bytes,
+            budget_bytes,
+        },
+        format!("typed result requires {requested_bytes} dynamic bytes; {budget_bytes} available"),
+    )
+}
+
+fn check_result_budget(requested: usize, budget: usize) -> Result<(), TypedInspectError> {
+    if requested > budget {
+        Err(result_budget_error(requested, budget))
+    } else {
+        Ok(())
+    }
+}
+
+fn edid_budget_error(requested_bytes: usize, budget_bytes: usize) -> TypedInspectError {
+    TypedInspectError::new(
+        TypedInspectErrorKind::EdidBudgetExceeded {
+            requested_bytes,
+            budget_bytes,
+        },
+        format!("EDID length {requested_bytes} bytes exceeds limit {budget_bytes} bytes"),
+    )
+}
+
 fn decode_edid(
     framing: TypedFieldFraming,
     raw_bytes: &[u8],
     max_edid_bytes: usize,
 ) -> Result<TypedEditorId, TypedInspectError> {
     if raw_bytes.len() > max_edid_bytes {
-        return Err(TypedInspectError::new(
-            TypedInspectErrorKind::EdidBudgetExceeded {
-                requested_bytes: raw_bytes.len(),
-                budget_bytes: max_edid_bytes,
-            },
-            format!(
-                "EDID length {} bytes exceeds limit {} bytes",
-                raw_bytes.len(),
-                max_edid_bytes
-            ),
-        ));
+        return Err(edid_budget_error(raw_bytes.len(), max_edid_bytes));
     }
     let parsed = parse_editor_id(raw_bytes);
     let utf8_valid = std::str::from_utf8(parsed.text_bytes).is_ok();

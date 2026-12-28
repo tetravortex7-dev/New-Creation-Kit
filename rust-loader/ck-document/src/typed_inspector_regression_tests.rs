@@ -296,3 +296,64 @@ fn opt_in_installed_fallout4_esm_glob_and_kywd_read_only() {
 
     assert_eq!(doc.status(), status_before);
 }
+
+#[test]
+fn typed_remaining_budget_checks_edid_and_opaque_before_return() {
+    use crate::{TypedFormInspector, TypedOpaqueField, MAX_TYPED_SUBRECORDS};
+    use std::mem::size_of;
+    let edid_only = record(b"GLOB", 0x801, 0, &sub(b"EDID", b"abcd\0"));
+    let opaque_only = record(b"GLOB", 0x802, 0, &sub(b"ZZZZ", &[]));
+    let combined = record(
+        b"GLOB",
+        0x803,
+        0,
+        &[sub(b"EDID", b"abcd\0"), sub(b"ZZZZ", &[])].concat(),
+    );
+    let body = sub(b"ZZZZ", &[]).repeat(MAX_TYPED_SUBRECORDS);
+    let malformed_suffix = [body.clone(), b"BAD".to_vec()].concat();
+    let raw_at_cap = record(b"GLOB", 0x804, 0, &body);
+    let compressed_over_cap = record(
+        b"GLOB",
+        0x805,
+        RECORD_FLAG_COMPRESSED,
+        &zlib_stored_payload(&malformed_suffix),
+    );
+    let plugin = [
+        tes4(FILE_FLAG_ESM, 5, &[]),
+        group(
+            b"GLOB",
+            &[
+                edid_only,
+                opaque_only,
+                combined,
+                raw_at_cap,
+                compressed_over_cap,
+            ],
+        ),
+    ]
+    .concat();
+    let doc = open_doc(vec![PluginInput::from_memory("Budget.esm", plugin, false)]);
+    let rev = doc.revision();
+    let base = size_of::<TypedFormInspector>();
+    let opaque = size_of::<TypedOpaqueField>();
+    for (id, dynamic) in [(0x801, 5), (0x802, opaque), (0x803, 5 + opaque)] {
+        let handle = doc.find_form("budget.esm", id).unwrap();
+        assert!(
+            matches!(doc.inspect_typed_form_with_budget(&rev, handle, base+dynamic-1),
+            Err(Error::ResultBudgetExceeded { requested_bytes, budget_bytes })
+            if requested_bytes == base+dynamic && budget_bytes == base+dynamic-1)
+        );
+        let result = doc
+            .inspect_typed_form_with_budget(&rev, handle, base + dynamic)
+            .unwrap();
+        assert_eq!(result.result_bytes, base + dynamic);
+    }
+    let exact = doc.inspect_typed_by_key(&rev, "budget.esm", 0x804).unwrap();
+    assert!(matches!(exact.payload, TypedInspectionPayload::GlobV131 {
+        total_subrecords, .. } if total_subrecords == MAX_TYPED_SUBRECORDS));
+    assert!(
+        matches!(doc.inspect_typed_by_key(&rev, "budget.esm", 0x805),
+        Err(Error::MalformedRecord(err)) if matches!(err.kind,
+          TypedRecordErrorKind::SubrecordCountLimitExceeded { limit } if limit == MAX_TYPED_SUBRECORDS))
+    );
+}

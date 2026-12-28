@@ -331,3 +331,33 @@ fn negative_wrong_version_type_duplicates_widths_truncation_and_budgets() {
         TypedInspectErrorKind::SubrecordCountLimitExceeded { limit: 3 }
     ));
 }
+
+#[test]
+fn scan_cap_precedes_unread_malformed_suffix_and_accepts_exact_limit() {
+    let limits = TypedInspectLimits {
+        max_subrecords: 3,
+        ..TypedInspectLimits::default()
+    };
+    let body = sub(b"ZZZZ", &[]).repeat(3);
+    let exact = build_record(b"KYWD", 0x801, 0, 131, &body);
+    assert_eq!(inspect_single(exact, limits).unwrap().total_subrecords, 3);
+    for suffix in [sub(b"ZZZZ", &[]), b"BAD".to_vec()] {
+        let overflow = [body.clone(), suffix].concat();
+        let rec = build_record(b"KYWD", 0x801, 0, 131, &overflow);
+        assert!(matches!(
+            inspect_single(rec, limits).unwrap_err().kind,
+            TypedInspectErrorKind::SubrecordCountLimitExceeded { limit: 3 }
+        ));
+    }
+    let zero = TypedInspectLimits {
+        max_subrecords: 0,
+        ..limits
+    };
+    let empty = build_record(b"KYWD", 0x801, 0, 131, &[]);
+    assert_eq!(inspect_single(empty, zero).unwrap().total_subrecords, 0);
+    let nonempty = build_record(b"KYWD", 0x801, 0, 131, b"BAD");
+    assert!(matches!(
+        inspect_single(nonempty, zero).unwrap_err().kind,
+        TypedInspectErrorKind::SubrecordCountLimitExceeded { limit: 0 }
+    ));
+}
