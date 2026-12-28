@@ -261,30 +261,13 @@ pub(crate) fn inspect_row(
     let mut versions = Vec::with_capacity(version_count);
     for &vh in &entry.versions[..version_count] {
         let ver = reg.version(vh).map_err(|_| Error::StaleHandle)?;
-        let plugin_name = shared_plugin_name(plugin_names, ver.plugin_idx);
-        let is_winner = form.winner.active_version() == Some(vh);
-        let is_tombstone =
-            matches!(form.winner, WinnerOutcome::Deleted { tombstone, .. } if tombstone == vh);
-        let editor_id = proven_edid_for_version(ver, &mut budget)?;
-        versions.push(VersionInspection {
-            handle: vh,
-            plugin_name,
-            load_order_index: ver.load_order_index,
-            is_active_plugin: active_idx == Some(ver.plugin_idx),
-            is_winner,
-            is_tombstone,
-            raw_form_id: ver.raw_form_id(),
-            record_type: ver.record_type(),
-            internal_version: ver.raw_header.internal_version,
-            flags: RecordFlagsDetail::from_raw(ver.raw_flags()),
-            contribution_kind: ver.contribution_kind,
-            parse_state: ver.parse_state,
-            is_compressed: ver.is_compressed,
-            record_seq: ver.record_seq,
-            header_offset: ver.header_span.offset,
-            payload_len: ver.payload_span.len,
-            editor_id,
-        });
+        versions.push(inspect_version(
+            ver,
+            form.winner,
+            plugin_names,
+            active_idx,
+            &mut budget,
+        )?);
     }
     let form_type = form_type_summary(&entry.type_state, &mut budget)?;
     let editor_id = proven_edid_for_form(reg, form.winner, &mut budget)?;
@@ -318,6 +301,40 @@ pub(crate) fn inspect_row(
         projection,
         capabilities,
         result_bytes: budget.used(),
+    })
+}
+
+pub(crate) fn inspect_version(
+    ver: &ck_store::VersionRecord,
+    winner: WinnerOutcome,
+    plugin_names: &[SharedName],
+    active_idx: Option<ck_store::PluginIdx>,
+    budget: &mut ResultBudget,
+) -> Result<VersionInspection, Error> {
+    let vh = ver.handle;
+    let plugin_name = shared_plugin_name(plugin_names, ver.plugin_idx);
+    let is_winner = winner.active_version() == Some(vh);
+    let is_tombstone =
+        matches!(winner, WinnerOutcome::Deleted { tombstone, .. } if tombstone == vh);
+    let editor_id = proven_edid_for_version(ver, budget)?;
+    Ok(VersionInspection {
+        handle: vh,
+        plugin_name,
+        load_order_index: ver.load_order_index,
+        is_active_plugin: active_idx == Some(ver.plugin_idx),
+        is_winner,
+        is_tombstone,
+        raw_form_id: ver.raw_form_id(),
+        record_type: ver.record_type(),
+        internal_version: ver.raw_header.internal_version,
+        flags: RecordFlagsDetail::from_raw(ver.raw_flags()),
+        contribution_kind: ver.contribution_kind,
+        parse_state: ver.parse_state,
+        is_compressed: ver.is_compressed,
+        record_seq: ver.record_seq,
+        header_offset: ver.header_span.offset,
+        payload_len: ver.payload_span.len,
+        editor_id,
     })
 }
 

@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod catalog_cli;
+mod compare_cli;
 mod document_cli;
 mod english;
 mod history_cli;

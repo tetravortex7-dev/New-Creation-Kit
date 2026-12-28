@@ -382,3 +382,89 @@ fn outgoing_script_edits_and_empty_filtered_continuations() {
     assert!(at(17).contains("error=InvalidQuery"));
     assert_eq!(fs::read(child).unwrap(), original);
 }
+
+#[test]
+fn cli_compare_versions_tracks_real_overrides_and_does_not_change_the_document() {
+    let dir = ScratchDir::new("compare-versions");
+    let base = dir.path().join("Base.esm");
+    let patch = dir.path().join("Mod.esp");
+    let list = |id, ids: &[u32]| {
+        record(
+            b"FLST",
+            id,
+            0,
+            &ids.iter()
+                .flat_map(|v| sub(b"LNAM", &v.to_le_bytes()))
+                .collect::<Vec<_>>(),
+        )
+    };
+    let original = [
+        tes4(1, 3, &[]),
+        group(
+            b"KYWD",
+            &[
+                record(b"KYWD", 0x801, 0, &[]),
+                record(b"KYWD", 0x802, 0, &[]),
+            ],
+        ),
+        group(b"FLST", &[list(0x820, &[0x801, 0x802])]),
+    ]
+    .concat();
+    let modified = [
+        tes4(0, 2, &[b"Base.esm\0"]),
+        group(
+            b"FLST",
+            &[
+                list(0x820, &[0x802, 0x802]),
+                list(0x01000840, &[0x801, 0x802]),
+            ],
+        ),
+    ]
+    .concat();
+    fs::write(&base, &original).unwrap();
+    fs::write(&patch, &modified).unwrap();
+    let (ok, out, err) = run_script(
+        dir.path(),
+        "compare.txt",
+        &[
+            "expect_err compare-versions base.esm:820 0 1".into(),
+            format!("open active=Mod.esp {} {}", q(&base), q(&patch)),
+            "compare-versions 1:0 base.esm:820 0 1 limit=1".into(),
+            "expect_err compare-versions base.esm:820 0 2".into(),
+            "expect_err compare-versions-next fields=0".into(),
+            "compare-versions-next".into(),
+            "expect_err compare-versions-next".into(),
+            "compare-versions base.esm:820 0 1 limit=1".into(),
+            "replace 1:0 mod.esp:840 0 1".into(),
+            "expect_err compare-versions-next".into(),
+            "expect_err compare-versions 1:0 mod.esp:840 0 0".into(),
+            "compare-versions 1:1 mod.esp:840 0 0".into(),
+            "status".into(),
+        ],
+    );
+    assert!(ok, "{out}\n{err}");
+    assert!(out.contains("source=base.esm:000820 generation=1 edit_sequence=0 versions=2 draft=excluded body_equality=unknown fields=0:0..1:1 rows=1 has_more=true"));
+    assert!(out.contains("side=left plugin=base.esm"));
+    assert!(out.contains("side=right plugin=mod.esp"));
+    let line = |n: usize| {
+        out.lines()
+            .find(|s| s.starts_with(&format!("line={n} cmd=version_lnam ")))
+            .unwrap()
+    };
+    assert!(line(3).contains("occurrence=0 left=field:0,raw:00000801,key:base.esm:000801,binding:unknown right=field:0,raw:00000802,key:base.esm:000802,binding:physical_version:"));
+    assert!(line(3).ends_with("raw=Different mapped_key=Different"));
+    assert!(line(6).ends_with("raw=Same mapped_key=Same"));
+    assert!(line(12).contains("occurrence=0 left=field:0,raw:00000801"));
+    assert!(out.contains("cmd=status open=true generation=1 edit_sequence=1 dirty=true changes=1"));
+    for tag in [
+        "NoDocument",
+        "InvalidSelection",
+        "InvalidQuery",
+        "StaleCursor",
+        "StaleRevision",
+    ] {
+        assert!(out.contains(&format!("error={tag}")), "{out}");
+    }
+    assert_eq!(fs::read(&base).unwrap(), original);
+    assert_eq!(fs::read(&patch).unwrap(), modified);
+}

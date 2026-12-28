@@ -31,6 +31,7 @@ pub fn run_script(path: &Path, config: DocumentConfig) -> Result<(), String> {
     let mut doc = Document::new(config);
     let reader = doc.reader();
     let mut catalog_state = CatalogScriptState::default();
+    let mut compare_state = crate::compare_cli::CompareState::default();
     let mut outgoing_state = OutgoingState::default();
     let mut incoming_state = IncomingScriptState::default();
     let mut pending_changes_state = PendingChangesScriptState::default();
@@ -61,6 +62,7 @@ pub fn run_script(path: &Path, config: DocumentConfig) -> Result<(), String> {
             &mut catalog_state,
             &mut incoming_state,
             &mut outgoing_state,
+            &mut compare_state,
             &mut pending_changes_state,
             cmd_tokens,
         );
@@ -107,9 +109,13 @@ fn dispatch(
     catalog_state: &mut CatalogScriptState,
     incoming_state: &mut IncomingScriptState,
     outgoing_state: &mut OutgoingState,
+    compare_state: &mut crate::compare_cli::CompareState,
     pending_changes_state: &mut PendingChangesScriptState,
     tokens: &[String],
 ) -> Result<Vec<String>, Error> {
+    if let Some(result) = crate::compare_cli::dispatch(doc, compare_state, tokens) {
+        return result;
+    }
     if let Some(result) = catalog_cli::dispatch(doc, catalog_state, tokens) {
         return result;
     }

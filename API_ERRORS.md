@@ -29,6 +29,15 @@ This reference describes the existing `ck_document::Error` envelope and the edit
 
 UnsupportedFeature variants: SaveInPlace, VersionControl, CompactFormIds, ConvertToLightMaster, NativePreferences.
 
+## Comparing loaded form versions
+
+- `NoDocument` / `StaleRevision`: open the intended inputs; obtain the current revision from that same document. A dirty draft still changes revision even though the comparison excludes its edits.
+- `FormNotFound` / `InvalidSelection`: resolve the exact namespace/local ID; check CLI key/arity, the form's contribution count, and that both version handles belong to this form. An index is local to the form, not global. With no pending CLI comparison, start with `compare-versions` rather than `compare-versions-next`.
+- `StaleHandle`: reacquire the selection and both handles in the current snapshot, or use stable key plus fresh form-local indices. If it persists, report inconsistent registry or projected slot evidence; don't present zero rows as absence.
+- `InvalidQuery`: correct malformed decimal indices, options or limits (rows 1–256, fields per side 1–8192).
+- `StaleCursor` / `CursorFilterMismatch`: restart without a cursor after a document, generation or edit-sequence change; use the original ordered pair to continue rather than swapping/replacing sides.
+- `ResultBudgetExceeded`: reduce the row limit for a page-budget refusal. A first EDID exceeding 65,536 raw bytes cannot be compared by this API even with one row; report the limitation. Unsupported coverage and unknown bindings are normal read results, not errors.
+
 ## Outgoing references
 
 No read changes document state. Errors do not consume the CLI's previous outgoing cursor.

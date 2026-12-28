@@ -13,6 +13,9 @@ mod profile;
 mod read_model;
 mod selection;
 mod types;
+mod version_compare;
+
+pub use version_compare::*;
 
 #[cfg(test)]
 mod catalog_regression_tests;
@@ -120,3 +123,6 @@ pub use types::{
 
 #[cfg(test)]
 mod copy_current_slot_tests;
+
+#[cfg(test)]
+mod version_compare_tests;

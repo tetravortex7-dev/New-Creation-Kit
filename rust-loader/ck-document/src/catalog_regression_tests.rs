@@ -365,6 +365,25 @@ fn bounded_257_versions_and_257_conflicting_types_stay_within_1mib_and_truthful(
         }
     ));
     assert_eq!(info.versions[1].plugin_name.len(), 4096);
+    let selection = doc.resolve_selection_by_handle(&rev, row.handle).unwrap();
+    let compared = doc
+        .compare_form_versions(
+            &rev,
+            &selection,
+            [
+                crate::VersionSelector::Index(0),
+                crate::VersionSelector::Index(256),
+            ],
+            Default::default(),
+            None,
+        )
+        .unwrap();
+    assert_eq!(compared.total_versions, 257);
+    assert_eq!(compared.sides[0].metadata.record_type, first_tag);
+    assert_eq!(compared.sides[1].metadata.record_type, last_tag);
+    assert!(compared.differences.record_type);
+    assert!(!compared.sides[1].fields_retained);
+    assert!(compared.rows.is_empty() && compared.next_cursor.is_none());
     assert!(matches!(
         doc.inspect_form_with_budget(&rev, row.handle, SlotRange::default(), 4096),
         Err(Error::ResultBudgetExceeded {

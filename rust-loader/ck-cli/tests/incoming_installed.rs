@@ -605,3 +605,85 @@ fn installed_outgoing_cli_hc_rules_and_mixed_origins() {
         "line=8 cmd=status open=true generation=1 edit_sequence=0 dirty=false changes=0"
     ));
 }
+
+#[test]
+#[ignore = "requires installed Fallout4.esm fixture via CK_CLI_DATA"]
+fn installed_version_compare_real_hc_rules_with_synthetic_override() {
+    let path = PathBuf::from(std::env::var_os("CK_CLI_DATA").unwrap()).join("Fallout4.esm");
+    let mut plugin = builtin_check_esp_bytes();
+    let pos = plugin.windows(4).rposition(|s| s == b"FLST").unwrap();
+    plugin[pos + 12..pos + 16].copy_from_slice(&0x876u32.to_le_bytes());
+    let mut doc = Document::new(DocumentConfig::from_profile(
+        LoadProfile::FullCompatibleCk111246,
+    ));
+    let rev = doc
+        .open(
+            OpenRequest::new(vec![
+                PluginInput::from_file(path, false).unwrap(),
+                PluginInput::from_memory("Patch.esp", plugin, false),
+            ]),
+            CancelControl::none(),
+        )
+        .unwrap()
+        .revision;
+    let s = doc
+        .resolve_selection_by_key(&rev, "fallout4.esm", 0x876)
+        .unwrap();
+    let p = doc
+        .compare_form_versions(
+            &rev,
+            &s,
+            [
+                ck_document::VersionSelector::Index(0),
+                ck_document::VersionSelector::Index(1),
+            ],
+            Default::default(),
+            None,
+        )
+        .unwrap();
+    assert_eq!(p.total_versions, 2);
+    assert_eq!(p.sides[0].metadata.plugin_name, "fallout4.esm");
+    assert_eq!(p.sides[1].metadata.plugin_name, "patch.esp");
+    let expected: Vec<_> = include_str!("ck-1.11.246.tsv")
+        .lines()
+        .filter_map(|line| {
+            let mut f = line.split('\t');
+            (f.next() == Some("HC_Rules"))
+                .then(|| u32::from_str_radix(f.nth(2).unwrap(), 16).unwrap())
+        })
+        .collect();
+    assert_eq!(expected.len(), 9);
+    assert_eq!(p.rows.len(), 9);
+    for (i, (r, id)) in p.rows.iter().zip(expected).enumerate() {
+        let ck_document::ComparedCell::Present(a) = &r.cells[0] else {
+            panic!()
+        };
+        assert_eq!(r.occurrence, i as u32);
+        assert_eq!(a.raw, 0x01000000 | id);
+        assert!(a.mapped_key.is_none());
+        assert!(a.bound_target.is_none());
+        if i >= 3 {
+            assert_eq!(r.cells[1], ck_document::ComparedCell::Absent);
+        }
+    }
+    let right = |i: usize| {
+        let ck_document::ComparedCell::Present(b) = &p.rows[i].cells[1] else {
+            panic!()
+        };
+        b
+    };
+    assert!(
+        matches!(right(0).bound_target.as_ref().map(|b|b.target),Some(ck_session::Target::Builtin(b)) if b.numeric_id()==0x310)
+    );
+    assert!(matches!(
+        right(1).bound_target.as_ref().map(|b| b.target),
+        Some(ck_session::Target::Physical(_))
+    ));
+    assert_eq!(
+        right(0).bound_target.as_ref().unwrap().namespace,
+        "fallout4.esm"
+    );
+    assert_eq!(right(1).bound_target.as_ref().unwrap().local_id, 0x2d5);
+    assert_eq!(right(1).mapped_key.as_ref().unwrap().1, 0x2d5);
+    assert!(p.next_cursor.is_none() && !doc.is_dirty());
+}
