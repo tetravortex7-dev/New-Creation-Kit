@@ -15,6 +15,8 @@ mod glob;
 mod glob_tests;
 mod gmst;
 #[cfg(test)]
+mod gmst_string_tests;
+#[cfg(test)]
 mod gmst_tests;
 mod kywd;
 #[cfg(test)]

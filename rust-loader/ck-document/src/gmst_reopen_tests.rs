@@ -12,7 +12,9 @@ pub(super) fn loaded_gmst_bits(doc: &Document, form: FormHandle) -> (GmstNumeric
         GmstData::Float(v) => (GmstNumericKind::Float, v.raw_bits()),
         GmstData::IntegerI(v) => (GmstNumericKind::IntegerI, v.raw_u32()),
         GmstData::IntegerU(v) => (GmstNumericKind::IntegerU, v.raw_u32()),
-        GmstData::Unsupported { .. } => panic!("unexpected unsupported gmst"),
+        GmstData::LocalizedStringId(_) | GmstData::Unsupported { .. } => {
+            panic!("unexpected unsupported gmst")
+        }
     }
 }
 

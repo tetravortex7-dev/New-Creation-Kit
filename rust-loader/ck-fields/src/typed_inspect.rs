@@ -328,6 +328,31 @@ pub fn inspect_typed_record_from_memory_source(
     header: RecordHeader,
     limits: TypedInspectLimits,
 ) -> Result<TypedRecordInspectOutput, TypedInspectError> {
+    inspect_typed_record_in_plugin(
+        source,
+        record_seq,
+        parent_group_id,
+        depth,
+        header_span,
+        payload_span,
+        header,
+        false,
+        limits,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn inspect_typed_record_in_plugin(
+    source: &MemorySource,
+    record_seq: u64,
+    parent_group_id: Option<u64>,
+    depth: u32,
+    header_span: ByteSpan,
+    payload_span: ByteSpan,
+    header: RecordHeader,
+    localized: bool,
+    limits: TypedInspectLimits,
+) -> Result<TypedRecordInspectOutput, TypedInspectError> {
     check_supported_header(header)?;
 
     let payload = if header.is_compressed() {
@@ -399,11 +424,21 @@ pub fn inspect_typed_record_from_memory_source(
     let decoded = decoder
         .decode_from_memory_source(source, &envelope, None)
         .map_err(map_decode_error)?;
-    inspect_typed_record_view(&decoded, limits)
+    inspect_view(&decoded, localized, limits)
 }
 
 pub fn inspect_typed_record_view(
     view: &DecodedRecordView<'_>,
+    limits: TypedInspectLimits,
+) -> Result<TypedRecordInspectOutput, TypedInspectError> {
+    inspect_view(view, false, limits)
+}
+
+mod gmst_data;
+
+fn inspect_view(
+    view: &DecodedRecordView<'_>,
+    localized: bool,
     limits: TypedInspectLimits,
 ) -> Result<TypedRecordInspectOutput, TypedInspectError> {
     let header = *view.header();
@@ -624,47 +659,18 @@ pub fn inspect_typed_record_view(
     } else if record_type == FOURCC_GMST {
         let data = data_source
             .map(|(framing, bytes, offset)| {
-                use crate::GmstData;
-                let prefix = edid
-                    .as_ref()
-                    .filter(|e| {
-                        e.nul_terminated()
-                            && !e.has_interior_nul()
-                            && e.text_len() > 1
-                            && e.text_bytes().is_ascii()
-                    })
-                    .map(|e| e.text_bytes()[0]);
-                let bits = || decode_u32_le_exact(framing, bytes, offset);
-                Ok(match prefix {
-                    Some(b'f') => GmstData::Float(TypedFloatBits {
-                        framing,
-                        raw_bits: bits()?,
-                    }),
-                    Some(b'i') => GmstData::IntegerI(TypedRawU32 {
-                        framing,
-                        raw_u32: bits()?,
-                    }),
-                    Some(b'u') => GmstData::IntegerU(TypedRawU32 {
-                        framing,
-                        raw_u32: bits()?,
-                    }),
-                    _ => {
-                        let used = edid_capacity.saturating_add(
-                            opaque_fields.capacity() * std::mem::size_of::<TypedOpaqueField>(),
-                        );
-                        let requested = used.saturating_add(bytes.len());
-                        check_result_budget(requested, limits.max_result_bytes)?;
-                        let mut raw = Vec::new();
-                        raw.try_reserve_exact(bytes.len())
-                            .map_err(|_| result_budget_error(requested, limits.max_result_bytes))?;
-                        check_result_budget(
-                            used.saturating_add(raw.capacity()),
-                            limits.max_result_bytes,
-                        )?;
-                        raw.extend_from_slice(bytes);
-                        GmstData::Unsupported { framing, raw }
-                    }
-                })
+                let used = edid_capacity.saturating_add(
+                    opaque_fields.capacity() * std::mem::size_of::<TypedOpaqueField>(),
+                );
+                gmst_data::decode(
+                    edid.as_ref(),
+                    localized,
+                    framing,
+                    bytes,
+                    offset,
+                    used,
+                    limits.max_result_bytes,
+                )
             })
             .transpose()?;
         TypedRecordKind::GmstV131(crate::GmstV131Fields { edid, data })

@@ -586,6 +586,98 @@ compare-typed-versions Fallout4.esm:800 0 0"#,
 }
 
 #[test]
+fn gmst_string_cli() {
+    let dir = ScratchDir::new("string");
+    for patch in [false, true] {
+        let mut bytes = plugin(patch);
+        if !patch {
+            bytes[8] |= 0x80;
+        }
+        let body = [sub(b"EDID", b"sTest\0"), sub(b"DATA", &[1, 2, 3, 4])].concat();
+        bytes.extend(group(b"GMST", &[record(b"GMST", 0x810, 0, &body)]));
+        bytes.extend(group(
+            b"FLST",
+            &[record(b"FLST", 0x811, 0, &sub(b"EDID", b"List\0"))],
+        ));
+        fs::write(
+            dir.path()
+                .join(if patch { "Patch.esp" } else { "Base.esm" }),
+            bytes,
+        )
+        .unwrap();
+    }
+    let out = run(
+        &dir,
+        "strict",
+        "open active=Patch.esp Base.esm Patch.esp
+inspect-typed Base.esm:810
+inspect-typed-version Base.esm:810 0
+compare-typed-versions Base.esm:810 0 1
+inspect-typed Base.esm:811
+inspect-typed-version Base.esm:811 0
+inspect-typed-version Base.esm:803 0",
+        &[
+            "winner_localized=false",
+            "localized=true winner_version=false",
+            "kind=gmst_v131 any_known_field_different=true edid=same data=different_value",
+            "kind=unsupported raw_hex=616300",
+        ],
+    );
+    let markers = [
+        "kind=unsupported raw_hex=01020304 representation=localized_string_id raw_u32=04030201",
+        "kind=unsupported raw_hex=01020304",
+        "kind=unsupported_record_type type=FLST version=131 reason=typed_inspection_supports_only_glob_kywd_gmst_dobj_and_avif_v131",
+    ];
+    for marker in markers {
+        assert_eq!(
+            out.lines().filter(|row| row.ends_with(marker)).count(),
+            2,
+            "{out}"
+        );
+    }
+    assert_eq!(out.matches("representation=localized_string_id").count(), 2);
+}
+
+#[test]
+#[ignore = "requires installed Fallout4.esm and DLCRobot.esm via CK_CLI_DATA"]
+fn installed_gmst_string_cli() {
+    let dir = ScratchDir::new("string-installed");
+    let data = PathBuf::from(std::env::var_os("CK_CLI_DATA").unwrap());
+    let script = format!(
+        r#"open "{}" "{}"
+inspect-typed Fallout4.esm:24A4D1
+inspect-typed-version Fallout4.esm:24A4D1 0
+compare-typed-versions Fallout4.esm:24A4D1 0 0
+inspect-typed DLCRobot.esm:2EAF
+inspect-typed-version DLCRobot.esm:2EAF 0
+compare-typed-versions DLCRobot.esm:2EAF 0 0"#,
+        data.join("Fallout4.esm").display(),
+        data.join("DLCRobot.esm").display()
+    );
+    let out = run(
+        &dir,
+        "full-ck-1.11.246",
+        &script,
+        &[
+            "winner_localized=true",
+            "localized=true winner_version=true",
+        ],
+    );
+    for marker in [
+        "offset=18035 len=4 extended=false kind=unsupported raw_hex=D56C0300 representation=localized_string_id raw_u32=00036CD5",
+        "offset=1752 len=4 extended=false kind=unsupported raw_hex=8F1F0000 representation=localized_string_id raw_u32=00001F8F",
+    ] {
+        assert_eq!(out.matches(marker).count(), 4, "{out}");
+    }
+    assert_eq!(
+        out.matches("kind=gmst_v131 any_known_field_different=false edid=same data=same")
+            .count(),
+        2,
+        "{out}"
+    );
+}
+
+#[test]
 fn avif_cli() {
     let dir = ScratchDir::new("avif");
     for patch in [false, true] {

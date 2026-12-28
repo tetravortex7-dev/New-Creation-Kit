@@ -293,6 +293,14 @@ pub(crate) fn format_gmst_data(prefix: &str, data: &ck_document::GmstData) -> St
             v.framing,
             format!("kind=integer_u raw_u32={:08X}", v.raw_u32()),
         ),
+        LocalizedStringId(v) => (
+            v.framing,
+            format!(
+                "kind=unsupported raw_hex={:08X} representation=localized_string_id raw_u32={:08X}",
+                u32::from_be_bytes(v.raw_bytes()),
+                v.raw_u32()
+            ),
+        ),
         Unsupported { framing, raw } => {
             use std::fmt::Write;
             let mut value = String::from("kind=unsupported raw_hex=");

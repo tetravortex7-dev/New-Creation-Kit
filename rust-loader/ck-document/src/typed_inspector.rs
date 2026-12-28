@@ -11,11 +11,11 @@ use crate::selection::{
 };
 use crate::types::DocumentRevision;
 use ck_fields::{
-    inspect_typed_record_from_memory_source, is_supported_typed_record_type, AvifV131Fields,
-    DobjV131Fields, GlobV131Fields, GmstV131Fields, KywdV131Fields, TypedInspectError,
-    TypedInspectErrorKind, TypedInspectLimits, TypedOpaqueField, TypedRecordInspectOutput,
-    TypedRecordKind, FALLOUT4_INTERNAL_VERSION, MAX_TYPED_BODY_BYTES, MAX_TYPED_EDID_BYTES,
-    MAX_TYPED_OPAQUE_FIELDS, MAX_TYPED_SUBRECORDS,
+    inspect_typed_record_in_plugin, is_supported_typed_record_type, AvifV131Fields, DobjV131Fields,
+    GlobV131Fields, GmstV131Fields, KywdV131Fields, TypedInspectError, TypedInspectErrorKind,
+    TypedInspectLimits, TypedOpaqueField, TypedRecordInspectOutput, TypedRecordKind,
+    FALLOUT4_INTERNAL_VERSION, MAX_TYPED_BODY_BYTES, MAX_TYPED_EDID_BYTES, MAX_TYPED_OPAQUE_FIELDS,
+    MAX_TYPED_SUBRECORDS,
 };
 use ck_format::FourCc;
 use ck_io::ByteSource;
@@ -24,6 +24,9 @@ use ck_session::View;
 use ck_store::{FormHandle, VersionHandle, VersionParseState, VersionRecord, WinnerOutcome};
 use ck_validate::Scope;
 use std::mem::size_of;
+
+pub(crate) const UNSUPPORTED_TYPE_REASON: &str =
+    "typed_inspection_supports_only_glob_kywd_gmst_dobj_and_avif_v131";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedRecordErrorKind {
@@ -318,7 +321,7 @@ fn inspect_typed_row(
                         TypedInspectionUnavailable::UnsupportedRecordType {
                             record_type,
                             internal_version,
-                            reason: "typed_inspection_supports_only_glob_kywd_gmst_and_dobj_v131",
+                            reason: UNSUPPORTED_TYPE_REASON,
                         },
                     ),
                 )
@@ -493,7 +496,7 @@ pub(crate) fn decode_version_typed_output(
         max_opaque_fields: MAX_TYPED_OPAQUE_FIELDS,
         max_result_bytes: budget_limit.saturating_sub(budget.used()),
     };
-    let output = inspect_typed_record_from_memory_source(
+    let output = inspect_typed_record_in_plugin(
         &pinned_plugin.source,
         ver.record_seq,
         parent_group_id,
@@ -501,6 +504,7 @@ pub(crate) fn decode_version_typed_output(
         ver.header_span,
         ver.payload_span,
         ver.raw_header,
+        plugin_record.file_localized,
         limits,
     )
     .map_err(|err| match err.kind {

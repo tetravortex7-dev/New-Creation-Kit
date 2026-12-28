@@ -134,7 +134,9 @@ pub fn prove_gmst(
         GmstData::Float(v) => (GmstNumericKind::Float, v.framing, v.raw_bits()),
         GmstData::IntegerI(v) => (GmstNumericKind::IntegerI, v.framing, v.raw_u32()),
         GmstData::IntegerU(v) => (GmstNumericKind::IntegerU, v.framing, v.raw_u32()),
-        GmstData::Unsupported { .. } => return Err(Error::IncompleteSchema),
+        GmstData::LocalizedStringId(_) | GmstData::Unsupported { .. } => {
+            return Err(Error::IncompleteSchema)
+        }
     };
     let TypedFieldOffset::SourceFile(file_offset) = framing.offset else {
         return Err(Error::IncompleteSchema);

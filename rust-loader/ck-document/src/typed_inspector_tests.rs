@@ -443,6 +443,7 @@ fn wrong_version_unsupported_type_inactive_and_stale_errors() {
     assert!(matches!(
         rflst.payload,
         TypedInspectionPayload::Unavailable(TypedInspectionUnavailable::UnsupportedRecordType {
+            reason: "typed_inspection_supports_only_glob_kywd_gmst_dobj_and_avif_v131",
             record_type,
             ..
         }) if record_type == FourCc(*b"FLST")

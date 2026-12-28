@@ -632,7 +632,7 @@ pub(crate) fn version_availability_unavailable(
         return Some(TypedVersionUnavailable::UnsupportedRecordType {
             record_type,
             internal_version,
-            reason: "typed_inspection_supports_only_glob_kywd_gmst_and_dobj_v131",
+            reason: crate::typed_inspector::UNSUPPORTED_TYPE_REASON,
         });
     }
     if internal_version != FALLOUT4_INTERNAL_VERSION {
