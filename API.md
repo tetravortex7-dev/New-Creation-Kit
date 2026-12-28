@@ -1,6 +1,6 @@
 # External API reference
 
-Scope: current Rust document interface and its command-line adapter at a64551c. The GUI and MCP transport are not implemented. This is the contract to use when designing them, not a list of internal crate APIs. All edits apply to a draft in memory; installed plugins are not modified.
+Scope: current Rust document interface and its command-line adapter in the current checkout. The GUI and MCP transport are not implemented. This is the contract to use when designing them, not a list of internal crate APIs. All edits apply to a draft in memory; installed plugins are not modified.
 
 ## Session and identity
 
