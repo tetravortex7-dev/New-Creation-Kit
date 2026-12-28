@@ -4,7 +4,12 @@ mod batch;
 mod glob;
 #[cfg(test)]
 mod glob_tests;
-pub use ck_edit::GlobChange;
+mod kywd;
+#[cfg(test)]
+mod kywd_save_tests;
+#[cfg(test)]
+mod kywd_tests;
+pub use ck_edit::{GlobChange, KywdChange, KywdField};
 mod catalog;
 mod command;
 mod document;

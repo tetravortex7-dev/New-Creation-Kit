@@ -150,7 +150,7 @@ impl Editor<'_> {
         self.globs.values()
     }
     pub fn change_count(&self) -> usize {
-        self.changes.len() + self.globs.len()
+        self.changes.len() + self.globs.len() + self.kywds.len()
     }
     pub(super) fn set_glob(&mut self, proof: GlobProof, bits: u32) -> Result<Revision, Error> {
         let mut c = proof.0;

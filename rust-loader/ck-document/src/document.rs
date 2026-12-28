@@ -561,6 +561,15 @@ impl Document {
                 let proof = self.glob_proof(&revision, form)?;
                 self.apply_edit(&revision, Operation::SetGlobFltv(proof, bits))
             }
+            Command::SetKywdScalar {
+                revision,
+                form,
+                field,
+                value,
+            } => {
+                let proof = self.kywd_proof(&revision, form, field)?;
+                self.apply_edit(&revision, Operation::SetKywdScalar(proof, value))
+            }
             Command::CopyCurrentListSlot {
                 revision,
                 form,
@@ -681,6 +690,7 @@ impl Document {
             bytes: report.bytes,
             changed_slots: report.changed_slots,
             changed_globs: report.changed_globs,
+            changed_kywds: report.changed_kywds,
             edit_sequence,
         })
     }
@@ -727,7 +737,7 @@ impl Document {
         match self.open_candidate(
             open_request,
             cancel,
-            save.changed_slots != 0 || save.changed_globs != 0,
+            save.changed_slots != 0 || save.changed_globs != 0 || save.changed_kywds != 0,
         ) {
             Ok(open) => Ok(SaveReopenReport { save, open }),
             Err(error) => Err(Error::ReopenFailedAfterSave {

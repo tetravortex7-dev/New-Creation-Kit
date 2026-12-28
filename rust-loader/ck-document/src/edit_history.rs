@@ -33,12 +33,14 @@ impl ReplayEdit {
 pub(crate) struct Draft {
     slots: Vec<Change>,
     globs: Vec<ck_edit::GlobChange>,
+    kywds: Vec<ck_edit::KywdChange>,
 }
 impl Draft {
     pub(crate) fn capture(editor: &Editor<'_>) -> Self {
         Self {
             slots: editor.changes().copied().collect(),
             globs: editor.glob_changes().copied().collect(),
+            kywds: editor.kywd_changes().copied().collect(),
         }
     }
 }
@@ -56,6 +58,7 @@ impl EditHistory {
             changes: Draft {
                 slots: Vec::new(),
                 globs: Vec::new(),
+                kywds: Vec::new(),
             },
         }
     }
@@ -68,10 +71,13 @@ impl EditHistory {
         &self.changes.slots
     }
     pub(crate) fn change_count(&self) -> usize {
-        self.changes.slots.len() + self.changes.globs.len()
+        self.changes.slots.len() + self.changes.globs.len() + self.changes.kywds.len()
     }
     pub(crate) fn globs(&self) -> &[ck_edit::GlobChange] {
         &self.changes.globs
+    }
+    pub(crate) fn kywds(&self) -> &[ck_edit::KywdChange] {
+        &self.changes.kywds
     }
 
     pub(crate) fn applied_ops(&self) -> &[ReplayEdit] {

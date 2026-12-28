@@ -106,6 +106,21 @@ Both require an open document (`NoDocument`), current revision (`StaleRevision`)
 
 Failures preserve the current draft, selection, revision and both stacks. `glob_changes()` is infallible.
 
+## SetKywdScalar and projected_kywd_scalar
+
+Both require an open document (`NoDocument`), current revision (`StaleRevision`), active file (`Edit(NoActiveFile)`), and matching handle (`Edit(UnknownForm)`). Open the intended plugin and resolve the key again. CLI `kywd-cnam`, `kywd-tnam`, `set-kywd-cnam`, and `set-kywd-tnam` return `FormNotFound` for missing keys and `InvalidSelection` for wrong arity, invalid revision syntax, malformed `<ns>:<local_hex>` keys, or non-8-hex-digit u32 arguments (for example signs, `0x` prefixes, wrong length, or non-hex bytes). CLI errors include `error=Edit reason=<variant>` or `error=InvalidSelection detail=<message>`.
+
+| Refusal | Cause and recovery |
+|---|---|
+| Edit(NotActiveOwnDefinition) | No active winner, non-own contribution, multiple versions (override or duplicate in same plugin), deleted/ignored/ambiguous winner, light plugin/namespace, or non-ordinary active plugin (master/localized/flagged). Choose a unique active-owned `KYWD` in a regular unflagged non-localized ESP. |
+| Edit(IncompleteSchema) | Wrong scope, record type, internal version (`!= 131`), record flags (`!= 0`), compression, inconsistent source binding, missing/invalid `EDID`, missing target field (`CNAM` or `TNAM`), duplicate field, field width `!= 4`, `XXXX` extended size, reversed field order (`TNAM` before `CNAM` or before `EDID`), extra/opaque subrecords (`FULL`, `DNAM`, `DATA`, etc.), or decode limits. Reopen trusted bytes and inspect the immutable record with `inspect_typed_*`; skip unsupported records. |
+| Edit(UsageNotRebuildable) | Supplied usage evidence cannot be regenerated. Keep the snapshot read-only. |
+| Edit(HistoryLimit), Edit(HistoryBudgetExceeded), RevisionExhausted | A changing write needs history depth and a new edit sequence. Mixed `RevertAllChanges` and redo replay also enforce cumulative grouped history bytes (`mixed_revert_bytes` including KYWD changes). Preserve the draft and save/reopen a verified copy where supported. |
+| Save(Binding), Save(InvalidChange), Save(Mismatch) | File-backed source unreadable, modified (bytes/length/mtime), replaced by another physical object (even a byte-identical copy), lacking reliable `ck-io` identity/coherence, patch proof/expected-value/offset/non-overlap check failed, or output differs from the draft. Retain the draft, verify original inputs, and use a fresh destination. A candidate mismatch after export is wrapped in `ReopenFailedAfterSave`. |
+| Save(Unsupported) | Existing export limits still apply, including localized masters for modified copies. Keep the draft and use supported inputs for export. |
+
+Failures preserve the current draft, selection, revision, cursors, and both history stacks. `kywd_changes()` is infallible.
+
 ## BatchCopyListSlots
 
 `SlotCopies::new` returns `ck_edit::Error::InvalidBatchCount { requested, maximum: 256 }` for zero or too many pairs; supply 1..=256. `DuplicateDestination { index }` rejects even identical repeats; choose one source per destination. The CLI wraps these as `Error::Edit` and reports `InvalidSelection` for malformed pairs, integers or form keys. Use decimal `destination:source` pairs and a hexadecimal local form ID.
@@ -145,7 +160,7 @@ The public document error wraps these as Edit(reason). Failed and no-op edits pr
 | InvalidStepCount { requested } | Multi-step UndoSteps/RedoSteps (or `Editor::undo_steps`) requested `0` steps (`steps` must be `>= 1`). | Pass a positive step count within `1..=available`; previous draft, history, selection, cursors, and revision are unchanged. |
 | InsufficientHistory { requested, available } | Multi-step UndoSteps/RedoSteps (or `Editor::undo_steps`) requested more logical steps than are currently available in that stack. | Use `available` (or refresh `status().undo_depth`/`redo_depth`) to clamp or reject the request; no steps were applied and all state is unchanged. |
 | HistoryLimit | History capacity reached (`undo_depth + redo_depth > history_limit` or undo stack full). | Stop; preserve draft. If appropriate, save/reopen explicitly to start a clean history. |
-| HistoryBudgetExceeded { requested_bytes, budget_bytes } | Cumulative grouped history payload (`RevertFormChanges`, `SwapListSlots`, `BatchCopyListSlots`, `MoveListSlot`, and mixed FLST+GLOB `RevertAllChanges`, including multi-step redo replay) exceeds budget. | Reduce scope or step count if semantically acceptable; otherwise preserve state and report required/configured bytes. |
+| HistoryBudgetExceeded { requested_bytes, budget_bytes } | Cumulative grouped history payload (`RevertFormChanges` on FLST, `SwapListSlots`, `BatchCopyListSlots`, `MoveListSlot`, and mixed FLST+GLOB+KYWD `RevertAllChanges`, including multi-step redo replay) exceeds budget. | Reduce scope or step count if semantically acceptable; otherwise preserve state and report required/configured bytes. |
 | RevisionExhausted | Edit-sequence counter exhausted (`u64::MAX`, checked before mutating single-step or multi-step operations). | Stop edits and preserve draft; export/reopen only through supported workflow. |
 
 ## Save causes

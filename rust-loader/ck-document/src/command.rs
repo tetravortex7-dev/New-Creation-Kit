@@ -106,6 +106,12 @@ pub enum Command {
         form: FormHandle,
         bits: u32,
     },
+    SetKywdScalar {
+        revision: DocumentRevision,
+        form: FormHandle,
+        field: ck_edit::KywdField,
+        value: u32,
+    },
     CopyCurrentListSlot {
         revision: DocumentRevision,
         form: FormHandle,

@@ -308,6 +308,9 @@ fn dispatch(
             )])
         }
         "set-glob-fltv" | "glob-fltv" => crate::glob_cli::dispatch(doc, tokens),
+        "set-kywd-cnam" | "set-kywd-tnam" | "kywd-cnam" | "kywd-tnam" => {
+            crate::kywd_cli::dispatch(doc, tokens)
+        }
         action @ ("move-slot" | "copy-current-slot") => {
             if tokens.len() != 5 {
                 return Err(Error::InvalidSelection(format!(
@@ -498,7 +501,7 @@ fn dispatch(
                 report.bytes,
                 report.changed_slots,
                 report.edit_sequence,
-                crate::glob_cli::saved(report.changed_globs)
+                crate::kywd_cli::saved_scalars(report.changed_globs, report.changed_kywds)
             )])
         }
         "save_as_reopen" => {
@@ -536,7 +539,7 @@ fn dispatch(
                 report.open.revision.edit_sequence(),
                 doc.is_dirty(),
                 report.open.active_plugin,
- crate::glob_cli::saved(report.save.changed_globs)
+                crate::kywd_cli::saved_scalars(report.save.changed_globs, report.save.changed_kywds)
             )])
         }
         "unsupported" => {

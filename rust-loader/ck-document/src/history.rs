@@ -233,6 +233,23 @@ impl Document {
                 let proof = self.glob_proof(revision, form)?;
                 return self.apply_edit(revision, Operation::SetGlobFltv(proof, proof.original()));
             }
+            if matches!(
+                state.view.forms()[row].scope,
+                ck_validate::Scope::NativeOnly {
+                    kind: ck_fields::FOURCC_KYWD,
+                    ..
+                }
+            ) {
+                let proof = self.kywd_form_proof(revision, form)?;
+                if !state.history.kywds().iter().any(|c| c.form == form) {
+                    return Ok(CommandOutput::Edited {
+                        revision: self.revision(),
+                        is_dirty: state.history.is_dirty(),
+                        change_count: state.history.change_count(),
+                    });
+                }
+                return self.apply_edit(revision, Operation::RevertKywdForm(proof));
+            }
             validate_writable_flst_row(&state.view, active, row, form, state.has_usage)?;
             let form_change_count =
                 count_changes_for_form(&state.view, state.history.changes(), form)?;
@@ -330,12 +347,15 @@ impl Document {
             if state.history.undo_depth() >= self.config.history_limit {
                 return Err(Error::Edit(ck_edit::Error::HistoryLimit));
             }
-            let needed_bytes =
-                mixed_revert_bytes(state.history.changes().len(), state.history.globs().len())
-                    .ok_or(Error::Edit(ck_edit::Error::HistoryBudgetExceeded {
-                        requested_bytes: usize::MAX,
-                        budget_bytes: self.group_history_budget,
-                    }))?;
+            let needed_bytes = mixed_revert_bytes(
+                state.history.changes().len(),
+                state.history.globs().len(),
+                state.history.kywds().len(),
+            )
+            .ok_or(Error::Edit(ck_edit::Error::HistoryBudgetExceeded {
+                requested_bytes: usize::MAX,
+                budget_bytes: self.group_history_budget,
+            }))?;
             if needed_bytes > self.group_history_budget {
                 return Err(Error::Edit(ck_edit::Error::HistoryBudgetExceeded {
                     requested_bytes: needed_bytes,

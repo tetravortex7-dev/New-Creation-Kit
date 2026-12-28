@@ -8,6 +8,7 @@ mod english;
 mod glob_cli;
 mod history_cli;
 mod incoming_cli;
+mod kywd_cli;
 mod outgoing_cli;
 mod pending_changes_cli;
 mod typed_inspect_cli;

@@ -3,7 +3,9 @@
 mod batch;
 mod flst;
 mod glob;
+mod kywd;
 pub use glob::{prove_glob, GlobChange, GlobProof};
+pub use kywd::{prove_kywd, prove_kywd_form, KywdChange, KywdField, KywdFormProof, KywdProof};
 
 pub use batch::{SlotCopies, BATCH_HISTORY_SLOT_BYTES, MAX_BATCH_SLOT_COPIES};
 
@@ -32,9 +34,10 @@ pub const fn revert_all_group_history_entry_bytes(affected_slots: usize) -> Opti
     affected_slots.checked_mul(REVERT_ALL_GROUP_HISTORY_SLOT_BYTES)
 }
 
-pub fn mixed_revert_bytes(slots: usize, globs: usize) -> Option<usize> {
+pub fn mixed_revert_bytes(slots: usize, globs: usize, kywds: usize) -> Option<usize> {
     revert_all_group_history_entry_bytes(slots)?
-        .checked_add(globs.checked_mul(size_of::<(usize, GlobChange)>())?)
+        .checked_add(globs.checked_mul(size_of::<(usize, GlobChange)>())?)?
+        .checked_add(kywds.checked_mul(size_of::<(KywdKey, KywdChange)>())?)
 }
 
 #[derive(Debug, Clone)]
@@ -87,6 +90,8 @@ pub enum Error {
 #[derive(Debug, Copy, Clone)]
 pub enum Operation {
     SetGlobFltv(GlobProof, u32),
+    SetKywdScalar(KywdProof, u32),
+    RevertKywdForm(KywdFormProof),
     ReplaceListSlot {
         form: FormHandle,
         index: usize,
@@ -126,6 +131,7 @@ pub struct Change {
 }
 
 type Key = (usize, usize);
+type KywdKey = (usize, KywdField);
 
 #[derive(Copy, Clone)]
 struct SwapSlotPrior {
@@ -142,6 +148,15 @@ enum UndoEntry {
     Glob {
         row: usize,
         prior: Option<GlobChange>,
+    },
+    Kywd {
+        row: usize,
+        field: KywdField,
+        prior: Option<KywdChange>,
+    },
+    KywdForm {
+        row: usize,
+        prior: [Option<KywdChange>; 2],
     },
     Single {
         key: Key,
@@ -167,6 +182,7 @@ enum UndoEntry {
     RevertAll {
         prior: Box<[(Key, Change)]>,
         globs: Box<[(usize, GlobChange)]>,
+        kywds: Box<[(KywdKey, KywdChange)]>,
     },
 }
 
@@ -179,6 +195,7 @@ pub struct Editor<'s> {
     revision: Revision,
     changes: BTreeMap<Key, Change>,
     globs: BTreeMap<usize, GlobChange>,
+    kywds: BTreeMap<KywdKey, KywdChange>,
     undo: Vec<UndoEntry>,
     history_limit: usize,
     group_history_bytes: usize,
@@ -247,6 +264,7 @@ impl<'s> Editor<'s> {
             },
             changes: BTreeMap::new(),
             globs: BTreeMap::new(),
+            kywds: BTreeMap::new(),
             undo: Vec::new(),
             history_limit,
             group_history_bytes: 0,
@@ -353,6 +371,8 @@ impl<'s> Editor<'s> {
         self.check(revision)?;
         match op {
             Operation::SetGlobFltv(proof, bits) => self.set_glob(proof, bits),
+            Operation::SetKywdScalar(proof, value) => self.set_kywd(proof, value),
+            Operation::RevertKywdForm(proof) => self.revert_kywd_form(proof),
             Operation::ReplaceListSlot {
                 form,
                 index,
@@ -641,11 +661,12 @@ impl<'s> Editor<'s> {
         if self.undo.len() >= self.history_limit {
             return Err(Error::HistoryLimit);
         }
-        let needed_bytes =
-            mixed_revert_bytes(count, self.globs.len()).ok_or(Error::HistoryBudgetExceeded {
+        let needed_bytes = mixed_revert_bytes(count, self.globs.len(), self.kywds.len()).ok_or(
+            Error::HistoryBudgetExceeded {
                 requested_bytes: usize::MAX,
                 budget_bytes: self.group_history_budget_bytes,
-            })?;
+            },
+        )?;
         let next_bytes = self.checked_group_budget(needed_bytes)?;
         let mut prior = Vec::with_capacity(count);
         for (&key, &change) in &self.changes {
@@ -654,7 +675,12 @@ impl<'s> Editor<'s> {
         let prior = prior.into_boxed_slice();
         self.changes.clear();
         let globs = std::mem::take(&mut self.globs).into_iter().collect();
-        self.undo.push(UndoEntry::RevertAll { prior, globs });
+        let kywds = std::mem::take(&mut self.kywds).into_iter().collect();
+        self.undo.push(UndoEntry::RevertAll {
+            prior,
+            globs,
+            kywds,
+        });
         self.group_history_bytes = next_bytes;
         self.revision.sequence = next;
         Ok(self.revision())
@@ -694,10 +720,22 @@ impl<'s> Editor<'s> {
                 self.group_history_bytes = self.group_history_bytes.saturating_sub(freed);
             }
             UndoEntry::Glob { row, prior } => self.restore_glob(row, prior),
-            UndoEntry::RevertAll { prior, globs } => {
+            UndoEntry::Kywd { row, field, prior } => self.restore_kywd(row, field, prior),
+            UndoEntry::KywdForm { row, prior } => {
+                self.restore_kywd(row, KywdField::Cnam, prior[0]);
+                self.restore_kywd(row, KywdField::Tnam, prior[1]);
+            }
+            UndoEntry::RevertAll {
+                prior,
+                globs,
+                kywds,
+            } => {
                 debug_assert!(self.changes.is_empty());
-                let freed = size_of_val(&*prior) + size_of_val(&*globs);
+                debug_assert!(self.globs.is_empty());
+                debug_assert!(self.kywds.is_empty());
+                let freed = size_of_val(&*prior) + size_of_val(&*globs) + size_of_val(&*kywds);
                 self.globs.extend(globs.iter().copied());
+                self.kywds.extend(kywds.iter().copied());
                 for (key, c) in prior.iter().copied() {
                     self.changes.insert(key, c);
                 }
