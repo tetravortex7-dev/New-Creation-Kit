@@ -70,7 +70,7 @@ Typed inspection is strictly read-only and never mutates document state, revisio
 | `MalformedRecord(TypedRecordError)` — `MalformedSubrecordFraming { offset }` | Winner body contains a truncated subrecord header/payload or invalid/dangling/nested `XXXX` marker. Report the malformed framing; do not accept partial trailing bytes. |
 | `MalformedRecord(TypedRecordError)` — `DuplicateField { tag, subrecord_index, offset }` | Single-valued verified field (`EDID`, `FLTV`, `CNAM`, or `TNAM`) appeared more than once in the winner body. Report the duplicate subrecord index and offset; do not silently pick first or last. |
 | `MalformedRecord(TypedRecordError)` — `WrongFieldWidth { tag, subrecord_index, expected, actual, offset }` | Verified fixed-width field (`FLTV` in `GLOB`, `CNAM`/`TNAM` in `KYWD`) did not have exact width 4 bytes. Report the observed width mismatch; do not pad or truncate. |
-| `MalformedRecord(TypedRecordError)` — `SubrecordCountLimitExceeded { limit }` | Winner body contained more than `MAX_TYPED_SUBRECORDS` (8,192) subrecords. Report the bounded scan limit rather than scanning unboundedly. |
+| `MalformedRecord(TypedRecordError)` — `SubrecordCountLimitExceeded { limit }` | Bytes remain after `MAX_TYPED_SUBRECORDS` (8,192) complete subrecords; the unread suffix may be malformed. Report the bounded scan limit rather than scanning unboundedly. |
 
 `TypedInspectionPayload::Unavailable` (`Inactive`, `Blocked`, `UnsupportedRecordType`, `UnsupportedInternalVersion`), absent optional fields (`None`), and opaque/localized subrecords (`FULL`, `FNAM`, unknown tags in `opaque_fields`) are normal read results, not errors and not proof of corruption or editability.
 
