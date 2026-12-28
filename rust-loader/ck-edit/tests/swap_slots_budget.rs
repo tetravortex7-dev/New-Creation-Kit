@@ -369,6 +369,13 @@ fn batch_group_payload_releases_only_changed_prior_slots_and_rejects_stale_or_fu
         ed.batch_copy_list_slots(&r, f, &swap).unwrap_err(),
         Error::HistoryLimit
     );
+    let full = ed.changes().copied().collect::<Vec<_>>();
+    let (same, n) = ed
+        .batch_copy_list_slots(&r, f, &SlotCopies::new(&[(0, 0), (2, 2)]).unwrap())
+        .unwrap();
+    assert_eq!((same.sequence(), n), (r.sequence(), 0));
+    assert_eq!((ed.undo_depth(), ed.group_history_bytes()), (2, 3 * b));
+    assert_eq!(ed.changes().copied().collect::<Vec<_>>(), full);
     let r = ed.undo(&r).unwrap();
     assert_eq!(ed.group_history_bytes(), b);
     assert_eq!(ed.changes().copied().collect::<Vec<_>>(), old);

@@ -142,6 +142,21 @@ fn mixed_group_and_replay_budgets_are_cumulative_and_branch_atomic() {
         .unwrap();
     assert_eq!(doc.changes(), &before[1..]);
     assert_eq!(doc.undo_depth(), 2);
+    let full = doc.revision();
+    let full_changes = doc.changes().to_vec();
+    let CommandOutput::BatchEdited {
+        revision,
+        changed_destinations,
+        ..
+    } = doc
+        .batch_copy_list_slots(&full, f, copies(&[(0, 0), (2, 2)]))
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert!(revision.matches(&full));
+    assert_eq!((changed_destinations, doc.undo_depth()), (0, 2));
+    assert_eq!(doc.changes(), full_changes);
     doc.set_group_history_budget_for_test(usize::MAX);
     let revision = doc.revision();
     assert!(
