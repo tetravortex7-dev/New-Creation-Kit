@@ -465,7 +465,7 @@ fn format_parse_state(state: VersionParseState) -> String {
     }
 }
 
-fn format_origin(origin: SlotTargetOrigin) -> &'static str {
+pub(crate) fn format_origin(origin: SlotTargetOrigin) -> &'static str {
     match origin {
         SlotTargetOrigin::Physical => "physical",
         SlotTargetOrigin::Builtin => "builtin",

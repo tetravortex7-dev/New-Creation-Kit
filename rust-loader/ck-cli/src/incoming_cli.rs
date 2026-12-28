@@ -192,7 +192,7 @@ fn format_scan_status(status: IncomingScanStatus) -> &'static str {
     }
 }
 
-fn format_usage_status(usage: UsageEvidenceStatus) -> String {
+pub(crate) fn format_usage_status(usage: UsageEvidenceStatus) -> String {
     match usage {
         UsageEvidenceStatus::NotSupplied => "not_supplied".into(),
         UsageEvidenceStatus::NoIdentity => "no_identity".into(),

@@ -71,6 +71,26 @@ First narrow slice of Use Report (group 12 in `reverse.md`): read-only, bounded,
    - Covers physical projected `FLST` v131 `LNAM` references only — not conditions, scripts, aliases, cell references, or opaque `NativeOnly` records.
    - Performs linear bounded canonical scans without a global reverse index; full-document scans over ~1.55M forms require multiple bounded pages and no total Use Report or 1.55M scan speed claim is made.
 
+## Read-Only Pending FLST Changes Preview (`pending_changes.rs`)
+
+Narrow group-03 preview slice: read-only, bounded, paginated preview of unsaved `FLST` v131 `LNAM` slot edits directly over the existing `EditHistory::changes()` / `Document::changes()` canonical `BTreeMap` `(canonical_row, slot_index)` sorted slice.
+
+1. **Direct canonical slice read without replayed `Editor` or duplicate lists**:
+   - `Document::pending_changes(&self, revision, query, cursor)` operates strictly on `&self` without constructing or replaying `ck_edit::Editor`, materializing a second full change list, mutating document state or selection, or adding artificial history entries.
+   - Reads directly from `EditHistory::changes()` in canonical `(source_canonical_row, slot_index)` order where duplicate edits to the same slot are already coalesced to net `(before, after)` and slots reverted to their original value are absent.
+   - Counts `total_changed_forms` with a single pass over adjacent ordered rows in `Document::changes()` with zero heap allocation, and reports `total_changed_slots = Document::changes().len()` and `is_dirty = Document::is_dirty()`.
+2. **Exact identity, before/after target evidence, and coverage truthfulness**:
+   - Reports explicit `coverage = PendingChangesCoverage::PartialActiveOwnFlstLnam`, `active_plugin: Option<SharedName>`, `is_dirty`, `total_changed_forms`, and `total_changed_slots`. An empty clean document result reflects only this supported FLST coverage, never full plugin diffing.
+   - Each `PendingSlotChange` exposes the affected canonical source form (`source_canonical_row`, `source_handle`, `source_version`, exact `source_namespace: SharedName`, `source_namespace_class`, `source_local_id`, `source_form_type: FormTypeSummary`, `source_scope: Scope`, `source_editor_id: ProvenEditorIdStatus`), `slot_index`, exact active-plugin `file_offset`, and structured `before` / `after` `PendingTargetRef` records.
+   - Each `PendingTargetRef` distinguishes `SlotTargetOrigin::Physical` (exact handle, version, canonical row, stable key/namespace class, raw FormID, record type, `scope: Some(Scope)`, `usage: Some(UsageEvidenceStatus)`, and proven `editor_id`) from `SlotTargetOrigin::Builtin` (`handle/version/canonical_row/scope/usage = None`, `fallout4.esm` regular key, raw FormID, `AVIF`, `ProvenEditorIdStatus::BuiltinProfile`), never guessing opaque record semantics or EditorIDs.
+3. **Hard bounds, checked result budget, and opaque cursor invalidation**:
+   - Enforces `page_size` in `1..=256` (default `100`, `DEFAULT_PENDING_CHANGES_PAGE_SIZE`, `MAX_PENDING_CHANGES_PAGE_SIZE`), optional exact `namespace` filter normalized via `FormRegistry::name_policy()` without trimming (`<= 256` bytes, rejecting empty/control/NUL bytes with `Error::InvalidQuery`), `SharedName` sharing, and `MAX_RESULT_ALLOCATION_BYTES` (`1 MiB`) via `ResultBudget` (`Error::ResultBudgetExceeded`).
+   - `PendingChangesCursor` binds `(DocumentRevision [owner, generation, edit_sequence], normalized filter, next_index, cumulative_returned)` and retains **no** `View` or snapshot generation.
+   - Any successful changing edit, `Undo`, `Redo`, reload (`open`), `SaveAsAndReopen`, or `close` invalidates prior cursors (`Error::StaleCursor` or `Error::NoDocument`); changing the normalized filter returns `Error::CursorFilterMismatch`; foreign or outdated revisions return `Error::StaleRevision`.
+   - No-op edits, failed/rejected edits, failed/cancelled `open`, failed/cancelled `SaveAsAndReopen`, and non-reopening `SaveAs` preserve active revisions, selections, and `PendingChangesCursor`s.
+4. **Known limitations**:
+   - Previews unsaved active-own `FLST` v131 `LNAM` slot edits only; opaque `NativeOnly` records, non-FLST fields, and unsupported create/duplicate/delete/remove-override operations remain outside this slice.
+
 ## CLI Usage
 
 - Strict default: `ck-cli --document-script <script>`
@@ -88,6 +108,8 @@ First narrow slice of Use Report (group 12 in `reverse.md`): read-only, bounded,
   - `inspect [<gen>:<seq>] [<namespace>:<local_hex>] [offset=<N>] [limit=<1..=256>]`
   - `incoming [<gen>:<seq>] [<namespace>:<local_hex>] [ns=<source_ns>] [limit=<1..=256>] [forms=<1..=8192>] [slots=<1..=8192>]`
   - `incoming-next [<gen>:<seq>] [<namespace>:<local_hex>] [ns=<source_ns>] [limit=<1..=256>] [forms=<1..=8192>] [slots=<1..=8192>]`
+  - `changes [<gen>:<seq>] [ns=<source_ns>] [limit=<1..=256>]`
+  - `changes-next [<gen>:<seq>] [ns=<source_ns>] [limit=<1..=256>]`
 
 ## Verification
 

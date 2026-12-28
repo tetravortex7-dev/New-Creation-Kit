@@ -1,5 +1,6 @@
 use crate::catalog_cli::{self, CatalogScriptState};
 use crate::incoming_cli::{self, IncomingScriptState};
+use crate::pending_changes_cli::{self, PendingChangesScriptState};
 use ck_document::{
     CancelControl, Command, CommandOutput, Document, DocumentConfig, DocumentRevision, Error,
     FormHandle, OpenRequest, Phase, PluginInput, SaveAsRequest, Scope, UnsupportedFeature,
@@ -29,6 +30,7 @@ pub fn run_script(path: &Path, config: DocumentConfig) -> Result<(), String> {
     let reader = doc.reader();
     let mut catalog_state = CatalogScriptState::default();
     let mut incoming_state = IncomingScriptState::default();
+    let mut pending_changes_state = PendingChangesScriptState::default();
     for (idx, raw_line) in text.lines().enumerate() {
         let line_no = idx + 1;
         let line = raw_line.trim();
@@ -55,6 +57,7 @@ pub fn run_script(path: &Path, config: DocumentConfig) -> Result<(), String> {
             &reader,
             &mut catalog_state,
             &mut incoming_state,
+            &mut pending_changes_state,
             cmd_tokens,
         );
         match (expect_err, result) {
@@ -99,6 +102,7 @@ fn dispatch(
     reader: &Reader,
     catalog_state: &mut CatalogScriptState,
     incoming_state: &mut IncomingScriptState,
+    pending_changes_state: &mut PendingChangesScriptState,
     tokens: &[String],
 ) -> Result<Vec<String>, Error> {
     if let Some(result) = catalog_cli::dispatch(doc, catalog_state, tokens) {
@@ -107,6 +111,9 @@ fn dispatch(
     if let Some(result) =
         incoming_cli::dispatch(doc, incoming_state, catalog_state.last_selection(), tokens)
     {
+        return result;
+    }
+    if let Some(result) = pending_changes_cli::dispatch(doc, pending_changes_state, tokens) {
         return result;
     }
     match tokens[0].as_str() {

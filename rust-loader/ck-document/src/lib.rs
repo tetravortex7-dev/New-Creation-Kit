@@ -7,6 +7,7 @@ mod history;
 mod incoming;
 mod inspector;
 mod open;
+mod pending_changes;
 mod profile;
 mod read_model;
 mod selection;
@@ -22,6 +23,10 @@ mod incoming_regression_tests;
 mod incoming_tests;
 #[cfg(test)]
 mod inspector_tests;
+#[cfg(test)]
+mod pending_changes_regression_tests;
+#[cfg(test)]
+mod pending_changes_tests;
 #[cfg(test)]
 mod redo_regression_tests;
 #[cfg(test)]
@@ -54,6 +59,11 @@ pub use inspector::{
     RecordFlagsDetail, SemanticActionStatus, SemanticUnsupportedReason, SlotRange,
     SlotTargetOrigin, UsageEvidenceStatus, VersionInspection, DEFAULT_INSPECTOR_SLOT_LIMIT,
     MAX_INSPECTOR_SLOT_LIMIT, MAX_INSPECTOR_VERSIONS,
+};
+pub use pending_changes::{
+    PendingChangesCoverage, PendingChangesCursor, PendingChangesPage, PendingChangesQuery,
+    PendingSlotChange, PendingTargetRef, DEFAULT_PENDING_CHANGES_PAGE_SIZE,
+    MAX_PENDING_CHANGES_PAGE_SIZE,
 };
 pub use profile::{
     apply_stage_overrides, build_stage_limits, validate_batch, validate_max_generations,
