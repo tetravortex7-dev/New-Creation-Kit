@@ -15,6 +15,7 @@ pub enum ScalarTarget {
 pub enum ScalarField {
     GlobFltv,
     Kywd(KywdField),
+    GmstData,
 }
 
 #[derive(Debug, Clone)]
@@ -56,6 +57,9 @@ impl Document {
                 }
                 ScalarField::Kywd(field) => {
                     ScalarWrite::Kywd(self.kywd_proof(revision, form, field)?, entry.bits)
+                }
+                ScalarField::GmstData => {
+                    ScalarWrite::Gmst(self.gmst_proof(revision, form)?, entry.bits)
                 }
             });
         }

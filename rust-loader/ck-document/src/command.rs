@@ -110,6 +110,11 @@ pub enum Command {
         form: FormHandle,
         bits: u32,
     },
+    SetGmstData {
+        revision: DocumentRevision,
+        form: FormHandle,
+        bits: u32,
+    },
     SetKywdScalar {
         revision: DocumentRevision,
         form: FormHandle,

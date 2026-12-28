@@ -46,7 +46,8 @@ pub(crate) fn batch_scalars(doc: &mut Document, tokens: &[String]) -> Result<Vec
     use ck_document::{KywdField, ScalarEdit, ScalarField, ScalarTarget};
     let usage = || {
         Error::InvalidSelection(
-            "usage: batch-set-scalars <gen>:<seq> <ns>:<hex>:<FLTV|CNAM|TNAM>=<8hex> ...".into(),
+            "usage: batch-set-scalars <gen>:<seq> <ns>:<hex>:<FLTV|CNAM|TNAM|DATA>=<8hex> ..."
+                .into(),
         )
     };
     let revision = parse_revision(doc, tokens.get(1).ok_or_else(usage)?)?;
@@ -64,6 +65,7 @@ pub(crate) fn batch_scalars(doc: &mut Document, tokens: &[String]) -> Result<Vec
             "FLTV" => ScalarField::GlobFltv,
             "CNAM" => ScalarField::Kywd(KywdField::Cnam),
             "TNAM" => ScalarField::Kywd(KywdField::Tnam),
+            "DATA" => ScalarField::GmstData,
             _ => return Err(usage()),
         };
         if raw.len() != 8 || !raw.bytes().all(|b| b.is_ascii_hexdigit()) {

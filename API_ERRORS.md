@@ -98,7 +98,7 @@ For GMST winners and contributions, duplicate EDID or DATA and non-four-byte DAT
 `all_pending_changes`, `changes-all` and `changes-all-next` preserve draft and selection on every outcome. CLI errors preserve the previous cursor.
 
 - `NoDocument` requires opening inputs. For `StaleRevision` refresh the revision and restart. For `StaleCursor` (foreign document, earlier generation or edit sequence) restart without a cursor. For `CursorFilterMismatch` restore the normalized namespace and scope or start a new query.
-- `InvalidQuery` covers empty, nonprintable, non-ASCII or over-256-byte namespaces, limits outside 1–256, malformed limits, unknown CLI scope, unexpected arguments or any repeated `limit`, `scope` or `ns` on the same command. Supply each option at most once, even if values match. Use printable ASCII, decimal limits and scope all, flst, glob or kywd. Put optional decimal generation:sequence first. Unrecognized revision tokens are unexpected arguments.
+- `InvalidQuery` covers empty, nonprintable, non-ASCII or over-256-byte namespaces, limits outside 1–256, malformed limits, unknown CLI scope, unexpected arguments or any repeated `limit`, `scope` or `ns` on the same command. Supply each option at most once, even if values match. Use printable ASCII, decimal limits and scope all, flst, glob, kywd or gmst. Put optional decimal generation:sequence first. Unrecognized revision tokens are unexpected arguments.
 - CLI `InvalidSelection` means a numeric revision component overflowed u64 or there is no continuation. Use the current revision and start with `changes-all`. Continue only while has_more is true.
 - For `ResultBudgetExceeded` retry with a smaller page and report any single oversized row. `StaleHandle` indicates unresolved source or target evidence. Preserve the draft and report the inconsistent snapshot.
 
@@ -132,12 +132,27 @@ Both require an open document (`NoDocument`), current revision (`StaleRevision`)
 
 Failures preserve the current draft, selection, revision, cursors, and both history stacks. `kywd_changes()` is infallible.
 
+## SetGmstData and projected_gmst_data
+
+Both require an open document (`NoDocument`), current revision (`StaleRevision`), active file (`Edit(NoActiveFile)`), and matching same-generation handle (`Edit(UnknownForm)`). Open the intended plugin and resolve the key again. CLI `gmst-data` and `set-gmst-data` return `FormNotFound` for missing keys and `InvalidSelection` for wrong arity, invalid revision syntax, malformed `<ns>:<local_hex>` keys, or non-8-hex-digit u32 arguments (for example signs, `0x` prefixes, wrong length, or non-hex bytes). CLI errors include `error=Edit reason=<variant>` or `error=InvalidSelection detail=<message>`.
+
+| Refusal | Cause and recovery |
+|---|---|
+| Edit(NotActiveOwnDefinition) | No active winner, non-own contribution, multiple versions (override or duplicate in same plugin), deleted/ignored/ambiguous winner, light plugin/namespace, or non-ordinary active plugin (master/localized/flagged). Choose a unique active-owned `GMST` in a regular unflagged non-localized ESP. |
+| Edit(IncompleteSchema) | Wrong scope, record type, internal version (`!= 131`), record flags (`!= 0`), compression, inconsistent source binding, missing/invalid/non-ASCII/single-char `EDID`, `s` string or uppercase/unsupported `EDID` prefix (only lowercase `f`, `i`, `u` are supported), missing `DATA`, duplicate `EDID` or `DATA`, `DATA` width `!= 4`, `XXXX` extended size, reversed field order (`DATA` before `EDID`), extra/opaque subrecords, or decode limits. Reopen trusted bytes and inspect the immutable record with `inspect_typed_*`; skip unsupported records. |
+| Edit(UsageNotRebuildable) | Supplied usage evidence cannot be regenerated. Keep the snapshot read-only. |
+| Edit(HistoryLimit), Edit(HistoryBudgetExceeded), RevisionExhausted | A changing write needs history depth and a new edit sequence. Mixed `RevertAllChanges` and redo replay also enforce cumulative grouped history bytes (including `size_of::<(usize, GmstChange)>()` per pending GMST). Preserve the draft and save/reopen a verified copy where supported. |
+| Save(Binding), Save(InvalidChange), Save(Mismatch) | File-backed source missing, unreadable, modified (bytes/length/mtime), replaced by another physical object (even a byte-identical copy), lacking reliable `ck-io` identity/coherence, patch proof/prefix/expected-bits/offset/non-overlap check failed, or output differs from the draft. Retain the draft, verify original inputs, and use a fresh destination. A candidate mismatch after export is wrapped in `ReopenFailedAfterSave`. |
+| Save(Unsupported) | Existing export limits still apply, including localized masters for modified copies. Keep the draft and use supported inputs for export. |
+
+Failures preserve the current draft, selection, revision, cursors, and both history stacks. `gmst_changes()` is infallible.
+
 ## BatchSetScalars
 
 The first failure aborts the whole batch. Draft, revision, selection, cursors, undo and redo stay intact. Correct the request before retrying.
 
 - `NoDocument` or `StaleRevision` requires opening the intended document or refreshing its revision. `ScalarEdit::check_count` and the operation return `Edit(InvalidBatchCount { requested, maximum: 256 })` outside 1..=256. Submit one bounded batch if atomicity is required.
-- `InvalidSelection` covers invalid keys and CLI syntax. Use `batch-set-scalars 1:0 Mod.esp:803:FLTV=80000000` with the current revision, a hexadecimal local ID, uppercase FLTV, CNAM or TNAM and exactly eight hex digits without sign or prefix. For `FormNotFound` or `Edit(UnknownForm)` resolve the exact loaded key or refresh the handle.
+- `InvalidSelection` covers invalid keys and CLI syntax. Use `batch-set-scalars 1:0 Mod.esp:803:FLTV=80000000` with the current revision, a hexadecimal local ID, uppercase FLTV, CNAM, TNAM or DATA and exactly eight hex digits without sign or prefix. For `FormNotFound` or `Edit(UnknownForm)` resolve the exact loaded key or refresh the handle.
 - `Edit(DuplicateScalar { index })` identifies the zero-based repeated entry after key resolution. Keep one value per form and field. `Edit(NoActiveFile)`, `Edit(NotActiveOwnDefinition)`, `Edit(IncompleteSchema)` and `Edit(UsageNotRebuildable)` have the single-field causes described above. Check active ownership, record type, existing field, framing and usage evidence. Remove ineligible entries or open an eligible source.
 - `Edit(HistoryLimit)`, `Edit(HistoryBudgetExceeded { requested_bytes, budget_bytes })` and `BatchReplayBudgetExceeded { requested_bytes, budget_bytes }` indicate depth, grouped undo or shared replay exhaustion. Reduce effective writes where appropriate or save and reopen a verified copy. For `RevisionExhausted` or `Edit(RevisionExhausted)` start a fresh generation from a verified copy.
 
@@ -181,7 +196,7 @@ The public document error wraps these as Edit(reason). Failed and no-op edits pr
 | InvalidStepCount { requested } | Multi-step UndoSteps/RedoSteps (or `Editor::undo_steps`) requested `0` steps (`steps` must be `>= 1`). | Pass a positive step count within `1..=available`; previous draft, history, selection, cursors, and revision are unchanged. |
 | InsufficientHistory { requested, available } | Multi-step UndoSteps/RedoSteps (or `Editor::undo_steps`) requested more logical steps than are currently available in that stack. | Use `available` (or refresh `status().undo_depth`/`redo_depth`) to clamp or reject the request; no steps were applied and all state is unchanged. |
 | HistoryLimit | History capacity reached (`undo_depth + redo_depth > history_limit` or undo stack full). | Stop; preserve draft. If appropriate, save/reopen explicitly to start a clean history. |
-| HistoryBudgetExceeded { requested_bytes, budget_bytes } | Cumulative grouped history payload (`RevertFormChanges` on FLST, `SwapListSlots`, `BatchCopyListSlots`, `BatchSetScalars`, `MoveListSlot`, and mixed FLST+GLOB+KYWD `RevertAllChanges`, including multi-step redo replay) exceeds budget. | Reduce scope or step count if semantically acceptable; otherwise preserve state and report required/configured bytes. |
+| HistoryBudgetExceeded { requested_bytes, budget_bytes } | Cumulative grouped history payload (`RevertFormChanges` on FLST, `SwapListSlots`, `BatchCopyListSlots`, `BatchSetScalars`, `MoveListSlot`, and mixed FLST+GLOB+KYWD+GMST `RevertAllChanges`, including multi-step redo replay) exceeds budget. | Reduce scope or step count if semantically acceptable; otherwise preserve state and report required/configured bytes. |
 | RevisionExhausted | Edit-sequence counter exhausted (`u64::MAX`, checked before mutating single-step or multi-step operations). | Stop edits and preserve draft; export/reopen only through supported workflow. |
 
 ## Save causes

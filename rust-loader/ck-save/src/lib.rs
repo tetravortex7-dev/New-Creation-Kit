@@ -53,6 +53,7 @@ pub struct Report {
     pub changed_slots: usize,
     pub changed_globs: usize,
     pub changed_kywds: usize,
+    pub changed_gmsts: usize,
     pub edit_sequence: u64,
 }
 
@@ -189,6 +190,7 @@ pub fn save_copy(
             changed_slots: editor.changes().len(),
             changed_globs: editor.glob_changes().len(),
             changed_kywds: editor.kywd_changes().len(),
+            changed_gmsts: editor.gmst_changes().len(),
             edit_sequence: editor.revision().sequence(),
         })
     })();

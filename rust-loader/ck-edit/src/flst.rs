@@ -1,4 +1,7 @@
-use crate::Error;
+use crate::{
+    move_group_history_entry_bytes, projected_value, set_slot_change, Editor, Error, Revision,
+    UndoEntry,
+};
 use ck_fields::{FieldEntryOwned, FieldValueOwned, RecordBodyOwned, SpanSpace};
 use ck_session::{Slot, View};
 use ck_store::{ContributionKind, FormHandle, PluginIdx, VersionHandle, VersionRecord};
@@ -122,4 +125,102 @@ pub(crate) fn validate_flst_lnam_framing(
         }
     }
     Ok(offsets)
+}
+
+impl Editor<'_> {
+    pub(super) fn apply_move_list_slot(
+        &mut self,
+        form: FormHandle,
+        from_index: usize,
+        to_index: usize,
+    ) -> Result<Revision, Error> {
+        let row = self.form_row(form)?;
+        let (winner, v) = validate_flst_header(&self.base, self.active, row, form, self.has_usage)?;
+        let slots = self.base.slots_at(row).ok_or(Error::UnknownForm)?;
+        let entries = validate_flst_lnam_entries(v, slots)?;
+        if from_index >= slots.len() || to_index >= slots.len() {
+            return Err(Error::NoSlot);
+        }
+        if from_index == to_index {
+            return Ok(self.revision());
+        }
+        let (lo, hi) = if from_index < to_index {
+            (from_index, to_index)
+        } else {
+            (to_index, from_index)
+        };
+        let first = projected_value(&self.changes, (row, lo), slots[lo]);
+        if (lo + 1..=hi).all(|i| projected_value(&self.changes, (row, i), slots[i]) == first) {
+            return Ok(self.revision());
+        }
+        let next = self.next()?;
+        if self.undo.len() >= self.history_limit {
+            return Err(Error::HistoryLimit);
+        }
+        let affected_slots = (hi - lo)
+            .checked_add(1)
+            .ok_or(Error::HistoryBudgetExceeded {
+                requested_bytes: usize::MAX,
+                budget_bytes: self.group_history_budget_bytes,
+            })?;
+        let needed_bytes =
+            move_group_history_entry_bytes(affected_slots).ok_or(Error::HistoryBudgetExceeded {
+                requested_bytes: usize::MAX,
+                budget_bytes: self.group_history_budget_bytes,
+            })?;
+        let next_bytes = self.checked_group_budget(needed_bytes)?;
+        let mut prior = Vec::with_capacity(affected_slots);
+        for i in lo..=hi {
+            prior.push(self.changes.get(&(row, i)).copied());
+        }
+        let prior = prior.into_boxed_slice();
+        let moved = projected_value(&self.changes, (row, from_index), slots[from_index]);
+        if from_index < to_index {
+            for i in from_index..to_index {
+                let shifted = projected_value(&self.changes, (row, i + 1), slots[i + 1]);
+                set_slot_change(
+                    &mut self.changes,
+                    row,
+                    form,
+                    winner,
+                    i,
+                    entry_data_offset(&entries[i]),
+                    slots[i],
+                    shifted,
+                );
+            }
+        } else {
+            for i in (to_index + 1..=from_index).rev() {
+                let shifted = projected_value(&self.changes, (row, i - 1), slots[i - 1]);
+                set_slot_change(
+                    &mut self.changes,
+                    row,
+                    form,
+                    winner,
+                    i,
+                    entry_data_offset(&entries[i]),
+                    slots[i],
+                    shifted,
+                );
+            }
+        }
+        set_slot_change(
+            &mut self.changes,
+            row,
+            form,
+            winner,
+            to_index,
+            entry_data_offset(&entries[to_index]),
+            slots[to_index],
+            moved,
+        );
+        self.undo.push(UndoEntry::Move {
+            row,
+            start_index: lo,
+            prior,
+        });
+        self.group_history_bytes = next_bytes;
+        self.revision.sequence = next;
+        Ok(self.revision())
+    }
 }

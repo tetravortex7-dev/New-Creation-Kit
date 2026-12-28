@@ -117,6 +117,12 @@ impl crate::document::OpenState {
                         .iter()
                         .map(|c| (c.file_offset, c.after)),
                 )
+                .chain(
+                    self.history
+                        .gmsts()
+                        .iter()
+                        .map(|c| (c.file_offset, c.after)),
+                )
                 .collect();
             verify_patched_bytes(old, new, &mut patches)?;
         }

@@ -564,6 +564,14 @@ impl Document {
                 let proof = self.glob_proof(&revision, form)?;
                 self.apply_edit(&revision, Operation::SetGlobFltv(proof, bits))
             }
+            Command::SetGmstData {
+                revision,
+                form,
+                bits,
+            } => {
+                let proof = self.gmst_proof(&revision, form)?;
+                self.apply_edit(&revision, Operation::SetGmstData(proof, bits))
+            }
             Command::SetKywdScalar {
                 revision,
                 form,
@@ -694,6 +702,7 @@ impl Document {
             changed_slots: report.changed_slots,
             changed_globs: report.changed_globs,
             changed_kywds: report.changed_kywds,
+            changed_gmsts: report.changed_gmsts,
             edit_sequence,
         })
     }
@@ -740,7 +749,10 @@ impl Document {
         match self.open_candidate(
             open_request,
             cancel,
-            save.changed_slots != 0 || save.changed_globs != 0 || save.changed_kywds != 0,
+            save.changed_slots != 0
+                || save.changed_globs != 0
+                || save.changed_kywds != 0
+                || save.changed_gmsts != 0,
         ) {
             Ok(open) => Ok(SaveReopenReport { save, open }),
             Err(error) => Err(Error::ReopenFailedAfterSave {

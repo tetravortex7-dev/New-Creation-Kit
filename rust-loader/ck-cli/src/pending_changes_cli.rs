@@ -196,9 +196,10 @@ fn run_all(
                     "flst" => PendingScope::Flst,
                     "glob" => PendingScope::Glob,
                     "kywd" => PendingScope::Kywd,
+                    "gmst" => PendingScope::Gmst,
                     _ => {
                         return Err(Error::InvalidQuery(
-                            "scope must be all, flst, glob or kywd".into(),
+                            "scope must be all, flst, glob, kywd or gmst".into(),
                         ))
                     }
                 }
@@ -243,6 +244,13 @@ fn run_all(
                     change.after,
                 )
             }
+            PendingChange::GmstData { source, change } => (
+                source,
+                "GMST.DATA",
+                change.file_offset,
+                change.before,
+                change.after,
+            ),
         };
         lines.push(format!("cmd=change_all_row kind={kind} source_row={} source={}:{:06X} source_class={} offset={offset} before_raw={before:08X} after_raw={after:08X}",
             source.canonical_row(), source.namespace(), source.local_id(), format_namespace_class(source.namespace_class())));

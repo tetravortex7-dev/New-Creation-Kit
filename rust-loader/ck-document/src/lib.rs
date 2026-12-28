@@ -9,12 +9,15 @@ pub use scalar::{ScalarEdit, ScalarField, ScalarTarget};
 mod glob;
 #[cfg(test)]
 mod glob_tests;
+mod gmst;
+#[cfg(test)]
+mod gmst_tests;
 mod kywd;
 #[cfg(test)]
 mod kywd_save_tests;
 #[cfg(test)]
 mod kywd_tests;
-pub use ck_edit::{GlobChange, KywdChange, KywdField};
+pub use ck_edit::{GlobChange, GmstChange, GmstNumericKind, KywdChange, KywdField};
 mod all_pending_changes;
 #[cfg(test)]
 mod all_pending_changes_tests;

@@ -195,3 +195,243 @@ compare-typed-versions Fallout4.esm:23FC9D 0 0"#,
         ],
     );
 }
+
+fn editable_mixed_plugin() -> Vec<u8> {
+    let hedr = sub(
+        b"HEDR",
+        &[
+            1.0f32.to_le_bytes(),
+            8u32.to_le_bytes(),
+            0x900u32.to_le_bytes(),
+        ]
+        .concat(),
+    );
+    let gmst = |id, name: &[u8], raw: u32| {
+        record(
+            b"GMST",
+            id,
+            0,
+            &[sub(b"EDID", name), sub(b"DATA", &raw.to_le_bytes())].concat(),
+        )
+    };
+    [
+        record(b"TES4", 0, 0, &hedr),
+        group(
+            b"GMST",
+            &[
+                gmst(0x801, b"fRate\0", 0x3f80_0000),
+                gmst(0x802, b"iLimit\0", 0x0000_000a),
+                gmst(0x803, b"uMask\0", 0x0000_00ff),
+                gmst(0x804, b"sText\0", 0x0000_0001),
+                record(
+                    b"GMST",
+                    0x805,
+                    0,
+                    &[
+                        sub(b"EDID", b"fOpaque\0"),
+                        sub(b"DATA", &0u32.to_le_bytes()),
+                        sub(b"ZZZZ", &[1]),
+                    ]
+                    .concat(),
+                ),
+            ],
+        ),
+        group(
+            b"GLOB",
+            &[record(
+                b"GLOB",
+                0x806,
+                0,
+                &[sub(b"EDID", b"gVal\0"), sub(b"FLTV", &[0; 4])].concat(),
+            )],
+        ),
+        group(
+            b"KYWD",
+            &[record(
+                b"KYWD",
+                0x807,
+                0,
+                &[
+                    sub(b"EDID", b"kVal\0"),
+                    sub(b"CNAM", &0x0011_2233u32.to_le_bytes()),
+                ]
+                .concat(),
+            )],
+        ),
+        group(
+            b"FLST",
+            &[record(
+                b"FLST",
+                0x808,
+                0,
+                &[
+                    sub(b"LNAM", &0x806u32.to_le_bytes()),
+                    sub(b"LNAM", &0x807u32.to_le_bytes()),
+                ]
+                .concat(),
+            )],
+        ),
+    ]
+    .concat()
+}
+
+#[test]
+fn gmst_scalar_cli_exact_mixed_batch_and_save_as_reopen() {
+    let dir = ScratchDir::new("scalar-e2e");
+    let path = dir.path().join("Mod.esp");
+    let bytes = editable_mixed_plugin();
+    fs::write(&path, &bytes).unwrap();
+    let script = format!(
+        r#"open Mod.esp active=Mod.esp
+expect_err set-gmst-data 1:0 Mod.esp:801 +0000001
+expect_err set-gmst-data 1:0 Mod.esp:801 0x00000001
+expect_err set-gmst-data 1:0 Mod.esp:801 1234567
+expect_err set-gmst-data 1:0 Mod.esp:801 1234567g
+expect_err gmst-data 1:0 Mod.esp:801 extra
+expect_err set-gmst-data 1:0 Mod.esp:804 00000002
+expect_err set-gmst-data 1:0 Mod.esp:805 00000002
+set-gmst-data 1:0 Mod.esp:801 80000000
+gmst-data 1:1 Mod.esp:801
+set-gmst-data 1:1 Mod.esp:802 ffffffff
+set-gmst-data 1:2 Mod.esp:803 80000001
+set-gmst-data 1:3 Mod.esp:803 80000001
+expect_err batch-set-scalars 1:3 Mod.esp:801:DATA=7fc01234 Mod.esp:804:DATA=00000002
+expect_err batch-set-scalars 1:3 Mod.esp:801:DATA=7fc01234 mod.esp:0801:DATA=7fc01234
+batch-set-scalars 1:3 Mod.esp:801:DATA=7fc01234 Mod.esp:806:FLTV=80000000 Mod.esp:807:CNAM=deadbeef
+copy-current-slot 1:4 Mod.esp:808 0 1
+changes-all 1:5 scope=gmst limit=2
+changes-all-next
+changes-all 1:5
+undo 1:5 2
+redo 1:6 2
+revert-form 1:7 Mod.esp:802
+undo 1:8
+revert-all 1:9
+undo 1:10
+save_as 1:11 "{0}" saved
+save_as_reopen 1:11 "{0}" reopened
+expect_err gmst-data 1:11 Mod.esp:801
+gmst-data 2:0 Mod.esp:801
+gmst-data 2:0 Mod.esp:802
+gmst-data 2:0 Mod.esp:803
+inspect-typed 2:0 Mod.esp:801"#,
+        dir.path().display()
+    );
+    let out = run(
+        &dir,
+        "strict",
+        &script,
+        &[
+            "line=9 cmd=set-gmst-data status=ok generation=1 edit_sequence=1 form=mod.esp:000801 kind=float original_u32=3F800000 effective_u32=80000000 pending=true dirty=true changes=1 changed_slots=0 changed_globs=0 changed_kywds=0 changed_gmsts=1 undo_depth=1 redo_depth=0",
+            "line=10 cmd=gmst-data status=ok generation=1 edit_sequence=1 form=mod.esp:000801 kind=float original_u32=3F800000 effective_u32=80000000 pending=true dirty=true changes=1 changed_slots=0 changed_globs=0 changed_kywds=0 changed_gmsts=1 undo_depth=1 redo_depth=0",
+            "line=11 cmd=set-gmst-data status=ok generation=1 edit_sequence=2 form=mod.esp:000802 kind=integer_i original_u32=0000000A effective_u32=FFFFFFFF pending=true dirty=true changes=2 changed_slots=0 changed_globs=0 changed_kywds=0 changed_gmsts=2 undo_depth=2 redo_depth=0",
+            "line=12 cmd=set-gmst-data status=ok generation=1 edit_sequence=3 form=mod.esp:000803 kind=integer_u original_u32=000000FF effective_u32=80000001 pending=true dirty=true changes=3 changed_slots=0 changed_globs=0 changed_kywds=0 changed_gmsts=3 undo_depth=3 redo_depth=0",
+            "line=13 cmd=set-gmst-data status=ok generation=1 edit_sequence=3 form=mod.esp:000803 kind=integer_u original_u32=000000FF effective_u32=80000001 pending=true dirty=true changes=3 changed_slots=0 changed_globs=0 changed_kywds=0 changed_gmsts=3 undo_depth=3 redo_depth=0",
+            "line=14 expect_err=ok error=Edit reason=IncompleteSchema",
+            "line=15 expect_err=ok error=Edit reason=DuplicateScalar { index: 1 }",
+            "line=16 cmd=batch-set-scalars status=ok generation=1 edit_sequence=4 changed_destinations=3 dirty=true changes=5 undo_depth=4 redo_depth=0",
+            "line=18 cmd=changes-all status=ok generation=1 edit_sequence=5 dirty=true total=6 matching=3 start=0 next=2 returned=2 has_more=true",
+            "line=19 cmd=change_all_row kind=GMST.DATA source_row=2 source=mod.esp:000803",
+            "line=27 cmd=save_as status=ok",
+            "changed_slots=1 edit_sequence=11 changed_globs=1 changed_kywds=1 changed_gmsts=3",
+            "line=28 cmd=save_as_reopen status=ok",
+            "line=29 expect_err=ok error=StaleRevision",
+            "line=30 cmd=gmst-data status=ok generation=2 edit_sequence=0 form=mod.esp:000801 kind=float original_u32=7FC01234 effective_u32=7FC01234 pending=false dirty=false changes=0 changed_slots=0 changed_globs=0 changed_kywds=0 changed_gmsts=0 undo_depth=0 redo_depth=0",
+            "line=31 cmd=gmst-data status=ok generation=2 edit_sequence=0 form=mod.esp:000802 kind=integer_i original_u32=FFFFFFFF effective_u32=FFFFFFFF pending=false dirty=false changes=0 changed_slots=0 changed_globs=0 changed_kywds=0 changed_gmsts=0 undo_depth=0 redo_depth=0",
+            "line=32 cmd=gmst-data status=ok generation=2 edit_sequence=0 form=mod.esp:000803 kind=integer_u original_u32=80000001 effective_u32=80000001 pending=false dirty=false changes=0 changed_slots=0 changed_globs=0 changed_kywds=0 changed_gmsts=0 undo_depth=0 redo_depth=0",
+            "kind=float raw_bits=7FC01234",
+        ],
+    );
+    for line_no in 2..=6 {
+        let prefix = format!("line={line_no} expect_err=ok error=InvalidSelection ");
+        assert!(out.lines().any(|l| l.starts_with(&prefix)), "{out}");
+    }
+    for line_no in [7, 8] {
+        let prefix = format!("line={line_no} expect_err=ok error=Edit reason=IncompleteSchema ");
+        assert!(out.lines().any(|l| l.starts_with(&prefix)), "{out}");
+    }
+    let mut expected = bytes.clone();
+    let patch_after = |buf: &mut [u8], needle: &[u8], tag: &[u8; 4], val: u32| {
+        let pos = buf.windows(needle.len()).position(|w| w == needle).unwrap();
+        let tail = &buf[pos + needle.len()..];
+        let tag_pos = pos + needle.len() + tail.windows(4).position(|w| w == tag).unwrap() + 6;
+        buf[tag_pos..tag_pos + 4].copy_from_slice(&val.to_le_bytes());
+    };
+    patch_after(&mut expected, b"fRate\0", b"DATA", 0x7fc0_1234);
+    patch_after(&mut expected, b"iLimit\0", b"DATA", 0xffff_ffff);
+    patch_after(&mut expected, b"uMask\0", b"DATA", 0x8000_0001);
+    patch_after(&mut expected, b"gVal\0", b"FLTV", 0x8000_0000);
+    patch_after(&mut expected, b"kVal\0", b"CNAM", 0xdead_beef);
+    let last = expected.len() - 4;
+    expected[last..].copy_from_slice(&0x806u32.to_le_bytes());
+    assert_eq!(
+        fs::read(dir.path().join("saved/Mod.esp")).unwrap(),
+        expected
+    );
+    assert_eq!(
+        fs::read(dir.path().join("reopened/Mod.esp")).unwrap(),
+        expected
+    );
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+}
+
+#[test]
+#[ignore = "requires installed Fallout4.esm via CK_CLI_DATA"]
+fn installed_gmst_edit_refusal_read_only() {
+    let path = PathBuf::from(std::env::var_os("CK_CLI_DATA").unwrap()).join("Fallout4.esm");
+    let dir = ScratchDir::new("installed-refuse");
+    let mut header = sub(
+        b"HEDR",
+        &[
+            1.0f32.to_le_bytes(),
+            1u32.to_le_bytes(),
+            0x900u32.to_le_bytes(),
+        ]
+        .concat(),
+    );
+    header.extend(sub(b"MAST", b"Fallout4.esm\0"));
+    header.extend(sub(b"DATA", &[0; 8]));
+    let own = [
+        record(b"TES4", 0, 0, &header),
+        group(
+            b"GMST",
+            &[record(
+                b"GMST",
+                0x0100_0801,
+                0,
+                &[
+                    sub(b"EDID", b"fOwn\0"),
+                    sub(b"DATA", &0x3f80_0000u32.to_le_bytes()),
+                ]
+                .concat(),
+            )],
+        ),
+    ]
+    .concat();
+    fs::write(dir.path().join("Own.esp"), own).unwrap();
+    run(
+        &dir,
+        "full-ck-1.11.246",
+        &format!(
+            r#"open active=Own.esp "{}" Own.esp
+expect_err set-gmst-data 1:0 Fallout4.esm:249F4B 00000000
+expect_err set-gmst-data 1:0 Fallout4.esm:24A4D1 00000000
+expect_err set-gmst-data 1:0 Fallout4.esm:23FC9D 00000000
+set-gmst-data 1:0 Own.esp:801 80000000
+gmst-data 1:1 Own.esp:801
+expect_err save_as 1:1 "{}" out-loc
+status"#,
+            path.display(),
+            dir.path().display()
+        ),
+        &[
+            "line=2 expect_err=ok error=Edit reason=NotActiveOwnDefinition",
+            "line=3 expect_err=ok error=Edit reason=NotActiveOwnDefinition",
+            "line=4 expect_err=ok error=Edit reason=NotActiveOwnDefinition",
+            "line=5 cmd=set-gmst-data status=ok generation=1 edit_sequence=1 form=own.esp:000801 kind=float original_u32=3F800000 effective_u32=80000000 pending=true dirty=true changes=1 changed_slots=0 changed_globs=0 changed_kywds=0 changed_gmsts=1 undo_depth=1 redo_depth=0",
+            "line=6 cmd=gmst-data status=ok generation=1 edit_sequence=1 form=own.esp:000801 kind=float original_u32=3F800000 effective_u32=80000000 pending=true dirty=true changes=1 changed_slots=0 changed_globs=0 changed_kywds=0 changed_gmsts=1 undo_depth=1 redo_depth=0",
+            "line=7 expect_err=ok error=Save reason=Unsupported",
+            "line=8 cmd=status open=true generation=1 edit_sequence=1 dirty=true changes=1",
+        ],
+    );
+}

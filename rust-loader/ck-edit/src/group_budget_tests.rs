@@ -40,6 +40,7 @@ pub(super) fn actual_group_payload_bytes(editor: &Editor<'_>) -> usize {
         .iter()
         .map(|entry| match entry {
             UndoEntry::Glob { .. }
+            | UndoEntry::Gmst { .. }
             | UndoEntry::Kywd { .. }
             | UndoEntry::KywdForm { .. }
             | UndoEntry::Single { .. } => 0,
@@ -52,7 +53,13 @@ pub(super) fn actual_group_payload_bytes(editor: &Editor<'_>) -> usize {
                 prior,
                 globs,
                 kywds,
-            } => size_of_val(&**prior) + size_of_val(&**globs) + size_of_val(&**kywds),
+                gmsts,
+            } => {
+                size_of_val(&**prior)
+                    + size_of_val(&**globs)
+                    + size_of_val(&**kywds)
+                    + size_of_val(&**gmsts)
+            }
         })
         .sum()
 }

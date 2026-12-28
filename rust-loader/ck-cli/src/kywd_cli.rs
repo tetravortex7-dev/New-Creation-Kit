@@ -1,10 +1,13 @@
 use crate::{catalog_cli::parse_form_spec, document_cli::parse_revision};
 use ck_document::{Command, Document, Error, KywdField};
 
-pub fn saved_scalars(globs: usize, kywds: usize) -> String {
+pub fn saved_scalars(globs: usize, kywds: usize, gmsts: usize) -> String {
     let mut out = crate::glob_cli::saved(globs);
     if kywds != 0 {
         out.push_str(&format!(" changed_kywds={kywds}"));
+    }
+    if gmsts != 0 {
+        out.push_str(&format!(" changed_gmsts={gmsts}"));
     }
     out
 }

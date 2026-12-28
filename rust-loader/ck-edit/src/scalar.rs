@@ -9,6 +9,7 @@ pub const SCALAR_REPLAY_BYTES: usize = size_of::<ScalarWrite>();
 pub enum ScalarWrite {
     Glob(GlobProof, u32),
     Kywd(KywdProof, u32),
+    Gmst(GmstProof, u32),
 }
 
 impl ScalarWrite {
@@ -23,9 +24,17 @@ impl ScalarWrite {
     }
 }
 
+#[derive(PartialEq, Eq, Hash)]
+enum ScalarSlot {
+    Glob,
+    Kywd(KywdField),
+    Gmst,
+}
+
 pub(super) enum Prior {
     Glob(usize, Option<GlobChange>),
     Kywd(KywdKey, Option<KywdChange>),
+    Gmst(usize, Option<GmstChange>),
 }
 
 pub struct ScalarPlan<'a, 's> {
@@ -49,15 +58,16 @@ impl<'s> Editor<'s> {
         let mut seen = HashSet::with_capacity(entries.len());
         let mut writes = Vec::with_capacity(entries.len());
         for (index, &entry) in entries.iter().enumerate() {
-            let (form, version, field) = match entry {
-                ScalarWrite::Glob(p, _) => (p.0.form, p.0.version, None),
-                ScalarWrite::Kywd(p, _) => (p.0.form, p.0.version, Some(p.0.field)),
+            let (form, version, slot) = match entry {
+                ScalarWrite::Glob(p, _) => (p.0.form, p.0.version, ScalarSlot::Glob),
+                ScalarWrite::Kywd(p, _) => (p.0.form, p.0.version, ScalarSlot::Kywd(p.0.field)),
+                ScalarWrite::Gmst(p, _) => (p.0.form, p.0.version, ScalarSlot::Gmst),
             };
             let row = self.form_row(form)?;
             if self.base.forms()[row].winner.active_version() != Some(version) {
                 return Err(Error::UnknownForm);
             }
-            if !seen.insert((row, field)) {
+            if !seen.insert((row, slot)) {
                 return Err(Error::DuplicateScalar { index });
             }
             let changed = match entry {
@@ -69,6 +79,9 @@ impl<'s> Editor<'s> {
                         .get(&(row, p.field()))
                         .map_or(p.original(), |c| c.after)
                         != bits
+                }
+                ScalarWrite::Gmst(p, bits) => {
+                    self.gmsts.get(&row).map_or(p.original(), |c| c.after) != bits
                 }
             };
             if changed {
@@ -97,6 +110,7 @@ impl<'s> Editor<'s> {
             match *item {
                 Prior::Glob(row, old) => self.restore_glob(row, old),
                 Prior::Kywd((row, field), old) => self.restore_kywd(row, field, old),
+                Prior::Gmst(row, old) => self.restore_gmst(row, old),
             }
         }
         self.group_history_bytes -= size_of_val(prior);
@@ -130,6 +144,11 @@ impl ScalarPlan<'_, '_> {
                     prior.push(Prior::Kywd(key, e.kywds.get(&key).copied()));
                     let change = KywdChange { after: bits, ..p.0 };
                     e.restore_kywd(row, p.field(), (bits != change.before).then_some(change));
+                }
+                ScalarWrite::Gmst(p, bits) => {
+                    prior.push(Prior::Gmst(row, e.gmsts.get(&row).copied()));
+                    let change = GmstChange { after: bits, ..p.0 };
+                    e.restore_gmst(row, (bits != change.before).then_some(change));
                 }
             }
         }

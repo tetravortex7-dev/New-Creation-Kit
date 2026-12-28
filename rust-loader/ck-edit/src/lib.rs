@@ -5,8 +5,10 @@ pub use scalar::{ScalarWrite, MAX_SCALAR_EDITS, SCALAR_HISTORY_BYTES, SCALAR_REP
 mod batch;
 mod flst;
 mod glob;
+mod gmst;
 mod kywd;
 pub use glob::{prove_glob, GlobChange, GlobProof};
+pub use gmst::{prove_gmst, GmstChange, GmstNumericKind, GmstProof};
 pub use kywd::{prove_kywd, prove_kywd_form, KywdChange, KywdField, KywdFormProof, KywdProof};
 
 pub use batch::{SlotCopies, BATCH_HISTORY_SLOT_BYTES, MAX_BATCH_SLOT_COPIES};
@@ -16,9 +18,7 @@ pub use flst::validate_writable_flst_row;
 use ck_session::{Session, Slot, View};
 use ck_store::{FormHandle, PluginIdx, VersionHandle};
 use ck_validate::UsageEvidence;
-use flst::{
-    entry_data_offset, validate_flst_header, validate_flst_lnam_entries, validate_flst_lnam_framing,
-};
+use flst::{validate_flst_header, validate_flst_lnam_framing};
 use std::collections::{BTreeMap, HashMap};
 use std::mem::{size_of, size_of_val};
 use std::sync::Arc;
@@ -37,9 +37,19 @@ pub const fn revert_all_group_history_entry_bytes(affected_slots: usize) -> Opti
 }
 
 pub fn mixed_revert_bytes(slots: usize, globs: usize, kywds: usize) -> Option<usize> {
+    mixed_revert_bytes_all(slots, globs, kywds, 0)
+}
+
+pub fn mixed_revert_bytes_all(
+    slots: usize,
+    globs: usize,
+    kywds: usize,
+    gmsts: usize,
+) -> Option<usize> {
     revert_all_group_history_entry_bytes(slots)?
         .checked_add(globs.checked_mul(size_of::<(usize, GlobChange)>())?)?
-        .checked_add(kywds.checked_mul(size_of::<(KywdKey, KywdChange)>())?)
+        .checked_add(kywds.checked_mul(size_of::<(KywdKey, KywdChange)>())?)?
+        .checked_add(gmsts.checked_mul(size_of::<(usize, GmstChange)>())?)
 }
 
 #[derive(Debug, Clone)]
@@ -95,6 +105,7 @@ pub enum Error {
 #[derive(Debug, Copy, Clone)]
 pub enum Operation {
     SetGlobFltv(GlobProof, u32),
+    SetGmstData(GmstProof, u32),
     SetKywdScalar(KywdProof, u32),
     RevertKywdForm(KywdFormProof),
     ReplaceListSlot {
@@ -155,6 +166,10 @@ enum UndoEntry {
         row: usize,
         prior: Option<GlobChange>,
     },
+    Gmst {
+        row: usize,
+        prior: Option<GmstChange>,
+    },
     Kywd {
         row: usize,
         field: KywdField,
@@ -189,6 +204,7 @@ enum UndoEntry {
         prior: Box<[(Key, Change)]>,
         globs: Box<[(usize, GlobChange)]>,
         kywds: Box<[(KywdKey, KywdChange)]>,
+        gmsts: Box<[(usize, GmstChange)]>,
     },
 }
 
@@ -202,6 +218,7 @@ pub struct Editor<'s> {
     changes: BTreeMap<Key, Change>,
     globs: BTreeMap<usize, GlobChange>,
     kywds: BTreeMap<KywdKey, KywdChange>,
+    gmsts: BTreeMap<usize, GmstChange>,
     undo: Vec<UndoEntry>,
     history_limit: usize,
     group_history_bytes: usize,
@@ -271,6 +288,7 @@ impl<'s> Editor<'s> {
             changes: BTreeMap::new(),
             globs: BTreeMap::new(),
             kywds: BTreeMap::new(),
+            gmsts: BTreeMap::new(),
             undo: Vec::new(),
             history_limit,
             group_history_bytes: 0,
@@ -377,6 +395,7 @@ impl<'s> Editor<'s> {
         self.check(revision)?;
         match op {
             Operation::SetGlobFltv(proof, bits) => self.set_glob(proof, bits),
+            Operation::SetGmstData(proof, bits) => self.set_gmst(proof, bits),
             Operation::SetKywdScalar(proof, value) => self.set_kywd(proof, value),
             Operation::RevertKywdForm(proof) => self.revert_kywd_form(proof),
             Operation::ReplaceListSlot {
@@ -528,101 +547,6 @@ impl<'s> Editor<'s> {
         self.revision.sequence = next;
         Ok(self.revision())
     }
-    fn apply_move_list_slot(
-        &mut self,
-        form: FormHandle,
-        from_index: usize,
-        to_index: usize,
-    ) -> Result<Revision, Error> {
-        let row = self.form_row(form)?;
-        let (winner, v) = validate_flst_header(&self.base, self.active, row, form, self.has_usage)?;
-        let slots = self.base.slots_at(row).ok_or(Error::UnknownForm)?;
-        let entries = validate_flst_lnam_entries(v, slots)?;
-        if from_index >= slots.len() || to_index >= slots.len() {
-            return Err(Error::NoSlot);
-        }
-        if from_index == to_index {
-            return Ok(self.revision());
-        }
-        let (lo, hi) = if from_index < to_index {
-            (from_index, to_index)
-        } else {
-            (to_index, from_index)
-        };
-        let first = projected_value(&self.changes, (row, lo), slots[lo]);
-        if (lo + 1..=hi).all(|i| projected_value(&self.changes, (row, i), slots[i]) == first) {
-            return Ok(self.revision());
-        }
-        let next = self.next()?;
-        if self.undo.len() >= self.history_limit {
-            return Err(Error::HistoryLimit);
-        }
-        let affected_slots = (hi - lo)
-            .checked_add(1)
-            .ok_or(Error::HistoryBudgetExceeded {
-                requested_bytes: usize::MAX,
-                budget_bytes: self.group_history_budget_bytes,
-            })?;
-        let needed_bytes =
-            move_group_history_entry_bytes(affected_slots).ok_or(Error::HistoryBudgetExceeded {
-                requested_bytes: usize::MAX,
-                budget_bytes: self.group_history_budget_bytes,
-            })?;
-        let next_bytes = self.checked_group_budget(needed_bytes)?;
-        let mut prior = Vec::with_capacity(affected_slots);
-        for i in lo..=hi {
-            prior.push(self.changes.get(&(row, i)).copied());
-        }
-        let prior = prior.into_boxed_slice();
-        let moved = projected_value(&self.changes, (row, from_index), slots[from_index]);
-        if from_index < to_index {
-            for i in from_index..to_index {
-                let shifted = projected_value(&self.changes, (row, i + 1), slots[i + 1]);
-                set_slot_change(
-                    &mut self.changes,
-                    row,
-                    form,
-                    winner,
-                    i,
-                    entry_data_offset(&entries[i]),
-                    slots[i],
-                    shifted,
-                );
-            }
-        } else {
-            for i in (to_index + 1..=from_index).rev() {
-                let shifted = projected_value(&self.changes, (row, i - 1), slots[i - 1]);
-                set_slot_change(
-                    &mut self.changes,
-                    row,
-                    form,
-                    winner,
-                    i,
-                    entry_data_offset(&entries[i]),
-                    slots[i],
-                    shifted,
-                );
-            }
-        }
-        set_slot_change(
-            &mut self.changes,
-            row,
-            form,
-            winner,
-            to_index,
-            entry_data_offset(&entries[to_index]),
-            slots[to_index],
-            moved,
-        );
-        self.undo.push(UndoEntry::Move {
-            row,
-            start_index: lo,
-            prior,
-        });
-        self.group_history_bytes = next_bytes;
-        self.revision.sequence = next;
-        Ok(self.revision())
-    }
     fn apply_revert_form_changes(&mut self, form: FormHandle) -> Result<Revision, Error> {
         let row = self.form_row(form)?;
         validate_writable_flst_row(&self.base, self.active, row, form, self.has_usage)?;
@@ -667,12 +591,12 @@ impl<'s> Editor<'s> {
         if self.undo.len() >= self.history_limit {
             return Err(Error::HistoryLimit);
         }
-        let needed_bytes = mixed_revert_bytes(count, self.globs.len(), self.kywds.len()).ok_or(
-            Error::HistoryBudgetExceeded {
-                requested_bytes: usize::MAX,
-                budget_bytes: self.group_history_budget_bytes,
-            },
-        )?;
+        let needed_bytes =
+            mixed_revert_bytes_all(count, self.globs.len(), self.kywds.len(), self.gmsts.len())
+                .ok_or(Error::HistoryBudgetExceeded {
+                    requested_bytes: usize::MAX,
+                    budget_bytes: self.group_history_budget_bytes,
+                })?;
         let next_bytes = self.checked_group_budget(needed_bytes)?;
         let mut prior = Vec::with_capacity(count);
         for (&key, &change) in &self.changes {
@@ -682,10 +606,12 @@ impl<'s> Editor<'s> {
         self.changes.clear();
         let globs = std::mem::take(&mut self.globs).into_iter().collect();
         let kywds = std::mem::take(&mut self.kywds).into_iter().collect();
+        let gmsts = std::mem::take(&mut self.gmsts).into_iter().collect();
         self.undo.push(UndoEntry::RevertAll {
             prior,
             globs,
             kywds,
+            gmsts,
         });
         self.group_history_bytes = next_bytes;
         self.revision.sequence = next;
@@ -727,6 +653,7 @@ impl<'s> Editor<'s> {
                 self.group_history_bytes = self.group_history_bytes.saturating_sub(freed);
             }
             UndoEntry::Glob { row, prior } => self.restore_glob(row, prior),
+            UndoEntry::Gmst { row, prior } => self.restore_gmst(row, prior),
             UndoEntry::Kywd { row, field, prior } => self.restore_kywd(row, field, prior),
             UndoEntry::KywdForm { row, prior } => {
                 self.restore_kywd(row, KywdField::Cnam, prior[0]);
@@ -736,13 +663,19 @@ impl<'s> Editor<'s> {
                 prior,
                 globs,
                 kywds,
+                gmsts,
             } => {
                 debug_assert!(self.changes.is_empty());
                 debug_assert!(self.globs.is_empty());
                 debug_assert!(self.kywds.is_empty());
-                let freed = size_of_val(&*prior) + size_of_val(&*globs) + size_of_val(&*kywds);
+                debug_assert!(self.gmsts.is_empty());
+                let freed = size_of_val(&*prior)
+                    + size_of_val(&*globs)
+                    + size_of_val(&*kywds)
+                    + size_of_val(&*gmsts);
                 self.globs.extend(globs.iter().copied());
                 self.kywds.extend(kywds.iter().copied());
+                self.gmsts.extend(gmsts.iter().copied());
                 for (key, c) in prior.iter().copied() {
                     self.changes.insert(key, c);
                 }

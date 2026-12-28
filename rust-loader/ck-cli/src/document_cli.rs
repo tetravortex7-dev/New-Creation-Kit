@@ -1,4 +1,5 @@
 use crate::catalog_cli::{self, CatalogScriptState};
+use crate::error_cli::format_error;
 use crate::history_cli;
 use crate::incoming_cli::{self, IncomingScriptState};
 use crate::outgoing_cli::{self, OutgoingState};
@@ -309,6 +310,7 @@ fn dispatch(
             )])
         }
         "set-glob-fltv" | "glob-fltv" => crate::glob_cli::dispatch(doc, tokens),
+        "set-gmst-data" | "gmst-data" => crate::gmst_cli::dispatch(doc, tokens),
         "set-kywd-cnam" | "set-kywd-tnam" | "kywd-cnam" | "kywd-tnam" => {
             crate::kywd_cli::dispatch(doc, tokens)
         }
@@ -502,7 +504,11 @@ fn dispatch(
                 report.bytes,
                 report.changed_slots,
                 report.edit_sequence,
-                crate::kywd_cli::saved_scalars(report.changed_globs, report.changed_kywds)
+                crate::kywd_cli::saved_scalars(
+                    report.changed_globs,
+                    report.changed_kywds,
+                    report.changed_gmsts,
+                )
             )])
         }
         "save_as_reopen" => {
@@ -540,7 +546,11 @@ fn dispatch(
                 report.open.revision.edit_sequence(),
                 doc.is_dirty(),
                 report.open.active_plugin,
-                crate::kywd_cli::saved_scalars(report.save.changed_globs, report.save.changed_kywds)
+                crate::kywd_cli::saved_scalars(
+                    report.save.changed_globs,
+                    report.save.changed_kywds,
+                    report.save.changed_gmsts,
+                )
             )])
         }
         "unsupported" => {
@@ -697,75 +707,6 @@ pub(crate) fn format_scope(scope: Scope) -> String {
                 String::from_utf8_lossy(&kind.0)
             )
         }
-    }
-}
-
-fn format_error(err: &Error) -> String {
-    match err {
-        Error::NoDocument => "error=NoDocument".into(),
-        Error::StaleRevision => "error=StaleRevision".into(),
-        Error::StaleCursor => "error=StaleCursor".into(),
-        Error::CursorFilterMismatch => "error=CursorFilterMismatch".into(),
-        Error::StaleHandle => "error=StaleHandle".into(),
-        Error::FormNotFound => "error=FormNotFound".into(),
-        Error::NoSelection => "error=NoSelection".into(),
-        Error::InvalidQuery(msg) => format!("error=InvalidQuery detail={msg:?}"),
-        Error::BatchReplayBudgetExceeded { requested_bytes, budget_bytes } => format!("error=BatchReplayBudgetExceeded requested_bytes={requested_bytes} budget_bytes={budget_bytes}"),
-        Error::ResultBudgetExceeded {
-            requested_bytes,
-            budget_bytes,
-        } => format!(
-            "error=ResultBudgetExceeded requested_bytes={requested_bytes} budget_bytes={budget_bytes}"
-        ),
-        Error::MalformedRecord(err) => format!(
-            "error=MalformedRecord type={} internal_version={} plugin={} record_seq={} header_offset={} kind={:?} detail={:?}",
-            err.record_type,
-            err.internal_version,
-            err.plugin,
-            err.record_seq,
-            err.header_offset,
-            err.kind,
-            err.detail
-        ),
-        Error::UnsavedChanges => "error=UnsavedChanges".into(),
-        Error::InvalidSelection(msg) => format!("error=InvalidSelection detail={msg:?}"),
-        Error::SourceBudgetExceeded {
-            plugin,
-            size,
-            remaining,
-        } => format!(
-            "error=SourceBudgetExceeded plugin={plugin:?} size={size} remaining={remaining}"
-        ),
-        Error::SourceLoad { plugin, detail } => {
-            format!("error=SourceLoad plugin={plugin:?} detail={detail:?}")
-        }
-        Error::Cancelled { phase, diagnostics } => format!(
-            "error=Cancelled phase={phase:?} phases_started={} validation_samples={}",
-            diagnostics.phases_started.len(),
-            diagnostics.validation_samples.len()
-        ),
-        Error::OpenFailed {
-            phase,
-            detail,
-            diagnostics,
-        } => {
-            let counts = diagnostics.scope_counts.unwrap_or_default();
-            format!(
-                "error=OpenFailed phase={phase:?} detail={detail:?} blocked={} diagnostics={} samples={}",
-                counts.blocked,
-                counts.diagnostics,
-                diagnostics.validation_samples.len()
-            )
-        }
-        Error::Edit(e) => format!("error=Edit reason={e:?}"),
-        Error::Save(e) => format!("error=Save reason={e:?}"),
-        Error::ReopenFailedAfterSave { saved, source } => format!(
-            "error=ReopenFailedAfterSave saved={:?} inner=({})",
-            saved.output,
-            format_error(source)
-        ),
-        Error::RevisionExhausted => "error=RevisionExhausted".into(),
-        Error::Unsupported(f) => format!("error=Unsupported feature={f:?}"),
     }
 }
 

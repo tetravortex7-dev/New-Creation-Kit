@@ -159,6 +159,36 @@ pub(crate) fn patches(
             c.after,
         ));
     }
+    for c in e.gmst_changes() {
+        let v = reg.version(c.version).map_err(|_| Error::InvalidChange)?;
+        let row = e.form_row(c.form).map_err(|_| Error::InvalidChange)?;
+        let state = &base.forms()[row];
+        let revision = reg
+            .plugin(e.active_file())
+            .and_then(|p| p.revision)
+            .ok_or(Error::Binding)?;
+        let proof = ck_edit::prove_gmst(base, row, c.form, source, revision)
+            .map_err(|_| Error::InvalidChange)?;
+        let body = v
+            .payload_span
+            .slice(0, bytes)
+            .map_err(|_| Error::InvalidChange)?;
+        if state.winner.active_version() != Some(c.version)
+            || v.plugin_idx != e.active_file()
+            || v.form_handle != c.form
+            || proof.kind() != c.kind
+            || proof.original() != c.before
+            || c.before == c.after
+            || proof.file_offset() != c.file_offset
+        {
+            return Err(Error::InvalidChange);
+        }
+        verify_gmst_body(body, v.payload_span.offset, c.kind, c.before, c.file_offset)?;
+        patches.push((
+            usize::try_from(c.file_offset).map_err(|_| Error::InvalidChange)?,
+            c.after,
+        ));
+    }
     finalize_patches(&mut patches)?;
     Ok(patches)
 }
@@ -205,6 +235,41 @@ fn verify_kywd_body(
     Ok(())
 }
 
+fn verify_gmst_body(
+    body: &[u8],
+    payload_offset: u64,
+    kind: ck_edit::GmstNumericKind,
+    expected_before: u32,
+    expected_offset: u64,
+) -> Result<(), Error> {
+    if body.len() < 19 || &body[..4] != b"EDID" {
+        return Err(Error::InvalidChange);
+    }
+    let edid_len = usize::from(u16::from_le_bytes([body[4], body[5]]));
+    if edid_len < 3 {
+        return Err(Error::InvalidChange);
+    }
+    let start = 6 + edid_len;
+    let edid = body.get(6..start).ok_or(Error::InvalidChange)?;
+    let expected_prefix = match kind {
+        ck_edit::GmstNumericKind::Float => b'f',
+        ck_edit::GmstNumericKind::IntegerI => b'i',
+        ck_edit::GmstNumericKind::IntegerU => b'u',
+    };
+    if edid[edid_len - 1] != 0
+        || edid[..edid_len - 1].contains(&0)
+        || !edid[..edid_len - 1].is_ascii()
+        || edid[0] != expected_prefix
+        || body.len() != start + 10
+        || &body[start..start + 6] != b"DATA\x04\0"
+        || body[start + 6..] != expected_before.to_le_bytes()
+        || payload_offset.checked_add((start + 6) as u64) != Some(expected_offset)
+    {
+        return Err(Error::InvalidChange);
+    }
+    Ok(())
+}
+
 fn verify_glob_body(
     body: &[u8],
     payload_offset: u64,
@@ -245,6 +310,7 @@ pub(crate) fn projection(
 
     let mut globs = e.glob_changes().peekable();
     let mut kywds = e.kywd_changes().peekable();
+    let mut gmsts = e.gmst_changes().peekable();
     let original_plugins = before.registry().plugins();
     let new_plugins = out.registry().plugins();
     if original_plugins.len() != new_plugins.len() {
@@ -326,6 +392,20 @@ pub(crate) fn projection(
                 return Err(Error::Mismatch);
             }
         }
+        if let Some(c) = gmsts.next_if(|c| c.form == a.handle) {
+            let revision = s
+                .plugin(e.active_file())
+                .and_then(|p| p.revision)
+                .ok_or(Error::Mismatch)?;
+            let proof = ck_edit::prove_gmst(out, i, b.handle, source, revision)
+                .map_err(|_| Error::Mismatch)?;
+            if proof.kind() != c.kind
+                || proof.original() != c.after
+                || proof.file_offset() != c.file_offset
+            {
+                return Err(Error::Mismatch);
+            }
+        }
         let old = before.slots_at(i).ok_or(Error::Mismatch)?;
         let new = out.slots_at(i).ok_or(Error::Mismatch)?;
         if old.len() != new.len() {
@@ -357,7 +437,7 @@ pub(crate) fn projection(
             }
         }
     }
-    if globs.next().is_some() || kywds.next().is_some() {
+    if globs.next().is_some() || kywds.next().is_some() || gmsts.next().is_some() {
         return Err(Error::Mismatch);
     }
     Ok(())
@@ -365,9 +445,9 @@ pub(crate) fn projection(
 
 #[cfg(test)]
 mod tests {
-    use super::{finalize_patches, verify_glob_body, verify_kywd_body};
+    use super::{finalize_patches, verify_glob_body, verify_gmst_body, verify_kywd_body};
     use crate::Error;
-    use ck_edit::KywdField;
+    use ck_edit::{GmstNumericKind, KywdField};
 
     #[test]
     fn glob_body_rejects_wrong_expected_bits_and_offset() {
@@ -457,5 +537,71 @@ mod tests {
             verify_kywd_body(&reversed, base, KywdField::Tnam, 0x0000_0005, cnam_off),
             Err(Error::InvalidChange)
         ));
+    }
+
+    #[test]
+    fn gmst_body_verifies_supported_prefixes_and_rejects_invalid() {
+        let make = |edid: &[u8], raw: u32| {
+            let mut body = Vec::new();
+            body.extend_from_slice(b"EDID");
+            body.extend_from_slice(&(edid.len() as u16).to_le_bytes());
+            body.extend_from_slice(edid);
+            body.extend_from_slice(b"DATA");
+            body.extend_from_slice(&4u16.to_le_bytes());
+            body.extend_from_slice(&raw.to_le_bytes());
+            body
+        };
+        let base = 300u64;
+        for (edid, kind, wrong_kind) in [
+            (
+                b"fVal\0".as_slice(),
+                GmstNumericKind::Float,
+                GmstNumericKind::IntegerI,
+            ),
+            (
+                b"iVal\0".as_slice(),
+                GmstNumericKind::IntegerI,
+                GmstNumericKind::IntegerU,
+            ),
+            (
+                b"uVal\0".as_slice(),
+                GmstNumericKind::IntegerU,
+                GmstNumericKind::Float,
+            ),
+        ] {
+            let body = make(edid, 0x8000_0000);
+            let off = base + 6 + edid.len() as u64 + 6;
+            assert!(verify_gmst_body(&body, base, kind, 0x8000_0000, off).is_ok());
+            assert!(matches!(
+                verify_gmst_body(&body, base, wrong_kind, 0x8000_0000, off),
+                Err(Error::InvalidChange)
+            ));
+            assert!(matches!(
+                verify_gmst_body(&body, base, kind, 0x8000_0001, off),
+                Err(Error::InvalidChange)
+            ));
+            assert!(matches!(
+                verify_gmst_body(&body, base, kind, 0x8000_0000, off + 1),
+                Err(Error::InvalidChange)
+            ));
+            assert!(matches!(
+                verify_gmst_body(&body, u64::MAX - 4, kind, 0x8000_0000, off),
+                Err(Error::InvalidChange)
+            ));
+        }
+        for bad in [
+            make(b"sVal\0", 0),
+            make(b"FVal\0", 0),
+            make(b"f\0", 0),
+            make(b"fVal", 0),
+            make(b"fA\0B\0", 0),
+            make(b"f\x80\0", 0),
+        ] {
+            let off = base + bad.len() as u64 - 4;
+            assert!(matches!(
+                verify_gmst_body(&bad, base, GmstNumericKind::Float, 0, off),
+                Err(Error::InvalidChange)
+            ));
+        }
     }
 }

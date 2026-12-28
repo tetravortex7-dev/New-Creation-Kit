@@ -2,8 +2,9 @@ use crate::catalog::normalize_namespace_filter;
 use crate::pending_changes::build_pending_slot_change;
 use crate::read_model::ResultBudget;
 use crate::{
-    Document, DocumentRevision, Error, FormSelection, GlobChange, KywdChange, PendingSlotChange,
-    DEFAULT_PENDING_CHANGES_PAGE_SIZE, MAX_PENDING_CHANGES_PAGE_SIZE, MAX_RESULT_ALLOCATION_BYTES,
+    Document, DocumentRevision, Error, FormSelection, GlobChange, GmstChange, KywdChange,
+    PendingSlotChange, DEFAULT_PENDING_CHANGES_PAGE_SIZE, MAX_PENDING_CHANGES_PAGE_SIZE,
+    MAX_RESULT_ALLOCATION_BYTES,
 };
 use std::mem::size_of;
 
@@ -14,6 +15,7 @@ pub enum PendingScope {
     Flst,
     Glob,
     Kywd,
+    Gmst,
 }
 
 #[derive(Debug, Clone)]
@@ -43,6 +45,10 @@ pub enum PendingChange {
     Kywd {
         source: FormSelection,
         change: KywdChange,
+    },
+    GmstData {
+        source: FormSelection,
+        change: GmstChange,
     },
 }
 
@@ -110,8 +116,10 @@ impl Document {
         let slots = self.changes();
         let globs = self.glob_changes();
         let kywds = self.kywd_changes();
+        let gmsts = self.gmst_changes();
         let glob_end = slots.len() + globs.len();
-        let total_changes = glob_end + kywds.len();
+        let kywd_end = glob_end + kywds.len();
+        let total_changes = kywd_end + gmsts.len();
         let active = reg
             .active_plugin_idx()
             .and_then(|idx| state.plugin_names.get(idx.as_usize()));
@@ -123,7 +131,8 @@ impl Document {
                     PendingScope::All => 0..total_changes,
                     PendingScope::Flst => 0..slots.len(),
                     PendingScope::Glob => slots.len()..glob_end,
-                    PendingScope::Kywd => glob_end..total_changes,
+                    PendingScope::Kywd => glob_end..kywd_end,
+                    PendingScope::Gmst => kywd_end..total_changes,
                 }
             };
         let matching_changes = range.len();
@@ -148,9 +157,15 @@ impl Document {
                     source: self.resolve_selection_by_handle(revision, change.form)?,
                     change,
                 }
-            } else {
+            } else if i < kywd_end {
                 let change = kywds[i - glob_end];
                 PendingChange::Kywd {
+                    source: self.resolve_selection_by_handle(revision, change.form)?,
+                    change,
+                }
+            } else {
+                let change = gmsts[i - kywd_end];
+                PendingChange::GmstData {
                     source: self.resolve_selection_by_handle(revision, change.form)?,
                     change,
                 }

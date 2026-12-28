@@ -1,4 +1,5 @@
 use super::*;
+use crate::flst::{entry_data_offset, validate_flst_lnam_entries};
 
 pub const MAX_BATCH_SLOT_COPIES: usize = 256;
 pub const BATCH_HISTORY_SLOT_BYTES: usize = size_of::<SwapSlotPrior>();
