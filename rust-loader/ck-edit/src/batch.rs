@@ -32,13 +32,34 @@ impl SlotCopies {
     }
 }
 
-impl Editor<'_> {
+pub struct SlotCopyPlan<'a, 's> {
+    editor: &'a mut Editor<'s>,
+    row: usize,
+    form: FormHandle,
+    winner: VersionHandle,
+    staged: Vec<(usize, u64, Slot, Slot)>,
+    sequence: u64,
+    group_bytes: usize,
+}
+
+impl<'s> Editor<'s> {
     pub fn batch_copy_list_slots(
         &mut self,
         revision: &Revision,
         form: FormHandle,
         copies: &SlotCopies,
     ) -> Result<(Revision, usize), Error> {
+        let plan = self.prepare_slot_copies(revision, form, copies)?;
+        let changed = plan.changed();
+        Ok((plan.commit(), changed))
+    }
+
+    pub fn prepare_slot_copies(
+        &mut self,
+        revision: &Revision,
+        form: FormHandle,
+        copies: &SlotCopies,
+    ) -> Result<SlotCopyPlan<'_, 's>, Error> {
         self.check(revision)?;
         let row = self.form_row(form)?;
         let (winner, v) = validate_flst_header(&self.base, self.active, row, form, self.has_usage)?;
@@ -49,41 +70,32 @@ impl Editor<'_> {
             let original = *slots.get(dest).ok_or(Error::NoSlot)?;
             let replacement = self.value((row, source), *slots.get(source).ok_or(Error::NoSlot)?);
             if self.value((row, dest), original) != replacement {
-                staged.push((dest, replacement));
+                staged.push((
+                    dest,
+                    entry_data_offset(&entries[dest]),
+                    original,
+                    replacement,
+                ));
             }
         }
-        let changed = staged.len();
-        if changed == 0 {
-            return Ok((self.revision(), 0));
+        let mut sequence = self.revision.sequence;
+        let mut group_bytes = self.group_history_bytes;
+        if !staged.is_empty() {
+            sequence = self.next()?;
+            if self.undo.len() >= self.history_limit {
+                return Err(Error::HistoryLimit);
+            }
+            group_bytes = self.checked_group_budget(staged.len() * BATCH_HISTORY_SLOT_BYTES)?;
         }
-        let next = self.next()?;
-        if self.undo.len() >= self.history_limit {
-            return Err(Error::HistoryLimit);
-        }
-        let next_bytes = self.checked_group_budget(changed * BATCH_HISTORY_SLOT_BYTES)?;
-        let prior = staged
-            .iter()
-            .map(|&(index, _)| SwapSlotPrior {
-                index,
-                prior: self.changes.get(&(row, index)).copied(),
-            })
-            .collect::<Box<[_]>>();
-        for (i, value) in staged {
-            set_slot_change(
-                &mut self.changes,
-                row,
-                form,
-                winner,
-                i,
-                entry_data_offset(&entries[i]),
-                slots[i],
-                value,
-            );
-        }
-        self.undo.push(UndoEntry::Batch { row, prior });
-        self.group_history_bytes = next_bytes;
-        self.revision.sequence = next;
-        Ok((self.revision(), changed))
+        Ok(SlotCopyPlan {
+            editor: self,
+            row,
+            form,
+            winner,
+            staged,
+            sequence,
+            group_bytes,
+        })
     }
 
     pub(super) fn restore_sparse(&mut self, row: usize, prior: &[SwapSlotPrior]) {
@@ -96,5 +108,43 @@ impl Editor<'_> {
             }
         }
         self.group_history_bytes -= size_of_val(prior);
+    }
+}
+
+impl SlotCopyPlan<'_, '_> {
+    pub fn changed(&self) -> usize {
+        self.staged.len()
+    }
+
+    pub fn commit(self) -> Revision {
+        let editor = self.editor;
+        if self.staged.is_empty() {
+            return editor.revision();
+        }
+        let row = self.row;
+        let prior = self
+            .staged
+            .iter()
+            .map(|&(index, ..)| SwapSlotPrior {
+                index,
+                prior: editor.changes.get(&(row, index)).copied(),
+            })
+            .collect::<Box<[_]>>();
+        for (index, offset, original, replacement) in self.staged {
+            set_slot_change(
+                &mut editor.changes,
+                row,
+                self.form,
+                self.winner,
+                index,
+                offset,
+                original,
+                replacement,
+            );
+        }
+        editor.undo.push(UndoEntry::Batch { row, prior });
+        editor.group_history_bytes = self.group_bytes;
+        editor.revision.sequence = self.sequence;
+        editor.revision()
     }
 }

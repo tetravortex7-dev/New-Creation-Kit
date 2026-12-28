@@ -441,16 +441,38 @@ expect_err batch-set-scalars 2:0 Mod.esp:+803:FLTV=00000000"#,
         "original_bits=7FC01234 effective_bits=7FC01234 pending=false",
     );
     let mut expected = bytes.clone();
-    for (tag, before, after) in [
-        (b"CNAM", 0xffffffu32, 0xdeadbeefu32),
-        (b"TNAM", 0, u32::MAX),
-        (b"FLTV", 0, 0x7fc01234),
+    for (n, count) in [(19, 4), (25, 5)] {
+        let prefix = format!("line={n} cmd=change_all_row ");
+        assert_eq!(
+            out.lines().filter(|line| line.starts_with(&prefix)).count(),
+            count,
+            "{out}"
+        );
+    }
+    for (tag, kind, source, before, after) in [
+        (
+            b"CNAM",
+            "KYWD.CNAM",
+            "mod.esp:000801",
+            0xffffffu32,
+            0xdeadbeefu32,
+        ),
+        (b"TNAM", "KYWD.TNAM", "mod.esp:000801", 0, u32::MAX),
+        (b"FLTV", "GLOB.FLTV", "mod.esp:000803", 0, 0x7fc01234),
     ] {
         let off = bytes.windows(4).position(|w| w == tag).unwrap() + 6;
         for n in [19, 25] {
-            check(
-                n,
-                &format!("offset={off} before_raw={before:08X} after_raw={after:08X}"),
+            let prefix = format!("line={n} cmd=change_all_row kind={kind} ");
+            let key = format!(" source={source} ");
+            let values = format!(" offset={off} before_raw={before:08X} after_raw={after:08X}");
+            assert_eq!(
+                out.lines()
+                    .filter(|line| line.starts_with(&prefix)
+                        && line.contains(&key)
+                        && line.ends_with(&values))
+                    .count(),
+                1,
+                "{out}"
             );
         }
         expected[off..off + 4].copy_from_slice(&after.to_le_bytes());
@@ -463,6 +485,7 @@ expect_err batch-set-scalars 2:0 Mod.esp:+803:FLTV=00000000"#,
         assert!(
             out.lines().any(
                 |line| line.starts_with("line=25 cmd=change_all_row kind=FLST.LNAM ")
+                    && line.contains(" source=mod.esp:000804 ")
                     && line.contains(&format!("slot={slot} offset={off} before_raw={before:08X}"))
                     && line.contains(&format!("after_raw={after:08X}"))
             ),

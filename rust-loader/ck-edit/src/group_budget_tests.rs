@@ -499,3 +499,68 @@ fn mixed_move_swap_revert_actual_payload_boundary_and_large_range_cap() {
     assert_eq!(editor.changes().len(), 0);
     assert_eq!(r6.sequence(), 6);
 }
+
+#[test]
+fn scalar_box_matches_exact_group_charge_and_undo_releases_it() {
+    let hedr = [
+        1f32.to_le_bytes(),
+        2u32.to_le_bytes(),
+        0x803u32.to_le_bytes(),
+    ]
+    .concat();
+    let glob = [sub(b"EDID", b"G\0"), sub(b"FLTV", &[0; 4])].concat();
+    let kywd = [
+        sub(b"EDID", b"K\0"),
+        sub(b"CNAM", &[0; 4]),
+        sub(b"TNAM", &[0; 4]),
+    ]
+    .concat();
+    let bytes = [
+        rec(b"TES4", 0, 0, &sub(b"HEDR", &hedr)),
+        grup(b"GLOB", &[rec(b"GLOB", 0x801, 0, &glob)]),
+        grup(b"KYWD", &[rec(b"KYWD", 0x802, 0, &kywd)]),
+    ]
+    .concat();
+    let source = MemorySource::from_vec(bytes, SourceGeneration::new(1));
+    let rev = SourceRevision(1);
+    let mut session = Session::new(1, 32 << 20);
+    let view = session
+        .load(&[Plugin {
+            name: b"Mod.esp",
+            revision: Some(rev),
+            active: true,
+            source: &source,
+        }])
+        .unwrap();
+    let g = prove_glob(&view, 0, view.forms()[0].handle, &source, rev).unwrap();
+    let k = |field| prove_kywd(&view, 1, view.forms()[1].handle, field, &source, rev).unwrap();
+    let writes = [
+        ScalarWrite::Glob(g, 1),
+        ScalarWrite::Kywd(k(KywdField::Cnam), 2),
+        ScalarWrite::Kywd(k(KywdField::Tnam), 0),
+    ];
+    let exact = 2 * SCALAR_HISTORY_BYTES;
+    let mut editor = Editor::new(&mut session, 1)
+        .unwrap()
+        .with_group_history_budget(exact);
+    let plan = editor.prepare_scalars(&editor.revision(), &writes).unwrap();
+    assert_eq!(size_of_val(&*plan.replay()), 2 * SCALAR_REPLAY_BYTES);
+    let revision = plan.commit();
+    let [UndoEntry::Scalars(prior)] = editor.undo.as_slice() else {
+        panic!()
+    };
+    assert_eq!(prior.len(), 2);
+    assert_eq!(size_of_val(&**prior), exact);
+    assert_eq!(
+        actual_group_payload_bytes(&editor),
+        editor.group_history_bytes()
+    );
+    editor.undo(&revision).unwrap();
+    assert_eq!(
+        (
+            actual_group_payload_bytes(&editor),
+            editor.group_history_bytes()
+        ),
+        (0, 0)
+    );
+}

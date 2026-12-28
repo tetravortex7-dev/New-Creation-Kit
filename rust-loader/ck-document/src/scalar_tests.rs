@@ -351,3 +351,80 @@ fn overlapping_batches_revert_restore_prior_and_drop_redo() {
     d.redo_steps(&d.revision(), 2).unwrap();
     assert!(!d.is_dirty());
 }
+
+#[test]
+fn later_inactive_owner_rejects_earlier_valid_write() {
+    let body = [sub(b"EDID", b"Active\0"), sub(b"FLTV", &[0; 4])].concat();
+    let plugin = [
+        tes4(0, 1, &[b"Base.esm\0"]),
+        group(b"GLOB", &[record(b"GLOB", 0x01000805, 0, &body)]),
+    ]
+    .concat();
+    let mut d = open_doc(vec![
+        PluginInput::from_memory("Base.esm", crate::catalog_tests::base_esm_rich(), false),
+        PluginInput::from_memory("Test.esp", plugin, true),
+    ]);
+    let rev = d.revision();
+    let g = d.find_form("Test.esp", 0x805).unwrap();
+    assert_eq!(d.projected_glob_fltv(&rev, g).unwrap(), 0);
+    d.select_handle(&rev, g).unwrap();
+    let inactive = d.find_form("Base.esm", 0x801).unwrap();
+    let entries = [
+        key(0x805, GlobFltv, 1),
+        ScalarEdit {
+            target: ScalarTarget::Handle(inactive),
+            field: Kywd(Cnam),
+            bits: 2,
+        },
+    ];
+    assert!(matches!(
+        d.batch_set_scalars(&rev, &entries),
+        Err(Error::Edit(ck_edit::Error::NotActiveOwnDefinition))
+    ));
+    assert_eq!(d.projected_glob_fltv(&rev, g).unwrap(), 0);
+    assert_eq!(d.current_selection().unwrap().unwrap().handle(), g);
+    assert_eq!((d.undo_depth(), d.status().change_count), (0, 0));
+}
+
+#[test]
+fn mixed_batch_rejects_replaced_physical_source_before_export() {
+    use std::fs;
+    let root = crate::kywd_tests::temp_root("batch-identity");
+    let path = root.join("Test.esp");
+    let bytes = mixed_plugin();
+    fs::write(&path, &bytes).unwrap();
+    let mtime = fs::metadata(&path).unwrap().modified().unwrap();
+    let mut d = open_doc(vec![PluginInput::from_file(path.clone(), true).unwrap()]);
+    d.batch_set_scalars(&d.revision(), &mixed()).unwrap();
+    let rev = d.revision();
+    fs::rename(&path, root.join("original.esp")).unwrap();
+    fs::write(&path, &bytes).unwrap();
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(mtime)
+        .unwrap();
+    assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), mtime);
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    let request = SaveAsRequest::new(root.clone(), "export");
+    assert!(matches!(
+        d.save_as(&rev, &request),
+        Err(Error::Save(ck_save::Error::Binding))
+    ));
+    assert!(matches!(
+        d.save_as_and_reopen(&rev, &request, CancelControl::none()),
+        Err(Error::Save(ck_save::Error::Binding))
+    ));
+    assert!(!root.join("export").exists());
+    d.check_revision(&rev).unwrap();
+    assert_eq!(
+        (
+            d.undo_depth(),
+            d.glob_changes().len(),
+            d.kywd_changes().len()
+        ),
+        (1, 1, 1)
+    );
+    fs::remove_dir_all(root).unwrap();
+}
