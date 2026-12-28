@@ -14,6 +14,12 @@ pub struct CatalogScriptState {
     last_selection: Option<FormSelection>,
 }
 
+impl CatalogScriptState {
+    pub fn last_selection(&self) -> Option<&FormSelection> {
+        self.last_selection.as_ref()
+    }
+}
+
 pub fn dispatch(
     doc: &mut Document,
     state: &mut CatalogScriptState,
@@ -126,7 +132,7 @@ fn is_inspect_option(token: &str) -> bool {
     !token.contains(':') && (token.starts_with("offset=") || token.starts_with("limit="))
 }
 
-fn take_optional_revision<'a>(
+pub(crate) fn take_optional_revision<'a>(
     doc: &Document,
     args: &'a [String],
 ) -> Result<(ck_document::DocumentRevision, &'a [String]), Error> {
@@ -152,7 +158,7 @@ fn is_revision_token(token: &str) -> bool {
         && right.bytes().all(|b| b.is_ascii_digit())
 }
 
-fn parse_form_spec(spec: &str) -> Result<(&str, u32), Error> {
+pub(crate) fn parse_form_spec(spec: &str) -> Result<(&str, u32), Error> {
     let (ns, local_str) = spec
         .split_once(':')
         .ok_or_else(|| Error::InvalidSelection(format!("invalid form spec {spec}")))?;
@@ -213,7 +219,7 @@ fn parse_hex_u32(value: &str, label: &str) -> Result<u32, Error> {
         .map_err(|_| Error::InvalidQuery(format!("invalid {label} hex {value:?}")))
 }
 
-fn parse_usize(value: &str, label: &str) -> Result<usize, Error> {
+pub(crate) fn parse_usize(value: &str, label: &str) -> Result<usize, Error> {
     value
         .parse::<usize>()
         .map_err(|_| Error::InvalidQuery(format!("invalid {label} {value:?}")))
@@ -373,14 +379,14 @@ fn format_inspector(info: &FormInspector) -> Vec<String> {
     lines
 }
 
-fn format_namespace_class(class: FormNamespaceClass) -> &'static str {
+pub(crate) fn format_namespace_class(class: FormNamespaceClass) -> &'static str {
     match class {
         FormNamespaceClass::Regular => "regular",
         FormNamespaceClass::Light => "light",
     }
 }
 
-fn format_form_type(ty: &FormTypeSummary) -> String {
+pub(crate) fn format_form_type(ty: &FormTypeSummary) -> String {
     match ty {
         FormTypeSummary::Uniform(fourcc) => fourcc.to_string(),
         FormTypeSummary::Conflicting {
@@ -409,7 +415,7 @@ fn format_edid_availability(avail: EditorIdAvailability) -> &'static str {
     }
 }
 
-fn format_edid_status(status: &ProvenEditorIdStatus) -> String {
+pub(crate) fn format_edid_status(status: &ProvenEditorIdStatus) -> String {
     match status {
         ProvenEditorIdStatus::Proven(text) => format!("proven({text:?})"),
         ProvenEditorIdStatus::BuiltinProfile(text) => format!("builtin_profile({text:?})"),
@@ -438,7 +444,7 @@ fn format_winner_summary(winner: WinnerSummary) -> String {
     }
 }
 
-fn format_winner_outcome(winner: WinnerOutcome) -> String {
+pub(crate) fn format_winner_outcome(winner: WinnerOutcome) -> String {
     match winner {
         WinnerOutcome::ActiveWinner { .. } => "ActiveWinner".into(),
         WinnerOutcome::Deleted { .. } => "Deleted".into(),

@@ -3,6 +3,7 @@
 mod catalog;
 mod command;
 mod document;
+mod incoming;
 mod inspector;
 mod open;
 mod profile;
@@ -14,6 +15,10 @@ mod types;
 mod catalog_regression_tests;
 #[cfg(test)]
 mod catalog_tests;
+#[cfg(test)]
+mod incoming_regression_tests;
+#[cfg(test)]
+mod incoming_tests;
 #[cfg(test)]
 mod inspector_tests;
 #[cfg(test)]
@@ -33,6 +38,12 @@ pub use ck_store::{
 pub use ck_validate::Scope;
 pub use command::{Command, CommandOutput, Error, UnsupportedFeature};
 pub use document::Document;
+pub use incoming::{
+    IncomingCursor, IncomingQuery, IncomingReference, IncomingReferenceCoverage,
+    IncomingReferencesPage, IncomingScanStatus, IncomingTargetSummary,
+    DEFAULT_INCOMING_FORM_CANDIDATES, DEFAULT_INCOMING_PAGE_SIZE, DEFAULT_INCOMING_SLOTS_SCANNED,
+    MAX_INCOMING_FORM_CANDIDATES_PER_CALL, MAX_INCOMING_PAGE_SIZE, MAX_INCOMING_SLOTS_PER_CALL,
+};
 pub use inspector::{
     FormCapabilities, FormInspector, InspectorProjection, ProjectedFormListPage, ProjectedListSlot,
     RecordFlagsDetail, SemanticActionStatus, SemanticUnsupportedReason, SlotRange,

@@ -3,6 +3,7 @@
 mod catalog_cli;
 mod document_cli;
 mod english;
+mod incoming_cli;
 use ck_document::{
     build_stage_limits, validate_batch, validate_workers, DocumentConfig, LoadProfile,
     FULL_SINGLE_GEN_SESSION_BUDGET, STRICT_SOURCE_BUDGET,

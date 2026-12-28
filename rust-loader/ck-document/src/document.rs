@@ -19,6 +19,14 @@ use ck_session::{Reader, Session, Slot, View};
 use ck_store::{ContributionKind, FormHandle};
 use std::sync::Arc;
 
+pub(crate) struct IncomingContext<'a> {
+    pub(crate) view: &'a View,
+    pub(crate) plugin_names: &'a [SharedName],
+    pub(crate) revision: DocumentRevision,
+    pub(crate) changes: &'a [Change],
+    pub(crate) selected: Option<&'a FormSelection>,
+}
+
 struct OpenState {
     view: View,
     plugin_names: Box<[SharedName]>,
@@ -349,6 +357,21 @@ impl Document {
             slot_range,
             MAX_RESULT_ALLOCATION_BYTES,
         )
+    }
+
+    pub(crate) fn incoming_context(
+        &self,
+        revision: &DocumentRevision,
+    ) -> Result<IncomingContext<'_>, Error> {
+        self.check_open_revision(revision)?;
+        let state = self.state.as_ref().ok_or(Error::NoDocument)?;
+        Ok(IncomingContext {
+            view: &state.view,
+            plugin_names: &state.plugin_names,
+            revision: self.revision(),
+            changes: &state.changes,
+            selected: state.selected.as_ref(),
+        })
     }
 
     pub fn projected_slots(&mut self, form: FormHandle) -> Result<Vec<Slot>, Error> {

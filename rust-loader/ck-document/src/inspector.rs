@@ -574,7 +574,7 @@ fn evaluate_replace_list_slot_capability(
     SemanticActionStatus::Supported
 }
 
-fn map_usage(usage: &UsageEvidence) -> UsageEvidenceStatus {
+pub(crate) fn map_usage(usage: &UsageEvidence) -> UsageEvidenceStatus {
     match usage {
         UsageEvidence::NotSupplied => UsageEvidenceStatus::NotSupplied,
         UsageEvidence::NoIdentity => UsageEvidenceStatus::NoIdentity,

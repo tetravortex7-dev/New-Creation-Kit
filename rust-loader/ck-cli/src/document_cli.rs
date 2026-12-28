@@ -1,4 +1,5 @@
 use crate::catalog_cli::{self, CatalogScriptState};
+use crate::incoming_cli::{self, IncomingScriptState};
 use ck_document::{
     CancelControl, Command, CommandOutput, Document, DocumentConfig, DocumentRevision, Error,
     FormHandle, OpenRequest, Phase, PluginInput, SaveAsRequest, Scope, UnsupportedFeature,
@@ -27,6 +28,7 @@ pub fn run_script(path: &Path, config: DocumentConfig) -> Result<(), String> {
     let mut doc = Document::new(config);
     let reader = doc.reader();
     let mut catalog_state = CatalogScriptState::default();
+    let mut incoming_state = IncomingScriptState::default();
     for (idx, raw_line) in text.lines().enumerate() {
         let line_no = idx + 1;
         let line = raw_line.trim();
@@ -48,7 +50,13 @@ pub fn run_script(path: &Path, config: DocumentConfig) -> Result<(), String> {
         } else {
             (false, tokens.as_slice())
         };
-        let result = dispatch(&mut doc, &reader, &mut catalog_state, cmd_tokens);
+        let result = dispatch(
+            &mut doc,
+            &reader,
+            &mut catalog_state,
+            &mut incoming_state,
+            cmd_tokens,
+        );
         match (expect_err, result) {
             (false, Ok(line_out)) => {
                 for out in line_out {
@@ -88,9 +96,15 @@ fn dispatch(
     doc: &mut Document,
     reader: &Reader,
     catalog_state: &mut CatalogScriptState,
+    incoming_state: &mut IncomingScriptState,
     tokens: &[String],
 ) -> Result<Vec<String>, Error> {
     if let Some(result) = catalog_cli::dispatch(doc, catalog_state, tokens) {
+        return result;
+    }
+    if let Some(result) =
+        incoming_cli::dispatch(doc, incoming_state, catalog_state.last_selection(), tokens)
+    {
         return result;
     }
     match tokens[0].as_str() {

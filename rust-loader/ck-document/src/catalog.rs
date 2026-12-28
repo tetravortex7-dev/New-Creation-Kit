@@ -208,7 +208,10 @@ pub struct CatalogPage {
     pub result_bytes: usize,
 }
 
-fn normalize_namespace_filter(raw: &str, name_policy: NamePolicyVersion) -> Result<String, Error> {
+pub(crate) fn normalize_namespace_filter(
+    raw: &str,
+    name_policy: NamePolicyVersion,
+) -> Result<String, Error> {
     if raw.len() > MAX_FILTER_INPUT_LEN {
         return Err(Error::InvalidQuery(format!(
             "namespace filter exceeds {MAX_FILTER_INPUT_LEN} bytes"

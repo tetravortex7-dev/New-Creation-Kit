@@ -43,6 +43,29 @@ Independent, GUI-free document/command facade built directly on `ck-io`, `ck-mas
    - Checked per-result allocation cap: `<= 1 MiB` (`MAX_RESULT_ALLOCATION_BYTES`), enforced deterministically before allocation.
    - Target unfiltered `catalog_page` p95 latency: `<= 10 ms`.
 
+## Read-Only Paginated Incoming Physical FLST LNAM References (`incoming.rs`)
+
+First narrow slice of Use Report (group 12 in `reverse.md`): read-only, bounded, paginated scan of incoming **physical** projected `FLST` v131 `LNAM` references targeting an explicitly selected canonical form.
+
+1. **Borrowed scan with draft overlay and physical-only target matching**:
+   - `Document::incoming_references`, `Document::incoming_references_for_selection`, `Document::incoming_references_for_selected`, and `Document::incoming_references_by_key` operate strictly on `&self` without constructing `ck_edit::Editor`, materializing a full incoming `Vec`, mutating document state or selection, or introducing a new global reverse index.
+   - Scans `View::forms()` and borrowed `View::slots_at(row)` in canonical order, preserving canonical source form order and duplicate `LNAM` slot indices.
+   - Overlays pending draft edits directly from `Document::changes()` (`original_raw`, `effective_raw`, `is_modified`), matching `Document::projected_incoming` (left unchanged as a small synthetic oracle) across edits and undo.
+   - Matches physical targets strictly through `effective.target.physical() -> registry.version(vh).form_handle == target_handle`. Builtin-only targets (`Target::Builtin`) are never counted as physical and cannot be selected as physical forms.
+2. **Explicit coverage, scope truthfulness, and scan completion**:
+   - Every page reports `coverage = IncomingReferenceCoverage::PartialPhysicalFlst` and `target.usage: UsageEvidenceStatus` (e.g. `NotSupplied`), never claiming full Use Report coverage, NativeOnly reference parsing, or known-empty document usage.
+   - Explicitly distinguishes `IncomingScanStatus::Complete` (`exhausted = true`, `next_cursor = None`) from `IncomingScanStatus::Incomplete` (`exhausted = false`, `next_cursor = Some(...)`) alongside the returned match count.
+   - Supports inspecting incoming physical FLST references targeting any canonical form in the registry, explicitly reporting `target.scope` (`PartialFormList`, `NativeOnly`, `Inactive`, `Blocked`) and `target.winner` (`ActiveWinner`, `Deleted`, `Ambiguous`, `AllVersionsIgnored`, `UnconfirmedPolicy`) without making unsupported NativeOnly semantic claims.
+3. **Dual scan bounds, checked result budget, and opaque cursors**:
+   - Enforces explicit per-call bounds: `page_size` in `1..=256` (default `100`, `DEFAULT_INCOMING_PAGE_SIZE`, `MAX_INCOMING_PAGE_SIZE`), `max_form_candidates` in `1..=8_192` (default `8_192`, `MAX_INCOMING_FORM_CANDIDATES_PER_CALL`), `max_slots_scanned` in `1..=8_192` (default `8_192`, `MAX_INCOMING_SLOTS_PER_CALL`), and `MAX_RESULT_ALLOCATION_BYTES` (`1 MiB`) via `ResultBudget`.
+   - Bounding both form candidates and scanned slots guarantees bounded work even for sparse form ranges (`> 8,192` rows) and huge single `FLST` records (`> 8,192` slots). An empty `references` vector with `scan_status = Incomplete` and `next_cursor = Some(...)` is a valid continuation page.
+   - `IncomingCursor` binds `(DocumentRevision [owner, generation, edit_sequence], target identity/key, normalized source_namespace filter, next_row, next_slot_index, cumulative_returned, cumulative_forms_scanned, cumulative_slots_scanned)` and retains **no** `View` or snapshot generation.
+   - Passing a cursor from another document, a prior generation, or a prior edit sequence returns `Error::StaleCursor`; changing the target or normalized `source_namespace` returns `Error::CursorFilterMismatch`; calling while closed returns `Error::NoDocument`. Failed or cancelled `open` preserves existing selections and cursors.
+   - Reuses `SharedName` and `select_form` stable-key resolution to preserve exact plugin namespace bytes (leading spaces, `=`, `4,096+` byte names, regular vs light local-ID widths).
+4. **Known limitations**:
+   - Covers physical projected `FLST` v131 `LNAM` references only — not conditions, scripts, aliases, cell references, or opaque `NativeOnly` records.
+   - Performs linear bounded canonical scans without a global reverse index; full-document scans over ~1.55M forms require multiple bounded pages and no total Use Report or 1.55M scan speed claim is made.
+
 ## CLI Usage
 
 - Strict default: `ck-cli --document-script <script>`
@@ -53,6 +76,8 @@ Independent, GUI-free document/command facade built directly on `ck-io`, `ck-mas
   - `next [<gen>:<seq>] [ns=...] [type=...] [scope=...] [local=...] [edid=...] [limit=...] [candidates=...]`
   - `select [<gen>:<seq>] <namespace>:<local_hex>`
   - `inspect [<gen>:<seq>] [<namespace>:<local_hex>] [offset=<N>] [limit=<1..=256>]`
+  - `incoming [<gen>:<seq>] [<namespace>:<local_hex>] [ns=<source_ns>] [limit=<1..=256>] [forms=<1..=8192>] [slots=<1..=8192>]`
+  - `incoming-next [<gen>:<seq>] [<namespace>:<local_hex>] [ns=<source_ns>] [limit=<1..=256>] [forms=<1..=8192>] [slots=<1..=8192>]`
 
 ## Verification
 
@@ -62,4 +87,6 @@ Independent, GUI-free document/command facade built directly on `ck-io`, `ck-mas
 - `cargo test --locked --offline --manifest-path rust-loader/ck-cli/Cargo.toml`
 - `cargo test --release --locked --offline --manifest-path rust-loader/ck-cli/Cargo.toml`
 - Opt-in synthetic allocation/latency measurement: `cargo test --release --locked --offline --manifest-path rust-loader/ck-cli/Cargo.toml --test catalog_installed opt_in_synthetic_catalog_allocation_and_latency_measurement -- --ignored --nocapture`
+- Opt-in synthetic incoming bounded page scan benchmark: `cargo test --release --locked --offline --manifest-path rust-loader/ck-cli/Cargo.toml --test incoming_installed opt_in_synthetic_incoming_bounded_page_benchmark -- --ignored --nocapture`
 - Opt-in installed Fallout4.esm catalog E2E and measurement (requires `CK_CLI_DATA`): `cargo test --release --locked --offline --manifest-path rust-loader/ck-cli/Cargo.toml --test catalog_installed -- --ignored --nocapture`
+- Opt-in installed Fallout4.esm incoming HC_Rules E2E, builtin vs physical check, and bounded page scan benchmark (requires `CK_CLI_DATA`): `cargo test --release --locked --offline --manifest-path rust-loader/ck-cli/Cargo.toml --test incoming_installed -- --ignored --nocapture`
