@@ -112,7 +112,7 @@ A script uses one document, one command per line; quote paths and keys containin
 | changes [<gen>:<seq>] [ns=<name>] [limit=<n>] / changes-next [<gen>:<seq>] | Bounded pending edits. |
 | replace <gen>:<seq> <ns>:<hex> <index> <from_index> | Replace using original slot value. |
 | swap-slots <gen>:<seq> <ns>:<hex> <index_a> <index_b> | Swap current slots. |
-| copy-current-slot <gen>:<seq> <namespace>:<local_hex> <from> <to> | Copy current value. Success prints `cmd=copy-current-slot status=ok generation=<g> edit_sequence=<s> form=<ns>:<local_hex> from=<from> to=<to> dirty=<bool> changes=<n> undo_depth=<u> redo_depth=<r>`. |
+| copy-current-slot <gen>:<seq> <namespace>:<local_hex> <from> <to> | Copy current value. Success prints `line=<line> cmd=copy-current-slot status=ok generation=<g> edit_sequence=<s> form=<ns>:<local_hex> from=<from> to=<to> dirty=<bool> changes=<n> undo_depth=<u> redo_depth=<r>`. |
 | move-slot <gen>:<seq> <ns>:<hex> <from_index> <to_index> | Move current slot. |
 | revert-form <gen>:<seq> <ns>:<hex> | Revert one form. |
 | revert-all <gen>:<seq> | Revert all draft changes. |
