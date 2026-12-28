@@ -400,6 +400,34 @@ fn dispatch(
                 doc.redo_depth()
             )])
         }
+        "revert-all" => {
+            if tokens.len() != 2 {
+                return Err(Error::InvalidSelection(
+                    "usage: revert-all <gen>:<seq>".into(),
+                ));
+            }
+            let rev = parse_revision(doc, &tokens[1])?;
+            let before_changes = doc.changes().len();
+            let CommandOutput::Edited {
+                revision,
+                is_dirty,
+                change_count,
+            } = doc.execute(Command::RevertAllChanges { revision: rev })?
+            else {
+                unreachable!()
+            };
+            let reverted_slots = before_changes.saturating_sub(change_count);
+            Ok(vec![format!(
+                "cmd=revert-all status=ok generation={} edit_sequence={} reverted_slots={} dirty={} changes={} undo_depth={} redo_depth={}",
+                revision.generation(),
+                revision.edit_sequence(),
+                reverted_slots,
+                is_dirty,
+                change_count,
+                doc.undo_depth(),
+                doc.redo_depth()
+            )])
+        }
         "create_form" => {
             if tokens.len() != 2 {
                 return Err(Error::InvalidSelection(

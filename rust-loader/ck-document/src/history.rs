@@ -4,7 +4,9 @@ use crate::selection::{
     canonical_row_for_handle, resolve_selection_by_key, validate_selection_in_view, FormSelection,
 };
 use crate::types::DocumentRevision;
-use ck_edit::{validate_writable_flst_row, Change, Editor, Operation};
+use ck_edit::{
+    revert_all_group_history_entry_bytes, validate_writable_flst_row, Change, Editor, Operation,
+};
 use ck_session::{Session, View};
 use ck_store::FormHandle;
 use std::mem::size_of;
@@ -286,31 +288,7 @@ impl Document {
                 .ok_or(Error::RevisionExhausted)?;
             (state.history.applied_ops().to_vec(), next_seq)
         };
-        let op = Operation::RevertFormChanges(form);
-        let mut editor = build_replayed_editor(
-            &mut self.session,
-            self.config.history_limit,
-            self.group_history_budget,
-            &ops,
-        )?;
-        let before_rev = editor.revision();
-        let after_rev = editor.apply(&before_rev, op)?;
-        let changed = after_rev.sequence() != before_rev.sequence();
-        let next_changes: Vec<Change> = editor.changes().copied().collect();
-        drop(editor);
-        let state = self.state.as_mut().unwrap();
-        if changed {
-            state.history.commit_edit(op, next_changes);
-            state.edit_sequence = next_seq;
-            state.selected = None;
-        }
-        let change_count = state.history.changes().len();
-        let is_dirty = state.history.is_dirty();
-        Ok(CommandOutput::Edited {
-            revision: self.revision(),
-            is_dirty,
-            change_count,
-        })
+        self.commit_replayed_edit(&ops, Operation::RevertFormChanges(form), next_seq)
     }
 
     pub fn revert_form_changes_by_key(
@@ -347,6 +325,85 @@ impl Document {
             selection.handle()
         };
         self.revert_form_changes(revision, handle)
+    }
+
+    pub fn revert_all_changes(
+        &mut self,
+        revision: &DocumentRevision,
+    ) -> Result<CommandOutput, Error> {
+        self.check_open_revision(revision)?;
+        let (ops, next_seq) = {
+            let state = self.state.as_ref().unwrap();
+            state
+                .view
+                .registry()
+                .active_plugin_idx()
+                .ok_or(Error::Edit(ck_edit::Error::NoActiveFile))?;
+            if state.has_usage {
+                return Err(Error::Edit(ck_edit::Error::UsageNotRebuildable));
+            }
+            let change_count = state.history.changes().len();
+            if change_count == 0 {
+                return Ok(CommandOutput::Edited {
+                    revision: self.revision(),
+                    is_dirty: false,
+                    change_count: 0,
+                });
+            }
+            if state.history.undo_depth() >= self.config.history_limit {
+                return Err(Error::Edit(ck_edit::Error::HistoryLimit));
+            }
+            let needed_bytes = revert_all_group_history_entry_bytes(change_count).ok_or(
+                Error::Edit(ck_edit::Error::HistoryBudgetExceeded {
+                    requested_bytes: usize::MAX,
+                    budget_bytes: self.group_history_budget,
+                }),
+            )?;
+            if needed_bytes > self.group_history_budget {
+                return Err(Error::Edit(ck_edit::Error::HistoryBudgetExceeded {
+                    requested_bytes: needed_bytes,
+                    budget_bytes: self.group_history_budget,
+                }));
+            }
+            let next_seq = state
+                .edit_sequence
+                .checked_add(1)
+                .ok_or(Error::RevisionExhausted)?;
+            (state.history.applied_ops().to_vec(), next_seq)
+        };
+        self.commit_replayed_edit(&ops, Operation::RevertAllChanges, next_seq)
+    }
+
+    fn commit_replayed_edit(
+        &mut self,
+        ops: &[Operation],
+        op: Operation,
+        next_seq: u64,
+    ) -> Result<CommandOutput, Error> {
+        let mut editor = build_replayed_editor(
+            &mut self.session,
+            self.config.history_limit,
+            self.group_history_budget,
+            ops,
+        )?;
+        let before_rev = editor.revision();
+        let after_rev = editor.apply(&before_rev, op)?;
+        let changed = after_rev.sequence() != before_rev.sequence();
+        let next_changes: Vec<Change> = editor.changes().copied().collect();
+        drop(editor);
+        let state = self.state.as_mut().unwrap();
+        if changed {
+            state.history.commit_edit(op, next_changes);
+            state.edit_sequence = next_seq;
+            state.selected = None;
+        }
+        let change_count = state.history.changes().len();
+        let is_dirty = state.history.is_dirty();
+        Ok(CommandOutput::Edited {
+            revision: self.revision(),
+            is_dirty,
+            change_count,
+        })
     }
 
     pub(crate) fn undo(&mut self, revision: &DocumentRevision) -> Result<CommandOutput, Error> {

@@ -101,6 +101,9 @@ pub enum Command {
         revision: DocumentRevision,
         form: FormHandle,
     },
+    RevertAllChanges {
+        revision: DocumentRevision,
+    },
     Undo {
         revision: DocumentRevision,
     },

@@ -34,7 +34,7 @@ fn grup(tag: &[u8; 4], records: &[Vec<u8>]) -> Vec<u8> {
     .concat()
 }
 
-fn actual_group_payload_bytes(editor: &Editor<'_>) -> usize {
+pub(super) fn actual_group_payload_bytes(editor: &Editor<'_>) -> usize {
     editor
         .undo
         .iter()
@@ -43,6 +43,7 @@ fn actual_group_payload_bytes(editor: &Editor<'_>) -> usize {
             UndoEntry::Group { prior, .. } => size_of_val(&**prior),
             UndoEntry::Swap { prior, .. } => size_of_val(&**prior),
             UndoEntry::Move { prior, .. } => size_of_val(&**prior),
+            UndoEntry::RevertAll { prior } => size_of_val(&**prior),
         })
         .sum()
 }

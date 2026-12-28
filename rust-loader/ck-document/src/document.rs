@@ -542,6 +542,7 @@ impl Document {
             Command::RevertFormChanges { revision, form } => {
                 self.revert_form_changes(&revision, form)
             }
+            Command::RevertAllChanges { revision } => self.revert_all_changes(&revision),
             Command::Undo { revision } => self.undo(&revision),
             Command::Redo { revision } => self.redo(&revision),
             Command::CreateForm { revision } => self.apply_edit(&revision, Operation::CreateForm),
@@ -592,6 +593,13 @@ impl Document {
     #[cfg(test)]
     pub(crate) fn set_group_history_budget_for_test(&mut self, budget_bytes: usize) {
         self.group_history_budget = budget_bytes;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_has_usage_for_test(&mut self, has_usage: bool) {
+        if let Some(state) = self.state.as_mut() {
+            state.has_usage = has_usage;
+        }
     }
 
     pub fn save_as(

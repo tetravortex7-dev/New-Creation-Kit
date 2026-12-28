@@ -36,6 +36,10 @@ mod redo_regression_tests;
 #[cfg(test)]
 mod redo_tests;
 #[cfg(test)]
+mod revert_all_regression_tests;
+#[cfg(test)]
+mod revert_all_tests;
+#[cfg(test)]
 mod revert_form_regression_tests;
 #[cfg(test)]
 mod revert_form_tests;
@@ -52,8 +56,9 @@ pub use catalog::{
     MAX_CATALOG_CANDIDATES_PER_CALL, MAX_CATALOG_PAGE_SIZE, MAX_FILTER_INPUT_LEN,
 };
 pub use ck_edit::{
-    move_group_history_entry_bytes, DEFAULT_GROUP_HISTORY_BUDGET_BYTES,
-    MOVE_GROUP_HISTORY_SLOT_BYTES, SWAP_GROUP_HISTORY_ENTRY_BYTES,
+    move_group_history_entry_bytes, revert_all_group_history_entry_bytes,
+    DEFAULT_GROUP_HISTORY_BUDGET_BYTES, MOVE_GROUP_HISTORY_SLOT_BYTES,
+    REVERT_ALL_GROUP_HISTORY_SLOT_BYTES, SWAP_GROUP_HISTORY_ENTRY_BYTES,
 };
 pub use ck_format::FourCc;
 pub use ck_keys::FormNamespaceClass;
