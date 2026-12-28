@@ -15,6 +15,7 @@ mod profile;
 mod read_model;
 mod selection;
 mod typed_inspector;
+mod typed_version;
 mod types;
 mod version_compare;
 
@@ -128,6 +129,12 @@ pub use typed_inspector::{
     TypedFormInspector, TypedInspectionCoverage, TypedInspectionPayload,
     TypedInspectionUnavailable, TypedRecordError, TypedRecordErrorKind,
 };
+pub use typed_version::{
+    GlobV131FieldDiffs, KywdV131FieldDiffs, TypedFieldDifference, TypedVersionCompareCoverage,
+    TypedVersionCompareOutcome, TypedVersionCompareUnavailable, TypedVersionComparison,
+    TypedVersionInspector, TypedVersionMetadataDiffs, TypedVersionPayload, TypedVersionProvenance,
+    TypedVersionSide, TypedVersionUnavailable,
+};
 pub use types::{
     CancelControl, CandidateDiagnostics, DocumentConfig, DocumentRevision, DocumentStatus,
     FormSummary, HistoryStepReport, OpenReport, OpenRequest, PluginInput, PluginSource,
@@ -148,3 +155,7 @@ mod batch_tests;
 mod typed_inspector_regression_tests;
 #[cfg(test)]
 mod typed_inspector_tests;
+#[cfg(test)]
+mod typed_version_regression_tests;
+#[cfg(test)]
+mod typed_version_tests;

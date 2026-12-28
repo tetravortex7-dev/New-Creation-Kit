@@ -138,6 +138,9 @@ fn dispatch(
     if let Some(result) = crate::typed_inspect_cli::dispatch(doc, tokens) {
         return result;
     }
+    if let Some(result) = crate::typed_version_cli::dispatch(doc, tokens) {
+        return result;
+    }
     match tokens[0].as_str() {
         "reader_status" => {
             if tokens.len() != 1 {

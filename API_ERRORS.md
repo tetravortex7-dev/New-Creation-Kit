@@ -15,7 +15,7 @@ This reference describes the existing `ck_document::Error` envelope and the edit
 | NoSelection | No current selection for a selection-based operation. | Select a form or use the explicit keyed operation. |
 | InvalidQuery(String) | Filter, range, limit or query arguments invalid. | Read detail; correct the arguments using the documented bounds. |
 | ResultBudgetExceeded { requested_bytes, budget_bytes } | Page cannot fit the result budget. | Reduce page size/range; if still failing, report the oversized result. |
-| MalformedRecord(TypedRecordError) | On-demand typed inspection of a supported winner (`GLOB`/`KYWD` v131) failed source/envelope binding, decompression, subrecord framing, field width/cardinality, or subrecord count bounds. | Inspect `record_type`, `internal_version`, `plugin`, `record_seq`, `header_offset`, `kind`, and `detail`; do not fabricate field values or bypass validation. |
+| MalformedRecord(TypedRecordError) | On-demand typed inspection or comparison of a supported `GLOB`/`KYWD` v131 winner or immutable contribution failed source/envelope binding, decompression, subrecord framing, field width/cardinality, or subrecord count bounds. | Inspect `record_type`, `internal_version`, `plugin`, `record_seq`, `header_offset`, `kind`, and `detail`; do not fabricate field values or bypass validation. |
 | UnsavedChanges | Open or close would discard a dirty draft without permission. | Save a verified copy or obtain explicit discard authorization. |
 | InvalidSelection(String) | Invalid input/selection, or malformed CLI arguments. | Read detail; correct the selection, paths, indices or syntax. |
 | SourceBudgetExceeded { plugin, size, remaining } | Input snapshot exceeds source capacity. | Reduce selection or choose an explicitly suitable profile/budget. Do not omit required masters. |
@@ -73,6 +73,22 @@ Typed inspection is strictly read-only and never mutates document state, revisio
 | `MalformedRecord(TypedRecordError)` — `SubrecordCountLimitExceeded { limit }` | Bytes remain after `MAX_TYPED_SUBRECORDS` (8,192) complete subrecords; the unread suffix may be malformed. Report the bounded scan limit rather than scanning unboundedly. |
 
 `TypedInspectionPayload::Unavailable` (`Inactive`, `Blocked`, `UnsupportedRecordType`, `UnsupportedInternalVersion`), absent optional fields (`None`), and opaque/localized subrecords (`FULL`, `FNAM`, unknown tags in `opaque_fields`) are normal read results, not errors and not proof of corruption or editability.
+
+## Typed version inspection and comparison (GLOB/KYWD v131)
+
+`inspect_typed_version` and `compare_typed_versions` are strictly read-only and never mutate document state, revision, selection, cursors, or history on success or failure.
+
+| Error / outcome | Cause and recovery |
+|---|---|
+| `NoDocument` / `StaleRevision` | Open the intended plugins and pass the current revision from this same document. Draft edits advance `edit_sequence` even though typed version reads inspect immutable loaded contributions; refresh the revision and `FormSelection` after edits. |
+| `FormNotFound` | Keyed form does not exist in the current snapshot or local ID exceeds a light master's 12-bit range (CLI). Check namespace, hex local ID, and load order. |
+| `InvalidSelection` | Version index is outside the form's contribution count (`0..total_versions`), `VersionSelector::Handle` belongs to a different form in the same snapshot, or CLI form key/arity is malformed. Check `total_versions` and ensure every handle/index belongs to the target form. |
+| `InvalidQuery` | CLI decimal version index is malformed or negative/non-numeric. Pass non-negative decimal indices. |
+| `StaleHandle` | `FormSelection` belongs to a different document, generation, or edit sequence, or `VersionSelector::Handle` belongs to a different document or prior generation. Re-resolve the `FormSelection` on the current revision; same-generation `VersionHandle`s remain valid across draft edits, while reopen requires fresh handles. |
+| `ResultBudgetExceeded { requested_bytes, budget_bytes }` | A contribution's uncompressed/decompressed body or compressed stream exceeded `MAX_TYPED_BODY_BYTES` (1 MiB), its `EDID` exceeded `MAX_TYPED_EDID_BYTES` (65,536 bytes), or the total `TypedVersionInspector`/`TypedVersionComparison` allocation (comparison metadata, `form_type`, and both complete sides' EDID and opaque capacities) exceeded `MAX_RESULT_ALLOCATION_BYTES` (1 MiB). Report the oversized contribution/comparison; do not request unbounded allocation. |
+| `MalformedRecord(TypedRecordError)` | A decodable `GLOB`/`KYWD` v131 contribution failed source/envelope binding (`SourceBindingMismatch`), decompression (`DecodeFailed`), subrecord framing (`MalformedSubrecordFraming`), duplicate single-valued field (`DuplicateField`), fixed-width field check (`WrongFieldWidth`), or subrecord scan cap (`SubrecordCountLimitExceeded`). Use `plugin`, `record_seq`, `header_offset`, `kind`, and `detail` to identify the exact failing contribution; do not fabricate field values or claim equality. |
+
+`TypedVersionPayload::Unavailable` (`Blocked`, `IgnoredVersion`, `DeletedVersion`, `UnsupportedRecordType`, `UnsupportedInternalVersion`) and `TypedVersionCompareOutcome::Unavailable` (`Blocked`, `IncompatibleRecordTypes`, `SideUnavailable`) are concrete typed read outcomes, not errors and not proof of corruption or equality. `opaque_fields_compared: false` and `full_record_equality_claimed: false` indicate that unmodeled/opaque subrecords were not compared.
 
 ## BatchCopyListSlots
 
@@ -152,7 +168,7 @@ CandidateDiagnostics includes phase history and observed optional counts (prepar
 
 ## Non-error limitations
 
-Inspector capabilities distinguish unsupported semantics (NativeOnlyOpaqueRecord, InactiveWinner, BlockedValidation, NotActiveOwnDefinition, IncompleteSchemaOrFlags, NoSlotsToReplace, UnsupportedRemap, IncompleteDependencies). These are capability/coverage facts, not proof of corruption. Typed `GLOB`/`KYWD` v131 inspection reports `TypedInspectionCoverage::PartialObservedFraming` (with localized/unknown subrecords such as `FULL` and `FNAM` kept in `opaque_fields`) or `Unavailable`; it never implies edit eligibility or complete native coverage. EDID availability uses explicit ProvenEditorIdStatus; absent/unknown evidence is not a confirmed empty string. Incoming references only cover the documented physical FLST scope. Usage NotSupplied does not mean no references.
+Inspector capabilities distinguish unsupported semantics (NativeOnlyOpaqueRecord, InactiveWinner, BlockedValidation, NotActiveOwnDefinition, IncompleteSchemaOrFlags, NoSlotsToReplace, UnsupportedRemap, IncompleteDependencies). These are capability/coverage facts, not proof of corruption. Typed `GLOB`/`KYWD` v131 inspection reports `TypedInspectionCoverage::PartialObservedFraming` (with localized/unknown subrecords such as `FULL` and `FNAM` kept in `opaque_fields`) or `Unavailable`; version-level typed comparison reports `TypedVersionCompareCoverage::KnownFieldsOnly` (with `opaque_fields_compared: false` and `full_record_equality_claimed: false`) or `Unavailable` (`Blocked`, `IncompatibleRecordTypes`, `SideUnavailable`); neither implies edit eligibility or complete native coverage. EDID availability uses explicit ProvenEditorIdStatus; absent/unknown evidence is not a confirmed empty string. Incoming references only cover the documented physical FLST scope. Usage NotSupplied does not mean no references.
 
 ## Client handling
 

@@ -13,8 +13,8 @@ use crate::types::DocumentRevision;
 use ck_fields::{
     inspect_typed_record_from_memory_source, is_supported_typed_record_type, GlobV131Fields,
     KywdV131Fields, TypedInspectError, TypedInspectErrorKind, TypedInspectLimits, TypedOpaqueField,
-    TypedRecordKind, FALLOUT4_INTERNAL_VERSION, MAX_TYPED_BODY_BYTES, MAX_TYPED_EDID_BYTES,
-    MAX_TYPED_OPAQUE_FIELDS, MAX_TYPED_SUBRECORDS,
+    TypedRecordInspectOutput, TypedRecordKind, FALLOUT4_INTERNAL_VERSION, MAX_TYPED_BODY_BYTES,
+    MAX_TYPED_EDID_BYTES, MAX_TYPED_OPAQUE_FIELDS, MAX_TYPED_SUBRECORDS,
 };
 use ck_format::FourCc;
 use ck_io::ByteSource;
@@ -364,6 +364,44 @@ fn decode_winner_typed_payload(
     budget_limit: usize,
     budget: &mut ResultBudget,
 ) -> Result<TypedInspectionPayload, Error> {
+    let output = decode_version_typed_output(
+        view,
+        plugin_names,
+        pinned,
+        ver,
+        budget_limit,
+        budget,
+        "pinned immutable source missing for winner plugin",
+    )?;
+    Ok(match output.fields {
+        TypedRecordKind::GlobV131(fields) => TypedInspectionPayload::GlobV131 {
+            decoded_body_bytes: output.decoded_body_bytes,
+            total_subrecords: output.total_subrecords,
+            fields,
+            opaque_fields: output.opaque_fields,
+            total_opaque_fields: output.total_opaque_fields,
+            opaque_fields_truncated: output.opaque_fields_truncated,
+        },
+        TypedRecordKind::KywdV131(fields) => TypedInspectionPayload::KywdV131 {
+            decoded_body_bytes: output.decoded_body_bytes,
+            total_subrecords: output.total_subrecords,
+            fields,
+            opaque_fields: output.opaque_fields,
+            total_opaque_fields: output.total_opaque_fields,
+            opaque_fields_truncated: output.opaque_fields_truncated,
+        },
+    })
+}
+
+pub(crate) fn decode_version_typed_output(
+    view: &View,
+    plugin_names: &[SharedName],
+    pinned: &[PinnedPlugin],
+    ver: &VersionRecord,
+    budget_limit: usize,
+    budget: &mut ResultBudget,
+    missing_source_detail: &'static str,
+) -> Result<TypedRecordInspectOutput, Error> {
     let reg = view.registry();
     let plugin_record = reg.plugin(ver.plugin_idx).ok_or(Error::StaleHandle)?;
     let plugin_name = shared_plugin_name(plugin_names, ver.plugin_idx);
@@ -389,7 +427,7 @@ fn decode_winner_typed_payload(
             record_seq: ver.record_seq,
             header_offset: ver.header_span.offset,
             kind: TypedRecordErrorKind::SourceBindingMismatch,
-            detail: "pinned immutable source missing for winner plugin".into(),
+            detail: missing_source_detail.into(),
         }));
     };
     let (parent_group_id, depth) = match ver.parent_group {
@@ -433,24 +471,7 @@ fn decode_winner_typed_payload(
     budget.charge(edid_bytes)?;
     budget.charge(output.opaque_fields.capacity() * size_of::<TypedOpaqueField>())?;
 
-    Ok(match output.fields {
-        TypedRecordKind::GlobV131(fields) => TypedInspectionPayload::GlobV131 {
-            decoded_body_bytes: output.decoded_body_bytes,
-            total_subrecords: output.total_subrecords,
-            fields,
-            opaque_fields: output.opaque_fields,
-            total_opaque_fields: output.total_opaque_fields,
-            opaque_fields_truncated: output.opaque_fields_truncated,
-        },
-        TypedRecordKind::KywdV131(fields) => TypedInspectionPayload::KywdV131 {
-            decoded_body_bytes: output.decoded_body_bytes,
-            total_subrecords: output.total_subrecords,
-            fields,
-            opaque_fields: output.opaque_fields,
-            total_opaque_fields: output.total_opaque_fields,
-            opaque_fields_truncated: output.opaque_fields_truncated,
-        },
-    })
+    Ok(output)
 }
 
 fn map_typed_inspect_error(
