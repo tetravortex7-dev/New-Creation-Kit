@@ -24,6 +24,10 @@ pub enum Error {
     FormNotFound,
     NoSelection,
     InvalidQuery(String),
+    BatchReplayBudgetExceeded {
+        requested_bytes: usize,
+        budget_bytes: usize,
+    },
     ResultBudgetExceeded {
         requested_bytes: usize,
         budget_bytes: usize,
@@ -90,6 +94,11 @@ pub enum Command {
         form: FormHandle,
         index_a: usize,
         index_b: usize,
+    },
+    BatchCopyListSlots {
+        revision: DocumentRevision,
+        form: FormHandle,
+        copies: ck_edit::SlotCopies,
     },
     CopyCurrentListSlot {
         revision: DocumentRevision,
@@ -159,6 +168,12 @@ pub enum CommandOutput {
         revision: DocumentRevision,
         is_dirty: bool,
         change_count: usize,
+    },
+    BatchEdited {
+        revision: DocumentRevision,
+        changed_destinations: usize,
+        change_count: usize,
+        is_dirty: bool,
     },
     HistoryStepped(HistoryStepReport),
     Saved(SaveAsReport),

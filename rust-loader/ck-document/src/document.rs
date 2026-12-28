@@ -44,6 +44,7 @@ pub struct Document {
     owner: Arc<()>,
     pub(crate) config: DocumentConfig,
     pub(crate) group_history_budget: usize,
+    pub(crate) batch_replay_budget: usize,
     pub(crate) session: Session,
     pub(crate) state: Option<OpenState>,
     closed_sequence: u64,
@@ -59,6 +60,7 @@ impl Document {
             owner: Arc::new(()),
             config,
             group_history_budget: MAX_RESULT_ALLOCATION_BYTES,
+            batch_replay_budget: crate::BATCH_REPLAY_BUDGET_BYTES,
             session,
             state: None,
             closed_sequence: 0,
@@ -413,13 +415,12 @@ impl Document {
             .as_ref()
             .ok_or(Error::NoDocument)?
             .history
-            .applied_ops()
-            .to_vec();
+            .applied_ops();
         let editor = build_replayed_editor(
             &mut self.session,
             self.config.history_limit,
             self.group_history_budget,
-            &ops,
+            ops,
         )?;
         Ok(editor.projected_incoming(target)?)
     }
@@ -533,6 +534,11 @@ impl Document {
                 index_a,
                 index_b,
             } => self.swap_list_slots(&revision, form, index_a, index_b),
+            Command::BatchCopyListSlots {
+                revision,
+                form,
+                copies,
+            } => self.batch_copy_list_slots(&revision, form, copies),
             Command::CopyCurrentListSlot {
                 revision,
                 form,
@@ -622,13 +628,13 @@ impl Document {
         self.check_open_revision(revision)?;
         let (ops, edit_sequence) = {
             let state = self.state.as_ref().unwrap();
-            (state.history.applied_ops().to_vec(), state.edit_sequence)
+            (state.history.applied_ops(), state.edit_sequence)
         };
         let editor = build_replayed_editor(
             &mut self.session,
             self.config.history_limit,
             self.group_history_budget,
-            &ops,
+            ops,
         )?;
         let state = self.state.as_ref().unwrap();
         let inputs: Vec<_> = state

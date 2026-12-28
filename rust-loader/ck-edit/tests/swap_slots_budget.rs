@@ -337,3 +337,64 @@ fn swap_exact_group_budget_and_mixed_revert_interplay() {
     assert_eq!(ed.group_history_bytes(), SWAP_GROUP_HISTORY_ENTRY_BYTES);
     assert_eq!(projected_raws(&ed, flst_b, 3), vec![0x802, 0x801, 0x810]);
 }
+
+#[test]
+fn batch_group_payload_releases_only_changed_prior_slots_and_rejects_stale_or_full() {
+    use ck_edit::{SlotCopies, BATCH_HISTORY_SLOT_BYTES};
+    let (mut session, view) = load_session();
+    let f = find_handle(&view, 0x801);
+    let copies = SlotCopies::new(&[(2, 2), (0, 1)]).unwrap();
+    let swap = SlotCopies::new(&[(0, 2), (2, 0)]).unwrap();
+    let noop = SlotCopies::new(&[(1, 0), (2, 2)]).unwrap();
+    let b = BATCH_HISTORY_SLOT_BYTES;
+    let mut ed = Editor::new(&mut session, 2)
+        .unwrap()
+        .with_group_history_budget(3 * b);
+    let initial = ed.revision();
+    let (r, n) = ed.batch_copy_list_slots(&initial, f, &copies).unwrap();
+    assert_eq!((n, ed.group_history_bytes(), ed.undo_depth()), (1, b, 1));
+    let old = ed.changes().copied().collect::<Vec<_>>();
+    assert_eq!(
+        ed.batch_copy_list_slots(&initial, f, &noop).unwrap_err(),
+        Error::StaleRevision
+    );
+    let (r, n) = ed.batch_copy_list_slots(&r, f, &noop).unwrap();
+    assert_eq!((n, ed.group_history_bytes(), ed.undo_depth()), (0, b, 1));
+    let (r, n) = ed.batch_copy_list_slots(&r, f, &swap).unwrap();
+    assert_eq!(
+        (n, ed.group_history_bytes(), ed.undo_depth()),
+        (2, 3 * b, 2)
+    );
+    assert_eq!(
+        ed.batch_copy_list_slots(&r, f, &swap).unwrap_err(),
+        Error::HistoryLimit
+    );
+    let r = ed.undo(&r).unwrap();
+    assert_eq!(ed.group_history_bytes(), b);
+    assert_eq!(ed.changes().copied().collect::<Vec<_>>(), old);
+    let r = ed.undo_steps(&r, 1).unwrap();
+    assert_eq!(
+        (
+            ed.group_history_bytes(),
+            ed.undo_depth(),
+            ed.changes().len()
+        ),
+        (0, 0, 0)
+    );
+    let mut ed = ed.with_group_history_budget(b - 1);
+    assert_eq!(
+        ed.batch_copy_list_slots(&r, f, &copies).unwrap_err(),
+        Error::HistoryBudgetExceeded {
+            requested_bytes: b,
+            budget_bytes: b - 1
+        }
+    );
+    assert_eq!(
+        (
+            ed.group_history_bytes(),
+            ed.undo_depth(),
+            ed.changes().len()
+        ),
+        (0, 0, 0)
+    );
+}

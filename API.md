@@ -89,12 +89,13 @@ Continue with the same document, revision, resolved source and normalized filter
 
 ## Draft mutations
 
-Call `Document::execute(Command) -> Result<CommandOutput, Error>`. All commands below accept the latest DocumentRevision. Form-related commands take a current FormHandle. Each successful changing edit, single-step Undo/Redo, or atomic multi-step UndoSteps/RedoSteps advances `DocumentRevision::edit_sequence` by `1` (checked without wrapping; `Error::RevisionExhausted` on `u64::MAX`). Single-step edit/Undo/Redo commands return `CommandOutput::Edited { revision, is_dirty, change_count }`. Multi-step `UndoSteps` and `RedoSteps` (also callable directly via `Document::undo_steps(&mut self, revision, steps)` and `Document::redo_steps(&mut self, revision, steps)`) return `CommandOutput::HistoryStepped(HistoryStepReport)` (direct methods return `Result<HistoryStepReport, Error>`). Slot indices are zero-based.
+Call `Document::execute(Command) -> Result<CommandOutput, Error>`. All commands below accept the latest DocumentRevision. Form-related commands take a current FormHandle. Each successful changing edit, single-step Undo/Redo, or atomic multi-step UndoSteps/RedoSteps advances `DocumentRevision::edit_sequence` by `1` (checked without wrapping; `Error::RevisionExhausted` on `u64::MAX`). Except for `BatchCopyListSlots`, single-step edit/Undo/Redo commands return `CommandOutput::Edited { revision, is_dirty, change_count }`. Multi-step `UndoSteps` and `RedoSteps` (also callable directly via `Document::undo_steps(&mut self, revision, steps)` and `Document::redo_steps(&mut self, revision, steps)`) return `CommandOutput::HistoryStepped(HistoryStepReport)` (direct methods return `Result<HistoryStepReport, Error>`). Slot indices are zero-based.
 
 | Command | Additional inputs | Behavior |
 |---|---|---|
 | ReplaceListSlot | form, index, original_value_from | Replace a LNAM slot with the source slot's **original/base** raw value and target. Not its projected current value. |
 | SwapListSlots | form, index_a, index_b | Swap two current projected slot values. |
+| BatchCopyListSlots | form, copies | Simultaneous current-value copies; each pair is destination first. One undo step. |
 | CopyCurrentListSlot | form, from_index, to_index | Copy the current projected slot, including earlier edits. Source comes first. |
 | MoveListSlot | form, from_index, to_index | Move a current value and shift intervening slots; count unchanged. |
 | RevertFormChanges | form | Remove all pending changes for one form. One undoable operation. |
@@ -107,6 +108,12 @@ Call `Document::execute(Command) -> Result<CommandOutput, Error>`. All commands 
 `Command::CopyCurrentListSlot { revision, form, from_index, to_index }` and `Document::copy_current_list_slot(&revision, form, from_index, to_index)` accept a current handle and two `usize` indices. The methods `copy_current_list_slot_by_key` and `copy_current_list_slot_for_selection` take `namespace: &str, local_id: u32` or `&FormSelection` in place of the handle. All return `Result<CommandOutput, Error>` with `Edited { revision, is_dirty, change_count }` on success. `change_count` counts net pending slots across the document.
 
 Copy the current projected raw ID and exact physical or builtin target from one existing zero-based LNAM index to another in the same writable, uniquely active-owned, uncompressed, zero-flag FLST v131. Only the destination can change. Count and offsets stay fixed. Matching the destination base removes its overlay. Equal projected slots (including the same valid index) preserve all state, including redo. A change costs one logical step and zero grouped-history bytes. SaveAs verifies the complete copied value against an original slot of the same list.
+
+`Command::BatchCopyListSlots { revision, form, copies }` or `Document::batch_copy_list_slots(&revision, form, copies)` takes a current `FormHandle` and `SlotCopies::new(&[(destination, source), ...])?` (two zero-based `usize` indices per pair). Provide 1..=256 pairs with distinct destinations; repeated sources and self-copies are valid. Only existing LNAMs of one writable list are accepted. All values (raw ID plus exact physical/builtin identity) come from the **same pre-batch draft**. For example `0:1 1:0` swaps; pair order is immaterial. Count and offsets stay fixed, and writing an original value clears that destination's overlay. No arbitrary targets, cross-form copies, insertions or deletions.
+
+Success is `CommandOutput::BatchEdited { revision, changed_destinations, change_count, is_dirty }`. `changed_destinations` counts effective writes in this call; `change_count` counts all net pending slots in the document. A no-op preserves revision, redo, selection and cursors. A change advances once, clears selection/redo, invalidates old cursors and occupies one Undo/Redo step. SaveAs/reopen use the same original-slot and byte verification as single copies.
+
+History bounds are independent. Changed destinations consume `changed_destinations * BATCH_HISTORY_SLOT_BYTES` from the existing cumulative grouped-undo budget (including index, prior optional change and padding); undo releases that charge. For replay, changing batches retain the exact boxed pair payload, `copies.replay_bytes()` = pair count times `size_of::<(usize, usize)>()`, including pairs with no effect in a partially changing batch. Separate ceiling: `BATCH_REPLAY_BUDGET_BYTES` (1 MiB) across both applied and redo stacks. Undo/redo transfer the same allocation; a changing branch drops discarded redo payload, and close/reopen drops both stacks. No per-pair data is stored for old operations.
 
 Supported edit scope is unique active-owned, validated, uncompressed FLST v131 LNAM with supported schema and flags. Respect inspector capabilities. Unknown/opaque fields, create/duplicate/delete, override removal and arbitrary remapping are not implemented, even though CreateForm, DuplicateForm, DeleteForm and RemoveOverride command variants exist and refuse unsupported operations.
 
@@ -148,6 +155,7 @@ A script uses one document, one command per line; quote paths and keys containin
 | replace <gen>:<seq> <ns>:<hex> <index> <from_index> | Replace using original slot value. |
 | swap-slots <gen>:<seq> <ns>:<hex> <index_a> <index_b> | Swap current slots. |
 | copy-current-slot <gen>:<seq> <namespace>:<local_hex> <from> <to> | Copy current value. Success prints `line=<line> cmd=copy-current-slot status=ok generation=<g> edit_sequence=<s> form=<ns>:<local_hex> from=<from> to=<to> dirty=<bool> changes=<n> undo_depth=<u> redo_depth=<r>`. |
+| batch-copy-slots <gen>:<seq> <ns>:<hex> <dest>:<source> ... | Returns generation, edit_sequence, changed_destinations, dirty, changes, undo_depth, redo_depth. |
 | move-slot <gen>:<seq> <ns>:<hex> <from_index> <to_index> | Move current slot. |
 | revert-form <gen>:<seq> <ns>:<hex> | Revert one form. |
 | revert-all <gen>:<seq> | Revert all draft changes. |

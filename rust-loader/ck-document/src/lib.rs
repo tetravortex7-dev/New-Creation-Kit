@@ -1,8 +1,10 @@
 #![forbid(unsafe_code)]
 
+mod batch;
 mod catalog;
 mod command;
 mod document;
+mod edit_history;
 mod history;
 mod incoming;
 mod inspector;
@@ -15,6 +17,8 @@ mod selection;
 mod types;
 mod version_compare;
 
+pub use batch::BATCH_REPLAY_BUDGET_BYTES;
+pub use ck_edit::{SlotCopies, BATCH_HISTORY_SLOT_BYTES, MAX_BATCH_SLOT_COPIES};
 pub use version_compare::*;
 
 #[cfg(test)]
@@ -126,3 +130,6 @@ mod copy_current_slot_tests;
 
 #[cfg(test)]
 mod version_compare_tests;
+
+#[cfg(test)]
+mod batch_tests;

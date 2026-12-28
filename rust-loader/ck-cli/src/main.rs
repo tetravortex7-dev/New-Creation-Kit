@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod batch_cli;
 mod catalog_cli;
 mod compare_cli;
 mod document_cli;

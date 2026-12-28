@@ -54,6 +54,14 @@ No read changes document state. Errors do not consume the CLI's previous outgoin
 
 `Unavailable` and an empty `Incomplete` page are successful coverage/progress results, not errors and not negative evidence. Only `CompleteProjectedLnam` ends a supported scan, and only for the documented root LNAM projection.
 
+## BatchCopyListSlots
+
+`SlotCopies::new` returns `ck_edit::Error::InvalidBatchCount { requested, maximum: 256 }` for zero or too many pairs; supply 1..=256. `DuplicateDestination { index }` rejects even identical repeats; choose one source per destination. The CLI wraps these as `Error::Edit` and reports `InvalidSelection` for malformed pairs, integers or form keys. Use decimal `destination:source` pairs and a hexadecimal local form ID.
+
+Execution requires an open document (`NoDocument`), its current revision (`StaleRevision`), a valid same-generation handle (`Edit(UnknownForm)`; CLI unresolved key: `FormNotFound`), and an active file (`Edit(NoActiveFile)`). Refresh revision/resolve the key, or reopen with the intended active plugin. `Edit(NotActiveOwnDefinition)`, `Edit(IncompleteSchema)` and `Edit(UsageNotRebuildable)` refuse unsupported ownership, list layout/flags/scope, or usage evidence: select a proven writable list rather than overriding the refusal. `Edit(NoSlot)` means at least one endpoint does not exist: inspect current indices and fix the entire batch.
+
+`Edit(HistoryLimit)` or `Edit(HistoryBudgetExceeded { requested_bytes, budget_bytes })` means the changing operation would exceed depth or the cumulative grouped undo payload budget; use fewer effective destinations or save to a new copy and reopen before editing further. `BatchReplayBudgetExceeded { requested_bytes, budget_bytes }` is a separate document error: the applied branch plus this batch would exceed the pair-payload ceiling. Remove unnecessary pairs or save/reopen a verified copy. `RevisionExhausted` refuses revision wrap; reopen a verified copy. Every failure leaves the original draft, selection, cursors and both history stacks untouched.
+
 ## CopyCurrentListSlot
 
 Failures preserve the draft, revision, selection, cursors and both history stacks. Even a same-index copy requires a valid writable list and two in-range indices.

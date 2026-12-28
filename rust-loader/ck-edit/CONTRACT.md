@@ -34,3 +34,7 @@ No general creation, duplication, deletion, removal of override, remapping or al
 Use `cargo test --locked --offline` in this crate. The round-trip test applies the advertised four-byte delta to an independent in-memory copy, reloads via Session and checks ordered targets. The optional `cargo run --locked --offline --example verify_capture -- <Fallout4.esm>` reads six known original records (file size 330,776,576), repackages them in synthetic envelopes and adds one LNAM-only active fixture. It requires a refusal on an original FLST containing other fields and a successful edit and undo linking genuine targets. Not a whole-file or editor E2E.
 
 Potential, not measured: cache validated slot offsets per edited version in its owning draft (currently rescan that record on edit); for repeated reverse queries, reuse a generation-specific reverse occurrence index with sparse additions/removals instead of scanning all published list slots. Keep the current recomputation as the oracle and confirm demand first.
+
+## Batch slot copies
+
+`Editor::batch_copy_list_slots(&revision, form, &copies)` takes validated bounded `SlotCopies`. It returns the revision and count of effectively changed destinations. A changing batch reads one pre-batch projection, retains the prior sparse entries for those destinations at exactly `BATCH_HISTORY_SLOT_BYTES` each under the cumulative group budget, and undoes atomically. No change costs zero. Direct Editor retains no replay pair list.

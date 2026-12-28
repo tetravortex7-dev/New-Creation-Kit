@@ -1,5 +1,7 @@
 use crate::command::{CommandOutput, Error};
 use crate::document::Document;
+pub(crate) use crate::edit_history::EditHistory;
+use crate::edit_history::ReplayEdit;
 use crate::selection::{
     canonical_row_for_handle, resolve_selection_by_key, validate_selection_in_view, FormSelection,
 };
@@ -11,143 +13,6 @@ use ck_session::{Session, View};
 use ck_store::FormHandle;
 use std::mem::size_of;
 
-pub(crate) struct EditHistory {
-    applied_ops: Vec<Operation>,
-    undone_ops: Vec<Operation>,
-    changes: Vec<Change>,
-}
-
-impl EditHistory {
-    pub(crate) fn new() -> Self {
-        Self {
-            applied_ops: Vec::new(),
-            undone_ops: Vec::new(),
-            changes: Vec::new(),
-        }
-    }
-
-    pub(crate) fn is_dirty(&self) -> bool {
-        !self.changes.is_empty()
-    }
-
-    pub(crate) fn changes(&self) -> &[Change] {
-        self.changes.as_slice()
-    }
-
-    pub(crate) fn applied_ops(&self) -> &[Operation] {
-        self.applied_ops.as_slice()
-    }
-
-    pub(crate) fn undo_depth(&self) -> usize {
-        self.applied_ops.len()
-    }
-
-    pub(crate) fn redo_depth(&self) -> usize {
-        self.undone_ops.len()
-    }
-
-    pub(crate) fn peek_redo(&self) -> Option<Operation> {
-        self.undone_ops.last().copied()
-    }
-
-    pub(crate) fn peek_redo_steps(&self, steps: usize) -> Option<Vec<Operation>> {
-        if steps == 0 || steps > self.undone_ops.len() {
-            return None;
-        }
-        Some(self.undone_ops.iter().rev().take(steps).copied().collect())
-    }
-
-    pub(crate) fn check_total_within_limit(&self, history_limit: usize) -> Result<(), Error> {
-        let total = self
-            .applied_ops
-            .len()
-            .checked_add(self.undone_ops.len())
-            .ok_or(Error::Edit(ck_edit::Error::HistoryLimit))?;
-        if total > history_limit {
-            return Err(Error::Edit(ck_edit::Error::HistoryLimit));
-        }
-        Ok(())
-    }
-
-    pub(crate) fn commit_edit(&mut self, op: Operation, next_changes: Vec<Change>) {
-        self.applied_ops.push(op);
-        self.undone_ops.clear();
-        self.changes = next_changes;
-    }
-
-    pub(crate) fn commit_undo(&mut self, next_changes: Vec<Change>) -> Result<(), Error> {
-        let undone_op = self
-            .applied_ops
-            .pop()
-            .ok_or(Error::Edit(ck_edit::Error::NoHistory))?;
-        self.undone_ops.push(undone_op);
-        self.changes = next_changes;
-        Ok(())
-    }
-
-    pub(crate) fn commit_redo(&mut self, next_changes: Vec<Change>) -> Result<(), Error> {
-        let replayed_op = self
-            .undone_ops
-            .pop()
-            .ok_or(Error::Edit(ck_edit::Error::NoHistory))?;
-        self.applied_ops.push(replayed_op);
-        self.changes = next_changes;
-        Ok(())
-    }
-
-    pub(crate) fn commit_undo_steps(
-        &mut self,
-        steps: usize,
-        next_changes: Vec<Change>,
-    ) -> Result<(), Error> {
-        if steps == 0 {
-            return Err(Error::Edit(ck_edit::Error::InvalidStepCount {
-                requested: 0,
-            }));
-        }
-        let available = self.applied_ops.len();
-        if steps > available {
-            return Err(Error::Edit(ck_edit::Error::InsufficientHistory {
-                requested: steps,
-                available,
-            }));
-        }
-        self.undone_ops.reserve(steps);
-        for _ in 0..steps {
-            let op = self.applied_ops.pop().unwrap();
-            self.undone_ops.push(op);
-        }
-        self.changes = next_changes;
-        Ok(())
-    }
-
-    pub(crate) fn commit_redo_steps(
-        &mut self,
-        steps: usize,
-        next_changes: Vec<Change>,
-    ) -> Result<(), Error> {
-        if steps == 0 {
-            return Err(Error::Edit(ck_edit::Error::InvalidStepCount {
-                requested: 0,
-            }));
-        }
-        let available = self.undone_ops.len();
-        if steps > available {
-            return Err(Error::Edit(ck_edit::Error::InsufficientHistory {
-                requested: steps,
-                available,
-            }));
-        }
-        self.applied_ops.reserve(steps);
-        for _ in 0..steps {
-            let op = self.undone_ops.pop().unwrap();
-            self.applied_ops.push(op);
-        }
-        self.changes = next_changes;
-        Ok(())
-    }
-}
-
 impl Document {
     pub(crate) fn apply_edit(
         &mut self,
@@ -155,12 +20,12 @@ impl Document {
         op: Operation,
     ) -> Result<CommandOutput, Error> {
         self.check_open_revision(revision)?;
-        let ops = self.state.as_ref().unwrap().history.applied_ops().to_vec();
+        let ops = self.state.as_ref().unwrap().history.applied_ops();
         let mut editor = build_replayed_editor(
             &mut self.session,
             self.config.history_limit,
             self.group_history_budget,
-            &ops,
+            ops,
         )?;
         let before_rev = editor.revision();
         let after_rev = editor.apply(&before_rev, op)?;
@@ -173,7 +38,9 @@ impl Document {
                 .edit_sequence
                 .checked_add(1)
                 .ok_or(Error::RevisionExhausted)?;
-            state.history.commit_edit(op, next_changes);
+            state
+                .history
+                .commit_edit(ReplayEdit::Single(op), next_changes);
             state.edit_sequence = next_seq;
             state.selected = None;
         }
@@ -349,7 +216,7 @@ impl Document {
         form: FormHandle,
     ) -> Result<CommandOutput, Error> {
         self.check_open_revision(revision)?;
-        let (ops, next_seq) = {
+        let next_seq = {
             let state = self.state.as_ref().unwrap();
             let active = state
                 .view
@@ -388,9 +255,9 @@ impl Document {
                 .edit_sequence
                 .checked_add(1)
                 .ok_or(Error::RevisionExhausted)?;
-            (state.history.applied_ops().to_vec(), next_seq)
+            next_seq
         };
-        self.commit_replayed_edit(&ops, Operation::RevertFormChanges(form), next_seq)
+        self.commit_replayed_edit(Operation::RevertFormChanges(form), next_seq)
     }
 
     pub fn revert_form_changes_by_key(
@@ -434,7 +301,7 @@ impl Document {
         revision: &DocumentRevision,
     ) -> Result<CommandOutput, Error> {
         self.check_open_revision(revision)?;
-        let (ops, next_seq) = {
+        let next_seq = {
             let state = self.state.as_ref().unwrap();
             state
                 .view
@@ -471,14 +338,13 @@ impl Document {
                 .edit_sequence
                 .checked_add(1)
                 .ok_or(Error::RevisionExhausted)?;
-            (state.history.applied_ops().to_vec(), next_seq)
+            next_seq
         };
-        self.commit_replayed_edit(&ops, Operation::RevertAllChanges, next_seq)
+        self.commit_replayed_edit(Operation::RevertAllChanges, next_seq)
     }
 
     fn commit_replayed_edit(
         &mut self,
-        ops: &[Operation],
         op: Operation,
         next_seq: u64,
     ) -> Result<CommandOutput, Error> {
@@ -486,7 +352,7 @@ impl Document {
             &mut self.session,
             self.config.history_limit,
             self.group_history_budget,
-            ops,
+            self.state.as_ref().unwrap().history.applied_ops(),
         )?;
         let before_rev = editor.revision();
         let after_rev = editor.apply(&before_rev, op)?;
@@ -495,7 +361,9 @@ impl Document {
         drop(editor);
         let state = self.state.as_mut().unwrap();
         if changed {
-            state.history.commit_edit(op, next_changes);
+            state
+                .history
+                .commit_edit(ReplayEdit::Single(op), next_changes);
             state.edit_sequence = next_seq;
             state.selected = None;
         }
@@ -525,13 +393,13 @@ impl Document {
                 .edit_sequence
                 .checked_add(1)
                 .ok_or(Error::RevisionExhausted)?;
-            (state.history.applied_ops().to_vec(), next_seq)
+            (state.history.applied_ops(), next_seq)
         };
         let mut editor = build_replayed_editor(
             &mut self.session,
             self.config.history_limit,
             self.group_history_budget,
-            &ops,
+            ops,
         )?;
         let before_rev = editor.revision();
         editor.undo(&before_rev)?;
@@ -571,16 +439,16 @@ impl Document {
                 .edit_sequence
                 .checked_add(1)
                 .ok_or(Error::RevisionExhausted)?;
-            (state.history.applied_ops().to_vec(), op, next_seq)
+            (state.history.applied_ops(), op, next_seq)
         };
         let mut editor = build_replayed_editor(
             &mut self.session,
             self.config.history_limit,
             self.group_history_budget,
-            &ops,
+            ops,
         )?;
         let before_rev = editor.revision();
-        let after_rev = editor.apply(&before_rev, op)?;
+        let after_rev = op.apply(&mut editor, &before_rev)?;
         if after_rev.sequence() == before_rev.sequence() {
             return Err(Error::Edit(ck_edit::Error::NoHistory));
         }
@@ -629,13 +497,13 @@ impl Document {
                 .edit_sequence
                 .checked_add(1)
                 .ok_or(Error::RevisionExhausted)?;
-            (state.history.applied_ops().to_vec(), next_seq)
+            (state.history.applied_ops(), next_seq)
         };
         let mut editor = build_replayed_editor(
             &mut self.session,
             self.config.history_limit,
             self.group_history_budget,
-            &ops,
+            ops,
         )?;
         let before_rev = editor.revision();
         editor.undo_steps(&before_rev, steps)?;
@@ -703,17 +571,17 @@ impl Document {
                     available,
                 },
             ))?;
-            (state.history.applied_ops().to_vec(), redo_ops, next_seq)
+            (state.history.applied_ops(), redo_ops, next_seq)
         };
         let mut editor = build_replayed_editor(
             &mut self.session,
             self.config.history_limit,
             self.group_history_budget,
-            &ops,
+            ops,
         )?;
-        for &op in &redo_ops {
+        for op in redo_ops.iter().rev() {
             let before_rev = editor.revision();
-            let after_rev = editor.apply(&before_rev, op)?;
+            let after_rev = op.apply(&mut editor, &before_rev)?;
             if after_rev.sequence() == before_rev.sequence() {
                 return Err(Error::Edit(ck_edit::Error::NoHistory));
             }
@@ -743,13 +611,13 @@ pub(crate) fn build_replayed_editor<'s>(
     session: &'s mut Session,
     history_limit: usize,
     group_history_budget: usize,
-    ops: &[Operation],
+    ops: &[ReplayEdit],
 ) -> Result<Editor<'s>, Error> {
     let mut editor =
         Editor::new(session, history_limit)?.with_group_history_budget(group_history_budget);
-    for &op in ops {
+    for op in ops {
         let rev = editor.revision();
-        editor.apply(&rev, op)?;
+        op.apply(&mut editor, &rev)?;
     }
     Ok(editor)
 }

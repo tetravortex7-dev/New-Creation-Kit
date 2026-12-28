@@ -1,6 +1,9 @@
 #![forbid(unsafe_code)]
 
+mod batch;
 mod flst;
+
+pub use batch::{SlotCopies, BATCH_HISTORY_SLOT_BYTES, MAX_BATCH_SLOT_COPIES};
 
 pub use flst::validate_writable_flst_row;
 
@@ -49,6 +52,13 @@ pub enum Error {
     IncompleteSchema,
     UsageNotRebuildable,
     NoSlot,
+    InvalidBatchCount {
+        requested: usize,
+        maximum: usize,
+    },
+    DuplicateDestination {
+        index: usize,
+    },
     UnsupportedRemap,
     IncompleteDependencies,
     NoHistory,
@@ -132,6 +142,10 @@ enum UndoEntry {
     Swap {
         row: usize,
         prior: Box<[SwapSlotPrior; 2]>,
+    },
+    Batch {
+        row: usize,
+        prior: Box<[SwapSlotPrior]>,
     },
     Move {
         row: usize,
@@ -644,19 +658,8 @@ impl<'s> Editor<'s> {
                 }
                 self.group_history_bytes = self.group_history_bytes.saturating_sub(freed);
             }
-            UndoEntry::Swap { row, prior } => {
-                for entry in *prior {
-                    let key = (row, entry.index);
-                    if let Some(c) = entry.prior {
-                        self.changes.insert(key, c);
-                    } else {
-                        self.changes.remove(&key);
-                    }
-                }
-                self.group_history_bytes = self
-                    .group_history_bytes
-                    .saturating_sub(SWAP_GROUP_HISTORY_ENTRY_BYTES);
-            }
+            UndoEntry::Swap { row, prior } => self.restore_sparse(row, &*prior),
+            UndoEntry::Batch { row, prior } => self.restore_sparse(row, &prior),
             UndoEntry::Move {
                 row,
                 start_index,

@@ -1,0 +1,168 @@
+use crate::Error;
+use ck_edit::{Change, Editor, Operation, Revision, SlotCopies};
+use ck_store::FormHandle;
+
+pub(crate) enum ReplayEdit {
+    Single(Operation),
+    Batch {
+        form: FormHandle,
+        copies: SlotCopies,
+    },
+}
+
+impl ReplayEdit {
+    pub(crate) fn apply(
+        &self,
+        editor: &mut Editor<'_>,
+        rev: &Revision,
+    ) -> Result<Revision, ck_edit::Error> {
+        match self {
+            Self::Single(op) => editor.apply(rev, *op),
+            Self::Batch { form, copies } => Ok(editor.batch_copy_list_slots(rev, *form, copies)?.0),
+        }
+    }
+
+    pub(crate) fn replay_bytes(&self) -> usize {
+        match self {
+            Self::Single(_) => 0,
+            Self::Batch { copies, .. } => copies.replay_bytes(),
+        }
+    }
+}
+
+pub(crate) struct EditHistory {
+    applied_ops: Vec<ReplayEdit>,
+    undone_ops: Vec<ReplayEdit>,
+    changes: Vec<Change>,
+}
+
+impl EditHistory {
+    pub(crate) fn new() -> Self {
+        Self {
+            applied_ops: Vec::new(),
+            undone_ops: Vec::new(),
+            changes: Vec::new(),
+        }
+    }
+
+    pub(crate) fn is_dirty(&self) -> bool {
+        !self.changes.is_empty()
+    }
+
+    pub(crate) fn changes(&self) -> &[Change] {
+        self.changes.as_slice()
+    }
+
+    pub(crate) fn applied_ops(&self) -> &[ReplayEdit] {
+        self.applied_ops.as_slice()
+    }
+
+    pub(crate) fn undo_depth(&self) -> usize {
+        self.applied_ops.len()
+    }
+
+    pub(crate) fn redo_depth(&self) -> usize {
+        self.undone_ops.len()
+    }
+
+    pub(crate) fn peek_redo(&self) -> Option<&ReplayEdit> {
+        self.undone_ops.last()
+    }
+
+    pub(crate) fn peek_redo_steps(&self, steps: usize) -> Option<&[ReplayEdit]> {
+        if steps == 0 || steps > self.undone_ops.len() {
+            return None;
+        }
+        Some(&self.undone_ops[self.undone_ops.len() - steps..])
+    }
+
+    pub(crate) fn check_total_within_limit(&self, history_limit: usize) -> Result<(), Error> {
+        let total = self
+            .applied_ops
+            .len()
+            .checked_add(self.undone_ops.len())
+            .ok_or(Error::Edit(ck_edit::Error::HistoryLimit))?;
+        if total > history_limit {
+            return Err(Error::Edit(ck_edit::Error::HistoryLimit));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn commit_edit(&mut self, op: ReplayEdit, next_changes: Vec<Change>) {
+        self.undone_ops.clear();
+        self.applied_ops.push(op);
+        self.changes = next_changes;
+    }
+
+    pub(crate) fn commit_undo(&mut self, next_changes: Vec<Change>) -> Result<(), Error> {
+        let undone_op = self
+            .applied_ops
+            .pop()
+            .ok_or(Error::Edit(ck_edit::Error::NoHistory))?;
+        self.undone_ops.push(undone_op);
+        self.changes = next_changes;
+        Ok(())
+    }
+
+    pub(crate) fn commit_redo(&mut self, next_changes: Vec<Change>) -> Result<(), Error> {
+        let replayed_op = self
+            .undone_ops
+            .pop()
+            .ok_or(Error::Edit(ck_edit::Error::NoHistory))?;
+        self.applied_ops.push(replayed_op);
+        self.changes = next_changes;
+        Ok(())
+    }
+
+    pub(crate) fn commit_undo_steps(
+        &mut self,
+        steps: usize,
+        next_changes: Vec<Change>,
+    ) -> Result<(), Error> {
+        if steps == 0 {
+            return Err(Error::Edit(ck_edit::Error::InvalidStepCount {
+                requested: 0,
+            }));
+        }
+        let available = self.applied_ops.len();
+        if steps > available {
+            return Err(Error::Edit(ck_edit::Error::InsufficientHistory {
+                requested: steps,
+                available,
+            }));
+        }
+        self.undone_ops.reserve(steps);
+        for _ in 0..steps {
+            let op = self.applied_ops.pop().unwrap();
+            self.undone_ops.push(op);
+        }
+        self.changes = next_changes;
+        Ok(())
+    }
+
+    pub(crate) fn commit_redo_steps(
+        &mut self,
+        steps: usize,
+        next_changes: Vec<Change>,
+    ) -> Result<(), Error> {
+        if steps == 0 {
+            return Err(Error::Edit(ck_edit::Error::InvalidStepCount {
+                requested: 0,
+            }));
+        }
+        let available = self.undone_ops.len();
+        if steps > available {
+            return Err(Error::Edit(ck_edit::Error::InsufficientHistory {
+                requested: steps,
+                available,
+            }));
+        }
+        self.applied_ops.reserve(steps);
+        for _ in 0..steps {
+            let op = self.undone_ops.pop().unwrap();
+            self.applied_ops.push(op);
+        }
+        self.changes = next_changes;
+        Ok(())
+    }
+}

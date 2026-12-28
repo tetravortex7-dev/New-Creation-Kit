@@ -692,3 +692,6 @@ fn installed_fallout4_readonly_move_mixed_builtin_and_physical_slots() {
 
 #[path = "move_slot_cli/copy_current_slot.rs"]
 mod copy_current_slot;
+
+#[path = "move_slot_cli/batch.rs"]
+mod batch;

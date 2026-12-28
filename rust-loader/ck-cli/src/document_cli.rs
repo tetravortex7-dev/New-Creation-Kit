@@ -260,6 +260,7 @@ fn dispatch(
                 change_count
             )])
         }
+        "batch-copy-slots" => crate::batch_cli::batch_copy(doc, tokens),
         "swap-slots" => {
             if tokens.len() != 5 {
                 return Err(Error::InvalidSelection(
@@ -693,6 +694,7 @@ fn format_error(err: &Error) -> String {
         Error::FormNotFound => "error=FormNotFound".into(),
         Error::NoSelection => "error=NoSelection".into(),
         Error::InvalidQuery(msg) => format!("error=InvalidQuery detail={msg:?}"),
+        Error::BatchReplayBudgetExceeded { requested_bytes, budget_bytes } => format!("error=BatchReplayBudgetExceeded requested_bytes={requested_bytes} budget_bytes={budget_bytes}"),
         Error::ResultBudgetExceeded {
             requested_bytes,
             budget_bytes,
