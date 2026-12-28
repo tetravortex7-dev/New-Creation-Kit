@@ -533,6 +533,12 @@ impl Document {
                 index_a,
                 index_b,
             } => self.swap_list_slots(&revision, form, index_a, index_b),
+            Command::CopyCurrentListSlot {
+                revision,
+                form,
+                from_index,
+                to_index,
+            } => self.copy_current_list_slot(&revision, form, from_index, to_index),
             Command::MoveListSlot {
                 revision,
                 form,

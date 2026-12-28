@@ -29,6 +29,15 @@ This reference describes the existing `ck_document::Error` envelope and the edit
 
 UnsupportedFeature variants: SaveInPlace, VersionControl, CompactFormIds, ConvertToLightMaster, NativePreferences.
 
+## CopyCurrentListSlot
+
+Failures preserve the draft, revision, selection, cursors and both history stacks. Even a same-index copy requires a valid writable list and two in-range indices.
+
+- For `NoDocument` or `Edit(NoActiveFile)`, open the ordered inputs with an eligible active plugin. For `StaleRevision`, refresh status and inspect again. Resolve the exact key again for `StaleHandle` (selection), `Edit(UnknownForm)` (raw handle) or `FormNotFound`.
+- For `InvalidSelection`, check the key and CLI syntax `copy-current-slot <gen>:<seq> <namespace>:<local_hex> <from> <to>`. Use decimal unsigned indices. For `Edit(NoSlot)`, inspect the current count and correct either out-of-range index.
+- For `Edit(NotActiveOwnDefinition)`, choose an unoverridden active-owned list. For `Edit(IncompleteSchema)`, skip unsupported records, flags, compression or framing. For `Edit(UsageNotRebuildable)`, stop editing the usage-bearing snapshot.
+- For `Edit(HistoryLimit)` or `RevisionExhausted`, preserve the draft and use a verified copy and reopen if appropriate. Copy adds no grouped charge. If replay of earlier grouped edits fails with `Edit(HistoryBudgetExceeded)`, retain the draft and report the requested and configured bytes.
+
 ## Edit causes
 
 The public document error wraps these as Edit(reason). Failed and no-op edits preserve document state and history. An unsupported capability is not a request to bypass validation.

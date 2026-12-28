@@ -243,6 +243,49 @@ impl Document {
         self.swap_list_slots(revision, handle, index_a, index_b)
     }
 
+    pub fn copy_current_list_slot(
+        &mut self,
+        revision: &DocumentRevision,
+        form: FormHandle,
+        from_index: usize,
+        to_index: usize,
+    ) -> Result<CommandOutput, Error> {
+        self.apply_edit(
+            revision,
+            Operation::CopyCurrentListSlot {
+                form,
+                from_index,
+                to_index,
+            },
+        )
+    }
+
+    pub fn copy_current_list_slot_by_key(
+        &mut self,
+        revision: &DocumentRevision,
+        namespace: &str,
+        local_id: u32,
+        from_index: usize,
+        to_index: usize,
+    ) -> Result<CommandOutput, Error> {
+        let handle = self
+            .resolve_selection_by_key(revision, namespace, local_id)?
+            .handle();
+        self.copy_current_list_slot(revision, handle, from_index, to_index)
+    }
+
+    pub fn copy_current_list_slot_for_selection(
+        &mut self,
+        revision: &DocumentRevision,
+        selection: &FormSelection,
+        from_index: usize,
+        to_index: usize,
+    ) -> Result<CommandOutput, Error> {
+        self.check_open_revision(revision)?;
+        validate_selection_in_view(&self.state.as_ref().unwrap().view, revision, selection)?;
+        self.copy_current_list_slot(revision, selection.handle(), from_index, to_index)
+    }
+
     pub fn move_list_slot(
         &mut self,
         revision: &DocumentRevision,

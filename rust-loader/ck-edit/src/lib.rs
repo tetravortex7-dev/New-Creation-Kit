@@ -79,6 +79,11 @@ pub enum Operation {
         index_a: usize,
         index_b: usize,
     },
+    CopyCurrentListSlot {
+        form: FormHandle,
+        from_index: usize,
+        to_index: usize,
+    },
     MoveListSlot {
         form: FormHandle,
         from_index: usize,
@@ -108,6 +113,11 @@ type Key = (usize, usize);
 struct SwapSlotPrior {
     index: usize,
     prior: Option<Change>,
+}
+
+enum SlotSource {
+    Original(usize),
+    Current(usize),
 }
 
 enum UndoEntry {
@@ -317,7 +327,12 @@ impl<'s> Editor<'s> {
                 form,
                 index,
                 original_value_from,
-            } => self.apply_replace_list_slot(form, index, original_value_from),
+            } => self.apply_slot_write(form, index, SlotSource::Original(original_value_from)),
+            Operation::CopyCurrentListSlot {
+                form,
+                from_index,
+                to_index,
+            } => self.apply_slot_write(form, to_index, SlotSource::Current(from_index)),
             Operation::SwapListSlots {
                 form,
                 index_a,
@@ -341,20 +356,24 @@ impl<'s> Editor<'s> {
             }
         }
     }
-    fn apply_replace_list_slot(
+    fn apply_slot_write(
         &mut self,
         form: FormHandle,
         index: usize,
-        from: usize,
+        source: SlotSource,
     ) -> Result<Revision, Error> {
         let row = self.row(form)?;
         let (winner, v) = validate_flst_header(&self.base, self.active, row, form, self.has_usage)?;
         let slots = self.base.slots_at(row).unwrap();
         let original = *slots.get(index).ok_or(Error::NoSlot)?;
-        let replacement = *slots.get(from).ok_or(Error::NoSlot)?;
+        let replacement = match source {
+            SlotSource::Original(i) => *slots.get(i).ok_or(Error::NoSlot)?,
+            SlotSource::Current(i) => self.value((row, i), *slots.get(i).ok_or(Error::NoSlot)?),
+        };
         let [offset, _] = validate_flst_lnam_framing(v, slots, [Some(index), None])?;
         let key = (row, index);
-        if self.value(key, original) == replacement {
+        let prior = self.changes.get(&key).copied();
+        if prior.map_or(original, |change| change.after) == replacement {
             return Ok(self.revision());
         }
         let next = self.next()?;
@@ -369,10 +388,7 @@ impl<'s> Editor<'s> {
             before: original,
             after: replacement,
         };
-        self.undo.push(UndoEntry::Single {
-            key,
-            prior: self.changes.get(&key).copied(),
-        });
+        self.undo.push(UndoEntry::Single { key, prior });
         if original == replacement {
             self.changes.remove(&key);
         } else {

@@ -63,6 +63,7 @@ Call `Document::execute(Command) -> Result<CommandOutput, Error>`. All commands 
 |---|---|---|
 | ReplaceListSlot | form, index, original_value_from | Replace a LNAM slot with the source slot's **original/base** raw value and target. Not its projected current value. |
 | SwapListSlots | form, index_a, index_b | Swap two current projected slot values. |
+| CopyCurrentListSlot | form, from_index, to_index | Copy the current projected slot, including earlier edits. Source comes first. |
 | MoveListSlot | form, from_index, to_index | Move a current value and shift intervening slots; count unchanged. |
 | RevertFormChanges | form | Remove all pending changes for one form. One undoable operation. |
 | RevertAllChanges | None | Remove all pending changes in the document. One undoable operation; no save or close. |
@@ -70,6 +71,10 @@ Call `Document::execute(Command) -> Result<CommandOutput, Error>`. All commands 
 | Redo | None | Redo one logical history step. Returns `CommandOutput::Edited`. |
 | UndoSteps | `steps: usize` (`1..=undo_depth`) | Atomically undo exactly `steps` logical history steps (including mixed grouped edits) in one transition. Returns `CommandOutput::HistoryStepped(HistoryStepReport)`. |
 | RedoSteps | `steps: usize` (`1..=redo_depth`) | Atomically redo exactly `steps` logical history steps in exact LIFO redo order in one transition. Returns `CommandOutput::HistoryStepped(HistoryStepReport)`. |
+
+`Command::CopyCurrentListSlot { revision, form, from_index, to_index }` and `Document::copy_current_list_slot(&revision, form, from_index, to_index)` accept a current handle and two `usize` indices. The methods `copy_current_list_slot_by_key` and `copy_current_list_slot_for_selection` take `namespace: &str, local_id: u32` or `&FormSelection` in place of the handle. All return `Result<CommandOutput, Error>` with `Edited { revision, is_dirty, change_count }` on success. `change_count` counts net pending slots across the document.
+
+Copy the current projected raw ID and exact physical or builtin target from one existing zero-based LNAM index to another in the same writable, uniquely active-owned, uncompressed, zero-flag FLST v131. Only the destination can change. Count and offsets stay fixed. Matching the destination base removes its overlay. Equal projected slots (including the same valid index) preserve all state, including redo. A change costs one logical step and zero grouped-history bytes. SaveAs verifies the complete copied value against an original slot of the same list.
 
 Supported edit scope is unique active-owned, validated, uncompressed FLST v131 LNAM with supported schema and flags. Respect inspector capabilities. Unknown/opaque fields, create/duplicate/delete, override removal and arbitrary remapping are not implemented, even though CreateForm, DuplicateForm, DeleteForm and RemoveOverride command variants exist and refuse unsupported operations.
 
@@ -107,6 +112,7 @@ A script uses one document, one command per line; quote paths and keys containin
 | changes [<gen>:<seq>] [ns=<name>] [limit=<n>] / changes-next [<gen>:<seq>] | Bounded pending edits. |
 | replace <gen>:<seq> <ns>:<hex> <index> <from_index> | Replace using original slot value. |
 | swap-slots <gen>:<seq> <ns>:<hex> <index_a> <index_b> | Swap current slots. |
+| copy-current-slot <gen>:<seq> <namespace>:<local_hex> <from> <to> | Copy current value. Success prints `cmd=copy-current-slot status=ok generation=<g> edit_sequence=<s> form=<ns>:<local_hex> from=<from> to=<to> dirty=<bool> changes=<n> undo_depth=<u> redo_depth=<r>`. |
 | move-slot <gen>:<seq> <ns>:<hex> <from_index> <to_index> | Move current slot. |
 | revert-form <gen>:<seq> <ns>:<hex> | Revert one form. |
 | revert-all <gen>:<seq> | Revert all draft changes. |

@@ -720,3 +720,42 @@ fn move_noop_validation_scopes_readonly_usage_foreign_and_swap_revert_interplay(
     assert_eq!(editor.group_history_bytes(), 0);
     assert_eq!(r7.sequence(), 7);
 }
+
+#[test]
+fn copy_current_slot_is_inline_even_at_exact_group_budget() {
+    let (mut session, view) = load_session(true, false);
+    let form = find_handle(&view, "mod.esp", 0x801);
+    let mut editor = Editor::new(&mut session, 2)
+        .unwrap()
+        .with_group_history_budget(SWAP_GROUP_HISTORY_ENTRY_BYTES);
+    let base = projected_slots(&editor, form, 4);
+    let swap = Operation::SwapListSlots {
+        form,
+        index_a: 0,
+        index_b: 1,
+    };
+    let rev = editor.apply(&editor.revision(), swap).unwrap();
+    let copy = |from_index, to_index| Operation::CopyCurrentListSlot {
+        form,
+        from_index,
+        to_index,
+    };
+    let rev = editor.apply(&rev, copy(0, 2)).unwrap();
+    assert_eq!(editor.projected_slot(form, 2).unwrap(), base[1]);
+    assert_eq!(editor.group_history_bytes(), SWAP_GROUP_HISTORY_ENTRY_BYTES);
+    assert_eq!(
+        editor.apply(&rev, copy(2, 0)).unwrap().sequence(),
+        rev.sequence()
+    );
+    assert_eq!(
+        editor.apply(&rev, copy(1, 2)).unwrap_err(),
+        Error::HistoryLimit
+    );
+    assert_eq!(editor.undo_depth(), 2);
+    let rev = editor.undo(&rev).unwrap();
+    assert_eq!(editor.projected_slot(form, 2).unwrap(), base[2]);
+    assert_eq!(editor.group_history_bytes(), SWAP_GROUP_HISTORY_ENTRY_BYTES);
+    editor.undo(&rev).unwrap();
+    assert_eq!(editor.group_history_bytes(), 0);
+    assert_eq!(editor.changes().len(), 0);
+}

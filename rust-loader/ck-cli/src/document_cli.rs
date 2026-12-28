@@ -285,11 +285,11 @@ fn dispatch(
                 doc.redo_depth()
             )])
         }
-        "move-slot" => {
+        action @ ("move-slot" | "copy-current-slot") => {
             if tokens.len() != 5 {
-                return Err(Error::InvalidSelection(
-                    "usage: move-slot <gen>:<seq> <namespace>:<local_hex> <from> <to>".into(),
-                ));
+                return Err(Error::InvalidSelection(format!(
+                    "usage: {action} <gen>:<seq> <namespace>:<local_hex> <from> <to>"
+                )));
             }
             let rev = parse_revision(doc, &tokens[1])?;
             doc.check_revision(&rev)?;
@@ -297,21 +297,32 @@ fn dispatch(
             let selection = doc.resolve_selection_by_key(&rev, ns, local_id)?;
             let from_index = parse_usize(&tokens[3], "from")?;
             let to_index = parse_usize(&tokens[4], "to")?;
+            let form = selection.handle();
+            let command = if action == "copy-current-slot" {
+                Command::CopyCurrentListSlot {
+                    revision: rev,
+                    form,
+                    from_index,
+                    to_index,
+                }
+            } else {
+                Command::MoveListSlot {
+                    revision: rev,
+                    form,
+                    from_index,
+                    to_index,
+                }
+            };
             let CommandOutput::Edited {
                 revision,
                 is_dirty,
                 change_count,
-            } = doc.execute(Command::MoveListSlot {
-                revision: rev,
-                form: selection.handle(),
-                from_index,
-                to_index,
-            })?
+            } = doc.execute(command)?
             else {
                 unreachable!()
             };
             Ok(vec![format!(
-                "cmd=move-slot status=ok generation={} edit_sequence={} form={}:{:06X} from={} to={} dirty={} changes={} undo_depth={} redo_depth={}",
+                "cmd={action} status=ok generation={} edit_sequence={} form={}:{:06X} from={} to={} dirty={} changes={} undo_depth={} redo_depth={}",
                 revision.generation(),
                 revision.edit_sequence(),
                 selection.namespace(),

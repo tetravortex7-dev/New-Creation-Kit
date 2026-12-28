@@ -109,3 +109,6 @@ pub use types::{
     PluginSummary, SaveAsReport, SaveAsRequest, SaveReopenReport, ScopeCounts,
     ValidationDiagnostic,
 };
+
+#[cfg(test)]
+mod copy_current_slot_tests;
