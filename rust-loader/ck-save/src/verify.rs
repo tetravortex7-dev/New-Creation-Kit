@@ -5,10 +5,14 @@ use ck_session::View;
 use ck_store::ContributionKind;
 use ck_validate::Scope;
 
-pub(crate) fn patches(e: &Editor<'_>, bytes: &[u8]) -> Result<Vec<(usize, u32)>, Error> {
+pub(crate) fn patches(
+    e: &Editor<'_>,
+    source: &ck_io::MemorySource,
+) -> Result<Vec<(usize, u32)>, Error> {
+    let bytes = source.as_slice();
     let base = e.base();
     let reg = base.registry();
-    let mut patches = Vec::with_capacity(e.changes().len());
+    let mut patches = Vec::with_capacity(e.change_count());
     for c in e.changes() {
         let v = reg.version(c.version).map_err(|_| Error::InvalidChange)?;
         let row = base
@@ -90,6 +94,44 @@ pub(crate) fn patches(e: &Editor<'_>, bytes: &[u8]) -> Result<Vec<(usize, u32)>,
         }
         patches.push((offset, c.after.raw));
     }
+    for c in e.glob_changes() {
+        let v = reg.version(c.version).map_err(|_| Error::InvalidChange)?;
+        let row = e.form_row(c.form).map_err(|_| Error::InvalidChange)?;
+        let state = &base.forms()[row];
+        let revision = reg
+            .plugin(e.active_file())
+            .and_then(|p| p.revision)
+            .ok_or(Error::Binding)?;
+        let proof = ck_edit::prove_glob(base, row, c.form, source, revision)
+            .map_err(|_| Error::InvalidChange)?;
+        let body = v
+            .payload_span
+            .slice(0, bytes)
+            .map_err(|_| Error::InvalidChange)?;
+        if state.winner.active_version() != Some(c.version)
+            || v.plugin_idx != e.active_file()
+            || v.form_handle != c.form
+            || proof.original() != c.before
+            || c.before == c.after
+            || proof.file_offset() != c.file_offset
+            || body.len() < 18
+            || &body[..4] != b"EDID"
+        {
+            return Err(Error::InvalidChange);
+        }
+        let start = 6 + usize::from(u16::from_le_bytes([body[4], body[5]]));
+        if body.len() != start + 10
+            || &body[start..start + 6] != b"FLTV\x04\0"
+            || body[start + 6..] != c.before.to_le_bytes()
+            || v.payload_span.offset.checked_add((start + 6) as u64) != Some(c.file_offset)
+        {
+            return Err(Error::InvalidChange);
+        }
+        patches.push((
+            usize::try_from(c.file_offset).map_err(|_| Error::InvalidChange)?,
+            c.after,
+        ));
+    }
     patches.sort_unstable_by_key(|x| x.0);
     if patches.windows(2).any(|p| p[0].0 + 4 > p[1].0) {
         return Err(Error::InvalidChange);
@@ -97,9 +139,14 @@ pub(crate) fn patches(e: &Editor<'_>, bytes: &[u8]) -> Result<Vec<(usize, u32)>,
     Ok(patches)
 }
 
-pub(crate) fn projection(e: &Editor<'_>, out: &View) -> Result<(), Error> {
+pub(crate) fn projection(
+    e: &Editor<'_>,
+    out: &View,
+    source: &ck_io::MemorySource,
+) -> Result<(), Error> {
     let before = e.base();
 
+    let mut globs = e.glob_changes().peekable();
     let original_plugins = before.registry().plugins();
     let new_plugins = out.registry().plugins();
     if original_plugins.len() != new_plugins.len() {
@@ -159,6 +206,17 @@ pub(crate) fn projection(e: &Editor<'_>, out: &View) -> Result<(), Error> {
                 return Err(Error::Mismatch);
             }
         }
+        if let Some(c) = globs.next_if(|c| c.form == a.handle) {
+            let revision = s
+                .plugin(e.active_file())
+                .and_then(|p| p.revision)
+                .ok_or(Error::Mismatch)?;
+            let proof = ck_edit::prove_glob(out, i, b.handle, source, revision)
+                .map_err(|_| Error::Mismatch)?;
+            if proof.original() != c.after || proof.file_offset() != c.file_offset {
+                return Err(Error::Mismatch);
+            }
+        }
         let old = before.slots_at(i).ok_or(Error::Mismatch)?;
         let new = out.slots_at(i).ok_or(Error::Mismatch)?;
         if old.len() != new.len() {
@@ -189,6 +247,9 @@ pub(crate) fn projection(e: &Editor<'_>, out: &View) -> Result<(), Error> {
                 return Err(Error::Mismatch);
             }
         }
+    }
+    if globs.next().is_some() {
+        return Err(Error::Mismatch);
     }
     Ok(())
 }

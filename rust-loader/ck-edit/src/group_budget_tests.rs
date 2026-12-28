@@ -39,12 +39,12 @@ pub(super) fn actual_group_payload_bytes(editor: &Editor<'_>) -> usize {
         .undo
         .iter()
         .map(|entry| match entry {
-            UndoEntry::Single { .. } => 0,
+            UndoEntry::Glob { .. } | UndoEntry::Single { .. } => 0,
             UndoEntry::Group { prior, .. } => size_of_val(&**prior),
             UndoEntry::Swap { prior, .. } => size_of_val(&**prior),
             UndoEntry::Batch { prior, .. } => size_of_val(&**prior),
             UndoEntry::Move { prior, .. } => size_of_val(&**prior),
-            UndoEntry::RevertAll { prior } => size_of_val(&**prior),
+            UndoEntry::RevertAll { prior, globs } => size_of_val(&**prior) + size_of_val(&**globs),
         })
         .sum()
 }

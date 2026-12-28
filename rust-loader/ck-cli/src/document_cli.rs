@@ -307,6 +307,7 @@ fn dispatch(
                 doc.redo_depth()
             )])
         }
+        "set-glob-fltv" | "glob-fltv" => crate::glob_cli::dispatch(doc, tokens),
         action @ ("move-slot" | "copy-current-slot") => {
             if tokens.len() != 5 {
                 return Err(Error::InvalidSelection(format!(
@@ -379,7 +380,7 @@ fn dispatch(
             else {
                 unreachable!()
             };
-            let reverted_slots = before_changes.saturating_sub(change_count);
+            let reverted_slots = before_changes.saturating_sub(doc.changes().len());
             Ok(vec![format!(
                 "cmd=revert-form status=ok generation={} edit_sequence={} form={}:{:06X} reverted_slots={} dirty={} changes={} undo_depth={} redo_depth={}",
                 revision.generation(),
@@ -409,7 +410,7 @@ fn dispatch(
             else {
                 unreachable!()
             };
-            let reverted_slots = before_changes.saturating_sub(change_count);
+            let reverted_slots = before_changes.saturating_sub(doc.changes().len());
             Ok(vec![format!(
                 "cmd=revert-all status=ok generation={} edit_sequence={} reverted_slots={} dirty={} changes={} undo_depth={} redo_depth={}",
                 revision.generation(),
@@ -492,8 +493,12 @@ fn dispatch(
                 unreachable!()
             };
             Ok(vec![format!(
-                "cmd=save_as status=ok output={:?} bytes={} changed_slots={} edit_sequence={}",
-                report.output, report.bytes, report.changed_slots, report.edit_sequence
+                "cmd=save_as status=ok output={:?} bytes={} changed_slots={} edit_sequence={}{}",
+                report.output,
+                report.bytes,
+                report.changed_slots,
+                report.edit_sequence,
+                crate::glob_cli::saved(report.changed_globs)
             )])
         }
         "save_as_reopen" => {
@@ -523,14 +528,15 @@ fn dispatch(
                 unreachable!()
             };
             Ok(vec![format!(
-                "cmd=save_as_reopen status=ok output={:?} bytes={} changed_slots={} generation={} edit_sequence={} dirty={} active={:?}",
+                "cmd=save_as_reopen status=ok output={:?} bytes={} changed_slots={} generation={} edit_sequence={} dirty={} active={:?}{}",
                 report.save.output,
                 report.save.bytes,
                 report.save.changed_slots,
                 report.open.generation,
                 report.open.revision.edit_sequence(),
                 doc.is_dirty(),
-                report.open.active_plugin
+                report.open.active_plugin,
+ crate::glob_cli::saved(report.save.changed_globs)
             )])
         }
         "unsupported" => {

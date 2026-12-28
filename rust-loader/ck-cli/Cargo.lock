@@ -57,6 +57,9 @@ name = "ck-edit"
 version = "0.1.0"
 dependencies = [
  "ck-fields",
+ "ck-io",
+ "ck-keys",
+ "ck-masters",
  "ck-session",
  "ck-store",
  "ck-validate",

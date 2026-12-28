@@ -1,6 +1,10 @@
 #![forbid(unsafe_code)]
 
 mod batch;
+mod glob;
+#[cfg(test)]
+mod glob_tests;
+pub use ck_edit::GlobChange;
 mod catalog;
 mod command;
 mod document;

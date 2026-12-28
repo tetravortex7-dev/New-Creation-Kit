@@ -40,7 +40,7 @@ impl Editor<'_> {
         copies: &SlotCopies,
     ) -> Result<(Revision, usize), Error> {
         self.check(revision)?;
-        let row = self.row(form)?;
+        let row = self.form_row(form)?;
         let (winner, v) = validate_flst_header(&self.base, self.active, row, form, self.has_usage)?;
         let slots = self.base.slots_at(row).ok_or(Error::UnknownForm)?;
         let entries = validate_flst_lnam_entries(v, slots)?;

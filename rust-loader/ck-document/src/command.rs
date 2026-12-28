@@ -101,6 +101,11 @@ pub enum Command {
         form: FormHandle,
         copies: ck_edit::SlotCopies,
     },
+    SetGlobFltv {
+        revision: DocumentRevision,
+        form: FormHandle,
+        bits: u32,
+    },
     CopyCurrentListSlot {
         revision: DocumentRevision,
         form: FormHandle,

@@ -90,6 +90,21 @@ Typed inspection is strictly read-only and never mutates document state, revisio
 
 `TypedVersionPayload::Unavailable` (`Blocked`, `IgnoredVersion`, `DeletedVersion`, `UnsupportedRecordType`, `UnsupportedInternalVersion`) and `TypedVersionCompareOutcome::Unavailable` (`Blocked`, `IncompatibleRecordTypes`, `SideUnavailable`) are concrete typed read outcomes, not errors and not proof of corruption or equality. `opaque_fields_compared: false` and `full_record_equality_claimed: false` indicate that unmodeled/opaque subrecords were not compared.
 
+## SetGlobFltv and projected_glob_fltv
+
+Both require an open document (`NoDocument`), current revision (`StaleRevision`), active file (`Edit(NoActiveFile)`) and matching handle (`Edit(UnknownForm)`). Open the intended plugin and resolve the key again. CLI `glob-fltv` and `set-glob-fltv` can return `FormNotFound` for missing keys or `InvalidSelection` for malformed arguments. Use a valid revision, namespace and local hex ID, with exactly eight hex digits for a write. CLI errors include `error=Edit reason=<variant>` or `error=InvalidSelection detail=<message>`.
+
+| Refusal | Cause and recovery |
+|---|---|
+| Edit(NotActiveOwnDefinition) | No active winner, non-own contribution, multiple versions, light namespace or unsupported active plugin. Choose a unique active-owned record in a regular unflagged ESP. |
+| Edit(IncompleteSchema) | Wrong scope, type, version, flags, compression, inconsistent source binding, malformed or unsupported EDID/FLTV framing, extra fields or decode limits. Reopen trusted bytes and inspect the immutable record. Skip unsupported records. |
+| Edit(UsageNotRebuildable) | Supplied usage cannot be regenerated. Keep the snapshot read-only. |
+| Edit(HistoryLimit), Edit(HistoryBudgetExceeded), RevisionExhausted | A changing write needs depth and a new sequence. Mixed revert and replay also enforce grouped bytes. Preserve the draft and save/reopen a verified copy where supported. |
+| Save(Binding), Save(InvalidChange), Save(Mismatch) | File source unreadable or changed, patch proof failed, or output differs from the draft. Retain the draft, verify original inputs and use a fresh destination. A candidate mismatch after export is wrapped in ReopenFailedAfterSave. |
+| Save(Unsupported) | Existing export limits still apply, including localized masters for modified copies. Keep the draft and use supported inputs for export. |
+
+Failures preserve the current draft, selection, revision and both stacks. `glob_changes()` is infallible.
+
 ## BatchCopyListSlots
 
 `SlotCopies::new` returns `ck_edit::Error::InvalidBatchCount { requested, maximum: 256 }` for zero or too many pairs; supply 1..=256. `DuplicateDestination { index }` rejects even identical repeats; choose one source per destination. The CLI wraps these as `Error::Edit` and reports `InvalidSelection` for malformed pairs, integers or form keys. Use decimal `destination:source` pairs and a hexadecimal local form ID.

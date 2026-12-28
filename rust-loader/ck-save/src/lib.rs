@@ -51,6 +51,7 @@ pub struct Report {
     pub output: PathBuf,
     pub bytes: usize,
     pub changed_slots: usize,
+    pub changed_globs: usize,
     pub edit_sequence: u64,
 }
 
@@ -110,7 +111,7 @@ pub fn save_copy(
             && !(base.stage_limits().ck_1_11_246
                 && !input.active
                 && record.role.is_effective_master
-                && editor.changes().len() == 0)
+                && editor.change_count() == 0)
         {
             return Err(Error::Unsupported);
         }
@@ -118,7 +119,7 @@ pub fn save_copy(
             if record.role.is_effective_master
                 || record.key.extension() != ck_masters::PluginExtension::Esp
                 || record.file_localized
-                || (editor.changes().len() != 0 && record.header_flags.raw != 0)
+                || (editor.change_count() != 0 && record.header_flags.raw != 0)
             {
                 return Err(Error::Unsupported);
             }
@@ -135,7 +136,7 @@ pub fn save_copy(
     if !leaf(name) {
         return Err(Error::Output);
     }
-    let patches = verify::patches(editor, original)?;
+    let patches = verify::patches(editor, input.source)?;
     let dir = workspace.canonicalize()?.join(directory);
     fs::create_dir(&dir)?;
     let tmp = dir.join(".ck-save-part");
@@ -179,12 +180,13 @@ pub fn save_copy(
             .with_stage_limits(base.stage_limits())
             .load(&reload)
             .map_err(Error::Reload)?;
-        verify::projection(editor, &view)?;
+        verify::projection(editor, &view, &source)?;
         fs::hard_link(&tmp, &dest)?;
         Ok(Report {
             output: dest,
             bytes: original.len(),
-            changed_slots: patches.len(),
+            changed_slots: editor.changes().len(),
+            changed_globs: editor.glob_changes().len(),
             edit_sequence: editor.revision().sequence(),
         })
     })();

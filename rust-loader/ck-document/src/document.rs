@@ -139,7 +139,7 @@ impl Document {
                 generation: state.view.generation(),
                 edit_sequence: state.edit_sequence,
                 is_dirty: state.history.is_dirty(),
-                change_count: state.history.changes().len(),
+                change_count: state.history.change_count(),
                 undo_depth: state.history.undo_depth(),
                 redo_depth: state.history.redo_depth(),
                 active_plugin: state.active_plugin.clone(),
@@ -430,6 +430,14 @@ impl Document {
         request: OpenRequest,
         cancel: CancelControl,
     ) -> Result<OpenReport, Error> {
+        self.open_candidate(request, cancel, false)
+    }
+    fn open_candidate(
+        &mut self,
+        request: OpenRequest,
+        cancel: CancelControl,
+        verify_saved: bool,
+    ) -> Result<OpenReport, Error> {
         if self.is_dirty() && !request.discard_unsaved {
             return Err(Error::UnsavedChanges);
         }
@@ -449,6 +457,12 @@ impl Document {
                 Ok(SourceRevision(current))
             },
         )?;
+        if verify_saved {
+            self.state
+                .as_ref()
+                .ok_or(Error::NoDocument)?
+                .verify_reopen(&pinned)?;
+        }
         self.next_source_generation = next_gen;
         self.next_source_revision = next_rev;
         let outcome = run_candidate(&mut self.session, pinned, &cancel)?;
@@ -539,6 +553,14 @@ impl Document {
                 form,
                 copies,
             } => self.batch_copy_list_slots(&revision, form, copies),
+            Command::SetGlobFltv {
+                revision,
+                form,
+                bits,
+            } => {
+                let proof = self.glob_proof(&revision, form)?;
+                self.apply_edit(&revision, Operation::SetGlobFltv(proof, bits))
+            }
             Command::CopyCurrentListSlot {
                 revision,
                 form,
@@ -643,6 +665,9 @@ impl Document {
             .map(PinnedPlugin::as_save_input)
             .collect();
         let byte_limit = request.byte_limit.unwrap_or(self.config.save_byte_limit);
+        if editor.glob_changes().len() != 0 {
+            state.verify_files()?;
+        }
         let report = ck_save::save_copy(
             &editor,
             &inputs,
@@ -655,6 +680,7 @@ impl Document {
             output: report.output,
             bytes: report.bytes,
             changed_slots: report.changed_slots,
+            changed_globs: report.changed_globs,
             edit_sequence,
         })
     }
@@ -698,7 +724,7 @@ impl Document {
             plugins: reopen_plugins,
             discard_unsaved: true,
         };
-        match self.open(open_request, cancel) {
+        match self.open_candidate(open_request, cancel, save.changed_globs != 0) {
             Ok(open) => Ok(SaveReopenReport { save, open }),
             Err(error) => Err(Error::ReopenFailedAfterSave {
                 saved: save,

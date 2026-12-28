@@ -2,6 +2,8 @@
 
 mod batch;
 mod flst;
+mod glob;
+pub use glob::{prove_glob, GlobChange, GlobProof};
 
 pub use batch::{SlotCopies, BATCH_HISTORY_SLOT_BYTES, MAX_BATCH_SLOT_COPIES};
 
@@ -28,6 +30,11 @@ pub const fn move_group_history_entry_bytes(affected_slots: usize) -> Option<usi
 
 pub const fn revert_all_group_history_entry_bytes(affected_slots: usize) -> Option<usize> {
     affected_slots.checked_mul(REVERT_ALL_GROUP_HISTORY_SLOT_BYTES)
+}
+
+pub fn mixed_revert_bytes(slots: usize, globs: usize) -> Option<usize> {
+    revert_all_group_history_entry_bytes(slots)?
+        .checked_add(globs.checked_mul(size_of::<(usize, GlobChange)>())?)
 }
 
 #[derive(Debug, Clone)]
@@ -79,6 +86,7 @@ pub enum Error {
 
 #[derive(Debug, Copy, Clone)]
 pub enum Operation {
+    SetGlobFltv(GlobProof, u32),
     ReplaceListSlot {
         form: FormHandle,
         index: usize,
@@ -131,6 +139,10 @@ enum SlotSource {
 }
 
 enum UndoEntry {
+    Glob {
+        row: usize,
+        prior: Option<GlobChange>,
+    },
     Single {
         key: Key,
         prior: Option<Change>,
@@ -154,6 +166,7 @@ enum UndoEntry {
     },
     RevertAll {
         prior: Box<[(Key, Change)]>,
+        globs: Box<[(usize, GlobChange)]>,
     },
 }
 
@@ -165,6 +178,7 @@ pub struct Editor<'s> {
     has_usage: bool,
     revision: Revision,
     changes: BTreeMap<Key, Change>,
+    globs: BTreeMap<usize, GlobChange>,
     undo: Vec<UndoEntry>,
     history_limit: usize,
     group_history_bytes: usize,
@@ -232,6 +246,7 @@ impl<'s> Editor<'s> {
                 sequence: 0,
             },
             changes: BTreeMap::new(),
+            globs: BTreeMap::new(),
             undo: Vec::new(),
             history_limit,
             group_history_bytes: 0,
@@ -293,14 +308,14 @@ impl<'s> Editor<'s> {
             .checked_add(1)
             .ok_or(Error::RevisionExhausted)
     }
-    fn row(&self, form: FormHandle) -> Result<usize, Error> {
+    pub fn form_row(&self, form: FormHandle) -> Result<usize, Error> {
         self.rows.get(&form).copied().ok_or(Error::UnknownForm)
     }
     fn value(&self, key: Key, original: Slot) -> Slot {
         self.changes.get(&key).map_or(original, |c| c.after)
     }
     pub fn projected_slot(&self, form: FormHandle, index: usize) -> Result<Slot, Error> {
-        let row = self.row(form)?;
+        let row = self.form_row(form)?;
         let original = *self
             .base
             .slots_at(row)
@@ -312,7 +327,7 @@ impl<'s> Editor<'s> {
         &self,
         target: FormHandle,
     ) -> Result<Vec<(FormHandle, usize)>, Error> {
-        self.row(target)?;
+        self.form_row(target)?;
         let mut result = Vec::new();
         for (row, form) in self.base.forms().iter().enumerate() {
             for (i, original) in self.base.slots_at(row).unwrap().iter().copied().enumerate() {
@@ -337,6 +352,7 @@ impl<'s> Editor<'s> {
     pub fn apply(&mut self, revision: &Revision, op: Operation) -> Result<Revision, Error> {
         self.check(revision)?;
         match op {
+            Operation::SetGlobFltv(proof, bits) => self.set_glob(proof, bits),
             Operation::ReplaceListSlot {
                 form,
                 index,
@@ -361,11 +377,11 @@ impl<'s> Editor<'s> {
             Operation::RevertAllChanges => self.apply_revert_all_changes(),
             Operation::CreateForm => Err(Error::UnsupportedRemap),
             Operation::DuplicateForm(f) => {
-                self.row(f)?;
+                self.form_row(f)?;
                 Err(Error::UnsupportedRemap)
             }
             Operation::DeleteForm(f) | Operation::RemoveOverride(f) => {
-                self.row(f)?;
+                self.form_row(f)?;
                 Err(Error::IncompleteDependencies)
             }
         }
@@ -376,7 +392,7 @@ impl<'s> Editor<'s> {
         index: usize,
         source: SlotSource,
     ) -> Result<Revision, Error> {
-        let row = self.row(form)?;
+        let row = self.form_row(form)?;
         let (winner, v) = validate_flst_header(&self.base, self.active, row, form, self.has_usage)?;
         let slots = self.base.slots_at(row).unwrap();
         let original = *slots.get(index).ok_or(Error::NoSlot)?;
@@ -417,7 +433,7 @@ impl<'s> Editor<'s> {
         index_a: usize,
         index_b: usize,
     ) -> Result<Revision, Error> {
-        let row = self.row(form)?;
+        let row = self.form_row(form)?;
         let (winner, v) = validate_flst_header(&self.base, self.active, row, form, self.has_usage)?;
         let slots = self.base.slots_at(row).ok_or(Error::UnknownForm)?;
         let [offset_a, offset_b] =
@@ -492,7 +508,7 @@ impl<'s> Editor<'s> {
         from_index: usize,
         to_index: usize,
     ) -> Result<Revision, Error> {
-        let row = self.row(form)?;
+        let row = self.form_row(form)?;
         let (winner, v) = validate_flst_header(&self.base, self.active, row, form, self.has_usage)?;
         let slots = self.base.slots_at(row).ok_or(Error::UnknownForm)?;
         let entries = validate_flst_lnam_entries(v, slots)?;
@@ -582,7 +598,7 @@ impl<'s> Editor<'s> {
         Ok(self.revision())
     }
     fn apply_revert_form_changes(&mut self, form: FormHandle) -> Result<Revision, Error> {
-        let row = self.row(form)?;
+        let row = self.form_row(form)?;
         validate_writable_flst_row(&self.base, self.active, row, form, self.has_usage)?;
         let count = self.changes.range((row, 0)..=(row, usize::MAX)).count();
         if count == 0 {
@@ -618,7 +634,7 @@ impl<'s> Editor<'s> {
             return Err(Error::UsageNotRebuildable);
         }
         let count = self.changes.len();
-        if count == 0 {
+        if self.change_count() == 0 {
             return Ok(self.revision());
         }
         let next = self.next()?;
@@ -626,7 +642,7 @@ impl<'s> Editor<'s> {
             return Err(Error::HistoryLimit);
         }
         let needed_bytes =
-            revert_all_group_history_entry_bytes(count).ok_or(Error::HistoryBudgetExceeded {
+            mixed_revert_bytes(count, self.globs.len()).ok_or(Error::HistoryBudgetExceeded {
                 requested_bytes: usize::MAX,
                 budget_bytes: self.group_history_budget_bytes,
             })?;
@@ -637,7 +653,8 @@ impl<'s> Editor<'s> {
         }
         let prior = prior.into_boxed_slice();
         self.changes.clear();
-        self.undo.push(UndoEntry::RevertAll { prior });
+        let globs = std::mem::take(&mut self.globs).into_iter().collect();
+        self.undo.push(UndoEntry::RevertAll { prior, globs });
         self.group_history_bytes = next_bytes;
         self.revision.sequence = next;
         Ok(self.revision())
@@ -676,9 +693,11 @@ impl<'s> Editor<'s> {
                 }
                 self.group_history_bytes = self.group_history_bytes.saturating_sub(freed);
             }
-            UndoEntry::RevertAll { prior } => {
+            UndoEntry::Glob { row, prior } => self.restore_glob(row, prior),
+            UndoEntry::RevertAll { prior, globs } => {
                 debug_assert!(self.changes.is_empty());
-                let freed = size_of_val(&*prior);
+                let freed = size_of_val(&*prior) + size_of_val(&*globs);
+                self.globs.extend(globs.iter().copied());
                 for (key, c) in prior.iter().copied() {
                     self.changes.insert(key, c);
                 }

@@ -5,6 +5,7 @@ mod catalog_cli;
 mod compare_cli;
 mod document_cli;
 mod english;
+mod glob_cli;
 mod history_cli;
 mod incoming_cli;
 mod outgoing_cli;

@@ -36,7 +36,7 @@ impl Document {
                 .edit_sequence
                 .checked_add(1)
                 .ok_or(Error::RevisionExhausted)?;
-            let changes = editor.changes().copied().collect();
+            let changes = crate::edit_history::Draft::capture(&editor);
             state
                 .history
                 .commit_edit(ReplayEdit::Batch { form, copies }, changes);
@@ -44,7 +44,7 @@ impl Document {
             state.selected = None;
         }
         drop(editor);
-        let change_count = state.history.changes().len();
+        let change_count = state.history.change_count();
         let is_dirty = state.history.is_dirty();
         Ok(CommandOutput::BatchEdited {
             revision: self.revision(),

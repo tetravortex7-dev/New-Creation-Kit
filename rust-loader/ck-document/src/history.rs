@@ -6,9 +6,7 @@ use crate::selection::{
     canonical_row_for_handle, resolve_selection_by_key, validate_selection_in_view, FormSelection,
 };
 use crate::types::{DocumentRevision, HistoryStepReport};
-use ck_edit::{
-    revert_all_group_history_entry_bytes, validate_writable_flst_row, Change, Editor, Operation,
-};
+use ck_edit::{mixed_revert_bytes, validate_writable_flst_row, Change, Editor, Operation};
 use ck_session::{Session, View};
 use ck_store::FormHandle;
 use std::mem::size_of;
@@ -30,7 +28,7 @@ impl Document {
         let before_rev = editor.revision();
         let after_rev = editor.apply(&before_rev, op)?;
         let changed = after_rev.sequence() != before_rev.sequence();
-        let next_changes: Vec<Change> = editor.changes().copied().collect();
+        let next_changes = crate::edit_history::Draft::capture(&editor);
         drop(editor);
         let state = self.state.as_mut().unwrap();
         if changed {
@@ -44,7 +42,7 @@ impl Document {
             state.edit_sequence = next_seq;
             state.selected = None;
         }
-        let change_count = state.history.changes().len();
+        let change_count = state.history.change_count();
         let is_dirty = state.history.is_dirty();
         Ok(CommandOutput::Edited {
             revision: self.revision(),
@@ -225,6 +223,16 @@ impl Document {
                 .ok_or(Error::Edit(ck_edit::Error::NoActiveFile))?;
             let row = canonical_row_for_handle(&state.view, form)
                 .map_err(|_| Error::Edit(ck_edit::Error::UnknownForm))?;
+            if matches!(
+                state.view.forms()[row].scope,
+                ck_validate::Scope::NativeOnly {
+                    kind: ck_fields::FOURCC_GLOB,
+                    ..
+                }
+            ) {
+                let proof = self.glob_proof(revision, form)?;
+                return self.apply_edit(revision, Operation::SetGlobFltv(proof, proof.original()));
+            }
             validate_writable_flst_row(&state.view, active, row, form, state.has_usage)?;
             let form_change_count =
                 count_changes_for_form(&state.view, state.history.changes(), form)?;
@@ -232,7 +240,7 @@ impl Document {
                 return Ok(CommandOutput::Edited {
                     revision: self.revision(),
                     is_dirty: state.history.is_dirty(),
-                    change_count: state.history.changes().len(),
+                    change_count: state.history.change_count(),
                 });
             }
             if state.history.undo_depth() >= self.config.history_limit {
@@ -311,7 +319,7 @@ impl Document {
             if state.has_usage {
                 return Err(Error::Edit(ck_edit::Error::UsageNotRebuildable));
             }
-            let change_count = state.history.changes().len();
+            let change_count = state.history.change_count();
             if change_count == 0 {
                 return Ok(CommandOutput::Edited {
                     revision: self.revision(),
@@ -322,12 +330,12 @@ impl Document {
             if state.history.undo_depth() >= self.config.history_limit {
                 return Err(Error::Edit(ck_edit::Error::HistoryLimit));
             }
-            let needed_bytes = revert_all_group_history_entry_bytes(change_count).ok_or(
-                Error::Edit(ck_edit::Error::HistoryBudgetExceeded {
-                    requested_bytes: usize::MAX,
-                    budget_bytes: self.group_history_budget,
-                }),
-            )?;
+            let needed_bytes =
+                mixed_revert_bytes(state.history.changes().len(), state.history.globs().len())
+                    .ok_or(Error::Edit(ck_edit::Error::HistoryBudgetExceeded {
+                        requested_bytes: usize::MAX,
+                        budget_bytes: self.group_history_budget,
+                    }))?;
             if needed_bytes > self.group_history_budget {
                 return Err(Error::Edit(ck_edit::Error::HistoryBudgetExceeded {
                     requested_bytes: needed_bytes,
@@ -357,7 +365,7 @@ impl Document {
         let before_rev = editor.revision();
         let after_rev = editor.apply(&before_rev, op)?;
         let changed = after_rev.sequence() != before_rev.sequence();
-        let next_changes: Vec<Change> = editor.changes().copied().collect();
+        let next_changes = crate::edit_history::Draft::capture(&editor);
         drop(editor);
         let state = self.state.as_mut().unwrap();
         if changed {
@@ -367,7 +375,7 @@ impl Document {
             state.edit_sequence = next_seq;
             state.selected = None;
         }
-        let change_count = state.history.changes().len();
+        let change_count = state.history.change_count();
         let is_dirty = state.history.is_dirty();
         Ok(CommandOutput::Edited {
             revision: self.revision(),
@@ -403,13 +411,13 @@ impl Document {
         )?;
         let before_rev = editor.revision();
         editor.undo(&before_rev)?;
-        let next_changes: Vec<Change> = editor.changes().copied().collect();
+        let next_changes = crate::edit_history::Draft::capture(&editor);
         drop(editor);
         let state = self.state.as_mut().unwrap();
         state.history.commit_undo(next_changes)?;
         state.edit_sequence = next_seq;
         state.selected = None;
-        let change_count = state.history.changes().len();
+        let change_count = state.history.change_count();
         let is_dirty = state.history.is_dirty();
         Ok(CommandOutput::Edited {
             revision: self.revision(),
@@ -452,13 +460,13 @@ impl Document {
         if after_rev.sequence() == before_rev.sequence() {
             return Err(Error::Edit(ck_edit::Error::NoHistory));
         }
-        let next_changes: Vec<Change> = editor.changes().copied().collect();
+        let next_changes = crate::edit_history::Draft::capture(&editor);
         drop(editor);
         let state = self.state.as_mut().unwrap();
         state.history.commit_redo(next_changes)?;
         state.edit_sequence = next_seq;
         state.selected = None;
-        let change_count = state.history.changes().len();
+        let change_count = state.history.change_count();
         let is_dirty = state.history.is_dirty();
         Ok(CommandOutput::Edited {
             revision: self.revision(),
@@ -507,13 +515,13 @@ impl Document {
         )?;
         let before_rev = editor.revision();
         editor.undo_steps(&before_rev, steps)?;
-        let next_changes: Vec<Change> = editor.changes().copied().collect();
+        let next_changes = crate::edit_history::Draft::capture(&editor);
         drop(editor);
         let state = self.state.as_mut().unwrap();
         state.history.commit_undo_steps(steps, next_changes)?;
         state.edit_sequence = next_seq;
         state.selected = None;
-        let change_count = state.history.changes().len();
+        let change_count = state.history.change_count();
         let is_dirty = state.history.is_dirty();
         let undo_depth = state.history.undo_depth();
         let redo_depth = state.history.redo_depth();
@@ -586,13 +594,13 @@ impl Document {
                 return Err(Error::Edit(ck_edit::Error::NoHistory));
             }
         }
-        let next_changes: Vec<Change> = editor.changes().copied().collect();
+        let next_changes = crate::edit_history::Draft::capture(&editor);
         drop(editor);
         let state = self.state.as_mut().unwrap();
         state.history.commit_redo_steps(steps, next_changes)?;
         state.edit_sequence = next_seq;
         state.selected = None;
-        let change_count = state.history.changes().len();
+        let change_count = state.history.change_count();
         let is_dirty = state.history.is_dirty();
         let undo_depth = state.history.undo_depth();
         let redo_depth = state.history.redo_depth();

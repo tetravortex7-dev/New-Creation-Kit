@@ -9,9 +9,10 @@ ck-session = { path = "../ck-session" }
 ck-store = { path = "../ck-store" }
 ck-fields = { path = "../ck-fields" }
 ck-validate = { path = "../ck-validate" }
+ck-keys = { path = "../ck-keys" }
+ck-io = { path = "../ck-io" }
+ck-masters = { path = "../ck-masters" }
 
 [dev-dependencies]
 ck-format = { path = "../ck-format" }
-ck-io = { path = "../ck-io" }
-ck-masters = { path = "../ck-masters" }
 ck-usage = { path = "../ck-usage" }

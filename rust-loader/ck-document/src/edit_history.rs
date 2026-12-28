@@ -30,10 +30,22 @@ impl ReplayEdit {
     }
 }
 
+pub(crate) struct Draft {
+    slots: Vec<Change>,
+    globs: Vec<ck_edit::GlobChange>,
+}
+impl Draft {
+    pub(crate) fn capture(editor: &Editor<'_>) -> Self {
+        Self {
+            slots: editor.changes().copied().collect(),
+            globs: editor.glob_changes().copied().collect(),
+        }
+    }
+}
 pub(crate) struct EditHistory {
     applied_ops: Vec<ReplayEdit>,
     undone_ops: Vec<ReplayEdit>,
-    changes: Vec<Change>,
+    changes: Draft,
 }
 
 impl EditHistory {
@@ -41,16 +53,25 @@ impl EditHistory {
         Self {
             applied_ops: Vec::new(),
             undone_ops: Vec::new(),
-            changes: Vec::new(),
+            changes: Draft {
+                slots: Vec::new(),
+                globs: Vec::new(),
+            },
         }
     }
 
     pub(crate) fn is_dirty(&self) -> bool {
-        !self.changes.is_empty()
+        self.change_count() != 0
     }
 
     pub(crate) fn changes(&self) -> &[Change] {
-        self.changes.as_slice()
+        &self.changes.slots
+    }
+    pub(crate) fn change_count(&self) -> usize {
+        self.changes.slots.len() + self.changes.globs.len()
+    }
+    pub(crate) fn globs(&self) -> &[ck_edit::GlobChange] {
+        &self.changes.globs
     }
 
     pub(crate) fn applied_ops(&self) -> &[ReplayEdit] {
@@ -88,13 +109,13 @@ impl EditHistory {
         Ok(())
     }
 
-    pub(crate) fn commit_edit(&mut self, op: ReplayEdit, next_changes: Vec<Change>) {
+    pub(crate) fn commit_edit(&mut self, op: ReplayEdit, next_changes: Draft) {
         self.undone_ops.clear();
         self.applied_ops.push(op);
         self.changes = next_changes;
     }
 
-    pub(crate) fn commit_undo(&mut self, next_changes: Vec<Change>) -> Result<(), Error> {
+    pub(crate) fn commit_undo(&mut self, next_changes: Draft) -> Result<(), Error> {
         let undone_op = self
             .applied_ops
             .pop()
@@ -104,7 +125,7 @@ impl EditHistory {
         Ok(())
     }
 
-    pub(crate) fn commit_redo(&mut self, next_changes: Vec<Change>) -> Result<(), Error> {
+    pub(crate) fn commit_redo(&mut self, next_changes: Draft) -> Result<(), Error> {
         let replayed_op = self
             .undone_ops
             .pop()
@@ -117,7 +138,7 @@ impl EditHistory {
     pub(crate) fn commit_undo_steps(
         &mut self,
         steps: usize,
-        next_changes: Vec<Change>,
+        next_changes: Draft,
     ) -> Result<(), Error> {
         if steps == 0 {
             return Err(Error::Edit(ck_edit::Error::InvalidStepCount {
@@ -143,7 +164,7 @@ impl EditHistory {
     pub(crate) fn commit_redo_steps(
         &mut self,
         steps: usize,
-        next_changes: Vec<Change>,
+        next_changes: Draft,
     ) -> Result<(), Error> {
         if steps == 0 {
             return Err(Error::Edit(ck_edit::Error::InvalidStepCount {

@@ -329,6 +329,7 @@ pub struct SaveAsReport {
     pub output: PathBuf,
     pub bytes: usize,
     pub changed_slots: usize,
+    pub changed_globs: usize,
     pub edit_sequence: u64,
 }
 
