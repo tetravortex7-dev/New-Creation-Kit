@@ -664,6 +664,30 @@ fn gmst_batch_budgets_source_binding_and_missing_or_replaced_source() {
         })
     ));
     assert_eq!(d.undo_depth(), 1);
+    let gmsts = d.gmst_changes().to_vec();
+    let globs = d.glob_changes().to_vec();
+    let kywds = d.kywd_changes().to_vec();
+    assert_eq!((gmsts.len(), globs.len(), kywds.len()), (2, 1, 1));
+    d.undo_steps(&d.revision(), 1).unwrap();
+    assert_eq!((d.undo_depth(), d.redo_depth()), (0, 1));
+    assert!(!d.is_dirty());
+    assert!(d.changes().is_empty() && d.glob_changes().is_empty());
+    assert!(d.kywd_changes().is_empty() && d.gmst_changes().is_empty());
+    let history = &d.state.as_ref().unwrap().history;
+    assert!(history.applied_ops().is_empty());
+    assert_eq!(history.peek_redo().unwrap().replay_bytes(), replay_exact);
+    d.group_history_budget = group_exact - 1;
+    assert!(matches!(
+        d.redo_steps(&d.revision(), 1),
+        Err(Error::Edit(ck_edit::Error::HistoryBudgetExceeded { .. }))
+    ));
+    d.group_history_budget = group_exact;
+    d.redo_steps(&d.revision(), 1).unwrap();
+    assert_eq!((d.undo_depth(), d.redo_depth()), (1, 0));
+    assert!(d.changes().is_empty());
+    assert_eq!(d.gmst_changes(), gmsts);
+    assert_eq!(d.glob_changes(), globs);
+    assert_eq!(d.kywd_changes(), kywds);
 
     let state = d.state.as_ref().unwrap();
     let pinned = &state.pinned[0];

@@ -276,6 +276,50 @@ fn editable_mixed_plugin() -> Vec<u8> {
 }
 
 #[test]
+fn gmst_only_restore_original_and_save_as_reopen() {
+    let dir = ScratchDir::new("gmst-only");
+    let path = dir.path().join("Mod.esp");
+    let bytes = editable_mixed_plugin();
+    fs::write(&path, &bytes).unwrap();
+    let script = format!(
+        r#"open Mod.esp active=Mod.esp
+set-gmst-data 1:0 Mod.esp:802 FFFFFFFE
+set-gmst-data 1:1 Mod.esp:802 0000000A
+set-gmst-data 1:2 Mod.esp:802 0000000A
+undo 1:2
+save_as 1:3 "{0}" saved
+save_as_reopen 1:3 "{0}" reopened
+gmst-data 2:0 Mod.esp:802"#,
+        dir.path().display()
+    );
+    run(
+        &dir,
+        "strict",
+        &script,
+        &[
+            "line=3 cmd=set-gmst-data status=ok generation=1 edit_sequence=2 form=mod.esp:000802 kind=integer_i original_u32=0000000A effective_u32=0000000A pending=false dirty=false changes=0 changed_slots=0 changed_globs=0 changed_kywds=0 changed_gmsts=0 undo_depth=2 redo_depth=0",
+            "line=4 cmd=set-gmst-data status=ok generation=1 edit_sequence=2 form=mod.esp:000802 kind=integer_i original_u32=0000000A effective_u32=0000000A pending=false dirty=false",
+            "line=6 cmd=save_as status=ok",
+            "changed_slots=0 edit_sequence=3 changed_gmsts=1",
+            "line=7 cmd=save_as_reopen status=ok",
+            "line=8 cmd=gmst-data status=ok generation=2 edit_sequence=0 form=mod.esp:000802 kind=integer_i original_u32=FFFFFFFE effective_u32=FFFFFFFE pending=false dirty=false changes=0 changed_slots=0 changed_globs=0 changed_kywds=0 changed_gmsts=0 undo_depth=0 redo_depth=0",
+        ],
+    );
+    assert_eq!(fs::read(path).unwrap(), bytes);
+    let mut expected = bytes;
+    let field = b"iLimit\0DATA\x04\0";
+    let offset = expected
+        .windows(field.len())
+        .position(|w| w == field)
+        .unwrap()
+        + field.len();
+    expected[offset..offset + 4].copy_from_slice(&0xffff_fffeu32.to_le_bytes());
+    for copy in ["saved/Mod.esp", "reopened/Mod.esp"] {
+        assert_eq!(fs::read(dir.path().join(copy)).unwrap(), expected);
+    }
+}
+
+#[test]
 fn gmst_scalar_cli_exact_mixed_batch_and_save_as_reopen() {
     let dir = ScratchDir::new("scalar-e2e");
     let path = dir.path().join("Mod.esp");

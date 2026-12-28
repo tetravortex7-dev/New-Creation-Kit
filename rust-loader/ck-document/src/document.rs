@@ -568,10 +568,9 @@ impl Document {
                 revision,
                 form,
                 bits,
-            } => {
-                let proof = self.gmst_proof(&revision, form)?;
-                self.apply_edit(&revision, Operation::SetGmstData(proof, bits))
-            }
+            } => self
+                .set_gmst_data(&revision, form, bits)
+                .map(|(output, _)| output),
             Command::SetKywdScalar {
                 revision,
                 form,

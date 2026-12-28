@@ -132,9 +132,9 @@ Both require an open document (`NoDocument`), current revision (`StaleRevision`)
 
 Failures preserve the current draft, selection, revision, cursors, and both history stacks. `kywd_changes()` is infallible.
 
-## SetGmstData and projected_gmst_data
+## SetGmstData, set_gmst_data and projected_gmst_data
 
-Both require an open document (`NoDocument`), current revision (`StaleRevision`), active file (`Edit(NoActiveFile)`), and matching same-generation handle (`Edit(UnknownForm)`). Open the intended plugin and resolve the key again. CLI `gmst-data` and `set-gmst-data` return `FormNotFound` for missing keys and `InvalidSelection` for wrong arity, invalid revision syntax, malformed `<ns>:<local_hex>` keys, or non-8-hex-digit u32 arguments (for example signs, `0x` prefixes, wrong length, or non-hex bytes). CLI errors include `error=Edit reason=<variant>` or `error=InvalidSelection detail=<message>`.
+The command and both methods require an open document (`NoDocument`), current revision (`StaleRevision`), active file (`Edit(NoActiveFile)`), and matching same-generation handle (`Edit(UnknownForm)`). Open the intended plugin and resolve the key again. CLI `gmst-data` and `set-gmst-data` return `FormNotFound` for missing keys and `InvalidSelection` for wrong arity, invalid revision syntax, malformed `<ns>:<local_hex>` keys, or non-8-hex-digit u32 arguments (for example signs, `0x` prefixes, wrong length, or non-hex bytes). CLI errors include `error=Edit reason=<variant>` or `error=InvalidSelection detail=<message>`.
 
 | Refusal | Cause and recovery |
 |---|---|

@@ -1,6 +1,6 @@
 use crate::selection::canonical_row_for_handle;
-use crate::{Document, DocumentRevision, Error, FormHandle, GmstChange};
-use ck_edit::{prove_gmst, GmstProof};
+use crate::{CommandOutput, Document, DocumentRevision, Error, FormHandle, GmstChange};
+use ck_edit::{prove_gmst, GmstNumericKind, GmstProof, Operation};
 
 impl Document {
     pub(crate) fn gmst_proof(
@@ -27,6 +27,17 @@ impl Document {
             &active.source,
             active.revision,
         )?)
+    }
+
+    pub fn set_gmst_data(
+        &mut self,
+        revision: &DocumentRevision,
+        form: FormHandle,
+        bits: u32,
+    ) -> Result<(CommandOutput, GmstNumericKind), Error> {
+        let proof = self.gmst_proof(revision, form)?;
+        let output = self.apply_edit(revision, Operation::SetGmstData(proof, bits))?;
+        Ok((output, proof.kind()))
     }
 
     pub fn gmst_changes(&self) -> &[GmstChange] {
