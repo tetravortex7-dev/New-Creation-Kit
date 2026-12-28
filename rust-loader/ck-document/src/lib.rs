@@ -10,6 +10,9 @@ mod kywd_save_tests;
 #[cfg(test)]
 mod kywd_tests;
 pub use ck_edit::{GlobChange, KywdChange, KywdField};
+mod all_pending_changes;
+#[cfg(test)]
+mod all_pending_changes_tests;
 mod catalog;
 mod command;
 mod document;
@@ -19,6 +22,10 @@ mod incoming;
 mod inspector;
 mod open;
 mod outgoing;
+pub use all_pending_changes::{
+    AllPendingChangesCursor, AllPendingChangesPage, AllPendingChangesQuery, PendingChange,
+    PendingScope,
+};
 mod pending_changes;
 mod profile;
 mod read_model;

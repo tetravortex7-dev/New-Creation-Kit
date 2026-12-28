@@ -5,14 +5,16 @@ use crate::catalog_cli::{
 use crate::document_cli::format_scope;
 use crate::incoming_cli::format_usage_status;
 use ck_document::{
-    Document, Error, PendingChangesCoverage, PendingChangesCursor, PendingChangesPage,
-    PendingChangesQuery, PendingSlotChange, Scope, UsageEvidenceStatus,
+    AllPendingChangesCursor, AllPendingChangesQuery, Document, Error, KywdField, PendingChange,
+    PendingChangesCoverage, PendingChangesCursor, PendingChangesPage, PendingChangesQuery,
+    PendingScope, PendingSlotChange, Scope, UsageEvidenceStatus,
 };
 
 #[derive(Default)]
 pub struct PendingChangesScriptState {
     last_query: Option<PendingChangesQuery>,
     last_cursor: Option<PendingChangesCursor>,
+    all: Option<(AllPendingChangesQuery, AllPendingChangesCursor)>,
 }
 
 pub fn dispatch(
@@ -21,6 +23,7 @@ pub fn dispatch(
     tokens: &[String],
 ) -> Option<Result<Vec<String>, Error>> {
     match tokens[0].as_str() {
+        "changes-all" | "changes-all-next" => Some(run_all(doc, state, tokens)),
         "changes" => Some(run_changes(doc, state, &tokens[1..])),
         "changes-next" => Some(run_changes_next(doc, state, &tokens[1..])),
         _ => None,
@@ -97,14 +100,14 @@ fn format_pending_changes_page(cmd: &str, page: &PendingChangesPage) -> Vec<Stri
         !page.exhausted
     ));
     for change in &page.changes {
-        lines.push(format_pending_slot_change(change));
+        lines.push(format_pending_slot_change("change_row", change));
     }
     lines
 }
 
-fn format_pending_slot_change(change: &PendingSlotChange) -> String {
+fn format_pending_slot_change(label: &str, change: &PendingSlotChange) -> String {
     format!(
-        "cmd=change_row source_row={} source={}:{:06X} source_class={} source_type={} source_scope={} source_edid={} slot={} offset={} before_raw={:08X} before_origin={} before_target={}:{:06X} before_class={} before_type={} before_scope={} before_usage={} before_edid={} after_raw={:08X} after_origin={} after_target={}:{:06X} after_class={} after_type={} after_scope={} after_usage={} after_edid={}",
+        "cmd={label} source_row={} source={}:{:06X} source_class={} source_type={} source_scope={} source_edid={} slot={} offset={} before_raw={:08X} before_origin={} before_target={}:{:06X} before_class={} before_type={} before_scope={} before_usage={} before_edid={} after_raw={:08X} after_origin={} after_target={}:{:06X} after_class={} after_type={} after_scope={} after_usage={} after_edid={}",
         change.source_canonical_row,
         change.source_namespace,
         change.source_local_id,
@@ -153,4 +156,88 @@ fn format_target_usage(usage: Option<UsageEvidenceStatus>) -> String {
         Some(u) => format_usage_status(u),
         None => "builtin_profile".into(),
     }
+}
+
+fn run_all(
+    doc: &Document,
+    state: &mut PendingChangesScriptState,
+    tokens: &[String],
+) -> Result<Vec<String>, Error> {
+    let cmd = &tokens[0];
+    let (rev, args) = take_optional_revision(doc, &tokens[1..])?;
+    if !doc.is_open() {
+        return Err(Error::NoDocument);
+    }
+    let (mut query, cursor) = if cmd == "changes-all-next" {
+        let (query, cursor) = state
+            .all
+            .as_ref()
+            .ok_or_else(|| Error::InvalidSelection("no active changes-all cursor".into()))?;
+        (query.clone(), Some(cursor))
+    } else {
+        (AllPendingChangesQuery::default(), None)
+    };
+    for arg in args {
+        match arg.split_once('=') {
+            Some(("ns", value)) => query.namespace = Some(value.to_owned()),
+            Some(("limit", value)) => query.page_size = parse_usize(value, "limit")?,
+            Some(("scope", value)) => {
+                query.scope = match value {
+                    "all" => PendingScope::All,
+                    "flst" => PendingScope::Flst,
+                    "glob" => PendingScope::Glob,
+                    "kywd" => PendingScope::Kywd,
+                    _ => {
+                        return Err(Error::InvalidQuery(
+                            "scope must be all, flst, glob or kywd".into(),
+                        ))
+                    }
+                }
+            }
+            _ => {
+                return Err(Error::InvalidQuery(format!(
+                    "unexpected changes-all argument {arg}"
+                )))
+            }
+        }
+    }
+    let page = doc.all_pending_changes(&rev, &query, cursor)?;
+    let mut lines = Vec::with_capacity(page.changes.len() + 1);
+    lines.push(format!("cmd={cmd} status=ok generation={} edit_sequence={} dirty={} total={} matching={} start={} next={} returned={} has_more={}",
+        rev.generation(), rev.edit_sequence(), page.total_changes != 0, page.total_changes, page.matching_changes, page.start_index, page.next_index, page.changes.len(), page.next_cursor.is_some()));
+    for row in page.changes {
+        let (source, kind, offset, before, after) = match row {
+            PendingChange::Flst(slot) => {
+                lines.push(format_pending_slot_change(
+                    "change_all_row kind=FLST.LNAM",
+                    &slot,
+                ));
+                continue;
+            }
+            PendingChange::GlobFltv { source, change } => (
+                source,
+                "GLOB.FLTV",
+                change.file_offset,
+                change.before,
+                change.after,
+            ),
+            PendingChange::Kywd { source, change } => {
+                let kind = match change.field {
+                    KywdField::Cnam => "KYWD.CNAM",
+                    KywdField::Tnam => "KYWD.TNAM",
+                };
+                (
+                    source,
+                    kind,
+                    change.file_offset,
+                    change.before,
+                    change.after,
+                )
+            }
+        };
+        lines.push(format!("cmd=change_all_row kind={kind} source_row={} source={}:{:06X} source_class={} offset={offset} before_raw={before:08X} after_raw={after:08X}",
+            source.canonical_row(), source.namespace(), source.local_id(), format_namespace_class(source.namespace_class())));
+    }
+    state.all = page.next_cursor.map(|c| (query, c));
+    Ok(lines)
 }

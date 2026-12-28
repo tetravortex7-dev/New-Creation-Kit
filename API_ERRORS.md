@@ -91,6 +91,15 @@ Typed inspection is strictly read-only and never mutates document state, revisio
 
 `TypedVersionPayload::Unavailable` (`Blocked`, `IgnoredVersion`, `DeletedVersion`, `UnsupportedRecordType`, `UnsupportedInternalVersion`) and `TypedVersionCompareOutcome::Unavailable` (`Blocked`, `IncompatibleRecordTypes`, `SideUnavailable`) are concrete typed read outcomes, not errors and not proof of corruption or equality. `opaque_fields_compared: false` and `full_record_equality_claimed: false` indicate that unmodeled/opaque subrecords were not compared.
 
+## All net pending changes
+
+`all_pending_changes`, `changes-all` and `changes-all-next` preserve draft and selection on every outcome. CLI errors preserve the previous cursor.
+
+- `NoDocument` requires opening inputs. For `StaleRevision` refresh the revision and restart. For `StaleCursor` (foreign document, earlier generation or edit sequence) restart without a cursor. For `CursorFilterMismatch` restore the normalized namespace and scope or start a new query.
+- `InvalidQuery` covers empty, nonprintable, non-ASCII or over-256-byte namespaces, limits outside 1–256, malformed limits, unknown CLI scope or unexpected arguments. Use printable ASCII, decimal limits and scope all, flst, glob or kywd. Put optional decimal generation:sequence first. Unrecognized revision tokens are unexpected arguments.
+- CLI `InvalidSelection` means a numeric revision component overflowed u64 or there is no continuation. Use the current revision and start with `changes-all`. Continue only while has_more is true.
+- For `ResultBudgetExceeded` retry with a smaller page and report any single oversized row. `StaleHandle` indicates unresolved source or target evidence. Preserve the draft and report the inconsistent snapshot.
+
 ## SetGlobFltv and projected_glob_fltv
 
 Both require an open document (`NoDocument`), current revision (`StaleRevision`), active file (`Edit(NoActiveFile)`) and matching handle (`Edit(UnknownForm)`). Open the intended plugin and resolve the key again. CLI `glob-fltv` and `set-glob-fltv` return `FormNotFound` for missing keys and `InvalidSelection` for wrong arity, invalid revision syntax, malformed `<ns>:<local_hex>` keys, or non-8-hex-digit FLTV arguments (for example signs, prefixes, wrong length, or non-hex bytes). CLI errors include `error=Edit reason=<variant>` or `error=InvalidSelection detail=<message>`.
@@ -173,8 +182,8 @@ The public document error wraps these as Save(reason). Failed export before publ
 | Unsupported | Source/plugin/field/localization is outside supported export scope. | Report limitation; do not overwrite originals or bypass checks. |
 | InvalidChange | Pending change proof does not match its expected source slot/offset/value. | Preserve draft and inspect source provenance; treat inconsistency as an error. |
 | Budget | Save byte limit exceeded. | Use a suitable explicit limit if justified, otherwise stop. |
-| Output | Output directory/name invalid, conflicting or already exists. | Select a new plain directory under a trusted workspace. Never overwrite. |
-| Io(io::Error) | Filesystem read/write/permission/storage or link failure. | Read OS error; fix filesystem condition with an eligible output location. |
+| Output | Workspace is not a directory, output leaf name is invalid or the plugin filename is invalid. | Select a new plain directory under a trusted workspace. Never overwrite. |
+| Io(io::Error) | An existing output directory returns `Save(Io(AlreadyExists))`. Other causes include filesystem read/write/permission/storage or link failure. | For AlreadyExists choose a fresh directory name. Otherwise read the OS error and fix the filesystem condition with an eligible output location. |
 | Reload(ck_session::Error) | Independent output reload failed. | Inspect nested load error, sources, masters and limits. Do not publish unverified output. |
 | Mismatch | Verified bytes or reloaded semantic projection differ. | Stop; report verification failure and preserve evidence. Never bypass validation. |
 

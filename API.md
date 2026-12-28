@@ -44,6 +44,7 @@ All bounded reads use the current revision; cursors are opaque and must be reuse
 | `incoming_references_for_selection` / `incoming_references_for_selected` / `incoming_references_by_key` | revision, target selector, query, optional cursor | Same bounded incoming reference page. |
 | `outgoing_references` | revision, OutgoingSource, OutgoingQuery, optional OutgoingCursor | Current root LNAM targets of one projected physical FLST; see below. |
 | `compare_form_versions` | revision, FormSelection, ordered version selector pair, CompareLimits, optional VersionCompareCursor | Bounded immutable version metadata and root LNAM comparison; see below. |
+| `all_pending_changes` | revision, AllPendingChangesQuery, optional AllPendingChangesCursor | AllPendingChangesPage of net FLST, GLOB and KYWD edits. |
 | `pending_changes` | revision, PendingChangesQuery, optional PendingChangesCursor | PendingChangesPage; dirty status, active plugin, changed form/slot counts and before/after values. |
 
 ### Query limits and results
@@ -59,6 +60,20 @@ All bounded reads use the current revision; cursors are opaque and must be reuse
 - CatalogPage: revision, rows, total_forms_in_document, start_position, next_position, candidates_scanned, cumulative_returned, edid_availability, edid_unavailable_skipped, exhausted, next_cursor, result_bytes. CatalogRow includes namespace, namespace_class, local_id, handle, form_type, scope, winner, winner_plugin, editor_id, version_count, slot_count and is_active_own.
 - IncomingReferencesPage: revision, coverage, scan_status, target, references, total_forms_in_document, start_row/start_slot_index, next_row/next_slot_index, forms_scanned, slots_scanned, cumulative_returned, cumulative_forms_scanned, cumulative_slots_scanned, exhausted, next_cursor, result_bytes. Each reference has source identity/handle, source scope/winner/EDID, slot_index, original_raw, effective_raw, is_modified and target_version.
 - PendingChangesPage: revision, coverage, is_dirty, active_plugin, total_changed_forms, total_changed_slots, start_index, next_index, cumulative_returned, changes, exhausted, next_cursor, result_bytes. Each change has source identity/handle/version, slot_index, file_offset and before/after target references.
+
+### All net pending changes
+
+`Document::all_pending_changes(&revision, &query, cursor: Option<&AllPendingChangesCursor>) -> Result<AllPendingChangesPage, Error>` reads the open draft without changing selection, history or revision. A clean or read-only document returns an empty page. Repeated edits coalesce by slot or field. Restoring the loaded value removes that row. Undo, redo and revert show the resulting draft. Ordinary SaveAs preserves it. Successful reopen starts clean.
+
+`AllPendingChangesQuery` has optional source `namespace: Option<String>` (1–256 printable ASCII bytes, exact under plugin name policy, no trimming), `scope: PendingScope` (All, Flst, Glob, Kywd), and `page_size: usize` (1–256). Defaults are None, All and 100. Both filters apply. A valid absent namespace matches nothing.
+
+`AllPendingChangesPage` returns `revision`, document-wide `total_changes` (dirty iff nonzero), filtered `matching_changes`, zero-based filtered range `start_index..next_index`, `changes: Vec<PendingChange>`, `next_cursor` (None at end), and `result_bytes` (1 MiB cap). Order is fixed by variant below, then canonical source row, then slot or field (CNAM before TNAM).
+
+- `Flst(Box<PendingSlotChange>)` retains the legacy source, zero-based LNAM slot, file offset and full original/current PendingTargetRef values including physical or builtin identity.
+- `GlobFltv { source: FormSelection, change: GlobChange }` carries exact FLTV bits including NaN payloads and signed zero.
+- `Kywd { source: FormSelection, change: KywdChange }` carries the KywdField and raw u32 values. Both scalar variants include canonical namespace, class, local ID, row and handle via source, plus form, version, file_offset, loaded before and effective after via change.
+
+Use the same document, revision and normalized filters on continuation. Page size may change. A changing edit or generation change invalidates the cursor. No-ops, failed edits and non-reopening saves preserve it. Legacy `pending_changes` and `changes` retain FLST-only counts and rows with document-wide dirty status.
 
 ### Compare two loaded contributions to one form
 
@@ -183,7 +198,7 @@ History bounds are independent. Changed destinations consume `changed_destinatio
 
 Supported list edit scope is unique active-owned, validated, uncompressed FLST v131 LNAM with supported schema and flags. Respect inspector capabilities. Unknown/opaque fields, create/duplicate/delete, override removal and arbitrary remapping are not implemented, even though CreateForm, DuplicateForm, DeleteForm and RemoveOverride command variants exist and refuse unsupported operations.
 
-A successful changing edit clears redo history and invalidates existing selection/cursors; no-op and failed operations preserve state. Undo/Redo and UndoSteps/RedoSteps restore the prior/next logical draft state, clear `current_selection()`, and invalidate prior revisions, selections, and cursors (`CatalogCursor`, `IncomingCursor`, `PendingChangesCursor`), while keeping same-generation raw `FormHandle`s valid with the returned revision. `status().undo_depth` and `status().redo_depth` give the number of available steps. History default: 64 steps (`undo_depth + redo_depth <= history_limit`); grouped history byte budget defaults to 1 MiB. Dirty means net pending changes, not history length.
+A successful changing edit clears redo history and invalidates existing selection/cursors; no-op and failed operations preserve state. Undo/Redo and UndoSteps/RedoSteps restore the prior/next logical draft state, clear `current_selection()`, and invalidate prior revisions, selections, and cursors (`CatalogCursor`, `IncomingCursor`, `PendingChangesCursor`, `AllPendingChangesCursor`), while keeping same-generation raw `FormHandle`s valid with the returned revision. `status().undo_depth` and `status().redo_depth` give the number of available steps. History default: 64 steps (`undo_depth + redo_depth <= history_limit`); grouped history byte budget defaults to 1 MiB. Dirty means net pending changes, not history length.
 
 **Bounded multi-step Undo/Redo:** `UndoSteps` / `Document::undo_steps` and `RedoSteps` / `Document::redo_steps` accept `steps: usize` with strict bounds (`1 <= steps <= available` and `undo_depth + redo_depth <= history_limit`). Validation order is: open document (`NoDocument`), current revision (`StaleRevision`), active plugin (`Edit(NoActiveFile)`), non-zero steps (`Edit(InvalidStepCount { requested: 0 })`), sufficient depth (`Edit(InsufficientHistory { requested, available })`), history limit (`Edit(HistoryLimit)`), and checked `edit_sequence` increment (`RevisionExhausted`), followed by single-`Editor` atomic replay/undo enforcing cumulative group history budgets (`Edit(HistoryBudgetExceeded { requested_bytes, budget_bytes })`). Either all requested logical steps apply atomically—advancing `edit_sequence` by `1` and returning `HistoryStepReport { revision, applied_steps, is_dirty, change_count, undo_depth, redo_depth }`—or no draft, history, selection, cursor, or revision state changes. Single-step `Undo`/`Redo` remain backward compatible (`Edit(NoHistory)` when empty).
 
@@ -237,7 +252,8 @@ A script uses one document, one command per line; quote paths and keys containin
 | outgoing / outgoing-next [<gen>:<seq>] [[source=]<ns>:<hex>] [ns=<target>] [origin=<physical or builtin>] [type=<FourCC>] [limit=<n>] [fields=<n>] | Bounded current outgoing FLST links; limits may change on continuation. |
 | compare-versions [<gen>:<seq>] <ns>:<hex> <left_index> <right_index> [limit=<n>] [fields=<n>] | Bounded comparison of immutable loaded contributions. |
 | compare-versions-next [<gen>:<seq>] [limit=<n>] [fields=<n>] | Continue the comparison; same ordered version pair, limits may change. |
-| changes [<gen>:<seq>] [ns=<name>] [limit=<n>] / changes-next [<gen>:<seq>] | Bounded pending edits. |
+| changes [<gen>:<seq>] [ns=<name>] [limit=<n>] / changes-next [<gen>:<seq>] [ns=<name>] [limit=<n>] | FLST preview only. |
+| changes-all / changes-all-next | Both accept `[generation:edit_sequence] [ns=<name>] [scope=<scope>] [limit=<n>]`. Scope is lowercase all, flst, glob or kywd. |
 | replace <gen>:<seq> <ns>:<hex> <index> <from_index> | Replace using original slot value. |
 | swap-slots <gen>:<seq> <ns>:<hex> <index_a> <index_b> | Swap current slots. |
 | set-glob-fltv <gen>:<seq> <ns>:<hex> <8hex> / glob-fltv <gen>:<seq> <ns>:<hex> | Write / read eligible FLTV. Input bits require exactly eight ASCII hex digits, either case, no prefix or sign. Both print `line=<line> cmd=<action> status=ok generation=<g> edit_sequence=<s> form=<ns>:<local_hex> original_bits=<8hex> effective_bits=<8hex> pending=<bool> dirty=<bool> changes=<n> changed_slots=<n> changed_globs=<n> undo_depth=<u> redo_depth=<r>`. Hex output is uppercase, local ID padded to six digits. `pending` refers to this form. Counts are document-wide. |
@@ -250,6 +266,8 @@ A script uses one document, one command per line; quote paths and keys containin
 | undo <gen>:<seq> [<steps>] / redo <gen>:<seq> [<steps>] | One history step (legacy syntax/output), or atomic multi-step undo/redo when `<steps>` (`1..=available`) is given. |
 | save_as <gen>:<seq> <workspace> <directory> | Export verified copy. |
 | save_as_reopen <gen>:<seq> <workspace> <directory> [cancel=<Phase>] | Export and reopen. |
+
+`changes-all` starts a separate query. `changes-all-next` inherits options from the last successful page. Repeated valid options use the last value. Failures preserve the continuation. The header reports generation, edit_sequence, dirty, total, matching, start, next, returned and has_more. Each `cmd=change_all_row` includes kind (FLST.LNAM, GLOB.FLTV, KYWD.CNAM or KYWD.TNAM), source_row, source (canonical namespace and six-digit hex local ID), source_class, decimal offset and eight-digit hex before_raw/after_raw. FLST includes all legacy change_row fields including slot and both targets.
 
 Query continuations reuse prior filters; explicit filters must match. Outgoing page size and field-scan limits may change on continuation. For implementation details, use [catalog adapter](rust-loader/ck-cli/src/catalog_cli.rs), [typed inspector adapter](rust-loader/ck-cli/src/typed_inspect_cli.rs), [typed version adapter](rust-loader/ck-cli/src/typed_version_cli.rs), [incoming adapter](rust-loader/ck-cli/src/incoming_cli.rs), [changes adapter](rust-loader/ck-cli/src/pending_changes_cli.rs), [history adapter](rust-loader/ck-cli/src/history_cli.rs), [glob adapter](rust-loader/ck-cli/src/glob_cli.rs), [kywd adapter](rust-loader/ck-cli/src/kywd_cli.rs), and [document adapter](rust-loader/ck-cli/src/document_cli.rs). Diagnostic `expect_err <command>` asserts failure and prints retained state; unanticipated failure stops execution. `reader_status`, `forms` and `slots` are diagnostic helpers, not proposed MCP operations.
 

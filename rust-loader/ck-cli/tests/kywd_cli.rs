@@ -70,12 +70,8 @@ fn tes4(flags: u32, records: u32) -> Vec<u8> {
     record(b"TES4", 0, flags, &body)
 }
 
-#[test]
-fn kywd_scalar_cli_exact_mixed_history_and_save_as_reopen() {
-    let dir = ScratchDir::new("exact");
-    let path = dir.path().join("Mod.esp");
-    let script = dir.path().join("test.txt");
-    let bytes = [
+fn mixed_bytes() -> Vec<u8> {
+    [
         tes4(0, 4),
         group(
             b"KYWD",
@@ -126,7 +122,15 @@ fn kywd_scalar_cli_exact_mixed_history_and_save_as_reopen() {
             )],
         ),
     ]
-    .concat();
+    .concat()
+}
+
+#[test]
+fn kywd_scalar_cli_exact_mixed_history_and_save_as_reopen() {
+    let dir = ScratchDir::new("exact");
+    let path = dir.path().join("Mod.esp");
+    let script = dir.path().join("test.txt");
+    let bytes = mixed_bytes();
     fs::write(&path, &bytes).unwrap();
     let commands = format!(
         r#"open Mod.esp active=Mod.esp
@@ -240,4 +244,103 @@ kywd-tnam 2:0 Mod.esp:801"#,
         expected
     );
     assert_eq!(fs::read(&path).unwrap(), bytes);
+}
+
+#[test]
+fn changes_all_mixed_script() {
+    let dir = ScratchDir::new("pending");
+    fs::write(dir.path().join("Mod.esp"), mixed_bytes()).unwrap();
+    let script = dir.path().join("pending.txt");
+    fs::write(
+        &script,
+        r#"open Mod.esp active=Mod.esp
+set-kywd-tnam 1:0 Mod.esp:801 ffffffff
+set-kywd-cnam 1:1 Mod.esp:801 deadbeef
+set-glob-fltv 1:2 Mod.esp:803 7fc01234
+copy-current-slot 1:3 Mod.esp:804 0 1
+changes-all 1:4 ns=MOD.esp limit=1
+changes
+expect_err changes-all-next scope=unknown
+expect_err changes-all-next scope=kywd
+expect_err changes-all-next limit=257
+changes-all-next ns=mod.esp
+changes-all-next limit=2
+expect_err changes-all-next
+changes-all scope=kywd limit=1
+set-kywd-cnam 1:4 Mod.esp:801 deadbeef
+save_as 1:4 . saved
+changes-all-next
+changes-all limit=1
+revert-form 1:4 Mod.esp:801
+expect_err changes-all-next
+expect_err changes-all 1:4
+changes-all
+undo 1:5
+changes-all
+redo 1:6
+changes-all
+revert-all 1:7
+changes-all
+undo 1:8
+changes-all limit=1
+save_as_reopen 1:9 . reopened
+expect_err changes-all-next
+expect_err changes-all 1:9
+changes-all
+expect_err changes-all 1:0
+expect_err changes-all 2:1
+changes-all scope=glob"#,
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_ck-cli"))
+        .current_dir(dir.path())
+        .arg("--document-script")
+        .arg(script)
+        .output()
+        .unwrap();
+    let out = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        output.status.success(),
+        "{out} {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    for (n, expected) in [
+        (6, "kind=FLST.LNAM"),
+        (6, "slot=1"),
+        (6, "before_target=mod.esp:000802"),
+        (6, "after_target=mod.esp:000801"),
+        (7, "changed_forms=1 changed_slots=1"),
+        (8, "error=InvalidQuery"),
+        (9, "error=CursorFilterMismatch"),
+        (10, "error=InvalidQuery"),
+        (11, "kind=GLOB.FLTV"),
+        (11, "source=mod.esp:000803"),
+        (11, "before_raw=00000000 after_raw=7FC01234"),
+        (12, "kind=KYWD.CNAM"),
+        (12, "before_raw=00FFFFFF after_raw=DEADBEEF"),
+        (12, "kind=KYWD.TNAM"),
+        (13, "error=InvalidSelection"),
+        (14, "total=4 matching=2"),
+        (17, "kind=KYWD.TNAM"),
+        (17, "before_raw=00000000 after_raw=FFFFFFFF"),
+        (20, "error=StaleCursor"),
+        (21, "error=StaleRevision"),
+        (22, "total=2 matching=2"),
+        (24, "total=4 matching=4"),
+        (26, "total=2 matching=2"),
+        (28, "dirty=false total=0 matching=0"),
+        (30, "total=2 matching=2"),
+        (32, "error=StaleCursor"),
+        (33, "error=StaleRevision"),
+        (34, "generation=2 edit_sequence=0 dirty=false total=0"),
+        (35, "error=StaleRevision"),
+        (36, "error=StaleRevision"),
+        (37, "total=0 matching=0"),
+    ] {
+        assert!(
+            out.lines()
+                .any(|l| l.starts_with(&format!("line={n} ")) && l.contains(expected)),
+            "{n}: {expected} in {out}"
+        );
+    }
 }

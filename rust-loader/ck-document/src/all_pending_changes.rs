@@ -1,0 +1,172 @@
+use crate::catalog::normalize_namespace_filter;
+use crate::pending_changes::build_pending_slot_change;
+use crate::read_model::ResultBudget;
+use crate::{
+    Document, DocumentRevision, Error, FormSelection, GlobChange, KywdChange, PendingSlotChange,
+    DEFAULT_PENDING_CHANGES_PAGE_SIZE, MAX_PENDING_CHANGES_PAGE_SIZE, MAX_RESULT_ALLOCATION_BYTES,
+};
+use std::mem::size_of;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum PendingScope {
+    #[default]
+    All,
+    Flst,
+    Glob,
+    Kywd,
+}
+
+#[derive(Debug, Clone)]
+pub struct AllPendingChangesQuery {
+    pub namespace: Option<String>,
+    pub scope: PendingScope,
+    pub page_size: usize,
+}
+
+impl Default for AllPendingChangesQuery {
+    fn default() -> Self {
+        Self {
+            namespace: None,
+            scope: PendingScope::All,
+            page_size: DEFAULT_PENDING_CHANGES_PAGE_SIZE,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum PendingChange {
+    Flst(Box<PendingSlotChange>),
+    GlobFltv {
+        source: FormSelection,
+        change: GlobChange,
+    },
+    Kywd {
+        source: FormSelection,
+        change: KywdChange,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub struct AllPendingChangesCursor {
+    revision: DocumentRevision,
+    namespace: Option<String>,
+    scope: PendingScope,
+    next_index: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct AllPendingChangesPage {
+    pub revision: DocumentRevision,
+    pub total_changes: usize,
+    pub matching_changes: usize,
+    pub start_index: usize,
+    pub next_index: usize,
+    pub changes: Vec<PendingChange>,
+    pub next_cursor: Option<AllPendingChangesCursor>,
+    pub result_bytes: usize,
+}
+
+impl Document {
+    pub fn all_pending_changes(
+        &self,
+        revision: &DocumentRevision,
+        query: &AllPendingChangesQuery,
+        cursor: Option<&AllPendingChangesCursor>,
+    ) -> Result<AllPendingChangesPage, Error> {
+        self.check_open_revision(revision)?;
+        let state = self.state.as_ref().ok_or(Error::NoDocument)?;
+        let reg = state.view.registry();
+        if !(1..=MAX_PENDING_CHANGES_PAGE_SIZE).contains(&query.page_size) {
+            return Err(Error::InvalidQuery(format!(
+                "page_size must be in 1..={MAX_PENDING_CHANGES_PAGE_SIZE}"
+            )));
+        }
+        let namespace = query
+            .namespace
+            .as_deref()
+            .map(|ns| normalize_namespace_filter(ns, reg.name_policy()))
+            .transpose()?;
+        let start_index = if let Some(c) = cursor {
+            if !revision.matches(&c.revision) {
+                return Err(Error::StaleCursor);
+            }
+            if c.namespace != namespace || c.scope != query.scope {
+                return Err(Error::CursorFilterMismatch);
+            }
+            c.next_index
+        } else {
+            0
+        };
+        let slots = self.changes();
+        let globs = self.glob_changes();
+        let kywds = self.kywd_changes();
+        let glob_end = slots.len() + globs.len();
+        let total_changes = glob_end + kywds.len();
+        let active = reg
+            .active_plugin_idx()
+            .and_then(|idx| state.plugin_names.get(idx.as_usize()));
+        let range =
+            if namespace.is_some() && namespace.as_deref() != active.map(|name| name.as_str()) {
+                0..0
+            } else {
+                match query.scope {
+                    PendingScope::All => 0..total_changes,
+                    PendingScope::Flst => 0..slots.len(),
+                    PendingScope::Glob => slots.len()..glob_end,
+                    PendingScope::Kywd => glob_end..total_changes,
+                }
+            };
+        let matching_changes = range.len();
+        let next_index = (start_index + query.page_size).min(matching_changes);
+        let mut budget = ResultBudget::new(MAX_RESULT_ALLOCATION_BYTES);
+        budget.charge(size_of::<AllPendingChangesPage>())?;
+        let count = next_index - start_index;
+        budget.charge(count * size_of::<PendingChange>())?;
+        let mut changes = Vec::with_capacity(count);
+        for i in range.start + start_index..range.start + next_index {
+            let row = if i < slots.len() {
+                budget.charge(size_of::<PendingSlotChange>())?;
+                PendingChange::Flst(Box::new(build_pending_slot_change(
+                    &state.view,
+                    &state.plugin_names,
+                    &slots[i],
+                    &mut budget,
+                )?))
+            } else if i < glob_end {
+                let change = globs[i - slots.len()];
+                PendingChange::GlobFltv {
+                    source: self.resolve_selection_by_handle(revision, change.form)?,
+                    change,
+                }
+            } else {
+                let change = kywds[i - glob_end];
+                PendingChange::Kywd {
+                    source: self.resolve_selection_by_handle(revision, change.form)?,
+                    change,
+                }
+            };
+            changes.push(row);
+        }
+        let next_cursor = if next_index < matching_changes {
+            budget.charge(namespace.as_ref().map_or(0, String::capacity))?;
+            Some(AllPendingChangesCursor {
+                revision: revision.clone(),
+                namespace,
+                scope: query.scope,
+                next_index,
+            })
+        } else {
+            None
+        };
+        Ok(AllPendingChangesPage {
+            revision: revision.clone(),
+            total_changes,
+            matching_changes,
+            start_index,
+            next_index,
+            changes,
+            next_cursor,
+            result_bytes: budget.used(),
+        })
+    }
+}

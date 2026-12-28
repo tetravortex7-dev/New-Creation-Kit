@@ -59,7 +59,8 @@ fn kywd_save_as_rejects_identical_copy_replacement_and_cwd_substitution() {
         .unwrap();
     fs::remove_dir_all(root).unwrap();
     assert!(
-        status.status.success(),
+        status.status.success()
+            && String::from_utf8_lossy(&status.stdout).contains("kywd cwd checks completed"),
         "isolated cwd worker failed:\nstdout:\n{}\nstderr:\n{}",
         String::from_utf8_lossy(&status.stdout),
         String::from_utf8_lossy(&status.stderr)
@@ -118,4 +119,5 @@ fn kywd_cwd_worker() {
         Err(Error::Save(ck_save::Error::Binding))
     ));
     assert!(!ws.join("reject-cwd").exists());
+    println!("kywd cwd checks completed");
 }

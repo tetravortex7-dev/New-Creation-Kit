@@ -339,7 +339,7 @@ fn reserve_change_slot(
     Ok(())
 }
 
-fn build_pending_slot_change(
+pub(crate) fn build_pending_slot_change(
     view: &View,
     plugin_names: &[SharedName],
     change: &Change,
