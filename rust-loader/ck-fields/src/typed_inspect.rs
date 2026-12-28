@@ -14,6 +14,7 @@ use ck_io::MemorySource;
 use crate::decode_field::parse_editor_id;
 use crate::{FALLOUT4_INTERNAL_VERSION, FOURCC_EDID};
 
+pub const FOURCC_GMST: FourCc = FourCc(*b"GMST");
 pub const FOURCC_GLOB: FourCc = FourCc(*b"GLOB");
 pub const FOURCC_KYWD: FourCc = FourCc(*b"KYWD");
 pub const FOURCC_FLTV: FourCc = FourCc(*b"FLTV");
@@ -179,6 +180,7 @@ pub struct KywdV131Fields {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedRecordKind {
+    GmstV131(crate::GmstV131Fields),
     GlobV131(GlobV131Fields),
     KywdV131(KywdV131Fields),
 }
@@ -267,14 +269,7 @@ impl fmt::Display for TypedInspectError {
 impl std::error::Error for TypedInspectError {}
 
 pub const fn is_supported_typed_record_type(record_type: FourCc) -> bool {
-    record_type.0[0] == FOURCC_GLOB.0[0]
-        && record_type.0[1] == FOURCC_GLOB.0[1]
-        && record_type.0[2] == FOURCC_GLOB.0[2]
-        && record_type.0[3] == FOURCC_GLOB.0[3]
-        || record_type.0[0] == FOURCC_KYWD.0[0]
-            && record_type.0[1] == FOURCC_KYWD.0[1]
-            && record_type.0[2] == FOURCC_KYWD.0[2]
-            && record_type.0[3] == FOURCC_KYWD.0[3]
+    matches!(record_type, FOURCC_GLOB | FOURCC_KYWD | FOURCC_GMST)
 }
 
 fn check_supported_header(header: RecordHeader) -> Result<(), TypedInspectError> {
@@ -285,7 +280,7 @@ fn check_supported_header(header: RecordHeader) -> Result<(), TypedInspectError>
                 internal_version: header.internal_version,
             },
             format!(
-                "record type {} is not supported by typed GLOB/KYWD v{} inspector",
+                "record type {} is not supported by typed GLOB/KYWD/GMST v{} inspector",
                 header.record_type, FALLOUT4_INTERNAL_VERSION
             ),
         ));
@@ -442,6 +437,7 @@ pub fn inspect_typed_record_view(
 
     let mut total_subrecords: usize = 0;
     let mut edid_source: Option<(TypedFieldFraming, &[u8])> = None;
+    let mut data_source = None;
     let mut fltv: Option<TypedFloatBits> = None;
     let mut cnam: Option<TypedRawU32> = None;
     let mut tnam: Option<TypedRawU32> = None;
@@ -499,6 +495,20 @@ pub fn inspect_typed_record_view(
                 ));
             }
             edid_source = Some((framing, raw_bytes));
+        } else if record_type == FOURCC_GMST && sub.tag == crate::FOURCC_DATA {
+            if data_source
+                .replace((framing, raw_bytes, sub.data_span.offset))
+                .is_some()
+            {
+                return Err(TypedInspectError::new(
+                    TypedInspectErrorKind::DuplicateField {
+                        tag: sub.tag,
+                        subrecord_index: sub.index,
+                        offset: sub.header_span.offset,
+                    },
+                    "duplicate DATA subrecord in GMST",
+                ));
+            }
         } else if record_type == FOURCC_GLOB && sub.tag == FOURCC_FLTV {
             if fltv.is_some() {
                 return Err(TypedInspectError::new(
@@ -580,7 +590,54 @@ pub fn inspect_typed_record_view(
     )?;
     opaque_fields.extend(opaque_pending.into_iter().take(opaque_count).flatten());
 
-    let fields = if record_type == FOURCC_GLOB {
+    let fields = if record_type == FOURCC_GMST {
+        let data = data_source
+            .map(|(framing, bytes, offset)| {
+                use crate::GmstData;
+                let prefix = edid
+                    .as_ref()
+                    .filter(|e| {
+                        e.nul_terminated()
+                            && !e.has_interior_nul()
+                            && e.text_len() > 1
+                            && e.text_bytes().is_ascii()
+                    })
+                    .map(|e| e.text_bytes()[0]);
+                let bits = || decode_u32_le_exact(framing, bytes, offset);
+                Ok(match prefix {
+                    Some(b'f') => GmstData::Float(TypedFloatBits {
+                        framing,
+                        raw_bits: bits()?,
+                    }),
+                    Some(b'i') => GmstData::IntegerI(TypedRawU32 {
+                        framing,
+                        raw_u32: bits()?,
+                    }),
+                    Some(b'u') => GmstData::IntegerU(TypedRawU32 {
+                        framing,
+                        raw_u32: bits()?,
+                    }),
+                    _ => {
+                        let used = edid_capacity.saturating_add(
+                            opaque_fields.capacity() * std::mem::size_of::<TypedOpaqueField>(),
+                        );
+                        let requested = used.saturating_add(bytes.len());
+                        check_result_budget(requested, limits.max_result_bytes)?;
+                        let mut raw = Vec::new();
+                        raw.try_reserve_exact(bytes.len())
+                            .map_err(|_| result_budget_error(requested, limits.max_result_bytes))?;
+                        check_result_budget(
+                            used.saturating_add(raw.capacity()),
+                            limits.max_result_bytes,
+                        )?;
+                        raw.extend_from_slice(bytes);
+                        GmstData::Unsupported { framing, raw }
+                    }
+                })
+            })
+            .transpose()?;
+        TypedRecordKind::GmstV131(crate::GmstV131Fields { edid, data })
+    } else if record_type == FOURCC_GLOB {
         TypedRecordKind::GlobV131(GlobV131Fields { edid, fltv })
     } else {
         TypedRecordKind::KywdV131(KywdV131Fields { edid, cnam, tnam })

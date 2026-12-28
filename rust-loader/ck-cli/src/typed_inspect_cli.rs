@@ -92,6 +92,32 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
     ));
 
     match &info.payload {
+        TypedInspectionPayload::GmstV131 {
+            decoded_body_bytes,
+            total_subrecords,
+            fields,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
+        } => {
+            lines.push(format!(
+                "cmd=typed_meta decoded_bytes={decoded_body_bytes} total_subrecords={total_subrecords} opaque_fields={total_opaque_fields} opaque_truncated={opaque_fields_truncated}"
+            ));
+            lines.push(format!(
+                "cmd=typed_gmst edid_present={} data_present={}",
+                fields.edid.is_some(),
+                fields.data.is_some()
+            ));
+            if let Some(edid) = &fields.edid {
+                lines.push(format_edid(edid));
+            }
+            if let Some(data) = &fields.data {
+                lines.push(format_gmst_data("", data));
+            }
+            for opaque in opaque_fields {
+                lines.push(format_opaque(opaque));
+            }
+        }
         TypedInspectionPayload::GlobV131 {
             decoded_body_bytes,
             total_subrecords,
@@ -204,6 +230,38 @@ fn format_edid(edid: &TypedEditorId) -> String {
         edid.is_utf8_valid(),
         edid.text_lossy()
     )
+}
+
+pub(crate) fn format_gmst_data(prefix: &str, data: &ck_document::GmstData) -> String {
+    use ck_document::GmstData::*;
+    let (frame, value) = match data {
+        Float(v) => (
+            v.framing,
+            format!(
+                "kind=float raw_bits={:08X} f32_view={}",
+                v.raw_bits(),
+                v.as_f32()
+            ),
+        ),
+        IntegerI(v) => (
+            v.framing,
+            format!("kind=integer_i raw_u32={:08X}", v.raw_u32()),
+        ),
+        IntegerU(v) => (
+            v.framing,
+            format!("kind=integer_u raw_u32={:08X}", v.raw_u32()),
+        ),
+        Unsupported { framing, raw } => {
+            use std::fmt::Write;
+            let mut value = String::from("kind=unsupported raw_hex=");
+            for byte in raw {
+                write!(value, "{byte:02X}").unwrap();
+            }
+            (*framing, value)
+        }
+    };
+    let (space, offset) = format_offset(frame.offset);
+    format!("cmd=typed_field {prefix}tag=DATA index={} space={space} offset={offset} len={} extended={} {value}",frame.subrecord_index,frame.data_len,frame.extended_size)
 }
 
 fn format_fltv(fltv: &TypedFloatBits) -> String {

@@ -361,3 +361,130 @@ fn scan_cap_precedes_unread_malformed_suffix_and_accepts_exact_limit() {
         TypedInspectErrorKind::SubrecordCountLimitExceeded { limit: 0 }
     ));
 }
+
+#[test]
+fn gmst_raw_unsupported_exact_budget_and_absence() {
+    use crate::GmstData;
+    for name in [
+        b"sX\0".as_slice(),
+        b"bX\0",
+        b"f",
+        b"fX",
+        b"f\0X\0",
+        b"i\xff\0",
+        b"\0",
+        b"",
+    ] {
+        let mut body = xxxx_sub(b"DATA", b"\xff\0a");
+        if !name.is_empty() {
+            body.extend(sub(b"EDID", name));
+        }
+        let record = build_record(b"GMST", 1, 0, 131, &body);
+        let mut limits = TypedInspectLimits {
+            max_result_bytes: name.len() + 3,
+            ..Default::default()
+        };
+        let out = inspect_single(record.clone(), limits).unwrap();
+        let TypedRecordKind::GmstV131(fields) = out.fields else {
+            panic!()
+        };
+        assert_eq!(fields.edid.is_some(), !name.is_empty());
+        let Some(GmstData::Unsupported { raw, framing }) = fields.data else {
+            panic!()
+        };
+        assert_eq!(raw, b"\xff\0a");
+        assert!(framing.extended_size);
+        limits.max_result_bytes -= 1;
+        assert!(matches!(
+            inspect_single(record, limits).unwrap_err().kind,
+            TypedInspectErrorKind::ResultBudgetExceeded { .. }
+        ));
+    }
+    let out = inspect_single(build_record(b"GMST", 1, 0, 131, &[]), Default::default()).unwrap();
+    assert!(matches!(
+        out.fields,
+        TypedRecordKind::GmstV131(crate::GmstV131Fields {
+            edid: None,
+            data: None
+        })
+    ));
+}
+
+#[test]
+fn gmst_strict_framing() {
+    let fail = |v, body: &[u8]| {
+        inspect_single(build_record(b"GMST", 1, 0, v, body), Default::default())
+            .unwrap_err()
+            .kind
+    };
+    assert!(matches!(
+        fail(130, b"bad"),
+        TypedInspectErrorKind::UnsupportedInternalVersion { .. }
+    ));
+    assert!(matches!(
+        fail(131, b"DATA\x04\0a"),
+        TypedInspectErrorKind::MalformedSubrecordFraming { .. }
+    ));
+    let data = sub(b"DATA", &[0; 4]);
+    assert!(matches!(
+        fail(131, &data.repeat(2)),
+        TypedInspectErrorKind::DuplicateField {
+            tag: crate::FOURCC_DATA,
+            ..
+        }
+    ));
+    for name in [b"iX\0", b"uX\0", b"fX\0"] {
+        for width in [0, 3, 5] {
+            let body = [sub(b"DATA", &vec![0; width]), sub(b"EDID", name)].concat();
+            assert!(matches!(
+                fail(131, &body),
+                TypedInspectErrorKind::WrongFieldWidth {
+                    tag: crate::FOURCC_DATA,
+                    expected: 4,
+                    ..
+                }
+            ));
+        }
+    }
+}
+
+#[test]
+fn gmst_compressed_nan_keeps_bits_and_opaque_cap() {
+    let decode = |bits: u32| {
+        let body = [
+            sub(b"EDID", b"fX\0"),
+            xxxx_sub(b"DATA", &bits.to_le_bytes()),
+            sub(b"FLTV", &[]).repeat(257),
+        ]
+        .concat();
+        let out = inspect_single(
+            build_record(
+                b"GMST",
+                1,
+                RECORD_FLAG_COMPRESSED,
+                131,
+                &compress_body(&body),
+            ),
+            Default::default(),
+        )
+        .unwrap();
+        assert!(out.opaque_fields_truncated);
+        assert_eq!(out.opaque_fields.len(), 256);
+        let TypedRecordKind::GmstV131(f) = out.fields else {
+            panic!()
+        };
+        let data = f.data.unwrap();
+        let crate::GmstData::Float(value) = &data else {
+            panic!()
+        };
+        assert!(matches!(
+            value.framing.offset,
+            TypedFieldOffset::DecodedBody(_)
+        ));
+        assert_eq!(value.raw_bits(), bits);
+        data
+    };
+    let a = decode(0x7fc00001);
+    assert!(a.same_value(&decode(0x7fc00001)));
+    assert!(!a.same_value(&decode(0x7fc00002)));
+}

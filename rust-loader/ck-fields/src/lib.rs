@@ -5,11 +5,13 @@ mod counts;
 mod decode_field;
 pub mod error;
 pub mod extract;
+mod gmst;
 mod groups;
 pub mod materialize;
 pub mod prep;
 pub mod reconstruct;
 pub mod schema;
+pub use gmst::{GmstData, GmstV131Fields};
 pub mod typed_inspect;
 pub mod types;
 
@@ -40,8 +42,8 @@ pub use typed_inspect::{
     is_supported_typed_record_type, GlobV131Fields, KywdV131Fields, TypedEditorId,
     TypedFieldFraming, TypedFieldOffset, TypedFloatBits, TypedInspectError, TypedInspectErrorKind,
     TypedInspectLimits, TypedOpaqueField, TypedRawU32, TypedRecordInspectOutput, TypedRecordKind,
-    FOURCC_CNAM, FOURCC_FLTV, FOURCC_GLOB, FOURCC_KYWD, FOURCC_TNAM, MAX_TYPED_BODY_BYTES,
-    MAX_TYPED_EDID_BYTES, MAX_TYPED_OPAQUE_FIELDS, MAX_TYPED_SUBRECORDS,
+    FOURCC_CNAM, FOURCC_FLTV, FOURCC_GLOB, FOURCC_GMST, FOURCC_KYWD, FOURCC_TNAM,
+    MAX_TYPED_BODY_BYTES, MAX_TYPED_EDID_BYTES, MAX_TYPED_OPAQUE_FIELDS, MAX_TYPED_SUBRECORDS,
 };
 pub use types::{
     EditorIdOwned, EditorIdView, ExtractLimits, FieldEntryOwned, FieldEntryView, FieldPath,

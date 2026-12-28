@@ -747,3 +747,50 @@ fn opt_in_installed_fallout4_esm_glob_kywd_with_synthetic_override() {
     );
     assert_eq!(doc.status(), status_before);
 }
+
+#[test]
+fn gmst_raw_data_shared_budget_and_presence() {
+    let plugin = |header: Vec<u8>, data: Vec<u8>| {
+        let body = [sub(b"EDID", b"sX\0"), data].concat();
+        [header, group(b"GMST", &[record(b"GMST", 0x801, 0, &body)])].concat()
+    };
+    let doc = open_doc(vec![
+        PluginInput::from_memory(
+            "Base.esm",
+            plugin(tes4(FILE_FLAG_ESM, 1, &[]), vec![]),
+            false,
+        ),
+        PluginInput::from_memory(
+            "Patch.esp",
+            plugin(tes4(0, 1, &[b"Base.esm\0"]), sub(b"DATA", b"abc\0")),
+            false,
+        ),
+    ]);
+    let rev = doc.revision();
+    let sel = doc
+        .resolve_selection_by_key(&rev, "base.esm", 0x801)
+        .unwrap();
+    let v = VersionSelector::Index;
+    for (indices, diff, bytes) in [
+        ([v(0), v(1)], TypedFieldDifference::AddedOnRight, 10),
+        ([v(1), v(0)], TypedFieldDifference::RemovedOnRight, 10),
+        ([v(1), v(1)], TypedFieldDifference::Same, 14),
+        ([v(0), v(0)], TypedFieldDifference::BothAbsent, 6),
+    ] {
+        let limit = size_of::<TypedVersionComparison>() + bytes;
+        assert!(matches!(
+            doc.compare_typed_versions_with_budget(&rev, &sel, indices, limit - 1),
+            Err(Error::ResultBudgetExceeded { .. })
+        ));
+        let cmp = doc
+            .compare_typed_versions_with_budget(&rev, &sel, indices, limit)
+            .unwrap();
+        assert_eq!(cmp.result_bytes, limit);
+        let TypedVersionCompareOutcome::GmstV131 { fields, .. } = cmp.outcome else {
+            panic!()
+        };
+        assert_eq!(fields.data, diff);
+        assert_eq!(fields.edid, TypedFieldDifference::Same);
+    }
+    assert!(doc.revision().matches(&rev));
+}

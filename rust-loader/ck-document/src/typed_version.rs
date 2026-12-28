@@ -10,8 +10,8 @@ use crate::typed_inspector::{decode_version_typed_output, TypedInspectionCoverag
 use crate::types::DocumentRevision;
 use crate::version_compare::VersionSelector;
 use ck_fields::{
-    is_supported_typed_record_type, GlobV131Fields, KywdV131Fields, TypedEditorId, TypedFloatBits,
-    TypedOpaqueField, TypedRawU32, TypedRecordKind, FALLOUT4_INTERNAL_VERSION,
+    is_supported_typed_record_type, GlobV131Fields, GmstV131Fields, KywdV131Fields, TypedEditorId,
+    TypedFloatBits, TypedOpaqueField, TypedRawU32, TypedRecordKind, FALLOUT4_INTERNAL_VERSION,
 };
 use ck_format::FourCc;
 use ck_keys::FormNamespaceClass;
@@ -73,6 +73,14 @@ pub enum TypedVersionUnavailable {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedVersionPayload {
+    GmstV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: GmstV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
     GlobV131 {
         decoded_body_bytes: u64,
         total_subrecords: usize,
@@ -138,6 +146,18 @@ impl TypedFieldDifference {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GmstV131FieldDiffs {
+    pub edid: TypedFieldDifference,
+    pub data: TypedFieldDifference,
+}
+
+impl GmstV131FieldDiffs {
+    pub const fn any_known_field_different(self) -> bool {
+        self.edid.is_different() || self.data.is_different()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GlobV131FieldDiffs {
     pub edid: TypedFieldDifference,
     pub fltv: TypedFieldDifference,
@@ -198,6 +218,13 @@ pub enum TypedVersionCompareUnavailable {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedVersionCompareOutcome {
+    GmstV131 {
+        fields: GmstV131FieldDiffs,
+        any_known_field_different: bool,
+        left_opaque_fields: usize,
+        right_opaque_fields: usize,
+        opaque_fields_compared: bool,
+    },
     GlobV131 {
         fields: GlobV131FieldDiffs,
         any_known_field_different: bool,
@@ -483,6 +510,14 @@ fn inspect_version_side(
         "pinned immutable source missing for version plugin",
     )?;
     let payload = match output.fields {
+        TypedRecordKind::GmstV131(fields) => TypedVersionPayload::GmstV131 {
+            decoded_body_bytes: output.decoded_body_bytes,
+            total_subrecords: output.total_subrecords,
+            fields,
+            opaque_fields: output.opaque_fields,
+            total_opaque_fields: output.total_opaque_fields,
+            opaque_fields_truncated: output.opaque_fields_truncated,
+        },
         TypedRecordKind::GlobV131(fields) => TypedVersionPayload::GlobV131 {
             decoded_body_bytes: output.decoded_body_bytes,
             total_subrecords: output.total_subrecords,
@@ -534,7 +569,7 @@ pub(crate) fn version_availability_unavailable(
         return Some(TypedVersionUnavailable::UnsupportedRecordType {
             record_type,
             internal_version,
-            reason: "typed_inspection_supports_only_glob_and_kywd_v131",
+            reason: "typed_inspection_supports_only_glob_kywd_and_gmst_v131",
         });
     }
     if internal_version != FALLOUT4_INTERNAL_VERSION {
@@ -577,6 +612,39 @@ pub(crate) fn compare_sides(
         );
     }
     match (&left.payload, &right.payload) {
+        (
+            TypedVersionPayload::GmstV131 {
+                fields: lf,
+                total_opaque_fields: lo,
+                ..
+            },
+            TypedVersionPayload::GmstV131 {
+                fields: rf,
+                total_opaque_fields: ro,
+                ..
+            },
+        ) => {
+            let fields = GmstV131FieldDiffs {
+                edid: diff_edid(lf.edid.as_ref(), rf.edid.as_ref()),
+                data: match (&lf.data, &rf.data) {
+                    (None, None) => TypedFieldDifference::BothAbsent,
+                    (Some(_), None) => TypedFieldDifference::RemovedOnRight,
+                    (None, Some(_)) => TypedFieldDifference::AddedOnRight,
+                    (Some(a), Some(b)) if a.same_value(b) => TypedFieldDifference::Same,
+                    _ => TypedFieldDifference::DifferentValue,
+                },
+            };
+            (
+                TypedVersionCompareCoverage::KnownFieldsOnly,
+                TypedVersionCompareOutcome::GmstV131 {
+                    any_known_field_different: fields.any_known_field_different(),
+                    fields,
+                    left_opaque_fields: *lo,
+                    right_opaque_fields: *ro,
+                    opaque_fields_compared: false,
+                },
+            )
+        }
         (
             TypedVersionPayload::GlobV131 {
                 fields: lf,
@@ -632,17 +700,21 @@ pub(crate) fn compare_sides(
                 },
             )
         }
-        (TypedVersionPayload::GlobV131 { .. }, TypedVersionPayload::KywdV131 { .. })
-        | (TypedVersionPayload::KywdV131 { .. }, TypedVersionPayload::GlobV131 { .. }) => (
-            TypedVersionCompareCoverage::Unavailable,
-            TypedVersionCompareOutcome::Unavailable(
-                TypedVersionCompareUnavailable::IncompatibleRecordTypes {
-                    left_type: left.provenance.record_type,
-                    right_type: right.provenance.record_type,
-                    reason: "cannot_compare_typed_fields_across_different_record_types",
-                },
-            ),
-        ),
+        (lp, rp)
+            if !matches!(lp, TypedVersionPayload::Unavailable(_))
+                && !matches!(rp, TypedVersionPayload::Unavailable(_)) =>
+        {
+            (
+                TypedVersionCompareCoverage::Unavailable,
+                TypedVersionCompareOutcome::Unavailable(
+                    TypedVersionCompareUnavailable::IncompatibleRecordTypes {
+                        left_type: left.provenance.record_type,
+                        right_type: right.provenance.record_type,
+                        reason: "cannot_compare_typed_fields_across_different_record_types",
+                    },
+                ),
+            )
+        }
         (lp, rp) => (
             TypedVersionCompareCoverage::Unavailable,
             TypedVersionCompareOutcome::Unavailable(

@@ -133,6 +133,19 @@ fn format_typed_version_comparison(cmp: &TypedVersionComparison) -> Vec<String> 
     ];
 
     match &cmp.outcome {
+        TypedVersionCompareOutcome::GmstV131 {
+            fields,
+            any_known_field_different,
+            left_opaque_fields,
+            right_opaque_fields,
+            opaque_fields_compared,
+        } => {
+            lines.push(format!(
+                "cmd=typed_version_diff kind=gmst_v131 any_known_field_different={any_known_field_different} edid={} data={} left_opaque_fields={left_opaque_fields} right_opaque_fields={right_opaque_fields} opaque_fields_compared={opaque_fields_compared}",
+                format_field_diff(fields.edid),
+                format_field_diff(fields.data)
+            ));
+        }
         TypedVersionCompareOutcome::GlobV131 {
             fields,
             any_known_field_different,
@@ -225,6 +238,32 @@ fn append_version_payload(
 ) {
     let prefix = side.map_or_else(String::new, |s| format!("side={s} "));
     match payload {
+        TypedVersionPayload::GmstV131 {
+            decoded_body_bytes,
+            total_subrecords,
+            fields,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
+        } => {
+            lines.push(format!(
+                "cmd=typed_meta {prefix}decoded_bytes={decoded_body_bytes} total_subrecords={total_subrecords} opaque_fields={total_opaque_fields} opaque_truncated={opaque_fields_truncated}"
+            ));
+            lines.push(format!(
+                "cmd=typed_gmst {prefix}edid_present={} data_present={}",
+                fields.edid.is_some(),
+                fields.data.is_some()
+            ));
+            if let Some(edid) = &fields.edid {
+                lines.push(format_edid(&prefix, edid));
+            }
+            if let Some(data) = &fields.data {
+                lines.push(crate::typed_inspect_cli::format_gmst_data(&prefix, data));
+            }
+            for opaque in opaque_fields {
+                lines.push(format_opaque(&prefix, opaque));
+            }
+        }
         TypedVersionPayload::GlobV131 {
             decoded_body_bytes,
             total_subrecords,
