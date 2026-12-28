@@ -11,6 +11,8 @@ ck-format = { path = "../ck-format" }
 ck-io = { path = "../ck-io" }
 ck-keys = { path = "../ck-keys" }
 ck-masters = { path = "../ck-masters" }
+ck-resources = { path = "../ck-resources" }
+ck-strings = { path = "../ck-strings" }
 ck-save = { path = "../ck-save" }
 ck-session = { path = "../ck-session" }
 ck-store = { path = "../ck-store" }

@@ -34,6 +34,7 @@ fn gmst_string_physical_localization_and_budget() {
     let sel = doc
         .resolve_selection_by_key(&rev, "Base.esm", 0x801)
         .unwrap();
+    check_lookup(&doc, &sel);
     let winner = doc.inspect_typed_selection(&rev, &sel).unwrap();
     assert_eq!(winner.winner_plugin_localized, Some(true));
     let TypedInspectionPayload::GmstV131 { fields, .. } = winner.payload else {
@@ -81,6 +82,142 @@ fn gmst_string_physical_localization_and_budget() {
     }
     assert!(!doc.is_dirty());
     assert!(doc.check_revision(&rev).is_ok());
+}
+
+fn check_lookup(doc: &Document, sel: &FormSelection) {
+    use ck_io::{MemorySource, SourceGeneration};
+    use ck_resources::*;
+    use ck_strings::IdStatus::*;
+    use GmstLookupError::*;
+    let rev = doc.revision();
+    let en = LanguageTag::parse("en").unwrap();
+    let policy = PathPolicyVersion::AsciiCaseInsensitiveBackslashV1;
+    let mut catalog = ResourceCatalog::new(
+        policy,
+        en.clone(),
+        ConfigVersion::new(1),
+        TexturePolicy::AllowAll,
+        ResourceLimits::default(),
+    );
+    let revisions: Vec<_> = doc
+        .view()
+        .unwrap()
+        .registry()
+        .plugins()
+        .iter()
+        .map(|p| (p.key.clone(), p.revision))
+        .collect();
+    let lookup = |cat: &ResourceCatalog, i, max| {
+        doc.lookup_gmst_string(&rev, sel, VersionSelector::Index(i), en.clone(), cat, max)
+    };
+    let mut stale = revisions.clone();
+    stale[0].1 = Some(ck_masters::SourceRevision(u64::MAX));
+    catalog.apply_plugin_revisions(stale);
+    assert!(matches!(
+        lookup(&catalog, 0, 1),
+        Err(Error::GmstLookup(Strings(
+            ck_strings::Error::InactiveSourceRevision
+        )))
+    ));
+    catalog.apply_plugin_revisions(revisions);
+    assert!(matches!(
+        lookup(&catalog, 1, 1),
+        Err(Error::GmstLookup(MissingData))
+    ));
+    assert!(matches!(
+        lookup(&catalog, 2, 1),
+        Err(Error::GmstLookup(NotLocalizedString))
+    ));
+    let add = |cat: &mut ResourceCatalog, name, values: &[&[u8]]| {
+        let mut raw = (values.len() as u32).to_le_bytes().to_vec();
+        let mut payload = Vec::new();
+        let mut directory = Vec::new();
+        for value in values {
+            directory.extend(0u32.to_le_bytes());
+            directory.extend((payload.len() as u32).to_le_bytes());
+            payload.extend_from_slice(value);
+            payload.push(0);
+        }
+        raw.extend((payload.len() as u32).to_le_bytes());
+        raw.extend(directory);
+        raw.extend(payload);
+        cat.register_loose_source(
+            ResourcePath::parse(name, policy).unwrap(),
+            LanguageScope::Any,
+            Box::new(MemorySource::from_vec(raw, SourceGeneration::new(1))),
+        )
+    };
+    add(&mut catalog, "Strings/Equal_en.STRINGS", &[b""]);
+    add(&mut catalog, "Strings/Base_en.DLSTRINGS", &[b"bad"]);
+    add(&mut catalog, "Strings/Base_fr.STRINGS", &[b"bad"]);
+    assert!(matches!(
+        lookup(&catalog, 0, 3),
+        Err(Error::GmstLookup(MissingTable))
+    ));
+    assert!(matches!(
+        doc.lookup_gmst_string(
+            &rev,
+            sel,
+            VersionSelector::Index(0),
+            LanguageTag::parse("fr").unwrap(),
+            &catalog,
+            3
+        ),
+        Err(Error::GmstLookup(Strings(
+            ck_strings::Error::LanguageMismatch
+        )))
+    ));
+    let empty = lookup(&catalog, 3, 0).unwrap();
+    assert_eq!(empty.bytes, Some(vec![]));
+    assert_eq!(empty.request.plugin.canonical_name(), "equal.esp");
+    let base = "Strings/Base_en.STRINGS";
+    for (values, status) in [
+        (vec![], Missing),
+        (vec![b"a".as_slice(), b"a"], DuplicateIdentical),
+        (vec![b"a", b"b"], Conflicting),
+    ] {
+        let entry = add(&mut catalog, base, &values);
+        let result = lookup(&catalog, 0, 0).unwrap();
+        assert_eq!(
+            (result.id, result.status, result.rows, result.bytes),
+            (0, status, values.len(), None)
+        );
+        assert!(catalog.remove_loose_source(entry));
+    }
+    let large = vec![1; MAX_RESULT_ALLOCATION_BYTES / 2 + 1];
+    let entry = add(&mut catalog, base, &[&large, &large]);
+    assert!(matches!(
+        lookup(&catalog, 0, 0),
+        Err(Error::ResultBudgetExceeded {
+            budget_bytes: MAX_RESULT_ALLOCATION_BYTES,
+            requested_bytes,
+        }) if requested_bytes == large.len() * 2
+    ));
+    assert!(catalog.remove_loose_source(entry));
+    let exact = vec![0xff; MAX_GMST_TEXT_BYTES];
+    let entry = add(&mut catalog, base, &[&exact]);
+    assert_eq!(
+        lookup(&catalog, 0, exact.len()).unwrap().bytes.as_ref(),
+        Some(&exact)
+    );
+    assert!(matches!(
+        lookup(&catalog, 0, exact.len() - 1),
+        Err(Error::ResultBudgetExceeded { requested_bytes, budget_bytes })
+            if requested_bytes == exact.len() && budget_bytes + 1 == exact.len()
+    ));
+    add(&mut catalog, base, &[&vec![1; MAX_GMST_TEXT_BYTES + 1]]);
+    assert!(matches!(
+        lookup(&catalog, 0, 1),
+        Err(Error::GmstLookup(AmbiguousTable))
+    ));
+    assert!(catalog.remove_loose_source(entry));
+    assert!(matches!(
+        lookup(&catalog, 0, usize::MAX),
+        Err(Error::ResultBudgetExceeded {
+            budget_bytes: MAX_GMST_TEXT_BYTES,
+            ..
+        })
+    ));
 }
 
 #[test]
@@ -143,6 +280,7 @@ fn installed_gmst_string_catalog() {
         ..Default::default()
     };
     let mut cursor = None;
+    let mut ids = Vec::new();
     let mut counts = [0; 3];
     loop {
         let page = doc.catalog_page(&rev, &query, cursor.as_ref()).unwrap();
@@ -184,6 +322,7 @@ fn installed_gmst_string_catalog() {
             };
             assert_eq!(fields, loaded);
             let cmp = doc.compare_typed_versions(&rev, &sel, [v, v]).unwrap();
+            ids.push((side.provenance, *id, sel));
             assert!(matches!(
                 cmp.outcome,
                 TypedVersionCompareOutcome::GmstV131 {
@@ -198,5 +337,124 @@ fn installed_gmst_string_catalog() {
         }
     }
     assert_eq!(counts, [1207, 9, 51]);
+    use ck_fields::{FieldPath, LocalizedStringView, LocalizedTableKind as Kind};
+    use ck_io::{FileSource, SourceGeneration};
+    use ck_resources::*;
+    use ck_strings::*;
+    let first_zero = ids
+        .iter()
+        .find(|(_, id, _)| id.raw_u32() == 0)
+        .unwrap()
+        .0
+        .record_seq;
+    let policy = PathPolicyVersion::AsciiCaseInsensitiveBackslashV1;
+    let language = LanguageTag::parse("en").unwrap();
+    for (plugin, archive) in [
+        ("fallout4.esm", "Fallout4 - Interface.ba2"),
+        ("dlcrobot.esm", "DLCRobot - Main.ba2"),
+    ] {
+        let reg = doc.view().unwrap().registry();
+        let p = reg
+            .plugins()
+            .iter()
+            .find(|p| p.key.canonical_name() == plugin)
+            .unwrap();
+        let mut catalog = ResourceCatalog::new(
+            policy,
+            language.clone(),
+            ConfigVersion::new(1),
+            TexturePolicy::AllowAll,
+            ResourceLimits::default(),
+        );
+        let source =
+            FileSource::open_autonomous(root.join(archive), SourceGeneration::new(1)).unwrap();
+        let ba2 = Ba2Archive::open(
+            archive,
+            Box::new(source),
+            policy,
+            Ba2SupportPolicy::GnrlV1AndV8,
+            catalog.limits(),
+            None,
+        )
+        .unwrap();
+        catalog
+            .try_attach_archive(ba2, LanguageScope::Any, Some(p.key.clone()))
+            .unwrap();
+        catalog.apply_plugin_revisions(
+            reg.plugins()
+                .iter()
+                .map(|p| (p.key.clone(), p.revision))
+                .collect(),
+        );
+        for kind in [Kind::Strings, Kind::DlStrings, Kind::IlStrings] {
+            let request = TableRequest {
+                plugin: p.key.clone(),
+                revision: p.revision.unwrap(),
+                language: language.clone(),
+                kind,
+            };
+            let LoadOutcome::Found(table) = request
+                .load(&catalog, TableOptions::default(), None)
+                .unwrap()
+            else {
+                panic!()
+            };
+            let bound = table.bind(&catalog).unwrap();
+
+            for (side, id, sel) in ids
+                .iter()
+                .filter(|(s, _, _)| s.plugin_name.as_str() == plugin)
+            {
+                let origin = FieldOrigin {
+                    plugin: &p.key,
+                    revision: p.revision,
+                    record_seq: side.record_seq,
+                    path: FieldPath::root(FourCc(*b"DATA"), 0),
+                };
+                let field = LocalizedStringView::StringId {
+                    id: id.raw_u32(),
+                    table: kind,
+                    source_plugin: p.key.clone(),
+                    source_revision: p.revision,
+                    raw_bytes: id.raw_bytes(),
+                };
+                let StringField::Localized(reference) =
+                    StringField::from_view(origin, &field).unwrap()
+                else {
+                    panic!()
+                };
+                let result = bound.lookup(reference).unwrap();
+                let expected = if kind == Kind::Strings && id.raw_u32() != 0 {
+                    IdStatus::Unique
+                } else {
+                    IdStatus::Missing
+                };
+                assert_eq!(result.entries.status(), expected);
+                if kind == Kind::Strings
+                    && (id.raw_u32() == 0x36cd5
+                        || id.raw_u32() == 0x1f8f
+                        || (id.raw_u32() == 0 && side.record_seq == first_zero))
+                {
+                    let actual = doc
+                        .lookup_gmst_string(
+                            &rev,
+                            sel,
+                            VersionSelector::Index(0),
+                            language.clone(),
+                            &catalog,
+                            MAX_GMST_TEXT_BYTES,
+                        )
+                        .unwrap();
+                    assert_eq!(actual.request, *table.request());
+                    assert_eq!(actual.id, id.raw_u32());
+                    assert_eq!(actual.status, expected);
+                    assert_eq!(
+                        actual.bytes.as_deref(),
+                        result.entries.values().next().map(|v| v.bytes)
+                    );
+                }
+            }
+        }
+    }
     assert!(doc.check_revision(&rev).is_ok() && !doc.is_dirty());
 }

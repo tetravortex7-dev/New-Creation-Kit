@@ -97,6 +97,22 @@ For GMST winners and contributions, duplicate EDID or DATA and non-four-byte DAT
 
 `TypedVersionPayload::Unavailable` (`Blocked`, `IgnoredVersion`, `DeletedVersion`, `UnsupportedRecordType`, `UnsupportedInternalVersion`) and `TypedVersionCompareOutcome::Unavailable` (`Blocked`, `IncompatibleRecordTypes`, `SideUnavailable`) are concrete typed read outcomes, not errors and not proof of corruption or equality. `opaque_fields_compared: false` and `full_record_equality_claimed: false` indicate that unmodeled/opaque subrecords were not compared.
 
+## Explicit GMST lookup
+
+`lookup_gmst_string` propagates typed version errors. Refresh stale revision, selection or selector before retry. CLI syntax errors use InvalidSelection. Supply every argument, a decimal index and an unsigned decimal byte limit. Resource setup in the CLI precedes typed decoding.
+
+| Error or status | Recovery |
+|---|---|
+| GmstLookup(MissingData / NotLocalizedString) | Inspect the selected contribution. Choose an available localized GMST v131 with verified s EDID and four-byte DATA. Absent DATA has no ID. |
+| GmstLookup(AmbiguousPluginStem / ForeignArchive) | Resolve colliding plugin basenames or attach the archive belonging to this physical plugin. |
+| GmstLookup(MissingTable / AmbiguousTable) | Check the exact plugin stem and language. Supply one unambiguous STRINGS provider. Do not substitute another family. |
+| GmstLookup(ResourceLimit) | Recreate the catalog with max_read_bytes at or below 64 MiB. |
+| GmstLookup(Strings(InactiveSourceRevision / UnknownPluginRevision / LanguageMismatch / ReferenceMismatch / FieldSourceMismatch / FieldIdMismatch)) | Reopen verified inputs and rebuild the catalog from this document's ordered revisions and requested language. Report persistent mismatches. |
+| GmstLookup(Strings(InvalidPluginName / Path / Resource)) | Check basename, language (1–32 ASCII letters, digits, hyphen or underscore), path and nested cause. Reopen changed sources under strict read-only access. Replace malformed or unsupported archives and respect resource limits. |
+| GmstLookup(Strings(Table)) | Check the nested framing, offset, terminator, entry limit or allocation error. Supply a valid bounded table or retry after freeing memory. |
+| ResultBudgetExceeded | Inspect requested_bytes and budget_bytes. Increase a smaller caller limit up to 4096 for unique text. Report oversized values or excessive duplicate comparison work without truncating. |
+| Missing / DuplicateIdentical / Conflicting | Successful ID observations. Preserve ID and count, report missing or duplicate rows, and obtain a corrected table before displaying text. Never synthesize empty bytes or pick a duplicate. |
+
 ## All net pending changes
 
 `all_pending_changes`, `changes-all` and `changes-all-next` preserve draft and selection on every outcome. CLI errors preserve the previous cursor.

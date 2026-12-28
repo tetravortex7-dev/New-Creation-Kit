@@ -21,9 +21,11 @@ dependencies = [
  "ck-io",
  "ck-keys",
  "ck-masters",
+ "ck-resources",
  "ck-save",
  "ck-session",
  "ck-store",
+ "ck-strings",
  "ck-validate",
 ]
 

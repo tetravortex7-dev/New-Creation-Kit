@@ -14,6 +14,8 @@ mod glob;
 #[cfg(test)]
 mod glob_tests;
 mod gmst;
+mod gmst_lookup;
+pub use gmst_lookup::*;
 #[cfg(test)]
 mod gmst_string_tests;
 #[cfg(test)]

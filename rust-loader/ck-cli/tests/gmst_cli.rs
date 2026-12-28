@@ -585,6 +585,9 @@ compare-typed-versions Fallout4.esm:800 0 0"#,
     assert_eq!(out.matches("tag=DNAM ").count(), 4);
 }
 
+#[path = "gmst/lookup.rs"]
+mod lookup;
+
 #[test]
 fn gmst_string_cli() {
     let dir = ScratchDir::new("string");
@@ -628,6 +631,15 @@ inspect-typed-version Base.esm:803 0",
         "kind=unsupported raw_hex=01020304",
         "kind=unsupported_record_type type=FLST version=131 reason=typed_inspection_supports_only_glob_kywd_gmst_dobj_and_avif_v131",
     ];
+    for (n, side, i) in [
+        (2, "", 1),
+        (3, "", 0),
+        (4, "side=left ", 0),
+        (4, "side=right ", 1),
+    ] {
+        lookup::assert_data(&out, n, side, markers[i]);
+    }
+    lookup::assert_other_fields(&out, markers[2]);
     for marker in markers {
         assert_eq!(
             out.lines().filter(|row| row.ends_with(marker)).count(),
@@ -650,15 +662,23 @@ inspect-typed-version Fallout4.esm:24A4D1 0
 compare-typed-versions Fallout4.esm:24A4D1 0 0
 inspect-typed DLCRobot.esm:2EAF
 inspect-typed-version DLCRobot.esm:2EAF 0
-compare-typed-versions DLCRobot.esm:2EAF 0 0"#,
+compare-typed-versions DLCRobot.esm:2EAF 0 0
+lookup-gmst-string 1:0 Fallout4.esm:24A4D1 0 en "{}" 4096
+lookup-gmst-string 1:0 DLCRobot.esm:2EAF 0 en "{}" 4096"#,
         data.join("Fallout4.esm").display(),
-        data.join("DLCRobot.esm").display()
+        data.join("DLCRobot.esm").display(),
+        data.join("Fallout4 - Interface.ba2").display(),
+        data.join("DLCRobot - Main.ba2").display()
     );
     let out = run(
         &dir,
         "full-ck-1.11.246",
         &script,
         &[
+            "line=8 cmd=lookup-gmst-string status=ok",
+            "table=STRINGS raw_u32=00036CD5 id_status=Unique rows=1 len=",
+            "line=9 cmd=lookup-gmst-string status=ok",
+            "table=STRINGS raw_u32=00001F8F id_status=Unique rows=1 len=12 raw_hex=436172727920576569676874",
             "winner_localized=true",
             "localized=true winner_version=true",
         ],
@@ -667,6 +687,11 @@ compare-typed-versions DLCRobot.esm:2EAF 0 0"#,
         "offset=18035 len=4 extended=false kind=unsupported raw_hex=D56C0300 representation=localized_string_id raw_u32=00036CD5",
         "offset=1752 len=4 extended=false kind=unsupported raw_hex=8F1F0000 representation=localized_string_id raw_u32=00001F8F",
     ] {
+        let n = if marker.contains("D56C0300") { 2 } else { 5 };
+        lookup::assert_data(&out, n, "", marker);
+        lookup::assert_data(&out, n + 1, "", marker);
+        lookup::assert_data(&out, n + 2, "side=left ", marker);
+        lookup::assert_data(&out, n + 2, "side=right ", marker);
         assert_eq!(out.matches(marker).count(), 4, "{out}");
     }
     assert_eq!(

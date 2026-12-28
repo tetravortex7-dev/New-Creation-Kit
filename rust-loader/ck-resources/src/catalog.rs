@@ -234,6 +234,13 @@ impl ResourceCatalog {
             .iter()
             .map(|p| (p.key.clone(), p.revision))
             .collect();
+        self.apply_plugin_revisions(next_revisions);
+    }
+
+    pub fn apply_plugin_revisions(
+        &mut self,
+        next_revisions: Vec<(PluginKey, Option<SourceRevision>)>,
+    ) {
         if self.attached_plugin_revisions != next_revisions {
             self.attached_plugins = next_revisions.iter().map(|(k, _)| k.clone()).collect();
             self.attached_plugin_revisions = next_revisions;

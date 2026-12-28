@@ -72,3 +72,87 @@ pub fn dispatch(doc: &mut Document, tokens: &[String]) -> Result<Vec<String>, Er
     );
     Ok(vec![line])
 }
+
+pub fn lookup(doc: &Document, tokens: &[String]) -> Result<Vec<String>, Error> {
+    use crate::document_cli::parse_usize;
+    use ck_document::VersionSelector;
+    use ck_io::{FileSource, SourceGeneration};
+    use ck_resources::{
+        Ba2Archive, Ba2SupportPolicy, ConfigVersion, LanguageScope, LanguageTag, PathPolicyVersion,
+        ResourceCatalog, ResourceError, ResourceLimits, TexturePolicy,
+    };
+    use std::fmt::Write;
+    use std::path::Path;
+
+    let [_, rev, form, index, lang, source, limit] = tokens else {
+        return Err(Error::InvalidSelection(
+            "usage: lookup-gmst-string <gen>:<seq> <ns>:<hex> <index> <language> <strings-or-ba2> <max_bytes>".into(),
+        ));
+    };
+    let revision = parse_revision(doc, rev)?;
+    doc.check_revision(&revision)?;
+    let (ns, id) = parse_form_spec(form)?;
+    let selection = doc.resolve_selection_by_key(&revision, ns, id)?;
+    let selector = VersionSelector::Index(parse_usize(index, "version index")?);
+    let limit = parse_usize(limit, "max_bytes")?;
+    let language = LanguageTag::parse(lang).map_err(ck_strings::Error::from)?;
+    let policy = PathPolicyVersion::AsciiCaseInsensitiveBackslashV1;
+    let mut catalog = ResourceCatalog::new(
+        policy,
+        language.clone(),
+        ConfigVersion::new(1),
+        TexturePolicy::AllowAll,
+        ResourceLimits::default(),
+    );
+    let reg = doc.view().ok_or(Error::NoDocument)?.registry();
+    catalog.apply_plugin_revisions(
+        reg.plugins()
+            .iter()
+            .map(|p| (p.key.clone(), p.revision))
+            .collect(),
+    );
+    let path = Path::new(source);
+    let file = FileSource::open_autonomous(path, SourceGeneration::new(1))
+        .map_err(ResourceError::from)
+        .map_err(ck_strings::Error::from)?;
+    if path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("strings"))
+    {
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or_else(|| Error::InvalidSelection("invalid table name".into()))?;
+        let relative = ck_resources::ResourcePath::parse(&format!("Strings/{name}"), policy)
+            .map_err(ck_strings::Error::Path)?;
+        catalog.register_loose_source(relative, LanguageScope::Any, Box::new(file));
+    } else {
+        let archive = Ba2Archive::open(
+            source.as_str(),
+            Box::new(file),
+            policy,
+            Ba2SupportPolicy::GnrlV1AndV8,
+            catalog.limits(),
+            None,
+        )
+        .map_err(ck_strings::Error::from)?;
+        catalog
+            .try_attach_archive(archive, LanguageScope::Any, None)
+            .map_err(ck_strings::Error::from)?;
+    }
+    let result =
+        doc.lookup_gmst_string(&revision, &selection, selector, language, &catalog, limit)?;
+    let mut line = format!(
+        "cmd=lookup-gmst-string status=ok generation={} edit_sequence={} form={}:{:06X} version_index={} plugin={} source_revision={} record_seq={} language={} table=STRINGS raw_u32={:08X} id_status={:?} rows={}",
+        revision.generation(), revision.edit_sequence(), selection.namespace(), selection.local_id(),
+        result.version_index, result.request.plugin.canonical_name(), result.request.revision.0,
+        result.record_seq, result.request.language.raw(), result.id, result.status, result.rows,
+    );
+    if let Some(bytes) = result.bytes {
+        write!(line, " len={} raw_hex=", bytes.len()).unwrap();
+        for byte in bytes {
+            write!(line, "{byte:02X}").unwrap();
+        }
+    }
+    Ok(vec![line])
+}

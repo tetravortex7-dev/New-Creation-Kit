@@ -310,6 +310,7 @@ fn dispatch(
             )])
         }
         "set-glob-fltv" | "glob-fltv" => crate::glob_cli::dispatch(doc, tokens),
+        "lookup-gmst-string" => crate::gmst_cli::lookup(doc, tokens),
         "set-gmst-data" | "gmst-data" => crate::gmst_cli::dispatch(doc, tokens),
         "set-kywd-cnam" | "set-kywd-tnam" | "kywd-cnam" | "kywd-tnam" => {
             crate::kywd_cli::dispatch(doc, tokens)
