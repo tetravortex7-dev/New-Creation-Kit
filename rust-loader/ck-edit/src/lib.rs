@@ -2,10 +2,13 @@
 
 use ck_fields::{FieldEntryOwned, FieldValueOwned, RecordBodyOwned, SpanSpace};
 use ck_session::{Session, Slot, View};
-use ck_store::{ContributionKind, FormHandle, PluginIdx, VersionHandle};
+use ck_store::{ContributionKind, FormHandle, PluginIdx, VersionHandle, VersionRecord};
 use ck_validate::{Scope, UsageEvidence};
 use std::collections::{BTreeMap, HashMap};
+use std::mem::size_of;
 use std::sync::Arc;
+
+pub const DEFAULT_GROUP_HISTORY_BUDGET_BYTES: usize = 1 << 20;
 
 #[derive(Debug, Clone)]
 pub struct Revision {
@@ -33,6 +36,10 @@ pub enum Error {
     IncompleteDependencies,
     NoHistory,
     HistoryLimit,
+    HistoryBudgetExceeded {
+        requested_bytes: usize,
+        budget_bytes: usize,
+    },
     RevisionExhausted,
 }
 
@@ -43,6 +50,7 @@ pub enum Operation {
         index: usize,
         original_value_from: usize,
     },
+    RevertFormChanges(FormHandle),
     CreateForm,
     DuplicateForm(FormHandle),
     DeleteForm(FormHandle),
@@ -61,6 +69,11 @@ pub struct Change {
 
 type Key = (usize, usize);
 
+enum UndoEntry {
+    Single { key: Key, prior: Option<Change> },
+    Group { row: usize, prior: Box<[Change]> },
+}
+
 pub struct Editor<'s> {
     _writer: &'s mut Session,
     base: View,
@@ -69,8 +82,103 @@ pub struct Editor<'s> {
     has_usage: bool,
     revision: Revision,
     changes: BTreeMap<Key, Change>,
-    undo: Vec<(Key, Option<Change>)>,
+    undo: Vec<UndoEntry>,
     history_limit: usize,
+    group_history_bytes: usize,
+    group_history_budget_bytes: usize,
+}
+
+pub fn validate_writable_flst_row(
+    view: &View,
+    active: PluginIdx,
+    row: usize,
+    form: FormHandle,
+    has_usage: bool,
+) -> Result<VersionHandle, Error> {
+    let (winner, version) = validate_flst_header(view, active, row, form, has_usage)?;
+    let slots = view.slots_at(row).ok_or(Error::UnknownForm)?;
+    validate_flst_lnam_framing(version, slots, None)?;
+    Ok(winner)
+}
+
+fn validate_flst_header<'v>(
+    view: &'v View,
+    active: PluginIdx,
+    row: usize,
+    form: FormHandle,
+    has_usage: bool,
+) -> Result<(VersionHandle, &'v VersionRecord), Error> {
+    let state = view.forms().get(row).ok_or(Error::UnknownForm)?;
+    if state.handle != form {
+        return Err(Error::UnknownForm);
+    }
+    let registry = view.registry();
+    let winner = state
+        .winner
+        .active_version()
+        .ok_or(Error::NotActiveOwnDefinition)?;
+    let v = registry.version(winner).map_err(|_| Error::UnknownForm)?;
+    if v.plugin_idx != active
+        || v.namespace_idx != active
+        || v.contribution_kind != ContributionKind::InitialOwnDefinition
+        || registry
+            .form(form)
+            .map_err(|_| Error::UnknownForm)?
+            .versions
+            .as_slice()
+            != [winner]
+    {
+        return Err(Error::NotActiveOwnDefinition);
+    }
+    if state.scope != Scope::PartialFormList || v.is_compressed || v.raw_flags().raw() != 0 {
+        return Err(Error::IncompleteSchema);
+    }
+    if has_usage {
+        return Err(Error::UsageNotRebuildable);
+    }
+    Ok((winner, v))
+}
+
+fn validate_flst_lnam_framing(
+    v: &VersionRecord,
+    slots: &[Slot],
+    target_index: Option<usize>,
+) -> Result<Option<u64>, Error> {
+    let facts = v.retained_fields.as_ref().ok_or(Error::IncompleteSchema)?;
+    let RecordBodyOwned::Parsed { entries, .. } = &facts.body else {
+        return Err(Error::IncompleteSchema);
+    };
+    if slots.len() != entries.len() {
+        return Err(Error::IncompleteSchema);
+    }
+    let mut offset = None;
+    for (i, (entry, slot)) in entries.iter().zip(slots).enumerate() {
+        let FieldEntryOwned::Known {
+            framing,
+            value: FieldValueOwned::FormIdRef(id),
+            ..
+        } = entry
+        else {
+            return Err(Error::IncompleteSchema);
+        };
+        if framing.tag.0 != *b"LNAM"
+            || framing.data_span.len != 4
+            || id.raw.raw() != slot.raw
+            || !matches!(framing.space, SpanSpace::SourceFile { .. })
+            || framing.data_span.offset < v.payload_span.offset
+            || framing
+                .data_span
+                .checked_end()
+                .zip(v.payload_span.checked_end())
+                .is_none_or(|(end, limit)| end > limit)
+        {
+            return Err(Error::IncompleteSchema);
+        }
+        if target_index == Some(i) {
+            offset = Some(framing.data_span.offset);
+        }
+    }
+    Ok(offset)
 }
 
 impl<'s> Editor<'s> {
@@ -103,7 +211,19 @@ impl<'s> Editor<'s> {
             changes: BTreeMap::new(),
             undo: Vec::new(),
             history_limit,
+            group_history_bytes: 0,
+            group_history_budget_bytes: DEFAULT_GROUP_HISTORY_BUDGET_BYTES,
         })
+    }
+    pub fn with_group_history_budget(mut self, budget_bytes: usize) -> Self {
+        self.group_history_budget_bytes = budget_bytes;
+        self
+    }
+    pub fn group_history_bytes(&self) -> usize {
+        self.group_history_bytes
+    }
+    pub fn group_history_budget(&self) -> usize {
+        self.group_history_budget_bytes
     }
     pub fn base(&self) -> &View {
         &self.base
@@ -175,85 +295,36 @@ impl<'s> Editor<'s> {
     }
     pub fn apply(&mut self, revision: &Revision, op: Operation) -> Result<Revision, Error> {
         self.check(revision)?;
-        let (form, index, from) = match op {
+        match op {
             Operation::ReplaceListSlot {
                 form,
                 index,
                 original_value_from,
-            } => (form, index, original_value_from),
-            Operation::CreateForm => return Err(Error::UnsupportedRemap),
+            } => self.apply_replace_list_slot(form, index, original_value_from),
+            Operation::RevertFormChanges(form) => self.apply_revert_form_changes(form),
+            Operation::CreateForm => Err(Error::UnsupportedRemap),
             Operation::DuplicateForm(f) => {
                 self.row(f)?;
-                return Err(Error::UnsupportedRemap);
+                Err(Error::UnsupportedRemap)
             }
             Operation::DeleteForm(f) | Operation::RemoveOverride(f) => {
                 self.row(f)?;
-                return Err(Error::IncompleteDependencies);
+                Err(Error::IncompleteDependencies)
             }
-        };
+        }
+    }
+    fn apply_replace_list_slot(
+        &mut self,
+        form: FormHandle,
+        index: usize,
+        from: usize,
+    ) -> Result<Revision, Error> {
         let row = self.row(form)?;
-        let state = &self.base.forms()[row];
-        let registry = self.base.registry();
-        let winner = state
-            .winner
-            .active_version()
-            .ok_or(Error::NotActiveOwnDefinition)?;
-        let v = registry.version(winner).map_err(|_| Error::UnknownForm)?;
-        if v.plugin_idx != self.active
-            || v.namespace_idx != self.active
-            || v.contribution_kind != ContributionKind::InitialOwnDefinition
-            || registry
-                .form(form)
-                .map_err(|_| Error::UnknownForm)?
-                .versions
-                .as_slice()
-                != [winner]
-        {
-            return Err(Error::NotActiveOwnDefinition);
-        }
-        if state.scope != Scope::PartialFormList || v.is_compressed || v.raw_flags().raw() != 0 {
-            return Err(Error::IncompleteSchema);
-        }
-        if self.has_usage {
-            return Err(Error::UsageNotRebuildable);
-        }
+        let (winner, v) = validate_flst_header(&self.base, self.active, row, form, self.has_usage)?;
         let slots = self.base.slots_at(row).unwrap();
         let original = *slots.get(index).ok_or(Error::NoSlot)?;
         let replacement = *slots.get(from).ok_or(Error::NoSlot)?;
-        let facts = v.retained_fields.as_ref().ok_or(Error::IncompleteSchema)?;
-        let RecordBodyOwned::Parsed { entries, .. } = &facts.body else {
-            return Err(Error::IncompleteSchema);
-        };
-        if slots.len() != entries.len() {
-            return Err(Error::IncompleteSchema);
-        }
-        let mut offset = None;
-        for (i, (entry, slot)) in entries.iter().zip(slots).enumerate() {
-            let FieldEntryOwned::Known {
-                framing,
-                value: FieldValueOwned::FormIdRef(id),
-                ..
-            } = entry
-            else {
-                return Err(Error::IncompleteSchema);
-            };
-            if framing.tag.0 != *b"LNAM"
-                || framing.data_span.len != 4
-                || id.raw.raw() != slot.raw
-                || !matches!(framing.space, SpanSpace::SourceFile { .. })
-                || framing.data_span.offset < v.payload_span.offset
-                || framing
-                    .data_span
-                    .checked_end()
-                    .zip(v.payload_span.checked_end())
-                    .is_none_or(|(end, limit)| end > limit)
-            {
-                return Err(Error::IncompleteSchema);
-            }
-            if i == index {
-                offset = Some(framing.data_span.offset);
-            }
-        }
+        let offset = validate_flst_lnam_framing(v, slots, Some(index))?;
         let key = (row, index);
         if self.value(key, original) == replacement {
             return Ok(self.revision());
@@ -270,12 +341,58 @@ impl<'s> Editor<'s> {
             before: original,
             after: replacement,
         };
-        self.undo.push((key, self.changes.get(&key).copied()));
+        self.undo.push(UndoEntry::Single {
+            key,
+            prior: self.changes.get(&key).copied(),
+        });
         if original == replacement {
             self.changes.remove(&key);
         } else {
             self.changes.insert(key, new);
         }
+        self.revision.sequence = next;
+        Ok(self.revision())
+    }
+    fn apply_revert_form_changes(&mut self, form: FormHandle) -> Result<Revision, Error> {
+        let row = self.row(form)?;
+        validate_writable_flst_row(&self.base, self.active, row, form, self.has_usage)?;
+        let count = self.changes.range((row, 0)..=(row, usize::MAX)).count();
+        if count == 0 {
+            return Ok(self.revision());
+        }
+        let next = self.next()?;
+        if self.undo.len() >= self.history_limit {
+            return Err(Error::HistoryLimit);
+        }
+        let needed_bytes =
+            count
+                .checked_mul(size_of::<Change>())
+                .ok_or(Error::HistoryBudgetExceeded {
+                    requested_bytes: usize::MAX,
+                    budget_bytes: self.group_history_budget_bytes,
+                })?;
+        let next_bytes = self.group_history_bytes.checked_add(needed_bytes).ok_or(
+            Error::HistoryBudgetExceeded {
+                requested_bytes: usize::MAX,
+                budget_bytes: self.group_history_budget_bytes,
+            },
+        )?;
+        if next_bytes > self.group_history_budget_bytes {
+            return Err(Error::HistoryBudgetExceeded {
+                requested_bytes: next_bytes,
+                budget_bytes: self.group_history_budget_bytes,
+            });
+        }
+        let mut prior = Vec::with_capacity(count);
+        for (_, &change) in self.changes.range((row, 0)..=(row, usize::MAX)) {
+            prior.push(change);
+        }
+        let prior = prior.into_boxed_slice();
+        for change in &prior {
+            self.changes.remove(&(row, change.index));
+        }
+        self.undo.push(UndoEntry::Group { row, prior });
+        self.group_history_bytes = next_bytes;
         self.revision.sequence = next;
         Ok(self.revision())
     }
@@ -285,11 +402,21 @@ impl<'s> Editor<'s> {
             return Err(Error::NoHistory);
         }
         let next = self.next()?;
-        let (key, prior) = self.undo.pop().unwrap();
-        if let Some(c) = prior {
-            self.changes.insert(key, c);
-        } else {
-            self.changes.remove(&key);
+        match self.undo.pop().unwrap() {
+            UndoEntry::Single { key, prior } => {
+                if let Some(c) = prior {
+                    self.changes.insert(key, c);
+                } else {
+                    self.changes.remove(&key);
+                }
+            }
+            UndoEntry::Group { row, prior } => {
+                let freed = prior.len().saturating_mul(size_of::<Change>());
+                for c in prior.iter().copied() {
+                    self.changes.insert((row, c.index), c);
+                }
+                self.group_history_bytes = self.group_history_bytes.saturating_sub(freed);
+            }
         }
         self.revision.sequence = next;
         Ok(self.revision())

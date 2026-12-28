@@ -6,7 +6,7 @@ use crate::types::{
 use ck_io::{snapshot_coherent_within_budget, FileSource, MemorySource, SourceGeneration};
 use ck_masters::SourceRevision;
 use ck_session::{Phase, Plugin, Progress, Session, View};
-use ck_validate::Scope;
+use ck_validate::{Scope, UsageEvidence};
 use std::path::PathBuf;
 
 pub(crate) struct PinnedPlugin {
@@ -42,6 +42,7 @@ pub(crate) struct CandidateOutcome {
     pub(crate) pinned: Vec<PinnedPlugin>,
     pub(crate) plugins: Vec<PluginSummary>,
     pub(crate) diagnostics: CandidateDiagnostics,
+    pub(crate) has_usage: bool,
 }
 
 pub(crate) fn load_pinned_sources(
@@ -123,6 +124,7 @@ pub(crate) fn run_candidate(
     cancel: &CancelControl,
 ) -> Result<CandidateOutcome, Error> {
     let mut diagnostics = CandidateDiagnostics::default();
+    let mut has_usage = false;
     let plugins: Vec<_> = pinned.iter().map(PinnedPlugin::as_session_plugin).collect();
     let result = session.load_observed(&plugins, None, None, |event| {
         let phase = match &event {
@@ -151,6 +153,9 @@ pub(crate) fn run_candidate(
                     ..ScopeCounts::default()
                 };
                 for form in *forms {
+                    if form.usage != UsageEvidence::NotSupplied {
+                        has_usage = true;
+                    }
                     counts.diagnostics += form.diagnostics.len();
                     if !form.diagnostics.is_empty()
                         && diagnostics.validation_samples.len() < MAX_DIAGNOSTIC_SAMPLES
@@ -216,6 +221,7 @@ pub(crate) fn run_candidate(
         pinned,
         plugins: summaries,
         diagnostics,
+        has_usage,
     })
 }
 

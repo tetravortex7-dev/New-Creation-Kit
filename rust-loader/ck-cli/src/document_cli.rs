@@ -285,6 +285,42 @@ fn dispatch(
                 doc.redo_depth()
             )])
         }
+        "revert-form" => {
+            if tokens.len() != 3 {
+                return Err(Error::InvalidSelection(
+                    "usage: revert-form <gen>:<seq> <namespace>:<local_hex>".into(),
+                ));
+            }
+            let rev = parse_revision(doc, &tokens[1])?;
+            doc.check_revision(&rev)?;
+            let (ns, local_id) = catalog_cli::parse_form_spec(&tokens[2])?;
+            let selection = doc.resolve_selection_by_key(&rev, ns, local_id)?;
+            let before_changes = doc.changes().len();
+            let CommandOutput::Edited {
+                revision,
+                is_dirty,
+                change_count,
+            } = doc.execute(Command::RevertFormChanges {
+                revision: rev,
+                form: selection.handle(),
+            })?
+            else {
+                unreachable!()
+            };
+            let reverted_slots = before_changes.saturating_sub(change_count);
+            Ok(vec![format!(
+                "cmd=revert-form status=ok generation={} edit_sequence={} form={}:{:06X} reverted_slots={} dirty={} changes={} undo_depth={} redo_depth={}",
+                revision.generation(),
+                revision.edit_sequence(),
+                selection.namespace(),
+                selection.local_id(),
+                reverted_slots,
+                is_dirty,
+                change_count,
+                doc.undo_depth(),
+                doc.redo_depth()
+            )])
+        }
         "create_form" => {
             if tokens.len() != 2 {
                 return Err(Error::InvalidSelection(

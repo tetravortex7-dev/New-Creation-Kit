@@ -85,6 +85,10 @@ pub enum Command {
         index: usize,
         original_value_from: usize,
     },
+    RevertFormChanges {
+        revision: DocumentRevision,
+        form: FormHandle,
+    },
     Undo {
         revision: DocumentRevision,
     },

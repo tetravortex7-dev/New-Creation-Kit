@@ -1,8 +1,13 @@
 use crate::command::{CommandOutput, Error};
 use crate::document::Document;
+use crate::selection::{
+    canonical_row_for_handle, resolve_selection_by_key, validate_selection_in_view, FormSelection,
+};
 use crate::types::DocumentRevision;
-use ck_edit::{Change, Editor, Operation};
-use ck_session::Session;
+use ck_edit::{validate_writable_flst_row, Change, Editor, Operation};
+use ck_session::{Session, View};
+use ck_store::FormHandle;
+use std::mem::size_of;
 
 pub(crate) struct EditHistory {
     applied_ops: Vec<Operation>,
@@ -90,7 +95,12 @@ impl Document {
     ) -> Result<CommandOutput, Error> {
         self.check_open_revision(revision)?;
         let ops = self.state.as_ref().unwrap().history.applied_ops().to_vec();
-        let mut editor = build_replayed_editor(&mut self.session, self.config.history_limit, &ops)?;
+        let mut editor = build_replayed_editor(
+            &mut self.session,
+            self.config.history_limit,
+            self.group_history_budget,
+            &ops,
+        )?;
         let before_rev = editor.revision();
         let after_rev = editor.apply(&before_rev, op)?;
         let changed = after_rev.sequence() != before_rev.sequence();
@@ -115,6 +125,116 @@ impl Document {
         })
     }
 
+    pub fn revert_form_changes(
+        &mut self,
+        revision: &DocumentRevision,
+        form: FormHandle,
+    ) -> Result<CommandOutput, Error> {
+        self.check_open_revision(revision)?;
+        let (ops, next_seq) = {
+            let state = self.state.as_ref().unwrap();
+            let active = state
+                .view
+                .registry()
+                .active_plugin_idx()
+                .ok_or(Error::Edit(ck_edit::Error::NoActiveFile))?;
+            let row = canonical_row_for_handle(&state.view, form)
+                .map_err(|_| Error::Edit(ck_edit::Error::UnknownForm))?;
+            validate_writable_flst_row(&state.view, active, row, form, state.has_usage)?;
+            let form_change_count =
+                count_changes_for_form(&state.view, state.history.changes(), form)?;
+            if form_change_count == 0 {
+                return Ok(CommandOutput::Edited {
+                    revision: self.revision(),
+                    is_dirty: state.history.is_dirty(),
+                    change_count: state.history.changes().len(),
+                });
+            }
+            if state.history.undo_depth() >= self.config.history_limit {
+                return Err(Error::Edit(ck_edit::Error::HistoryLimit));
+            }
+            let needed_bytes =
+                form_change_count
+                    .checked_mul(size_of::<Change>())
+                    .ok_or(Error::Edit(ck_edit::Error::HistoryBudgetExceeded {
+                        requested_bytes: usize::MAX,
+                        budget_bytes: self.group_history_budget,
+                    }))?;
+            if needed_bytes > self.group_history_budget {
+                return Err(Error::Edit(ck_edit::Error::HistoryBudgetExceeded {
+                    requested_bytes: needed_bytes,
+                    budget_bytes: self.group_history_budget,
+                }));
+            }
+            let next_seq = state
+                .edit_sequence
+                .checked_add(1)
+                .ok_or(Error::RevisionExhausted)?;
+            (state.history.applied_ops().to_vec(), next_seq)
+        };
+        let op = Operation::RevertFormChanges(form);
+        let mut editor = build_replayed_editor(
+            &mut self.session,
+            self.config.history_limit,
+            self.group_history_budget,
+            &ops,
+        )?;
+        let before_rev = editor.revision();
+        let after_rev = editor.apply(&before_rev, op)?;
+        let changed = after_rev.sequence() != before_rev.sequence();
+        let next_changes: Vec<Change> = editor.changes().copied().collect();
+        drop(editor);
+        let state = self.state.as_mut().unwrap();
+        if changed {
+            state.history.commit_edit(op, next_changes);
+            state.edit_sequence = next_seq;
+            state.selected = None;
+        }
+        let change_count = state.history.changes().len();
+        let is_dirty = state.history.is_dirty();
+        Ok(CommandOutput::Edited {
+            revision: self.revision(),
+            is_dirty,
+            change_count,
+        })
+    }
+
+    pub fn revert_form_changes_by_key(
+        &mut self,
+        revision: &DocumentRevision,
+        namespace: &str,
+        local_id: u32,
+    ) -> Result<CommandOutput, Error> {
+        self.check_open_revision(revision)?;
+        let handle = {
+            let state = self.state.as_ref().unwrap();
+            let selection = resolve_selection_by_key(
+                &state.view,
+                &state.plugin_names,
+                self.revision(),
+                namespace,
+                local_id,
+            )?;
+            selection.handle()
+        };
+        self.revert_form_changes(revision, handle)
+    }
+
+    pub fn revert_form_changes_for_selection(
+        &mut self,
+        revision: &DocumentRevision,
+        selection: &FormSelection,
+    ) -> Result<CommandOutput, Error> {
+        self.check_open_revision(revision)?;
+        let handle = {
+            let current = self.revision();
+            let state = self.state.as_ref().unwrap();
+            validate_selection_in_view(&state.view, &current, selection)?;
+            selection.handle()
+        };
+        self.revert_form_changes(revision, handle)
+    }
+
     pub(crate) fn undo(&mut self, revision: &DocumentRevision) -> Result<CommandOutput, Error> {
         self.check_open_revision(revision)?;
         let (ops, next_seq) = {
@@ -134,7 +254,12 @@ impl Document {
                 .ok_or(Error::RevisionExhausted)?;
             (state.history.applied_ops().to_vec(), next_seq)
         };
-        let mut editor = build_replayed_editor(&mut self.session, self.config.history_limit, &ops)?;
+        let mut editor = build_replayed_editor(
+            &mut self.session,
+            self.config.history_limit,
+            self.group_history_budget,
+            &ops,
+        )?;
         let before_rev = editor.revision();
         editor.undo(&before_rev)?;
         let next_changes: Vec<Change> = editor.changes().copied().collect();
@@ -175,7 +300,12 @@ impl Document {
                 .ok_or(Error::RevisionExhausted)?;
             (state.history.applied_ops().to_vec(), op, next_seq)
         };
-        let mut editor = build_replayed_editor(&mut self.session, self.config.history_limit, &ops)?;
+        let mut editor = build_replayed_editor(
+            &mut self.session,
+            self.config.history_limit,
+            self.group_history_budget,
+            &ops,
+        )?;
         let before_rev = editor.revision();
         let after_rev = editor.apply(&before_rev, op)?;
         if after_rev.sequence() == before_rev.sequence() {
@@ -200,12 +330,55 @@ impl Document {
 pub(crate) fn build_replayed_editor<'s>(
     session: &'s mut Session,
     history_limit: usize,
+    group_history_budget: usize,
     ops: &[Operation],
 ) -> Result<Editor<'s>, Error> {
-    let mut editor = Editor::new(session, history_limit)?;
+    let mut editor =
+        Editor::new(session, history_limit)?.with_group_history_budget(group_history_budget);
     for &op in ops {
         let rev = editor.revision();
         editor.apply(&rev, op)?;
     }
     Ok(editor)
+}
+
+fn count_changes_for_form(
+    view: &View,
+    changes: &[Change],
+    form: FormHandle,
+) -> Result<usize, Error> {
+    if changes.is_empty() {
+        return Ok(0);
+    }
+    let reg = view.registry();
+    let target_key = &reg
+        .form(form)
+        .map_err(|_| Error::Edit(ck_edit::Error::UnknownForm))?
+        .stable_key;
+    let start = partition_point_checked(changes, |c| {
+        let entry = reg.form(c.form).map_err(|_| Error::StaleHandle)?;
+        Ok(&entry.stable_key < target_key)
+    })?;
+    let end = partition_point_checked(changes, |c| {
+        let entry = reg.form(c.form).map_err(|_| Error::StaleHandle)?;
+        Ok(&entry.stable_key <= target_key)
+    })?;
+    Ok(end.saturating_sub(start))
+}
+
+fn partition_point_checked<T>(
+    slice: &[T],
+    mut pred: impl FnMut(&T) -> Result<bool, Error>,
+) -> Result<usize, Error> {
+    let mut low = 0usize;
+    let mut high = slice.len();
+    while low < high {
+        let mid = low + (high - low) / 2;
+        if pred(&slice[mid])? {
+            low = mid + 1;
+        } else {
+            high = mid;
+        }
+    }
+    Ok(low)
 }

@@ -32,6 +32,10 @@ mod redo_regression_tests;
 #[cfg(test)]
 mod redo_tests;
 #[cfg(test)]
+mod revert_form_regression_tests;
+#[cfg(test)]
+mod revert_form_tests;
+#[cfg(test)]
 mod tests;
 
 pub use catalog::{
@@ -39,6 +43,7 @@ pub use catalog::{
     EditorIdAvailability, WinnerSummary, DEFAULT_CATALOG_PAGE_SIZE,
     MAX_CATALOG_CANDIDATES_PER_CALL, MAX_CATALOG_PAGE_SIZE, MAX_FILTER_INPUT_LEN,
 };
+pub use ck_edit::DEFAULT_GROUP_HISTORY_BUDGET_BYTES;
 pub use ck_format::FourCc;
 pub use ck_keys::FormNamespaceClass;
 pub use ck_session::Phase;

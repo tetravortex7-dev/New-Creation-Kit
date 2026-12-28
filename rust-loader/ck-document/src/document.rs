@@ -37,11 +37,13 @@ pub(crate) struct OpenState {
     pub(crate) history: EditHistory,
     pub(crate) edit_sequence: u64,
     pub(crate) selected: Option<FormSelection>,
+    pub(crate) has_usage: bool,
 }
 
 pub struct Document {
     owner: Arc<()>,
     pub(crate) config: DocumentConfig,
+    pub(crate) group_history_budget: usize,
     pub(crate) session: Session,
     pub(crate) state: Option<OpenState>,
     closed_sequence: u64,
@@ -56,6 +58,7 @@ impl Document {
         Self {
             owner: Arc::new(()),
             config,
+            group_history_budget: MAX_RESULT_ALLOCATION_BYTES,
             session,
             state: None,
             closed_sequence: 0,
@@ -412,7 +415,12 @@ impl Document {
             .history
             .applied_ops()
             .to_vec();
-        let editor = build_replayed_editor(&mut self.session, self.config.history_limit, &ops)?;
+        let editor = build_replayed_editor(
+            &mut self.session,
+            self.config.history_limit,
+            self.group_history_budget,
+            &ops,
+        )?;
         Ok(editor.projected_incoming(target)?)
     }
 
@@ -468,6 +476,7 @@ impl Document {
             history: EditHistory::new(),
             edit_sequence: 0,
             selected: None,
+            has_usage: outcome.has_usage,
         });
         Ok(OpenReport {
             revision: self.revision(),
@@ -518,6 +527,9 @@ impl Document {
                     original_value_from,
                 },
             ),
+            Command::RevertFormChanges { revision, form } => {
+                self.revert_form_changes(&revision, form)
+            }
             Command::Undo { revision } => self.undo(&revision),
             Command::Redo { revision } => self.redo(&revision),
             Command::CreateForm { revision } => self.apply_edit(&revision, Operation::CreateForm),
@@ -565,6 +577,11 @@ impl Document {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn set_group_history_budget_for_test(&mut self, budget_bytes: usize) {
+        self.group_history_budget = budget_bytes;
+    }
+
     pub fn save_as(
         &mut self,
         revision: &DocumentRevision,
@@ -575,7 +592,12 @@ impl Document {
             let state = self.state.as_ref().unwrap();
             (state.history.applied_ops().to_vec(), state.edit_sequence)
         };
-        let editor = build_replayed_editor(&mut self.session, self.config.history_limit, &ops)?;
+        let editor = build_replayed_editor(
+            &mut self.session,
+            self.config.history_limit,
+            self.group_history_budget,
+            &ops,
+        )?;
         let state = self.state.as_ref().unwrap();
         let inputs: Vec<_> = state
             .pinned
