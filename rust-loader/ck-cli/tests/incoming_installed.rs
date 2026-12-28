@@ -662,6 +662,12 @@ fn installed_version_compare_real_hc_rules_with_synthetic_override() {
         assert_eq!(a.raw, 0x01000000 | id);
         assert!(a.mapped_key.is_none());
         assert!(a.bound_target.is_none());
+        if i < 3 {
+            assert_eq!(
+                r.mapped_key_difference,
+                ck_document::EvidenceDifference::Unknown
+            );
+        }
         if i >= 3 {
             assert_eq!(r.cells[1], ck_document::ComparedCell::Absent);
         }

@@ -300,6 +300,10 @@ fn large_opaque_prefix_stops_at_maximum_scan_without_losing_held_left_cell() {
     assert_eq!(b.rows[0].occurrence, 0);
     assert_eq!(present(&b.rows[0].cells[1]).field_index, 8193);
     assert_eq!(b.rows[255].occurrence, 255);
+    assert_eq!(
+        b.rows.iter().map(|r| r.occurrence).collect::<Vec<_>>(),
+        (0..256).collect::<Vec<_>>()
+    );
     let c = query(Some(b.next_cursor.as_ref().unwrap()));
     assert_eq!(c.rows.len(), 1);
     assert_eq!(c.rows[0].occurrence, 256);

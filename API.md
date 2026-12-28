@@ -67,7 +67,7 @@ Only parsed and retained **FLST v131 root LNAM** occurrences are aligned, by the
 
 `CompareLimits { rows, fields_per_side }`: respectively 1–256 (default 100) and 1–8192 (default 8192 distinct candidate fields per side). Each side's scan starts directly at its continuation position and visits only its bounded window, including opaque fields. `start_fields..next_fields` reports consumed indices separately per side; a pending LNAM may be peeked at but not consumed until its counterpart is known. An empty page can still advance. Continue until `next_cursor` is absent, then interpret each side's coverage. Reuse only with the same revision, source and ordered pair; limits may change between pages.
 
-Document-script CLI: `compare-versions [generation:edit_sequence] namespace:local_hex left_index right_index [limit=N] [fields=N]`; `compare-versions-next [generation:edit_sequence] [limit=N] [fields=N]`. Version indices and limits are decimal. A successful initial query replaces the previous comparison; an error leaves its cursor untouched. Output includes a summary, metadata differences, two labeled version observations and per-occurrence comparisons. No MCP/native interface.
+Document-script CLI: `compare-versions [generation:edit_sequence] namespace:local_hex left_index right_index [limit=N] [fields=N]`; `compare-versions-next [generation:edit_sequence] [limit=N] [fields=N]`. Version indices and limits are decimal. Repeated limit or fields options use the last supplied value. A successful initial query replaces the previous comparison; an error leaves its cursor untouched. Output includes a summary, metadata differences, two labeled version observations and per-occurrence comparisons. No MCP/native interface.
 
 ### Outgoing references from one form
 
@@ -142,6 +142,8 @@ A script uses one document, one command per line; quote paths and keys containin
 | inspect [<gen>:<seq>] [<ns>:<hex>] [offset=<n>] [limit=<n>] | Inspect selected/keyed form. |
 | incoming [<gen>:<seq>] [<ns>:<hex>] [ns=<source>] [limit=<n>] [forms=<n>] [slots=<n>] / incoming-next [<gen>:<seq>] | Bounded incoming FLST references. |
 | outgoing / outgoing-next [<gen>:<seq>] [[source=]<ns>:<hex>] [ns=<target>] [origin=<physical or builtin>] [type=<FourCC>] [limit=<n>] [fields=<n>] | Bounded current outgoing FLST links; limits may change on continuation. |
+| compare-versions [<gen>:<seq>] <ns>:<hex> <left_index> <right_index> [limit=<n>] [fields=<n>] | Bounded comparison of immutable loaded contributions. |
+| compare-versions-next [<gen>:<seq>] [limit=<n>] [fields=<n>] | Continue the comparison; same ordered version pair, limits may change. |
 | changes [<gen>:<seq>] [ns=<name>] [limit=<n>] / changes-next [<gen>:<seq>] | Bounded pending edits. |
 | replace <gen>:<seq> <ns>:<hex> <index> <from_index> | Replace using original slot value. |
 | swap-slots <gen>:<seq> <ns>:<hex> <index_a> <index_b> | Swap current slots. |
