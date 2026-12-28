@@ -45,10 +45,12 @@ The public document error wraps these as Edit(reason). Failed and no-op edits pr
 | NoSlot | Slot does not exist or index is outside supported list. | Inspect slot count and correct the zero-based indices. |
 | UnsupportedRemap | Requested remap/create/duplicate behavior is not supported. | Use only supported slot operations. |
 | IncompleteDependencies | Dependency evidence is insufficient for deletion/override removal. | Stop and report unsupported operation. |
-| NoHistory | Requested Undo/Redo stack is empty. | Read undo_depth/redo_depth; disable unavailable action. |
-| HistoryLimit | History capacity reached. | Stop; preserve draft. If appropriate, save/reopen explicitly to start a clean history. |
-| HistoryBudgetExceeded { requested_bytes, budget_bytes } | Grouped history payload exceeds budget. | Reduce scope if semantically acceptable; otherwise preserve state and report required/configured bytes. |
-| RevisionExhausted | Edit-sequence counter exhausted. | Stop edits and preserve draft; export/reopen only through supported workflow. |
+| NoHistory | Requested single-step Undo/Redo stack is empty (or a replayed redo step produced no change). | Read undo_depth/redo_depth; disable unavailable action. |
+| InvalidStepCount { requested } | Multi-step UndoSteps/RedoSteps (or `Editor::undo_steps`) requested `0` steps (`steps` must be `>= 1`). | Pass a positive step count within `1..=available`; previous draft, history, selection, cursors, and revision are unchanged. |
+| InsufficientHistory { requested, available } | Multi-step UndoSteps/RedoSteps (or `Editor::undo_steps`) requested more logical steps than are currently available in that stack. | Use `available` (or refresh `status().undo_depth`/`redo_depth`) to clamp or reject the request; no steps were applied and all state is unchanged. |
+| HistoryLimit | History capacity reached (`undo_depth + redo_depth > history_limit` or undo stack full). | Stop; preserve draft. If appropriate, save/reopen explicitly to start a clean history. |
+| HistoryBudgetExceeded { requested_bytes, budget_bytes } | Grouped history payload (including cumulative multi-step redo replay) exceeds budget. | Reduce scope or step count if semantically acceptable; otherwise preserve state and report required/configured bytes. |
+| RevisionExhausted | Edit-sequence counter exhausted (`u64::MAX`, checked before mutating single-step or multi-step operations). | Stop edits and preserve draft; export/reopen only through supported workflow. |
 
 ## Save causes
 

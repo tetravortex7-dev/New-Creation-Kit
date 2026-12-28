@@ -333,6 +333,16 @@ pub struct SaveAsReport {
 }
 
 #[derive(Debug, Clone)]
+pub struct HistoryStepReport {
+    pub revision: DocumentRevision,
+    pub applied_steps: usize,
+    pub is_dirty: bool,
+    pub change_count: usize,
+    pub undo_depth: usize,
+    pub redo_depth: usize,
+}
+
+#[derive(Debug, Clone)]
 pub struct SaveReopenReport {
     pub save: SaveAsReport,
     pub open: OpenReport,

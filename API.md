@@ -57,7 +57,7 @@ All bounded reads use the current revision; cursors are opaque and must be reuse
 
 ## Draft mutations
 
-Call `Document::execute(Command) -> Result<CommandOutput, Error>`. All commands below accept the latest DocumentRevision. Form-related commands take a current FormHandle. Each successful changing command represents one logical history step and returns `CommandOutput::Edited { revision, is_dirty, change_count }`. Slot indices are zero-based.
+Call `Document::execute(Command) -> Result<CommandOutput, Error>`. All commands below accept the latest DocumentRevision. Form-related commands take a current FormHandle. Each successful changing edit, single-step Undo/Redo, or atomic multi-step UndoSteps/RedoSteps advances `DocumentRevision::edit_sequence` by `1` (checked without wrapping; `Error::RevisionExhausted` on `u64::MAX`). Single-step edit/Undo/Redo commands return `CommandOutput::Edited { revision, is_dirty, change_count }`. Multi-step `UndoSteps` and `RedoSteps` (also callable directly via `Document::undo_steps(&mut self, revision, steps)` and `Document::redo_steps(&mut self, revision, steps)`) return `CommandOutput::HistoryStepped(HistoryStepReport)` (direct methods return `Result<HistoryStepReport, Error>`). Slot indices are zero-based.
 
 | Command | Additional inputs | Behavior |
 |---|---|---|
@@ -66,14 +66,16 @@ Call `Document::execute(Command) -> Result<CommandOutput, Error>`. All commands 
 | MoveListSlot | form, from_index, to_index | Move a current value and shift intervening slots; count unchanged. |
 | RevertFormChanges | form | Remove all pending changes for one form. One undoable operation. |
 | RevertAllChanges | None | Remove all pending changes in the document. One undoable operation; no save or close. |
-| Undo | None | Undo one logical history step, including a grouped edit. |
-| Redo | None | Redo one logical history step. |
+| Undo | None | Undo one logical history step, including a grouped edit. Returns `CommandOutput::Edited`. |
+| Redo | None | Redo one logical history step. Returns `CommandOutput::Edited`. |
+| UndoSteps | `steps: usize` (`1..=undo_depth`) | Atomically undo exactly `steps` logical history steps (including mixed grouped edits) in one transition. Returns `CommandOutput::HistoryStepped(HistoryStepReport)`. |
+| RedoSteps | `steps: usize` (`1..=redo_depth`) | Atomically redo exactly `steps` logical history steps in exact LIFO redo order in one transition. Returns `CommandOutput::HistoryStepped(HistoryStepReport)`. |
 
 Supported edit scope is unique active-owned, validated, uncompressed FLST v131 LNAM with supported schema and flags. Respect inspector capabilities. Unknown/opaque fields, create/duplicate/delete, override removal and arbitrary remapping are not implemented, even though CreateForm, DuplicateForm, DeleteForm and RemoveOverride command variants exist and refuse unsupported operations.
 
-A successful changing edit clears redo history and invalidates existing selection/cursors; no-op and failed operations preserve state. Undo/Redo restore the prior/next logical draft state. `status().undo_depth` and `status().redo_depth` give the number of available steps. History default: 64 steps; grouped history byte budget defaults to 1 MiB. Dirty means net pending changes, not history length.
+A successful changing edit clears redo history and invalidates existing selection/cursors; no-op and failed operations preserve state. Undo/Redo and UndoSteps/RedoSteps restore the prior/next logical draft state, clear `current_selection()`, and invalidate prior revisions, selections, and cursors (`CatalogCursor`, `IncomingCursor`, `PendingChangesCursor`), while keeping same-generation raw `FormHandle`s valid with the returned revision. `status().undo_depth` and `status().redo_depth` give the number of available steps. History default: 64 steps (`undo_depth + redo_depth <= history_limit`); grouped history byte budget defaults to 1 MiB. Dirty means net pending changes, not history length.
 
-**Multiple steps:** current Undo/Redo accept only one step. A client may read the available depth then issue sequential one-step commands using each returned revision; stop on error and report completed steps. This sequence is not atomic. A future MCP `steps` parameter must define bounds, error behavior and atomicity explicitly; it does not exist today.
+**Bounded multi-step Undo/Redo:** `UndoSteps` / `Document::undo_steps` and `RedoSteps` / `Document::redo_steps` accept `steps: usize` with strict bounds (`1 <= steps <= available` and `undo_depth + redo_depth <= history_limit`). Validation order is: open document (`NoDocument`), current revision (`StaleRevision`), active plugin (`Edit(NoActiveFile)`), non-zero steps (`Edit(InvalidStepCount { requested: 0 })`), sufficient depth (`Edit(InsufficientHistory { requested, available })`), history limit (`Edit(HistoryLimit)`), and checked `edit_sequence` increment (`RevisionExhausted`), followed by single-`Editor` atomic replay/undo enforcing cumulative group history budgets (`Edit(HistoryBudgetExceeded { requested_bytes, budget_bytes })`). Either all requested logical steps apply atomically—advancing `edit_sequence` by `1` and returning `HistoryStepReport { revision, applied_steps, is_dirty, change_count, undo_depth, redo_depth }`—or no draft, history, selection, cursor, or revision state changes. Single-step `Undo`/`Redo` remain backward compatible (`Edit(NoHistory)` when empty).
 
 ## Save
 
@@ -108,10 +110,10 @@ A script uses one document, one command per line; quote paths and keys containin
 | move-slot <gen>:<seq> <ns>:<hex> <from_index> <to_index> | Move current slot. |
 | revert-form <gen>:<seq> <ns>:<hex> | Revert one form. |
 | revert-all <gen>:<seq> | Revert all draft changes. |
-| undo <gen>:<seq> / redo <gen>:<seq> | One history step. |
+| undo <gen>:<seq> [<steps>] / redo <gen>:<seq> [<steps>] | One history step (legacy syntax/output), or atomic multi-step undo/redo when `<steps>` (`1..=available`) is given. |
 | save_as <gen>:<seq> <workspace> <directory> | Export verified copy. |
 | save_as_reopen <gen>:<seq> <workspace> <directory> [cancel=<Phase>] | Export and reopen. |
 
-Query continuations reuse prior filters; explicit options must match. For implementation details, use [catalog adapter](rust-loader/ck-cli/src/catalog_cli.rs), [incoming adapter](rust-loader/ck-cli/src/incoming_cli.rs), [changes adapter](rust-loader/ck-cli/src/pending_changes_cli.rs), and [document adapter](rust-loader/ck-cli/src/document_cli.rs). Diagnostic `expect_err <command>` asserts failure and prints retained state; unanticipated failure stops execution. `reader_status`, `forms` and `slots` are diagnostic helpers, not proposed MCP operations.
+Query continuations reuse prior filters; explicit options must match. For implementation details, use [catalog adapter](rust-loader/ck-cli/src/catalog_cli.rs), [incoming adapter](rust-loader/ck-cli/src/incoming_cli.rs), [changes adapter](rust-loader/ck-cli/src/pending_changes_cli.rs), [history adapter](rust-loader/ck-cli/src/history_cli.rs), and [document adapter](rust-loader/ck-cli/src/document_cli.rs). Diagnostic `expect_err <command>` asserts failure and prints retained state; unanticipated failure stops execution. `reader_status`, `forms` and `slots` are diagnostic helpers, not proposed MCP operations.
 
 See [error reference](API_ERRORS.md) for the result/error contract. The future MCP interface should wrap these operations rather than duplicate the editor logic.

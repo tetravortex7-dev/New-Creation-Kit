@@ -18,6 +18,10 @@ mod catalog_regression_tests;
 #[cfg(test)]
 mod catalog_tests;
 #[cfg(test)]
+mod history_steps_regression_tests;
+#[cfg(test)]
+mod history_steps_tests;
+#[cfg(test)]
 mod incoming_regression_tests;
 #[cfg(test)]
 mod incoming_tests;
@@ -101,6 +105,7 @@ pub use read_model::{
 pub use selection::FormSelection;
 pub use types::{
     CancelControl, CandidateDiagnostics, DocumentConfig, DocumentRevision, DocumentStatus,
-    FormSummary, OpenReport, OpenRequest, PluginInput, PluginSource, PluginSummary, SaveAsReport,
-    SaveAsRequest, SaveReopenReport, ScopeCounts, ValidationDiagnostic,
+    FormSummary, HistoryStepReport, OpenReport, OpenRequest, PluginInput, PluginSource,
+    PluginSummary, SaveAsReport, SaveAsRequest, SaveReopenReport, ScopeCounts,
+    ValidationDiagnostic,
 };

@@ -3,6 +3,7 @@
 mod catalog_cli;
 mod document_cli;
 mod english;
+mod history_cli;
 mod incoming_cli;
 mod pending_changes_cli;
 use ck_document::{

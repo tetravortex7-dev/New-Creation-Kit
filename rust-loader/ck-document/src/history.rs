@@ -3,7 +3,7 @@ use crate::document::Document;
 use crate::selection::{
     canonical_row_for_handle, resolve_selection_by_key, validate_selection_in_view, FormSelection,
 };
-use crate::types::DocumentRevision;
+use crate::types::{DocumentRevision, HistoryStepReport};
 use ck_edit::{
     revert_all_group_history_entry_bytes, validate_writable_flst_row, Change, Editor, Operation,
 };
@@ -50,6 +50,13 @@ impl EditHistory {
         self.undone_ops.last().copied()
     }
 
+    pub(crate) fn peek_redo_steps(&self, steps: usize) -> Option<Vec<Operation>> {
+        if steps == 0 || steps > self.undone_ops.len() {
+            return None;
+        }
+        Some(self.undone_ops.iter().rev().take(steps).copied().collect())
+    }
+
     pub(crate) fn check_total_within_limit(&self, history_limit: usize) -> Result<(), Error> {
         let total = self
             .applied_ops
@@ -84,6 +91,58 @@ impl EditHistory {
             .pop()
             .ok_or(Error::Edit(ck_edit::Error::NoHistory))?;
         self.applied_ops.push(replayed_op);
+        self.changes = next_changes;
+        Ok(())
+    }
+
+    pub(crate) fn commit_undo_steps(
+        &mut self,
+        steps: usize,
+        next_changes: Vec<Change>,
+    ) -> Result<(), Error> {
+        if steps == 0 {
+            return Err(Error::Edit(ck_edit::Error::InvalidStepCount {
+                requested: 0,
+            }));
+        }
+        let available = self.applied_ops.len();
+        if steps > available {
+            return Err(Error::Edit(ck_edit::Error::InsufficientHistory {
+                requested: steps,
+                available,
+            }));
+        }
+        self.undone_ops.reserve(steps);
+        for _ in 0..steps {
+            let op = self.applied_ops.pop().unwrap();
+            self.undone_ops.push(op);
+        }
+        self.changes = next_changes;
+        Ok(())
+    }
+
+    pub(crate) fn commit_redo_steps(
+        &mut self,
+        steps: usize,
+        next_changes: Vec<Change>,
+    ) -> Result<(), Error> {
+        if steps == 0 {
+            return Err(Error::Edit(ck_edit::Error::InvalidStepCount {
+                requested: 0,
+            }));
+        }
+        let available = self.undone_ops.len();
+        if steps > available {
+            return Err(Error::Edit(ck_edit::Error::InsufficientHistory {
+                requested: steps,
+                available,
+            }));
+        }
+        self.applied_ops.reserve(steps);
+        for _ in 0..steps {
+            let op = self.undone_ops.pop().unwrap();
+            self.applied_ops.push(op);
+        }
         self.changes = next_changes;
         Ok(())
     }
@@ -494,6 +553,145 @@ impl Document {
             revision: self.revision(),
             is_dirty,
             change_count,
+        })
+    }
+
+    pub fn undo_steps(
+        &mut self,
+        revision: &DocumentRevision,
+        steps: usize,
+    ) -> Result<HistoryStepReport, Error> {
+        self.check_open_revision(revision)?;
+        let (ops, next_seq) = {
+            let state = self.state.as_ref().unwrap();
+            if state.view.registry().active_plugin_idx().is_none() {
+                return Err(Error::Edit(ck_edit::Error::NoActiveFile));
+            }
+            if steps == 0 {
+                return Err(Error::Edit(ck_edit::Error::InvalidStepCount {
+                    requested: 0,
+                }));
+            }
+            let available = state.history.undo_depth();
+            if steps > available {
+                return Err(Error::Edit(ck_edit::Error::InsufficientHistory {
+                    requested: steps,
+                    available,
+                }));
+            }
+            state
+                .history
+                .check_total_within_limit(self.config.history_limit)?;
+            let next_seq = state
+                .edit_sequence
+                .checked_add(1)
+                .ok_or(Error::RevisionExhausted)?;
+            (state.history.applied_ops().to_vec(), next_seq)
+        };
+        let mut editor = build_replayed_editor(
+            &mut self.session,
+            self.config.history_limit,
+            self.group_history_budget,
+            &ops,
+        )?;
+        let before_rev = editor.revision();
+        editor.undo_steps(&before_rev, steps)?;
+        let next_changes: Vec<Change> = editor.changes().copied().collect();
+        drop(editor);
+        let state = self.state.as_mut().unwrap();
+        state.history.commit_undo_steps(steps, next_changes)?;
+        state.edit_sequence = next_seq;
+        state.selected = None;
+        let change_count = state.history.changes().len();
+        let is_dirty = state.history.is_dirty();
+        let undo_depth = state.history.undo_depth();
+        let redo_depth = state.history.redo_depth();
+        Ok(HistoryStepReport {
+            revision: self.revision(),
+            applied_steps: steps,
+            is_dirty,
+            change_count,
+            undo_depth,
+            redo_depth,
+        })
+    }
+
+    pub fn redo_steps(
+        &mut self,
+        revision: &DocumentRevision,
+        steps: usize,
+    ) -> Result<HistoryStepReport, Error> {
+        self.check_open_revision(revision)?;
+        let (ops, redo_ops, next_seq) = {
+            let state = self.state.as_ref().unwrap();
+            if state.view.registry().active_plugin_idx().is_none() {
+                return Err(Error::Edit(ck_edit::Error::NoActiveFile));
+            }
+            if steps == 0 {
+                return Err(Error::Edit(ck_edit::Error::InvalidStepCount {
+                    requested: 0,
+                }));
+            }
+            let available = state.history.redo_depth();
+            if steps > available {
+                return Err(Error::Edit(ck_edit::Error::InsufficientHistory {
+                    requested: steps,
+                    available,
+                }));
+            }
+            state
+                .history
+                .check_total_within_limit(self.config.history_limit)?;
+            let target_undo_depth = state
+                .history
+                .undo_depth()
+                .checked_add(steps)
+                .ok_or(Error::Edit(ck_edit::Error::HistoryLimit))?;
+            if target_undo_depth > self.config.history_limit {
+                return Err(Error::Edit(ck_edit::Error::HistoryLimit));
+            }
+            let next_seq = state
+                .edit_sequence
+                .checked_add(1)
+                .ok_or(Error::RevisionExhausted)?;
+            let redo_ops = state.history.peek_redo_steps(steps).ok_or(Error::Edit(
+                ck_edit::Error::InsufficientHistory {
+                    requested: steps,
+                    available,
+                },
+            ))?;
+            (state.history.applied_ops().to_vec(), redo_ops, next_seq)
+        };
+        let mut editor = build_replayed_editor(
+            &mut self.session,
+            self.config.history_limit,
+            self.group_history_budget,
+            &ops,
+        )?;
+        for &op in &redo_ops {
+            let before_rev = editor.revision();
+            let after_rev = editor.apply(&before_rev, op)?;
+            if after_rev.sequence() == before_rev.sequence() {
+                return Err(Error::Edit(ck_edit::Error::NoHistory));
+            }
+        }
+        let next_changes: Vec<Change> = editor.changes().copied().collect();
+        drop(editor);
+        let state = self.state.as_mut().unwrap();
+        state.history.commit_redo_steps(steps, next_changes)?;
+        state.edit_sequence = next_seq;
+        state.selected = None;
+        let change_count = state.history.changes().len();
+        let is_dirty = state.history.is_dirty();
+        let undo_depth = state.history.undo_depth();
+        let redo_depth = state.history.redo_depth();
+        Ok(HistoryStepReport {
+            revision: self.revision(),
+            applied_steps: steps,
+            is_dirty,
+            change_count,
+            undo_depth,
+            redo_depth,
         })
     }
 }

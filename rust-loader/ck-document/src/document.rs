@@ -545,6 +545,12 @@ impl Document {
             Command::RevertAllChanges { revision } => self.revert_all_changes(&revision),
             Command::Undo { revision } => self.undo(&revision),
             Command::Redo { revision } => self.redo(&revision),
+            Command::UndoSteps { revision, steps } => Ok(CommandOutput::HistoryStepped(
+                self.undo_steps(&revision, steps)?,
+            )),
+            Command::RedoSteps { revision, steps } => Ok(CommandOutput::HistoryStepped(
+                self.redo_steps(&revision, steps)?,
+            )),
             Command::CreateForm { revision } => self.apply_edit(&revision, Operation::CreateForm),
             Command::DuplicateForm { revision, form } => {
                 self.apply_edit(&revision, Operation::DuplicateForm(form))

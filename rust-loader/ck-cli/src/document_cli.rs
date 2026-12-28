@@ -1,4 +1,5 @@
 use crate::catalog_cli::{self, CatalogScriptState};
+use crate::history_cli;
 use crate::incoming_cli::{self, IncomingScriptState};
 use crate::pending_changes_cli::{self, PendingChangesScriptState};
 use ck_document::{
@@ -114,6 +115,9 @@ fn dispatch(
         return result;
     }
     if let Some(result) = pending_changes_cli::dispatch(doc, pending_changes_state, tokens) {
+        return result;
+    }
+    if let Some(result) = history_cli::dispatch(doc, tokens) {
         return result;
     }
     match tokens[0].as_str() {
@@ -314,50 +318,6 @@ fn dispatch(
                 selection.local_id(),
                 from_index,
                 to_index,
-                is_dirty,
-                change_count,
-                doc.undo_depth(),
-                doc.redo_depth()
-            )])
-        }
-        "undo" => {
-            if tokens.len() != 2 {
-                return Err(Error::InvalidSelection("usage: undo <gen>:<seq>".into()));
-            }
-            let rev = parse_revision(doc, &tokens[1])?;
-            let CommandOutput::Edited {
-                revision,
-                is_dirty,
-                change_count,
-            } = doc.execute(Command::Undo { revision: rev })?
-            else {
-                unreachable!()
-            };
-            Ok(vec![format!(
-                "cmd=undo status=ok generation={} edit_sequence={} dirty={} changes={}",
-                revision.generation(),
-                revision.edit_sequence(),
-                is_dirty,
-                change_count
-            )])
-        }
-        "redo" => {
-            if tokens.len() != 2 {
-                return Err(Error::InvalidSelection("usage: redo <gen>:<seq>".into()));
-            }
-            let rev = parse_revision(doc, &tokens[1])?;
-            let CommandOutput::Edited {
-                revision,
-                is_dirty,
-                change_count,
-            } = doc.execute(Command::Redo { revision: rev })?
-            else {
-                unreachable!()
-            };
-            Ok(vec![format!(
-                "cmd=redo status=ok generation={} edit_sequence={} dirty={} changes={} undo_depth={} redo_depth={}",
-                revision.generation(),
-                revision.edit_sequence(),
                 is_dirty,
                 change_count,
                 doc.undo_depth(),
@@ -660,7 +620,7 @@ fn resolve_form(doc: &Document, spec: &str) -> Result<FormHandle, Error> {
         .ok_or(Error::Edit(ck_edit::Error::UnknownForm))
 }
 
-fn parse_usize(text: &str, label: &str) -> Result<usize, Error> {
+pub(crate) fn parse_usize(text: &str, label: &str) -> Result<usize, Error> {
     text.parse::<usize>()
         .map_err(|_| Error::InvalidSelection(format!("invalid {label} {text}")))
 }

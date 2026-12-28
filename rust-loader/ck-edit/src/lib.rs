@@ -52,6 +52,13 @@ pub enum Error {
     UnsupportedRemap,
     IncompleteDependencies,
     NoHistory,
+    InvalidStepCount {
+        requested: usize,
+    },
+    InsufficientHistory {
+        requested: usize,
+        available: usize,
+    },
     HistoryLimit,
     HistoryBudgetExceeded {
         requested_bytes: usize,
@@ -225,6 +232,9 @@ impl<'s> Editor<'s> {
     }
     pub fn revision(&self) -> Revision {
         self.revision.clone()
+    }
+    pub fn undo_depth(&self) -> usize {
+        self.undo.len()
     }
     pub fn changes(&self) -> impl ExactSizeIterator<Item = &Change> {
         self.changes.values()
@@ -602,12 +612,7 @@ impl<'s> Editor<'s> {
         self.revision.sequence = next;
         Ok(self.revision())
     }
-    pub fn undo(&mut self, revision: &Revision) -> Result<Revision, Error> {
-        self.check(revision)?;
-        if self.undo.is_empty() {
-            return Err(Error::NoHistory);
-        }
-        let next = self.next()?;
+    fn pop_one_undo(&mut self) {
         match self.undo.pop().unwrap() {
             UndoEntry::Single { key, prior } => {
                 if let Some(c) = prior {
@@ -661,6 +666,33 @@ impl<'s> Editor<'s> {
                 self.group_history_bytes = self.group_history_bytes.saturating_sub(freed);
             }
         }
+    }
+    pub fn undo(&mut self, revision: &Revision) -> Result<Revision, Error> {
+        self.check(revision)?;
+        if self.undo.is_empty() {
+            return Err(Error::NoHistory);
+        }
+        let next = self.next()?;
+        self.pop_one_undo();
+        self.revision.sequence = next;
+        Ok(self.revision())
+    }
+    pub fn undo_steps(&mut self, revision: &Revision, steps: usize) -> Result<Revision, Error> {
+        self.check(revision)?;
+        if steps == 0 {
+            return Err(Error::InvalidStepCount { requested: 0 });
+        }
+        let available = self.undo.len();
+        if steps > available {
+            return Err(Error::InsufficientHistory {
+                requested: steps,
+                available,
+            });
+        }
+        let next = self.next()?;
+        for _ in 0..steps {
+            self.pop_one_undo();
+        }
         self.revision.sequence = next;
         Ok(self.revision())
     }
@@ -668,5 +700,7 @@ impl<'s> Editor<'s> {
 
 #[cfg(test)]
 mod group_budget_tests;
+#[cfg(test)]
+mod multi_step_unit_tests;
 #[cfg(test)]
 mod revert_all_unit_tests;

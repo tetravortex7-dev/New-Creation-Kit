@@ -1,6 +1,6 @@
 use crate::types::{
-    CancelControl, CandidateDiagnostics, DocumentRevision, OpenReport, OpenRequest, SaveAsReport,
-    SaveAsRequest, SaveReopenReport,
+    CancelControl, CandidateDiagnostics, DocumentRevision, HistoryStepReport, OpenReport,
+    OpenRequest, SaveAsReport, SaveAsRequest, SaveReopenReport,
 };
 use ck_session::Phase;
 use ck_store::FormHandle;
@@ -110,6 +110,14 @@ pub enum Command {
     Redo {
         revision: DocumentRevision,
     },
+    UndoSteps {
+        revision: DocumentRevision,
+        steps: usize,
+    },
+    RedoSteps {
+        revision: DocumentRevision,
+        steps: usize,
+    },
     CreateForm {
         revision: DocumentRevision,
     },
@@ -146,6 +154,7 @@ pub enum CommandOutput {
         is_dirty: bool,
         change_count: usize,
     },
+    HistoryStepped(HistoryStepReport),
     Saved(SaveAsReport),
     SavedAndReopened(SaveReopenReport),
 }
