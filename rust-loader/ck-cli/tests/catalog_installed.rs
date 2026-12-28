@@ -1,6 +1,7 @@
 use ck_document::{
     CancelControl, CatalogPage, CatalogQuery, Document, DocumentConfig, FormInspector, FourCc,
     InspectorProjection, LoadProfile, OpenRequest, PluginInput, SlotRange,
+    MAX_RESULT_ALLOCATION_BYTES,
 };
 use std::fs;
 use std::mem::size_of;
@@ -18,13 +19,7 @@ fn q(path: &std::path::Path) -> String {
 fn page_heap_bytes(page: &CatalogPage) -> usize {
     let mut bytes = page.rows.capacity() * size_of::<ck_document::CatalogRow>();
     for row in &page.rows {
-        bytes += row.namespace.capacity();
-        if let Some(p) = &row.winner_plugin {
-            bytes += p.capacity();
-        }
-        if let ck_document::ProvenEditorIdStatus::Proven(s)
-        | ck_document::ProvenEditorIdStatus::BuiltinProfile(s) = &row.editor_id
-        {
+        if let ck_document::ProvenEditorIdStatus::Proven(s) = &row.editor_id {
             bytes += s.capacity();
         }
         if let ck_document::FormTypeSummary::Conflicting { distinct_types, .. } = &row.form_type {
@@ -35,23 +30,22 @@ fn page_heap_bytes(page: &CatalogPage) -> usize {
 }
 
 fn inspector_heap_bytes(info: &FormInspector) -> usize {
-    let mut bytes = info.namespace.capacity()
-        + info.defining_plugin.as_ref().map_or(0, String::capacity)
-        + info
-            .winner_source_plugin
-            .as_ref()
-            .map_or(0, String::capacity)
-        + info.versions.capacity() * size_of::<ck_document::VersionInspection>();
+    let mut bytes = info.versions.capacity() * size_of::<ck_document::VersionInspection>();
+    if let ck_document::ProvenEditorIdStatus::Proven(s) = &info.editor_id {
+        bytes += s.capacity();
+    }
+    if let ck_document::FormTypeSummary::Conflicting { distinct_types, .. } = &info.form_type {
+        bytes += distinct_types.capacity() * size_of::<FourCc>();
+    }
     for ver in &info.versions {
-        bytes += ver.plugin_name.capacity();
+        if let ck_document::ProvenEditorIdStatus::Proven(s) = &ver.editor_id {
+            bytes += s.capacity();
+        }
     }
     if let InspectorProjection::PartialFormList(flst) = &info.projection {
         bytes += flst.slots.capacity() * size_of::<ck_document::ProjectedListSlot>();
         for slot in &flst.slots {
-            bytes += slot.target_namespace.capacity();
-            if let ck_document::ProvenEditorIdStatus::Proven(s)
-            | ck_document::ProvenEditorIdStatus::BuiltinProfile(s) = &slot.target_editor_id
-            {
+            if let ck_document::ProvenEditorIdStatus::Proven(s) = &slot.target_editor_id {
                 bytes += s.capacity();
             }
         }
@@ -232,6 +226,7 @@ fn opt_in_synthetic_catalog_allocation_and_latency_measurement() {
         let start = Instant::now();
         let page = doc.catalog_page(&rev, &query, cursor.as_ref()).unwrap();
         samples.push(start.elapsed());
+        assert!(page.result_bytes <= MAX_RESULT_ALLOCATION_BYTES);
         max_page_bytes = max_page_bytes.max(page_heap_bytes(&page));
         cursor = page.next_cursor;
         if cursor.is_none() {
@@ -252,6 +247,7 @@ fn opt_in_synthetic_catalog_allocation_and_latency_measurement() {
         .unwrap();
     let insp_elapsed = insp_start.elapsed();
     let insp_bytes = inspector_heap_bytes(&info);
+    assert!(info.result_bytes <= MAX_RESULT_ALLOCATION_BYTES);
     println!(
         "synthetic_catalog pages={} p50_us={} p95_us={} max_page_bytes={} select_us={} inspect_us={} inspect_bytes={}",
         samples.len(),
@@ -289,6 +285,7 @@ fn opt_in_installed_fallout4_catalog_allocation_and_latency_measurement() {
         let start = Instant::now();
         let page = doc.catalog_page(&rev, &query, cursor.as_ref()).unwrap();
         samples.push(start.elapsed());
+        assert!(page.result_bytes <= MAX_RESULT_ALLOCATION_BYTES);
         max_page_bytes = max_page_bytes.max(page_heap_bytes(&page));
         cursor = page.next_cursor;
         if cursor.is_none() {
@@ -308,6 +305,7 @@ fn opt_in_installed_fallout4_catalog_allocation_and_latency_measurement() {
         .unwrap();
     let insp_elapsed = insp_start.elapsed();
     let insp_bytes = inspector_heap_bytes(&info);
+    assert!(info.result_bytes <= MAX_RESULT_ALLOCATION_BYTES);
     println!(
         "installed_fallout4_catalog forms={} pages={} p50_us={} p95_us={} max_us={} max_page_bytes={} select_us={} inspect_us={} inspect_bytes={}",
         opened.form_count,

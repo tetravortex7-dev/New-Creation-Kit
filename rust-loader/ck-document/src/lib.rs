@@ -6,8 +6,12 @@ mod document;
 mod inspector;
 mod open;
 mod profile;
+mod read_model;
+mod selection;
 mod types;
 
+#[cfg(test)]
+mod catalog_regression_tests;
 #[cfg(test)]
 mod catalog_tests;
 #[cfg(test)]
@@ -16,8 +20,8 @@ mod inspector_tests;
 mod tests;
 
 pub use catalog::{
-    CatalogCursor, CatalogPage, CatalogQuery, CatalogRow, CatalogScopeFilter, EditorIdAvailability,
-    FormSelection, FormTypeSummary, ProvenEditorIdStatus, WinnerSummary, DEFAULT_CATALOG_PAGE_SIZE,
+    ActiveWinnerKind, CatalogCursor, CatalogPage, CatalogQuery, CatalogRow, CatalogScopeFilter,
+    EditorIdAvailability, WinnerSummary, DEFAULT_CATALOG_PAGE_SIZE,
     MAX_CATALOG_CANDIDATES_PER_CALL, MAX_CATALOG_PAGE_SIZE, MAX_FILTER_INPUT_LEN,
 };
 pub use ck_format::FourCc;
@@ -43,6 +47,11 @@ pub use profile::{
     MAX_EXPLICIT_SESSION_BUDGET, MIN_EXPLICIT_SESSION_BUDGET, STRICT_SESSION_BUDGET,
     STRICT_SOURCE_BUDGET,
 };
+pub use read_model::{
+    FormTypeSummary, ProvenEditorIdStatus, SharedName, MAX_CONFLICTING_TYPES_SHOWN,
+    MAX_RESULT_ALLOCATION_BYTES,
+};
+pub use selection::FormSelection;
 pub use types::{
     CancelControl, CandidateDiagnostics, DocumentConfig, DocumentRevision, DocumentStatus,
     FormSummary, OpenReport, OpenRequest, PluginInput, PluginSource, PluginSummary, SaveAsReport,

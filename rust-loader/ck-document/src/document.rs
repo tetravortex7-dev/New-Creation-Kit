@@ -1,11 +1,12 @@
-use crate::catalog::{
-    canonical_row_for_handle, lookup_handle_by_key, query_catalog_page,
-    resolve_selection_by_handle, resolve_selection_by_key, validate_selection_in_view,
-    CatalogCursor, CatalogPage, CatalogQuery, FormSelection,
-};
+use crate::catalog::{query_catalog_page, CatalogCursor, CatalogPage, CatalogQuery};
 use crate::command::{Command, CommandOutput, Error};
 use crate::inspector::{inspect_row, FormInspector, SlotRange};
 use crate::open::{load_pinned_sources, run_candidate, PinnedPlugin};
+use crate::read_model::{SharedName, MAX_RESULT_ALLOCATION_BYTES};
+use crate::selection::{
+    canonical_row_for_handle, lookup_handle_by_key, resolve_selection_by_handle,
+    resolve_selection_by_key, validate_selection_in_view, FormSelection,
+};
 use crate::types::{
     CancelControl, DocumentConfig, DocumentRevision, DocumentStatus, FormSummary, OpenReport,
     OpenRequest, PluginInput, PluginSource, PluginSummary, SaveAsReport, SaveAsRequest,
@@ -20,6 +21,7 @@ use std::sync::Arc;
 
 struct OpenState {
     view: View,
+    plugin_names: Box<[SharedName]>,
     pinned: Vec<PinnedPlugin>,
     plugins: Vec<PluginSummary>,
     active_plugin: Option<String>,
@@ -190,9 +192,26 @@ impl Document {
         query: &CatalogQuery,
         cursor: Option<&CatalogCursor>,
     ) -> Result<CatalogPage, Error> {
+        self.catalog_page_with_budget(revision, query, cursor, MAX_RESULT_ALLOCATION_BYTES)
+    }
+
+    pub(crate) fn catalog_page_with_budget(
+        &self,
+        revision: &DocumentRevision,
+        query: &CatalogQuery,
+        cursor: Option<&CatalogCursor>,
+        budget_limit: usize,
+    ) -> Result<CatalogPage, Error> {
         self.check_open_revision(revision)?;
         let state = self.state.as_ref().ok_or(Error::NoDocument)?;
-        query_catalog_page(&state.view, self.revision(), query, cursor)
+        query_catalog_page(
+            &state.view,
+            &state.plugin_names,
+            self.revision(),
+            query,
+            cursor,
+            budget_limit,
+        )
     }
 
     pub fn resolve_selection_by_key(
@@ -203,7 +222,13 @@ impl Document {
     ) -> Result<FormSelection, Error> {
         self.check_open_revision(revision)?;
         let state = self.state.as_ref().ok_or(Error::NoDocument)?;
-        resolve_selection_by_key(&state.view, self.revision(), namespace, local_id)
+        resolve_selection_by_key(
+            &state.view,
+            &state.plugin_names,
+            self.revision(),
+            namespace,
+            local_id,
+        )
     }
 
     pub fn resolve_selection_by_handle(
@@ -213,7 +238,7 @@ impl Document {
     ) -> Result<FormSelection, Error> {
         self.check_open_revision(revision)?;
         let state = self.state.as_ref().ok_or(Error::NoDocument)?;
-        resolve_selection_by_handle(&state.view, self.revision(), handle)
+        resolve_selection_by_handle(&state.view, &state.plugin_names, self.revision(), handle)
     }
 
     pub fn select_form(
@@ -260,15 +285,27 @@ impl Document {
         handle: FormHandle,
         slot_range: SlotRange,
     ) -> Result<FormInspector, Error> {
+        self.inspect_form_with_budget(revision, handle, slot_range, MAX_RESULT_ALLOCATION_BYTES)
+    }
+
+    pub(crate) fn inspect_form_with_budget(
+        &self,
+        revision: &DocumentRevision,
+        handle: FormHandle,
+        slot_range: SlotRange,
+        budget_limit: usize,
+    ) -> Result<FormInspector, Error> {
         self.check_open_revision(revision)?;
         let state = self.state.as_ref().ok_or(Error::NoDocument)?;
         let row = canonical_row_for_handle(&state.view, handle)?;
         inspect_row(
             &state.view,
+            &state.plugin_names,
             self.revision(),
             &state.changes,
             row,
             slot_range,
+            budget_limit,
         )
     }
 
@@ -282,7 +319,15 @@ impl Document {
         let current = self.revision();
         let state = self.state.as_ref().ok_or(Error::NoDocument)?;
         let row = validate_selection_in_view(&state.view, &current, selection)?;
-        inspect_row(&state.view, current, &state.changes, row, slot_range)
+        inspect_row(
+            &state.view,
+            &state.plugin_names,
+            current,
+            &state.changes,
+            row,
+            slot_range,
+            MAX_RESULT_ALLOCATION_BYTES,
+        )
     }
 
     pub fn inspect_selected(
@@ -295,7 +340,15 @@ impl Document {
         let state = self.state.as_ref().ok_or(Error::NoDocument)?;
         let selection = state.selected.as_ref().ok_or(Error::NoSelection)?;
         let row = validate_selection_in_view(&state.view, &current, selection)?;
-        inspect_row(&state.view, current, &state.changes, row, slot_range)
+        inspect_row(
+            &state.view,
+            &state.plugin_names,
+            current,
+            &state.changes,
+            row,
+            slot_range,
+            MAX_RESULT_ALLOCATION_BYTES,
+        )
     }
 
     pub fn projected_slots(&mut self, form: FormHandle) -> Result<Vec<Slot>, Error> {
@@ -368,8 +421,16 @@ impl Document {
         let form_count = outcome.view.forms().len();
         let retained_bytes = outcome.view.retained_charge();
         let plugins = outcome.plugins.clone();
+        let plugin_names: Box<[SharedName]> = outcome
+            .view
+            .registry()
+            .plugins()
+            .iter()
+            .map(|p| SharedName::from_str(p.key.canonical_name()))
+            .collect();
         self.state = Some(OpenState {
             view: outcome.view,
+            plugin_names,
             pinned: outcome.pinned,
             plugins: outcome.plugins,
             active_plugin: active_plugin.clone(),

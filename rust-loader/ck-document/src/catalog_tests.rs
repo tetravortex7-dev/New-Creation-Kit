@@ -279,7 +279,6 @@ fn empty_one_and_last_page_and_zero_and_overlimit_bounds() {
         CatalogQuery::new().with_max_candidates(0),
         CatalogQuery::new().with_max_candidates(MAX_CATALOG_CANDIDATES_PER_CALL + 1),
         CatalogQuery::new().with_namespace(""),
-        CatalogQuery::new().with_namespace("   "),
         CatalogQuery::new().with_namespace("a".repeat(MAX_FILTER_INPUT_LEN + 1)),
         CatalogQuery::new().with_namespace("bad\0.esm"),
         CatalogQuery::new().with_local_id(0),
@@ -404,7 +403,7 @@ fn exhaustive_paged_equivalence_to_independent_reference() {
                 let entry = reg.form(form.handle).unwrap();
                 let ns = entry.stable_key.namespace().canonical_name();
                 if let Some(ref want_ns) = base_filter.namespace {
-                    if !ns.eq_ignore_ascii_case(want_ns.trim()) {
+                    if !ns.eq_ignore_ascii_case(want_ns) {
                         return None;
                     }
                 }
@@ -467,7 +466,14 @@ fn exhaustive_paged_equivalence_to_independent_reference() {
                 let (actual_rows, _, _) = collect_all_pages(&doc, &q);
                 let actual: Vec<(usize, crate::FormHandle, String, u32)> = actual_rows
                     .iter()
-                    .map(|r| (r.canonical_row, r.handle, r.namespace.clone(), r.local_id))
+                    .map(|r| {
+                        (
+                            r.canonical_row,
+                            r.handle,
+                            r.namespace.as_str().to_owned(),
+                            r.local_id,
+                        )
+                    })
                     .collect();
                 assert_eq!(actual, expected, "mismatch for {q:?}");
                 let mut seen = HashSet::new();
@@ -502,12 +508,14 @@ fn changed_filter_rejected_and_normalized_equivalent_accepted() {
     let cursor = p1.next_cursor.as_ref().unwrap();
 
     let equiv = CatalogQuery::new()
-        .with_namespace("  base.esm  ")
+        .with_namespace("base.esm")
         .with_page_size(3);
     let p2 = doc.catalog_page(&rev, &equiv, Some(cursor)).unwrap();
     assert!(!p2.rows.is_empty());
 
     let changed = [
+        CatalogQuery::new().with_namespace(" Base.esm"),
+        CatalogQuery::new().with_namespace("Base.esm "),
         CatalogQuery::new().with_namespace("patch.esp"),
         CatalogQuery::new()
             .with_namespace("base.esm")

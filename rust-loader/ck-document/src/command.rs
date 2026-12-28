@@ -24,6 +24,10 @@ pub enum Error {
     FormNotFound,
     NoSelection,
     InvalidQuery(String),
+    ResultBudgetExceeded {
+        requested_bytes: usize,
+        budget_bytes: usize,
+    },
     UnsavedChanges,
     InvalidSelection(String),
     SourceBudgetExceeded {

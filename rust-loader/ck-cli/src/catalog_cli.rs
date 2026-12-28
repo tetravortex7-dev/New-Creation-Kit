@@ -1,8 +1,8 @@
 use crate::document_cli::{format_scope, parse_revision};
 use ck_document::{
-    CatalogCursor, CatalogPage, CatalogQuery, CatalogRow, CatalogScopeFilter, Document,
-    EditorIdAvailability, Error, FormInspector, FormNamespaceClass, FormSelection, FormTypeSummary,
-    FourCc, InspectorProjection, ProvenEditorIdStatus, SemanticActionStatus,
+    ActiveWinnerKind, CatalogCursor, CatalogPage, CatalogQuery, CatalogRow, CatalogScopeFilter,
+    Document, EditorIdAvailability, Error, FormInspector, FormNamespaceClass, FormSelection,
+    FormTypeSummary, FourCc, InspectorProjection, ProvenEditorIdStatus, SemanticActionStatus,
     SemanticUnsupportedReason, SlotRange, SlotTargetOrigin, VersionParseState, WinnerOutcome,
     WinnerSummary, DEFAULT_INSPECTOR_SLOT_LIMIT,
 };
@@ -92,7 +92,7 @@ fn run_inspect(
     let (rev, mut rest) = take_optional_revision(doc, args)?;
     let mut form_spec: Option<&str> = None;
     if let Some(first) = rest.first() {
-        if !first.contains('=') {
+        if !is_inspect_option(first) && first.contains(':') {
             form_spec = Some(first.as_str());
             rest = &rest[1..];
         }
@@ -120,6 +120,10 @@ fn run_inspect(
         doc.inspect_selected(&rev, slot_range)?
     };
     Ok(format_inspector(&inspector))
+}
+
+fn is_inspect_option(token: &str) -> bool {
+    !token.contains(':') && (token.starts_with("offset=") || token.starts_with("limit="))
 }
 
 fn take_optional_revision<'a>(
@@ -382,9 +386,18 @@ fn format_form_type(ty: &FormTypeSummary) -> String {
         FormTypeSummary::Conflicting {
             first_type,
             distinct_types,
+            total_distinct_types,
+            truncated,
         } => {
             let names: Vec<String> = distinct_types.iter().map(ToString::to_string).collect();
-            format!("Conflicting({first_type};{})", names.join(","))
+            if *truncated {
+                format!(
+                    "Conflicting({first_type};{};total={total_distinct_types},truncated=true)",
+                    names.join(",")
+                )
+            } else {
+                format!("Conflicting({first_type};{})", names.join(","))
+            }
         }
     }
 }
@@ -410,13 +423,14 @@ fn format_edid_status(status: &ProvenEditorIdStatus) -> String {
 
 fn format_winner_summary(winner: WinnerSummary) -> String {
     match winner {
-        WinnerSummary::Active { is_override, .. } => {
-            if is_override {
-                "ActiveOverride".into()
-            } else {
-                "ActiveOwn".into()
-            }
-        }
+        WinnerSummary::Active { kind, .. } => match kind {
+            ActiveWinnerKind::OwnDefinition => "ActiveOwn".into(),
+            ActiveWinnerKind::OverrideOfOwnDefinition => "ActiveOverride".into(),
+            ActiveWinnerKind::InjectedDefinition => "ActiveInjected".into(),
+            ActiveWinnerKind::OverrideOfInjected { .. } => "ActiveOverrideOfInjected".into(),
+            ActiveWinnerKind::UnverifiedForeign => "ActiveUnverifiedForeign".into(),
+            ActiveWinnerKind::DuplicateInSamePlugin => "ActiveDuplicateInPlugin".into(),
+        },
         WinnerSummary::Deleted { .. } => "Deleted".into(),
         WinnerSummary::AllVersionsIgnored { .. } => "AllVersionsIgnored".into(),
         WinnerSummary::Ambiguous { reason, .. } => format!("Ambiguous({reason:?})"),
@@ -469,6 +483,7 @@ fn format_unsupported_reason(reason: SemanticUnsupportedReason) -> &'static str 
         SemanticUnsupportedReason::NoActivePlugin => "no_active_plugin",
         SemanticUnsupportedReason::NotActiveOwnDefinition => "not_active_own_definition",
         SemanticUnsupportedReason::IncompleteSchemaOrFlags => "incomplete_schema_or_flags",
+        SemanticUnsupportedReason::NoSlotsToReplace => "no_slots_to_replace",
         SemanticUnsupportedReason::UsageNotRebuildable => "usage_not_rebuildable",
         SemanticUnsupportedReason::UnsupportedRemap => "unsupported_remap",
         SemanticUnsupportedReason::IncompleteDependencies => "incomplete_dependencies",

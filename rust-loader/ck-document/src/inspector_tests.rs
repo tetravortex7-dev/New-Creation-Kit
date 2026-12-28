@@ -2,10 +2,11 @@ use crate::catalog_tests::{
     base_esm_rich, collect_all_pages, group, patch_esp_bytes, record, sub, tes4,
 };
 use crate::{
-    AmbiguityReason, CancelControl, CatalogQuery, Command, CommandOutput, Document, DocumentConfig,
-    EditorIdAvailability, Error, FormTypeSummary, FourCc, InspectorProjection, OpenRequest, Phase,
-    PluginInput, ProvenEditorIdStatus, SemanticActionStatus, SemanticUnsupportedReason, SlotRange,
-    SlotTargetOrigin, WinnerOutcome, WinnerSummary,
+    ActiveWinnerKind, AmbiguityReason, CancelControl, CatalogQuery, Command, CommandOutput,
+    Document, DocumentConfig, EditorIdAvailability, Error, FormTypeSummary, FourCc,
+    InspectorProjection, OpenRequest, Phase, PluginInput, ProvenEditorIdStatus,
+    SemanticActionStatus, SemanticUnsupportedReason, SlotRange, SlotTargetOrigin, WinnerOutcome,
+    WinnerSummary,
 };
 use ck_validate::Scope;
 
@@ -173,7 +174,7 @@ fn override_deleted_ambiguous_winners_and_unavailable_edid() {
     assert!(matches!(
         ovr_row.winner,
         WinnerSummary::Active {
-            is_override: true,
+            kind: ActiveWinnerKind::OverrideOfOwnDefinition,
             is_active_plugin: true,
             ..
         }
@@ -341,6 +342,15 @@ fn stale_foreign_reload_close_cancel_edit_undo_lifecycle() {
         doc.inspect_selected(&rev1, SlotRange::default()),
         Err(Error::NoSelection)
     ));
+    let raw_handle_after_edit = doc
+        .inspect_form(&rev1, handle0, SlotRange::default())
+        .unwrap();
+    let InspectorProjection::PartialFormList(edited_via_raw) = raw_handle_after_edit.projection
+    else {
+        panic!("expected PartialFormList");
+    };
+    assert_eq!(edited_via_raw.modified_slot_count, 1);
+    assert_eq!(doc.select_handle(&rev1, handle0).unwrap().handle(), handle0);
 
     let sel1 = doc.select_form(&rev1, "patch.esp", 0x00000801).unwrap();
     let cursor1 = doc
@@ -373,6 +383,14 @@ fn stale_foreign_reload_close_cancel_edit_undo_lifecycle() {
         doc.inspect_selection(&rev2, &sel1, SlotRange::default()),
         Err(Error::StaleHandle)
     ));
+    let raw_handle_after_undo = doc
+        .inspect_form(&rev2, handle0, SlotRange::default())
+        .unwrap();
+    let InspectorProjection::PartialFormList(undone_via_raw) = raw_handle_after_undo.projection
+    else {
+        panic!("expected PartialFormList");
+    };
+    assert_eq!(undone_via_raw.modified_slot_count, 0);
 
     let sel2 = doc.select_form(&rev2, "patch.esp", 0x00000801).unwrap();
     let cursor2 = doc
@@ -536,6 +554,24 @@ fn projected_flst_empty_repeated_multipage_and_edit_overlay() {
     let empty_info = doc
         .inspect_selection(&rev0, &empty_sel, SlotRange::default())
         .unwrap();
+    assert_eq!(
+        empty_info.capabilities.replace_list_slot,
+        SemanticActionStatus::Unsupported(SemanticUnsupportedReason::NoSlotsToReplace)
+    );
+    let empty_edit_err = doc
+        .execute(Command::ReplaceListSlot {
+            revision: rev0.clone(),
+            form: empty_sel.handle(),
+            index: 0,
+            original_value_from: 0,
+        })
+        .unwrap_err();
+    assert!(matches!(
+        empty_edit_err,
+        Error::Edit(ck_edit::Error::NoSlot)
+    ));
+    assert_eq!(doc.revision().edit_sequence(), 0);
+    assert!(!doc.is_dirty());
     let InspectorProjection::PartialFormList(empty_flst) = empty_info.projection else {
         panic!("expected PartialFormList");
     };

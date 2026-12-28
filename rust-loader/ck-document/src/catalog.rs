@@ -1,15 +1,19 @@
 use crate::command::Error;
+use crate::read_model::{
+    form_type_summary, proven_edid_for_form, FormTypeSummary, ProvenEditorIdStatus, ResultBudget,
+    SharedName,
+};
+use crate::selection::{canonical_row_for_key, shared_plugin_name};
 use crate::types::DocumentRevision;
-use ck_fields::SchemaCoverage;
 use ck_format::FourCc;
 use ck_keys::{FormNamespaceClass, LocalFormNumber, StableFormKey, REGULAR_LOCAL_MAX};
-use ck_masters::parse_plugin_key;
+use ck_masters::NamePolicyVersion;
 use ck_session::{Form, View};
 use ck_store::{
-    AmbiguityReason, ContributionKind, FormEntry, FormHandle, FormRegistry, FormTypeState,
-    PluginIdx, VersionParseState, VersionRecord, WinnerOutcome,
+    AmbiguityReason, ContributionKind, FormEntry, FormHandle, FormTypeState, WinnerOutcome,
 };
 use ck_validate::Scope;
+use std::mem::size_of;
 
 pub const DEFAULT_CATALOG_PAGE_SIZE: usize = 100;
 pub const MAX_CATALOG_PAGE_SIZE: usize = 256;
@@ -30,40 +34,21 @@ pub enum EditorIdAvailability {
     ProvenSchemaOnly,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ProvenEditorIdStatus {
-    Proven(String),
-    BuiltinProfile(String),
-    Empty,
-    Absent,
-    UnavailableOpaqueRecord,
-    UnavailableNotInSchema,
-    UnavailableNoActiveWinner,
-}
-
-impl ProvenEditorIdStatus {
-    pub fn as_proven_text(&self) -> Option<&str> {
-        match self {
-            Self::Proven(text) => Some(text.as_str()),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum FormTypeSummary {
-    Uniform(FourCc),
-    Conflicting {
-        first_type: FourCc,
-        distinct_types: Vec<FourCc>,
-    },
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActiveWinnerKind {
+    OwnDefinition,
+    OverrideOfOwnDefinition,
+    InjectedDefinition,
+    OverrideOfInjected { injector_plugin_idx: u16 },
+    UnverifiedForeign,
+    DuplicateInSamePlugin,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WinnerSummary {
     Active {
         plugin_idx: u16,
-        is_override: bool,
+        kind: ActiveWinnerKind,
         is_active_plugin: bool,
     },
     Deleted {
@@ -192,7 +177,7 @@ impl CatalogCursor {
 pub struct CatalogRow {
     pub canonical_row: usize,
     pub handle: FormHandle,
-    pub namespace: String,
+    pub namespace: SharedName,
     pub namespace_class: FormNamespaceClass,
     pub local_id: u32,
     pub form_type: FormTypeSummary,
@@ -200,7 +185,7 @@ pub struct CatalogRow {
     pub raw_flags: Option<u32>,
     pub scope: Scope,
     pub winner: WinnerSummary,
-    pub winner_plugin: Option<String>,
+    pub winner_plugin: Option<SharedName>,
     pub version_count: usize,
     pub editor_id: ProvenEditorIdStatus,
     pub slot_count: usize,
@@ -220,83 +205,59 @@ pub struct CatalogPage {
     pub edid_unavailable_skipped: usize,
     pub exhausted: bool,
     pub next_cursor: Option<CatalogCursor>,
+    pub result_bytes: usize,
 }
 
-#[derive(Debug, Clone)]
-pub struct FormSelection {
-    revision: DocumentRevision,
-    handle: FormHandle,
-    canonical_row: usize,
-    namespace: String,
-    namespace_class: FormNamespaceClass,
-    local_id: u32,
-}
-
-impl FormSelection {
-    pub fn revision(&self) -> &DocumentRevision {
-        &self.revision
-    }
-
-    pub fn generation(&self) -> u64 {
-        self.revision.generation()
-    }
-
-    pub fn edit_sequence(&self) -> u64 {
-        self.revision.edit_sequence()
-    }
-
-    pub fn handle(&self) -> FormHandle {
-        self.handle
-    }
-
-    pub fn canonical_row(&self) -> usize {
-        self.canonical_row
-    }
-
-    pub fn namespace(&self) -> &str {
-        &self.namespace
-    }
-
-    pub fn namespace_class(&self) -> FormNamespaceClass {
-        self.namespace_class
-    }
-
-    pub fn local_id(&self) -> u32 {
-        self.local_id
-    }
-}
-
-fn validate_filter_text<'a>(
-    raw: &'a str,
-    label: &str,
-    printable_ascii_only: bool,
-) -> Result<&'a str, Error> {
+fn normalize_namespace_filter(raw: &str, name_policy: NamePolicyVersion) -> Result<String, Error> {
     if raw.len() > MAX_FILTER_INPUT_LEN {
         return Err(Error::InvalidQuery(format!(
-            "{label} filter exceeds {MAX_FILTER_INPUT_LEN} bytes"
+            "namespace filter exceeds {MAX_FILTER_INPUT_LEN} bytes"
+        )));
+    }
+    if raw.is_empty() {
+        return Err(Error::InvalidQuery(
+            "namespace filter cannot be empty".into(),
+        ));
+    }
+    if raw.bytes().any(|b| b == 0 || b < 0x20 || b >= 0x7F) {
+        return Err(Error::InvalidQuery(
+            "namespace filter contains invalid bytes".into(),
+        ));
+    }
+    Ok(match name_policy {
+        NamePolicyVersion::AsciiCaseInsensitiveV1 => raw.to_ascii_lowercase(),
+        NamePolicyVersion::ExactAsciiV1 => raw.to_owned(),
+    })
+}
+
+fn normalize_editor_id_filter(raw: &str) -> Result<Vec<u8>, Error> {
+    if raw.len() > MAX_FILTER_INPUT_LEN {
+        return Err(Error::InvalidQuery(format!(
+            "editor_id filter exceeds {MAX_FILTER_INPUT_LEN} bytes"
         )));
     }
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return Err(Error::InvalidQuery(format!(
-            "{label} filter cannot be empty"
-        )));
+        return Err(Error::InvalidQuery(
+            "editor_id filter cannot be empty".into(),
+        ));
     }
-    if printable_ascii_only {
-        if trimmed.bytes().any(|b| b == 0 || b < 0x20 || b >= 0x7F) {
-            return Err(Error::InvalidQuery(format!(
-                "{label} filter contains invalid bytes"
-            )));
-        }
-    } else if trimmed.as_bytes().contains(&0) {
-        return Err(Error::InvalidQuery(format!(
-            "{label} filter cannot contain NUL bytes"
-        )));
+    if trimmed.as_bytes().contains(&0) {
+        return Err(Error::InvalidQuery(
+            "editor_id filter cannot contain NUL bytes".into(),
+        ));
     }
-    Ok(trimmed)
+    Ok(trimmed
+        .as_bytes()
+        .iter()
+        .map(u8::to_ascii_lowercase)
+        .collect())
 }
 
-fn normalize_query(query: &CatalogQuery) -> Result<NormalizedCatalogQuery, Error> {
+fn normalize_query(
+    query: &CatalogQuery,
+    name_policy: NamePolicyVersion,
+) -> Result<NormalizedCatalogQuery, Error> {
     if query.page_size == 0 || query.page_size > MAX_CATALOG_PAGE_SIZE {
         return Err(Error::InvalidQuery(format!(
             "page_size must be in 1..={MAX_CATALOG_PAGE_SIZE}"
@@ -310,7 +271,7 @@ fn normalize_query(query: &CatalogQuery) -> Result<NormalizedCatalogQuery, Error
     let namespace = query
         .namespace
         .as_deref()
-        .map(|raw| validate_filter_text(raw, "namespace", true).map(str::to_ascii_lowercase))
+        .map(|raw| normalize_namespace_filter(raw, name_policy))
         .transpose()?;
     if let Some(local_id) = query.local_id {
         if local_id == 0 || local_id > REGULAR_LOCAL_MAX {
@@ -322,10 +283,7 @@ fn normalize_query(query: &CatalogQuery) -> Result<NormalizedCatalogQuery, Error
     let editor_id_lower = query
         .editor_id
         .as_deref()
-        .map(|raw| {
-            validate_filter_text(raw, "editor_id", false)
-                .map(|s| s.as_bytes().iter().map(u8::to_ascii_lowercase).collect())
-        })
+        .map(normalize_editor_id_filter)
         .transpose()?;
     Ok(NormalizedCatalogQuery {
         filter: NormalizedCatalogFilter {
@@ -340,175 +298,16 @@ fn normalize_query(query: &CatalogQuery) -> Result<NormalizedCatalogQuery, Error
     })
 }
 
-pub(crate) fn form_type_summary(type_state: &FormTypeState) -> FormTypeSummary {
-    match type_state {
-        FormTypeState::Uniform(ty) => FormTypeSummary::Uniform(*ty),
-        FormTypeState::Conflicting {
-            first_type,
-            distinct_types,
-        } => FormTypeSummary::Conflicting {
-            first_type: *first_type,
-            distinct_types: distinct_types.clone(),
-        },
-    }
-}
-
-pub(crate) fn proven_edid_for_version(ver: &VersionRecord) -> ProvenEditorIdStatus {
-    if let Some(edid) = ver.editor_id() {
-        if edid.is_empty_text() {
-            ProvenEditorIdStatus::Empty
-        } else {
-            ProvenEditorIdStatus::Proven(String::from_utf8_lossy(edid.text_bytes()).into_owned())
-        }
-    } else {
-        match ver.parse_state {
-            VersionParseState::OpaqueRecord { .. } => ProvenEditorIdStatus::UnavailableOpaqueRecord,
-            VersionParseState::Parsed {
-                schema_coverage: SchemaCoverage::Partial,
-                ..
-            } => ProvenEditorIdStatus::UnavailableNotInSchema,
-            VersionParseState::Parsed {
-                schema_coverage: SchemaCoverage::Complete,
-                ..
-            } => ProvenEditorIdStatus::Absent,
-        }
-    }
-}
-
-pub(crate) fn proven_edid_for_form(
-    reg: &FormRegistry,
-    winner: WinnerOutcome,
-) -> ProvenEditorIdStatus {
-    match winner.active_version().and_then(|vh| reg.version(vh).ok()) {
-        Some(ver) => proven_edid_for_version(ver),
-        None => ProvenEditorIdStatus::UnavailableNoActiveWinner,
-    }
-}
-
-pub(crate) fn lookup_handle_by_key(
-    reg: &FormRegistry,
-    namespace: &str,
-    local_id: u32,
-) -> Result<Option<(FormHandle, PluginIdx, StableFormKey)>, Error> {
-    if namespace.len() > MAX_FILTER_INPUT_LEN {
-        return Err(Error::InvalidSelection(format!(
-            "namespace exceeds {MAX_FILTER_INPUT_LEN} bytes"
-        )));
-    }
-    let trimmed = namespace.trim();
-    if trimmed.is_empty() {
-        return Err(Error::InvalidSelection("namespace cannot be empty".into()));
-    }
-    if local_id == 0 || local_id > REGULAR_LOCAL_MAX {
-        return Err(Error::InvalidSelection(
-            "local_id must be in 0x000001..=0xFFFFFF".into(),
-        ));
-    }
-    let plugin_key = parse_plugin_key(trimmed.as_bytes(), reg.name_policy())
-        .map_err(|e| Error::InvalidSelection(format!("invalid namespace {trimmed:?}: {e}")))?;
-    let Some(plugin) = reg.plugin_by_key(&plugin_key) else {
-        return Ok(None);
-    };
-    let Ok(local) = LocalFormNumber::new(local_id, plugin.slot.class(), reg.key_profile()) else {
-        return Ok(None);
-    };
-    let stable_key = StableFormKey::new(plugin.key.clone(), local);
-    let Some(handle) = reg.form_handle_by_stable_key(&stable_key) else {
-        return Ok(None);
-    };
-    Ok(Some((handle, plugin.idx, stable_key)))
-}
-
-pub(crate) fn canonical_row_for_key(view: &View, target_key: &StableFormKey) -> Option<usize> {
-    let reg = view.registry();
-    view.forms()
-        .binary_search_by(|form| {
-            let entry = reg.form(form.handle).expect("published view form handle");
-            entry.stable_key.cmp(target_key)
-        })
-        .ok()
-}
-
-pub(crate) fn canonical_row_for_handle(view: &View, handle: FormHandle) -> Result<usize, Error> {
-    let reg = view.registry();
-    let entry = reg.form(handle).map_err(|_| Error::StaleHandle)?;
-    let row = canonical_row_for_key(view, &entry.stable_key).ok_or(Error::StaleHandle)?;
-    if view.forms().get(row).is_some_and(|f| f.handle == handle) {
-        Ok(row)
-    } else {
-        Err(Error::StaleHandle)
-    }
-}
-
-pub(crate) fn resolve_selection_by_key(
-    view: &View,
-    revision: DocumentRevision,
-    namespace: &str,
-    local_id: u32,
-) -> Result<FormSelection, Error> {
-    let reg = view.registry();
-    let (handle, plugin_idx, stable_key) =
-        lookup_handle_by_key(reg, namespace, local_id)?.ok_or(Error::FormNotFound)?;
-    let canonical_row = canonical_row_for_key(view, &stable_key).ok_or(Error::FormNotFound)?;
-    if !view
-        .forms()
-        .get(canonical_row)
-        .is_some_and(|f| f.handle == handle)
-    {
-        return Err(Error::FormNotFound);
-    }
-    let plugin = reg.plugin(plugin_idx).ok_or(Error::FormNotFound)?;
-    Ok(FormSelection {
-        revision,
-        handle,
-        canonical_row,
-        namespace: plugin.key.canonical_name().to_owned(),
-        namespace_class: plugin.slot.class(),
-        local_id,
-    })
-}
-
-pub(crate) fn resolve_selection_by_handle(
-    view: &View,
-    revision: DocumentRevision,
-    handle: FormHandle,
-) -> Result<FormSelection, Error> {
-    let reg = view.registry();
-    let canonical_row = canonical_row_for_handle(view, handle)?;
-    let entry = reg.form(handle).map_err(|_| Error::StaleHandle)?;
-    Ok(FormSelection {
-        revision,
-        handle,
-        canonical_row,
-        namespace: entry.stable_key.namespace().canonical_name().to_owned(),
-        namespace_class: entry.target_class,
-        local_id: entry.stable_key.local().raw(),
-    })
-}
-
-pub(crate) fn validate_selection_in_view(
-    view: &View,
-    current_revision: &DocumentRevision,
-    selection: &FormSelection,
-) -> Result<usize, Error> {
-    if !current_revision.matches(&selection.revision) {
-        return Err(Error::StaleHandle);
-    }
-    let row = canonical_row_for_handle(view, selection.handle)?;
-    if row != selection.canonical_row {
-        return Err(Error::StaleHandle);
-    }
-    Ok(row)
-}
-
 pub(crate) fn query_catalog_page(
     view: &View,
+    plugin_names: &[SharedName],
     current_revision: DocumentRevision,
     query: &CatalogQuery,
     cursor: Option<&CatalogCursor>,
+    budget_limit: usize,
 ) -> Result<CatalogPage, Error> {
-    let normalized = normalize_query(query)?;
     let reg = view.registry();
+    let normalized = normalize_query(query, reg.name_policy())?;
     let forms = view.forms();
     if let Some(c) = cursor {
         if !current_revision.matches(&c.revision) {
@@ -521,6 +320,8 @@ pub(crate) fn query_catalog_page(
             return Err(Error::StaleCursor);
         }
     }
+    let mut budget = ResultBudget::new(budget_limit);
+    budget.charge(size_of::<CatalogPage>())?;
     let edid_availability =
         if reg.edid_exact_keys_sorted().is_empty() && reg.empty_edid_versions().is_empty() {
             EditorIdAvailability::UnavailableNoProvenEditorIds
@@ -539,7 +340,7 @@ pub(crate) fn query_catalog_page(
     let mut pos = start_position;
     let mut candidates_scanned = 0usize;
     let mut edid_unavailable_skipped = 0usize;
-    let mut rows = Vec::new();
+    let mut rows: Vec<CatalogRow> = Vec::new();
     while pos < window_end
         && rows.len() < normalized.page_size
         && candidates_scanned < normalized.max_candidates
@@ -581,7 +382,9 @@ pub(crate) fn query_catalog_page(
                 }
             }
         }
-        rows.push(build_catalog_row(view, row_index, form, entry));
+        reserve_row_slot(&mut rows, normalized.page_size, &mut budget)?;
+        let row = build_catalog_row(view, plugin_names, row_index, form, entry, &mut budget)?;
+        rows.push(row);
     }
     let exhausted = pos >= window_end;
     let cumulative_returned = prev_cumulative + rows.len();
@@ -607,7 +410,27 @@ pub(crate) fn query_catalog_page(
         edid_unavailable_skipped,
         exhausted,
         next_cursor,
+        result_bytes: budget.used(),
     })
+}
+
+fn reserve_row_slot(
+    rows: &mut Vec<CatalogRow>,
+    page_size: usize,
+    budget: &mut ResultBudget,
+) -> Result<(), Error> {
+    if rows.len() < rows.capacity() {
+        return Ok(());
+    }
+    let next_cap = if rows.capacity() == 0 {
+        4.min(page_size)
+    } else {
+        (rows.capacity() * 2).min(page_size)
+    };
+    let extra = next_cap.saturating_sub(rows.capacity());
+    budget.charge(extra * size_of::<CatalogRow>())?;
+    rows.reserve_exact(next_cap - rows.len());
+    Ok(())
 }
 
 fn resolve_scan_window(
@@ -696,7 +519,27 @@ fn contains_ascii_ci(haystack: &[u8], needle_lower: &[u8]) -> bool {
     })
 }
 
-fn build_catalog_row(view: &View, row_index: usize, form: &Form, entry: &FormEntry) -> CatalogRow {
+fn classify_active_winner_kind(kind: ContributionKind) -> ActiveWinnerKind {
+    match kind {
+        ContributionKind::InitialOwnDefinition => ActiveWinnerKind::OwnDefinition,
+        ContributionKind::OverrideOfOwnDefinition => ActiveWinnerKind::OverrideOfOwnDefinition,
+        ContributionKind::InjectedDefinition => ActiveWinnerKind::InjectedDefinition,
+        ContributionKind::OverrideOfInjected { injector } => ActiveWinnerKind::OverrideOfInjected {
+            injector_plugin_idx: injector.0,
+        },
+        ContributionKind::UnverifiedForeignContribution => ActiveWinnerKind::UnverifiedForeign,
+        ContributionKind::DuplicateInSamePlugin { .. } => ActiveWinnerKind::DuplicateInSamePlugin,
+    }
+}
+
+fn build_catalog_row(
+    view: &View,
+    plugin_names: &[SharedName],
+    row_index: usize,
+    form: &Form,
+    entry: &FormEntry,
+    budget: &mut ResultBudget,
+) -> Result<CatalogRow, Error> {
     let reg = view.registry();
     let active_idx = reg.active_plugin_idx();
     let structural = match form.winner {
@@ -706,25 +549,20 @@ fn build_catalog_row(view: &View, row_index: usize, form: &Form, entry: &FormEnt
         | WinnerOutcome::Ambiguous { .. }
         | WinnerOutcome::UnconfirmedPolicy { .. } => None,
     };
-    let winner_plugin = structural
-        .and_then(|v| reg.plugin(v.plugin_idx))
-        .map(|p| p.key.canonical_name().to_owned());
+    let winner_plugin = structural.map(|v| shared_plugin_name(plugin_names, v.plugin_idx));
     let (winner, is_active_own) = match form.winner {
         WinnerOutcome::ActiveWinner { .. } => {
             let ver = structural.expect("published view version handle");
-            let is_override = !matches!(
-                ver.contribution_kind,
-                ContributionKind::InitialOwnDefinition
-            );
+            let kind = classify_active_winner_kind(ver.contribution_kind);
             let is_active_plugin = active_idx == Some(ver.plugin_idx);
             let is_active_own = is_active_plugin
                 && ver.namespace_idx == ver.plugin_idx
-                && !is_override
+                && kind == ActiveWinnerKind::OwnDefinition
                 && entry.versions.len() == 1;
             (
                 WinnerSummary::Active {
                     plugin_idx: ver.plugin_idx.0,
-                    is_override,
+                    kind,
                     is_active_plugin,
                 },
                 is_active_own,
@@ -763,21 +601,23 @@ fn build_catalog_row(view: &View, row_index: usize, form: &Form, entry: &FormEnt
             false,
         ),
     };
-    CatalogRow {
+    let form_type = form_type_summary(&entry.type_state, budget)?;
+    let editor_id = proven_edid_for_form(reg, form.winner, budget)?;
+    Ok(CatalogRow {
         canonical_row: row_index,
         handle: form.handle,
-        namespace: entry.stable_key.namespace().canonical_name().to_owned(),
+        namespace: shared_plugin_name(plugin_names, entry.namespace_idx),
         namespace_class: entry.target_class,
         local_id: entry.stable_key.local().raw(),
-        form_type: form_type_summary(&entry.type_state),
+        form_type,
         internal_version: structural.map(|v| v.raw_header.internal_version),
         raw_flags: structural.map(|v| v.raw_header.flags),
         scope: form.scope,
         winner,
         winner_plugin,
         version_count: entry.versions.len(),
-        editor_id: proven_edid_for_form(reg, form.winner),
+        editor_id,
         slot_count: view.slots_at(row_index).map_or(0, |s| s.len()),
         is_active_own,
-    }
+    })
 }

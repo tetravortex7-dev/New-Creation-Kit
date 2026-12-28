@@ -1,8 +1,9 @@
-use crate::catalog::{
-    form_type_summary, proven_edid_for_form, proven_edid_for_version, FormTypeSummary,
-    ProvenEditorIdStatus,
-};
 use crate::command::Error;
+use crate::read_model::{
+    builtin_fallout4_namespace, form_type_summary, proven_edid_for_form, proven_edid_for_version,
+    FormTypeSummary, ProvenEditorIdStatus, ResultBudget, SharedName,
+};
+use crate::selection::shared_plugin_name;
 use crate::types::DocumentRevision;
 use ck_edit::Change;
 use ck_fields::{FieldEntryOwned, FieldValueOwned, RecordBodyOwned, SpanSpace};
@@ -14,6 +15,7 @@ use ck_store::{
     VersionParseState, WinnerOutcome,
 };
 use ck_validate::{Scope, UsageEvidence};
+use std::mem::size_of;
 
 pub const DEFAULT_INSPECTOR_SLOT_LIMIT: usize = 256;
 pub const MAX_INSPECTOR_SLOT_LIMIT: usize = 256;
@@ -90,7 +92,7 @@ pub struct ProjectedListSlot {
     pub is_modified: bool,
     pub target_origin: SlotTargetOrigin,
     pub target_handle: Option<FormHandle>,
-    pub target_namespace: String,
+    pub target_namespace: SharedName,
     pub target_local_id: u32,
     pub target_type: FourCc,
     pub target_editor_id: ProvenEditorIdStatus,
@@ -132,6 +134,7 @@ pub enum SemanticUnsupportedReason {
     NoActivePlugin,
     NotActiveOwnDefinition,
     IncompleteSchemaOrFlags,
+    NoSlotsToReplace,
     UsageNotRebuildable,
     UnsupportedRemap,
     IncompleteDependencies,
@@ -155,7 +158,7 @@ pub struct FormCapabilities {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VersionInspection {
     pub handle: VersionHandle,
-    pub plugin_name: String,
+    pub plugin_name: SharedName,
     pub load_order_index: u32,
     pub is_active_plugin: bool,
     pub is_winner: bool,
@@ -178,15 +181,15 @@ pub struct FormInspector {
     pub revision: DocumentRevision,
     pub canonical_row: usize,
     pub handle: FormHandle,
-    pub namespace: String,
+    pub namespace: SharedName,
     pub namespace_class: FormNamespaceClass,
     pub local_id: u32,
-    pub defining_plugin: Option<String>,
+    pub defining_plugin: Option<SharedName>,
     pub form_type: FormTypeSummary,
     pub scope: Scope,
     pub usage: UsageEvidenceStatus,
     pub winner: WinnerOutcome,
-    pub winner_source_plugin: Option<String>,
+    pub winner_source_plugin: Option<SharedName>,
     pub winner_plugin_index: Option<usize>,
     pub winner_raw_form_id: Option<u32>,
     pub winner_record_type: Option<FourCc>,
@@ -203,25 +206,38 @@ pub struct FormInspector {
     pub versions: Vec<VersionInspection>,
     pub projection: InspectorProjection,
     pub capabilities: FormCapabilities,
+    pub result_bytes: usize,
 }
 
 pub(crate) fn inspect_row(
     view: &View,
+    plugin_names: &[SharedName],
     revision: DocumentRevision,
     changes: &[Change],
     canonical_row: usize,
     slot_range: SlotRange,
+    budget_limit: usize,
 ) -> Result<FormInspector, Error> {
     if slot_range.limit == 0 || slot_range.limit > MAX_INSPECTOR_SLOT_LIMIT {
         return Err(Error::InvalidQuery(format!(
             "slot limit must be in 1..={MAX_INSPECTOR_SLOT_LIMIT}"
         )));
     }
+    let mut budget = ResultBudget::new(budget_limit);
+    budget.charge(size_of::<FormInspector>())?;
     let reg = view.registry();
     let form = view.forms().get(canonical_row).ok_or(Error::StaleHandle)?;
     let entry = reg.form(form.handle).map_err(|_| Error::StaleHandle)?;
     let base_slots = view.slots_at(canonical_row).ok_or(Error::StaleHandle)?;
-    let projection = build_projection(reg, form, base_slots, changes, slot_range)?;
+    let projection = build_projection(
+        reg,
+        plugin_names,
+        form,
+        base_slots,
+        changes,
+        slot_range,
+        &mut budget,
+    )?;
     let capabilities = build_capabilities(reg, form, entry, base_slots);
     let structural_version = match form.winner {
         WinnerOutcome::ActiveWinner { version, .. } => reg.version(version).ok(),
@@ -230,29 +246,26 @@ pub(crate) fn inspect_row(
         | WinnerOutcome::Ambiguous { .. }
         | WinnerOutcome::UnconfirmedPolicy { .. } => None,
     };
-    let winner_source_plugin = structural_version
-        .and_then(|v| reg.plugin(v.plugin_idx))
-        .map(|p| p.key.canonical_name().to_owned());
+    let winner_source_plugin =
+        structural_version.map(|v| shared_plugin_name(plugin_names, v.plugin_idx));
     let winner_plugin_index = structural_version
         .and_then(|v| reg.plugin(v.plugin_idx))
         .map(|p| p.plan_index);
     let defining_plugin = entry
         .defining_plugin_idx
-        .and_then(|idx| reg.plugin(idx))
-        .map(|p| p.key.canonical_name().to_owned());
+        .map(|idx| shared_plugin_name(plugin_names, idx));
     let active_idx = reg.active_plugin_idx();
     let total_versions = entry.versions.len();
     let version_count = total_versions.min(MAX_INSPECTOR_VERSIONS);
+    budget.charge(version_count * size_of::<VersionInspection>())?;
     let mut versions = Vec::with_capacity(version_count);
     for &vh in &entry.versions[..version_count] {
         let ver = reg.version(vh).map_err(|_| Error::StaleHandle)?;
-        let plugin_name = reg
-            .plugin(ver.plugin_idx)
-            .map(|p| p.key.canonical_name().to_owned())
-            .unwrap_or_else(|| "?".to_owned());
+        let plugin_name = shared_plugin_name(plugin_names, ver.plugin_idx);
         let is_winner = form.winner.active_version() == Some(vh);
         let is_tombstone =
             matches!(form.winner, WinnerOutcome::Deleted { tombstone, .. } if tombstone == vh);
+        let editor_id = proven_edid_for_version(ver, &mut budget)?;
         versions.push(VersionInspection {
             handle: vh,
             plugin_name,
@@ -270,18 +283,20 @@ pub(crate) fn inspect_row(
             record_seq: ver.record_seq,
             header_offset: ver.header_span.offset,
             payload_len: ver.payload_span.len,
-            editor_id: proven_edid_for_version(ver),
+            editor_id,
         });
     }
+    let form_type = form_type_summary(&entry.type_state, &mut budget)?;
+    let editor_id = proven_edid_for_form(reg, form.winner, &mut budget)?;
     Ok(FormInspector {
         revision,
         canonical_row,
         handle: form.handle,
-        namespace: entry.stable_key.namespace().canonical_name().to_owned(),
+        namespace: shared_plugin_name(plugin_names, entry.namespace_idx),
         namespace_class: entry.target_class,
         local_id: entry.stable_key.local().raw(),
         defining_plugin,
-        form_type: form_type_summary(&entry.type_state),
+        form_type,
         scope: form.scope,
         usage: map_usage(&form.usage),
         winner: form.winner,
@@ -296,21 +311,24 @@ pub(crate) fn inspect_row(
         winner_record_seq: structural_version.map(|v| v.record_seq),
         winner_header_offset: structural_version.map(|v| v.header_span.offset),
         winner_payload_len: structural_version.map(|v| v.payload_span.len),
-        editor_id: proven_edid_for_form(reg, form.winner),
+        editor_id,
         total_versions,
         versions_truncated: total_versions > version_count,
         versions,
         projection,
         capabilities,
+        result_bytes: budget.used(),
     })
 }
 
 fn build_projection(
     reg: &FormRegistry,
+    plugin_names: &[SharedName],
     form: &Form,
     base_slots: &[Slot],
     changes: &[Change],
     slot_range: SlotRange,
+    budget: &mut ResultBudget,
 ) -> Result<InspectorProjection, Error> {
     match form.scope {
         Scope::PartialFormList => {
@@ -325,8 +343,10 @@ fn build_projection(
                 .offset
                 .saturating_add(slot_range.limit)
                 .min(total_slots);
+            let count = end.saturating_sub(slot_range.offset);
+            budget.charge(count * size_of::<ProjectedListSlot>())?;
             let modified_slot_count = changes.iter().filter(|c| c.form == form.handle).count();
-            let mut slots = Vec::with_capacity(end.saturating_sub(slot_range.offset));
+            let mut slots = Vec::with_capacity(count);
             for (rel_idx, &original) in base_slots[slot_range.offset..end].iter().enumerate() {
                 let index = slot_range.offset + rel_idx;
                 let pending = changes
@@ -349,23 +369,19 @@ fn build_projection(
                         (
                             SlotTargetOrigin::Physical,
                             Some(ver.form_handle),
-                            target_form
-                                .stable_key
-                                .namespace()
-                                .canonical_name()
-                                .to_owned(),
+                            shared_plugin_name(plugin_names, target_form.namespace_idx),
                             target_form.stable_key.local().raw(),
                             ver.record_type(),
-                            proven_edid_for_version(ver),
+                            proven_edid_for_version(ver, budget)?,
                         )
                     }
                     Target::Builtin(builtin) => (
                         SlotTargetOrigin::Builtin,
                         None,
-                        "fallout4.esm".to_owned(),
+                        builtin_fallout4_namespace(),
                         builtin.numeric_id(),
                         builtin.kind(),
-                        ProvenEditorIdStatus::BuiltinProfile(builtin.editor_id().to_owned()),
+                        ProvenEditorIdStatus::BuiltinProfile(builtin.editor_id()),
                     ),
                 };
                 slots.push(ProjectedListSlot {
@@ -524,6 +540,9 @@ fn evaluate_replace_list_slot_capability(
         return SemanticActionStatus::Unsupported(
             SemanticUnsupportedReason::IncompleteSchemaOrFlags,
         );
+    }
+    if base_slots.is_empty() {
+        return SemanticActionStatus::Unsupported(SemanticUnsupportedReason::NoSlotsToReplace);
     }
     for (field_entry, slot) in entries.iter().zip(base_slots) {
         let FieldEntryOwned::Known {

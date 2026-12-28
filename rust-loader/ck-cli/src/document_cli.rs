@@ -517,6 +517,12 @@ fn format_error(err: &Error) -> String {
         Error::FormNotFound => "error=FormNotFound".into(),
         Error::NoSelection => "error=NoSelection".into(),
         Error::InvalidQuery(msg) => format!("error=InvalidQuery detail={msg:?}"),
+        Error::ResultBudgetExceeded {
+            requested_bytes,
+            budget_bytes,
+        } => format!(
+            "error=ResultBudgetExceeded requested_bytes={requested_bytes} budget_bytes={budget_bytes}"
+        ),
         Error::UnsavedChanges => "error=UnsavedChanges".into(),
         Error::InvalidSelection(msg) => format!("error=InvalidSelection detail={msg:?}"),
         Error::SourceBudgetExceeded {
