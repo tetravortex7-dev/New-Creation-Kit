@@ -133,6 +133,15 @@ fn format_typed_version_comparison(cmp: &TypedVersionComparison) -> Vec<String> 
     ];
 
     match &cmp.outcome {
+        TypedVersionCompareOutcome::DobjV131 {
+            dnam,
+            any_known_field_different,
+            left_opaque_fields,
+            right_opaque_fields,
+            opaque_fields_compared,
+        } => {
+            lines.push(format!("cmd=typed_version_diff kind=dobj_v131 any_known_field_different={any_known_field_different} dnam={} left_opaque_fields={left_opaque_fields} right_opaque_fields={right_opaque_fields} opaque_fields_compared={opaque_fields_compared}",format_field_diff(*dnam)));
+        }
         TypedVersionCompareOutcome::GmstV131 {
             fields,
             any_known_field_different,
@@ -238,6 +247,27 @@ fn append_version_payload(
 ) {
     let prefix = side.map_or_else(String::new, |s| format!("side={s} "));
     match payload {
+        TypedVersionPayload::DobjV131 {
+            decoded_body_bytes,
+            total_subrecords,
+            fields,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
+        } => {
+            crate::typed_inspect_cli::append_dobj(
+                lines,
+                &prefix,
+                *decoded_body_bytes,
+                *total_subrecords,
+                fields,
+                *total_opaque_fields,
+                *opaque_fields_truncated,
+            );
+            for opaque in opaque_fields {
+                lines.push(format_opaque(&prefix, opaque));
+            }
+        }
         TypedVersionPayload::GmstV131 {
             decoded_body_bytes,
             total_subrecords,

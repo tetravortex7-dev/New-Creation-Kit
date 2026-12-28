@@ -479,3 +479,98 @@ status"#,
         ],
     );
 }
+
+#[test]
+fn dobj_cli() {
+    let dir = ScratchDir::new("dobj");
+    for patch in [false, true] {
+        let mut bytes = plugin(patch);
+        let mut old = record(b"DOBJ", 0x812, 0, &sub(b"DNAM", &[0; 1]));
+        old[20] = 130;
+        let mut pairs = [*b"ABCD\0\0\0\0", *b"ABCD\x01\0\0\0"];
+        if patch {
+            pairs.reverse();
+        }
+        bytes.extend(group(
+            b"DOBJ",
+            &[
+                record(b"DOBJ", 0x810, 0, &sub(b"DNAM", &pairs.concat())),
+                record(b"DOBJ", 0x811, 0, &sub(b"DNAM", &[0; 9])),
+                old,
+                record(
+                    b"DOBJ",
+                    0x813,
+                    0,
+                    &if patch {
+                        sub(b"DNAM", &[])
+                    } else {
+                        sub(b"ZZZZ", &[])
+                    },
+                ),
+            ],
+        ));
+        fs::write(
+            dir.path()
+                .join(if patch { "Patch.esp" } else { "Base.esm" }),
+            bytes,
+        )
+        .unwrap();
+    }
+    let out = run(
+        &dir,
+        "strict",
+        "open active=Patch.esp Base.esm Patch.esp
+select Base.esm:810
+inspect-typed
+inspect-typed-version 1:0 Base.esm:810 0
+compare-typed-versions Base.esm:810 0 1
+expect_err inspect-typed Base.esm:811
+expect_err compare-typed-versions Base.esm:811 0 1
+inspect-typed-version Base.esm:812 0
+compare-typed-versions Base.esm:813 0 1
+status",
+        &[
+            "kind=dobj_v131 any_known_field_different=true dnam=different_value",
+            "dnam=added_on_right",
+            "error=MalformedRecord",
+            "kind=unsupported_version type=DOBJ version=130",
+            "retained_edit_sequence=0 retained_dirty=false",
+        ],
+    );
+    for (line, entries) in [
+        (3, "41424344:00000001,41424344:00000000"),
+        (4, "41424344:00000000,41424344:00000001"),
+    ] {
+        assert!(
+            out.lines().any(|row| row
+                .starts_with(&format!("line={line} cmd=typed_field tag=DNAM "))
+                && row.ends_with(entries)),
+            "{out}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires installed Fallout4.esm via CK_CLI_DATA"]
+fn installed_dobj_read_only() {
+    let dir = ScratchDir::new("dobj-installed");
+    let path = PathBuf::from(std::env::var_os("CK_CLI_DATA").unwrap()).join("Fallout4.esm");
+    let out = run(
+        &dir,
+        "full-ck-1.11.246",
+        &format!(
+            r#"open "{}"
+inspect-typed Fallout4.esm:800
+inspect-typed-version Fallout4.esm:800 0
+compare-typed-versions Fallout4.esm:800 0 0"#,
+            path.display()
+        ),
+        &[
+            "kind=dobj_v131 any_known_field_different=false dnam=same",
+            "offset=326385133 len=3168 extended=false count=396 entries=57575350:00000000",
+            "474F4C44:0000000F,4C4B504B:0000000A",
+            "434C494B:0004A0A8,4244454B:0024A4C2",
+        ],
+    );
+    assert_eq!(out.matches("tag=DNAM ").count(), 4);
+}

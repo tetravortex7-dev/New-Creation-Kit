@@ -14,6 +14,8 @@ use ck_io::MemorySource;
 use crate::decode_field::parse_editor_id;
 use crate::{FALLOUT4_INTERNAL_VERSION, FOURCC_EDID};
 
+pub const FOURCC_DOBJ: FourCc = FourCc(*b"DOBJ");
+pub const FOURCC_DNAM: FourCc = FourCc(*b"DNAM");
 pub const FOURCC_GMST: FourCc = FourCc(*b"GMST");
 pub const FOURCC_GLOB: FourCc = FourCc(*b"GLOB");
 pub const FOURCC_KYWD: FourCc = FourCc(*b"KYWD");
@@ -180,6 +182,7 @@ pub struct KywdV131Fields {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedRecordKind {
+    DobjV131(crate::DobjV131Fields),
     GmstV131(crate::GmstV131Fields),
     GlobV131(GlobV131Fields),
     KywdV131(KywdV131Fields),
@@ -269,7 +272,10 @@ impl fmt::Display for TypedInspectError {
 impl std::error::Error for TypedInspectError {}
 
 pub const fn is_supported_typed_record_type(record_type: FourCc) -> bool {
-    matches!(record_type, FOURCC_GLOB | FOURCC_KYWD | FOURCC_GMST)
+    matches!(
+        record_type,
+        FOURCC_GLOB | FOURCC_KYWD | FOURCC_GMST | FOURCC_DOBJ
+    )
 }
 
 fn check_supported_header(header: RecordHeader) -> Result<(), TypedInspectError> {
@@ -280,7 +286,7 @@ fn check_supported_header(header: RecordHeader) -> Result<(), TypedInspectError>
                 internal_version: header.internal_version,
             },
             format!(
-                "record type {} is not supported by typed GLOB/KYWD/GMST v{} inspector",
+                "record type {} is not supported by typed GLOB/KYWD/GMST/DOBJ v{} inspector",
                 header.record_type, FALLOUT4_INTERNAL_VERSION
             ),
         ));
@@ -483,7 +489,7 @@ pub fn inspect_typed_record_view(
             extended_size: matches!(sub.size_kind, SubrecordSizeKind::Extended { .. }),
         };
 
-        if sub.tag == FOURCC_EDID {
+        if sub.tag == FOURCC_EDID && record_type != FOURCC_DOBJ {
             if edid_source.is_some() {
                 return Err(TypedInspectError::new(
                     TypedInspectErrorKind::DuplicateField {
@@ -495,7 +501,9 @@ pub fn inspect_typed_record_view(
                 ));
             }
             edid_source = Some((framing, raw_bytes));
-        } else if record_type == FOURCC_GMST && sub.tag == crate::FOURCC_DATA {
+        } else if (record_type == FOURCC_GMST && sub.tag == crate::FOURCC_DATA)
+            || (record_type == FOURCC_DOBJ && sub.tag == FOURCC_DNAM)
+        {
             if data_source
                 .replace((framing, raw_bytes, sub.data_span.offset))
                 .is_some()
@@ -506,7 +514,7 @@ pub fn inspect_typed_record_view(
                         subrecord_index: sub.index,
                         offset: sub.header_span.offset,
                     },
-                    "duplicate DATA subrecord in GMST",
+                    format!("duplicate {} subrecord in {record_type}", sub.tag),
                 ));
             }
         } else if record_type == FOURCC_GLOB && sub.tag == FOURCC_FLTV {
@@ -590,7 +598,15 @@ pub fn inspect_typed_record_view(
     )?;
     opaque_fields.extend(opaque_pending.into_iter().take(opaque_count).flatten());
 
-    let fields = if record_type == FOURCC_GMST {
+    let fields = if record_type == FOURCC_DOBJ {
+        let used = opaque_fields.capacity() * std::mem::size_of::<TypedOpaqueField>();
+        let dnam = data_source
+            .map(|(frame, bytes, offset)| {
+                crate::DobjDnam::decode(frame, bytes, offset, used, limits.max_result_bytes)
+            })
+            .transpose()?;
+        TypedRecordKind::DobjV131(crate::DobjV131Fields { dnam })
+    } else if record_type == FOURCC_GMST {
         let data = data_source
             .map(|(framing, bytes, offset)| {
                 use crate::GmstData;
@@ -663,7 +679,10 @@ fn subrecord_limit(limit: usize) -> TypedInspectError {
     )
 }
 
-fn result_budget_error(requested_bytes: usize, budget_bytes: usize) -> TypedInspectError {
+pub(crate) fn result_budget_error(
+    requested_bytes: usize,
+    budget_bytes: usize,
+) -> TypedInspectError {
     TypedInspectError::new(
         TypedInspectErrorKind::ResultBudgetExceeded {
             requested_bytes,
@@ -673,7 +692,10 @@ fn result_budget_error(requested_bytes: usize, budget_bytes: usize) -> TypedInsp
     )
 }
 
-fn check_result_budget(requested: usize, budget: usize) -> Result<(), TypedInspectError> {
+pub(crate) fn check_result_budget(
+    requested: usize,
+    budget: usize,
+) -> Result<(), TypedInspectError> {
     if requested > budget {
         Err(result_budget_error(requested, budget))
     } else {

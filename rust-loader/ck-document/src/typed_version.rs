@@ -10,8 +10,8 @@ use crate::typed_inspector::{decode_version_typed_output, TypedInspectionCoverag
 use crate::types::DocumentRevision;
 use crate::version_compare::VersionSelector;
 use ck_fields::{
-    is_supported_typed_record_type, GlobV131Fields, GmstV131Fields, KywdV131Fields, TypedEditorId,
-    TypedFloatBits, TypedOpaqueField, TypedRawU32, TypedRecordKind, FALLOUT4_INTERNAL_VERSION,
+    is_supported_typed_record_type, DobjV131Fields, GlobV131Fields, GmstV131Fields, KywdV131Fields,
+    TypedEditorId, TypedOpaqueField, TypedRecordKind, FALLOUT4_INTERNAL_VERSION,
 };
 use ck_format::FourCc;
 use ck_keys::FormNamespaceClass;
@@ -73,6 +73,14 @@ pub enum TypedVersionUnavailable {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedVersionPayload {
+    DobjV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: DobjV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
     GmstV131 {
         decoded_body_bytes: u64,
         total_subrecords: usize,
@@ -218,6 +226,13 @@ pub enum TypedVersionCompareUnavailable {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedVersionCompareOutcome {
+    DobjV131 {
+        dnam: TypedFieldDifference,
+        any_known_field_different: bool,
+        left_opaque_fields: usize,
+        right_opaque_fields: usize,
+        opaque_fields_compared: bool,
+    },
     GmstV131 {
         fields: GmstV131FieldDiffs,
         any_known_field_different: bool,
@@ -510,6 +525,14 @@ fn inspect_version_side(
         "pinned immutable source missing for version plugin",
     )?;
     let payload = match output.fields {
+        TypedRecordKind::DobjV131(fields) => TypedVersionPayload::DobjV131 {
+            decoded_body_bytes: output.decoded_body_bytes,
+            total_subrecords: output.total_subrecords,
+            fields,
+            opaque_fields: output.opaque_fields,
+            total_opaque_fields: output.total_opaque_fields,
+            opaque_fields_truncated: output.opaque_fields_truncated,
+        },
         TypedRecordKind::GmstV131(fields) => TypedVersionPayload::GmstV131 {
             decoded_body_bytes: output.decoded_body_bytes,
             total_subrecords: output.total_subrecords,
@@ -569,7 +592,7 @@ pub(crate) fn version_availability_unavailable(
         return Some(TypedVersionUnavailable::UnsupportedRecordType {
             record_type,
             internal_version,
-            reason: "typed_inspection_supports_only_glob_kywd_and_gmst_v131",
+            reason: "typed_inspection_supports_only_glob_kywd_gmst_and_dobj_v131",
         });
     }
     if internal_version != FALLOUT4_INTERNAL_VERSION {
@@ -613,6 +636,33 @@ pub(crate) fn compare_sides(
     }
     match (&left.payload, &right.payload) {
         (
+            TypedVersionPayload::DobjV131 {
+                fields: lf,
+                total_opaque_fields: lo,
+                ..
+            },
+            TypedVersionPayload::DobjV131 {
+                fields: rf,
+                total_opaque_fields: ro,
+                ..
+            },
+        ) => {
+            let dnam = diff_value(
+                lf.dnam.as_ref().map(|v| &v.entries),
+                rf.dnam.as_ref().map(|v| &v.entries),
+            );
+            (
+                TypedVersionCompareCoverage::KnownFieldsOnly,
+                TypedVersionCompareOutcome::DobjV131 {
+                    dnam,
+                    any_known_field_different: dnam.is_different(),
+                    left_opaque_fields: *lo,
+                    right_opaque_fields: *ro,
+                    opaque_fields_compared: false,
+                },
+            )
+        }
+        (
             TypedVersionPayload::GmstV131 {
                 fields: lf,
                 total_opaque_fields: lo,
@@ -626,13 +676,11 @@ pub(crate) fn compare_sides(
         ) => {
             let fields = GmstV131FieldDiffs {
                 edid: diff_edid(lf.edid.as_ref(), rf.edid.as_ref()),
-                data: match (&lf.data, &rf.data) {
-                    (None, None) => TypedFieldDifference::BothAbsent,
-                    (Some(_), None) => TypedFieldDifference::RemovedOnRight,
-                    (None, Some(_)) => TypedFieldDifference::AddedOnRight,
-                    (Some(a), Some(b)) if a.same_value(b) => TypedFieldDifference::Same,
-                    _ => TypedFieldDifference::DifferentValue,
-                },
+                data: diff_by(
+                    lf.data.as_ref(),
+                    rf.data.as_ref(),
+                    crate::GmstData::same_value,
+                ),
             };
             (
                 TypedVersionCompareCoverage::KnownFieldsOnly,
@@ -659,7 +707,7 @@ pub(crate) fn compare_sides(
         ) => {
             let fields = GlobV131FieldDiffs {
                 edid: diff_edid(lf.edid.as_ref(), rf.edid.as_ref()),
-                fltv: diff_fltv(lf.fltv, rf.fltv),
+                fltv: diff_value(lf.fltv.map(|v| v.raw_bits()), rf.fltv.map(|v| v.raw_bits())),
             };
             (
                 TypedVersionCompareCoverage::KnownFieldsOnly,
@@ -686,8 +734,8 @@ pub(crate) fn compare_sides(
         ) => {
             let fields = KywdV131FieldDiffs {
                 edid: diff_edid(lf.edid.as_ref(), rf.edid.as_ref()),
-                cnam: diff_raw_u32(lf.cnam, rf.cnam),
-                tnam: diff_raw_u32(lf.tnam, rf.tnam),
+                cnam: diff_value(lf.cnam.map(|v| v.raw_u32()), rf.cnam.map(|v| v.raw_u32())),
+                tnam: diff_value(lf.tnam.map(|v| v.raw_u32()), rf.tnam.map(|v| v.raw_u32())),
             };
             (
                 TypedVersionCompareCoverage::KnownFieldsOnly,
@@ -728,47 +776,24 @@ pub(crate) fn compare_sides(
     }
 }
 
+fn diff_by<T: Copy>(
+    left: Option<T>,
+    right: Option<T>,
+    equal: impl FnOnce(T, T) -> bool,
+) -> TypedFieldDifference {
+    match (left, right) {
+        (None, None) => TypedFieldDifference::BothAbsent,
+        (None, Some(_)) => TypedFieldDifference::AddedOnRight,
+        (Some(_), None) => TypedFieldDifference::RemovedOnRight,
+        (Some(l), Some(r)) if equal(l, r) => TypedFieldDifference::Same,
+        _ => TypedFieldDifference::DifferentValue,
+    }
+}
+
+fn diff_value<T: Eq + Copy>(left: Option<T>, right: Option<T>) -> TypedFieldDifference {
+    diff_by(left, right, |a, b| a == b)
+}
+
 fn diff_edid(left: Option<&TypedEditorId>, right: Option<&TypedEditorId>) -> TypedFieldDifference {
-    match (left, right) {
-        (None, None) => TypedFieldDifference::BothAbsent,
-        (None, Some(_)) => TypedFieldDifference::AddedOnRight,
-        (Some(_), None) => TypedFieldDifference::RemovedOnRight,
-        (Some(l), Some(r)) => {
-            if l.raw_bytes() == r.raw_bytes() {
-                TypedFieldDifference::Same
-            } else {
-                TypedFieldDifference::DifferentValue
-            }
-        }
-    }
-}
-
-fn diff_fltv(left: Option<TypedFloatBits>, right: Option<TypedFloatBits>) -> TypedFieldDifference {
-    match (left, right) {
-        (None, None) => TypedFieldDifference::BothAbsent,
-        (None, Some(_)) => TypedFieldDifference::AddedOnRight,
-        (Some(_), None) => TypedFieldDifference::RemovedOnRight,
-        (Some(l), Some(r)) => {
-            if l.raw_bits() == r.raw_bits() {
-                TypedFieldDifference::Same
-            } else {
-                TypedFieldDifference::DifferentValue
-            }
-        }
-    }
-}
-
-fn diff_raw_u32(left: Option<TypedRawU32>, right: Option<TypedRawU32>) -> TypedFieldDifference {
-    match (left, right) {
-        (None, None) => TypedFieldDifference::BothAbsent,
-        (None, Some(_)) => TypedFieldDifference::AddedOnRight,
-        (Some(_), None) => TypedFieldDifference::RemovedOnRight,
-        (Some(l), Some(r)) => {
-            if l.raw_u32() == r.raw_u32() {
-                TypedFieldDifference::Same
-            } else {
-                TypedFieldDifference::DifferentValue
-            }
-        }
-    }
+    diff_by(left, right, |a, b| a.raw_bytes() == b.raw_bytes())
 }

@@ -92,6 +92,27 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
     ));
 
     match &info.payload {
+        TypedInspectionPayload::DobjV131 {
+            decoded_body_bytes,
+            total_subrecords,
+            fields,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
+        } => {
+            crate::typed_inspect_cli::append_dobj(
+                &mut lines,
+                "",
+                *decoded_body_bytes,
+                *total_subrecords,
+                fields,
+                *total_opaque_fields,
+                *opaque_fields_truncated,
+            );
+            for opaque in opaque_fields {
+                lines.push(format_opaque(opaque));
+            }
+        }
         TypedInspectionPayload::GmstV131 {
             decoded_body_bytes,
             total_subrecords,
@@ -448,5 +469,38 @@ mod tests {
             dispatch(&doc, &tokens(&["inspect-typed", "base.esm:801", "extra"])).unwrap(),
             Err(Error::InvalidSelection(_))
         ));
+    }
+}
+
+pub(crate) fn append_dobj(
+    lines: &mut Vec<String>,
+    prefix: &str,
+    decoded: u64,
+    total: usize,
+    fields: &ck_document::DobjV131Fields,
+    opaque: usize,
+    truncated: bool,
+) {
+    use std::fmt::Write;
+    lines.push(format!("cmd=typed_meta {prefix}decoded_bytes={decoded} total_subrecords={total} opaque_fields={opaque} opaque_truncated={truncated}"));
+    lines.push(format!(
+        "cmd=typed_dobj {prefix}dnam_present={}",
+        fields.dnam.is_some()
+    ));
+    if let Some(dnam) = &fields.dnam {
+        let f = dnam.framing;
+        let (space, offset) = format_offset(f.offset);
+        let mut line=format!("cmd=typed_field {prefix}tag=DNAM index={} space={space} offset={offset} len={} extended={} count={} entries=", f.subrecord_index,f.data_len,f.extended_size,dnam.entries.len());
+        line.reserve(18 * dnam.entries.len());
+        for (i, entry) in dnam.entries.iter().enumerate() {
+            if i != 0 {
+                line.push(',');
+            }
+            for byte in entry.code {
+                write!(line, "{byte:02X}").unwrap();
+            }
+            write!(line, ":{:08X}", entry.raw_u32).unwrap();
+        }
+        lines.push(line);
     }
 }

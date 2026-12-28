@@ -11,10 +11,11 @@ use crate::selection::{
 };
 use crate::types::DocumentRevision;
 use ck_fields::{
-    inspect_typed_record_from_memory_source, is_supported_typed_record_type, GlobV131Fields,
-    GmstV131Fields, KywdV131Fields, TypedInspectError, TypedInspectErrorKind, TypedInspectLimits,
-    TypedOpaqueField, TypedRecordInspectOutput, TypedRecordKind, FALLOUT4_INTERNAL_VERSION,
-    MAX_TYPED_BODY_BYTES, MAX_TYPED_EDID_BYTES, MAX_TYPED_OPAQUE_FIELDS, MAX_TYPED_SUBRECORDS,
+    inspect_typed_record_from_memory_source, is_supported_typed_record_type, DobjV131Fields,
+    GlobV131Fields, GmstV131Fields, KywdV131Fields, TypedInspectError, TypedInspectErrorKind,
+    TypedInspectLimits, TypedOpaqueField, TypedRecordInspectOutput, TypedRecordKind,
+    FALLOUT4_INTERNAL_VERSION, MAX_TYPED_BODY_BYTES, MAX_TYPED_EDID_BYTES, MAX_TYPED_OPAQUE_FIELDS,
+    MAX_TYPED_SUBRECORDS,
 };
 use ck_format::FourCc;
 use ck_io::ByteSource;
@@ -91,6 +92,14 @@ pub enum TypedInspectionUnavailable {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedInspectionPayload {
+    DobjV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: DobjV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
     GmstV131 {
         decoded_body_bytes: u64,
         total_subrecords: usize,
@@ -301,7 +310,7 @@ fn inspect_typed_row(
                         TypedInspectionUnavailable::UnsupportedRecordType {
                             record_type,
                             internal_version,
-                            reason: "typed_inspection_supports_only_glob_kywd_and_gmst_v131",
+                            reason: "typed_inspection_supports_only_glob_kywd_gmst_and_dobj_v131",
                         },
                     ),
                 )
@@ -382,6 +391,14 @@ fn decode_winner_typed_payload(
         "pinned immutable source missing for winner plugin",
     )?;
     Ok(match output.fields {
+        TypedRecordKind::DobjV131(fields) => TypedInspectionPayload::DobjV131 {
+            decoded_body_bytes: output.decoded_body_bytes,
+            total_subrecords: output.total_subrecords,
+            fields,
+            opaque_fields: output.opaque_fields,
+            total_opaque_fields: output.total_opaque_fields,
+            opaque_fields_truncated: output.opaque_fields_truncated,
+        },
         TypedRecordKind::GmstV131(fields) => TypedInspectionPayload::GmstV131 {
             decoded_body_bytes: output.decoded_body_bytes,
             total_subrecords: output.total_subrecords,
@@ -480,7 +497,8 @@ pub(crate) fn decode_version_typed_output(
         _ => map_typed_inspect_error(err, ver, plugin_name),
     })?;
 
-    let edid_bytes = match &output.fields {
+    let field_bytes = match &output.fields {
+        TypedRecordKind::DobjV131(f) => f.dnam.as_ref().map_or(0, |d| d.allocated_bytes()),
         TypedRecordKind::GmstV131(f) => {
             if let Some(crate::GmstData::Unsupported { raw, .. }) = &f.data {
                 budget.charge(raw.capacity())?;
@@ -490,7 +508,7 @@ pub(crate) fn decode_version_typed_output(
         TypedRecordKind::GlobV131(f) => f.edid.as_ref().map_or(0, |e| e.allocated_bytes()),
         TypedRecordKind::KywdV131(f) => f.edid.as_ref().map_or(0, |e| e.allocated_bytes()),
     };
-    budget.charge(edid_bytes)?;
+    budget.charge(field_bytes)?;
     budget.charge(output.opaque_fields.capacity() * size_of::<TypedOpaqueField>())?;
 
     Ok(output)

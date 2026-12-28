@@ -488,3 +488,46 @@ fn gmst_compressed_nan_keeps_bits_and_opaque_cap() {
     assert!(a.same_value(&decode(0x7fc00001)));
     assert!(!a.same_value(&decode(0x7fc00002)));
 }
+
+#[test]
+fn dobj_extended_compressed_binary_codes_and_invalid_entries() {
+    let inspect = |body: &[u8]| {
+        inspect_single(
+            build_record(
+                b"DOBJ",
+                0x800,
+                RECORD_FLAG_COMPRESSED,
+                131,
+                &compress_body(body),
+            ),
+            TypedInspectLimits::default(),
+        )
+    };
+    let out = inspect(&xxxx_sub(b"DNAM", b"\xff\0\x80\x01\x78\x56\x34\x12")).unwrap();
+    let TypedRecordKind::DobjV131(fields) = out.fields else {
+        panic!()
+    };
+    let d = fields.dnam.unwrap();
+    assert!(d.framing.extended_size);
+    assert_eq!(d.framing.offset, TypedFieldOffset::DecodedBody(16));
+    assert_eq!(
+        d.entries[0],
+        crate::DobjEntry {
+            code: [255, 0, 128, 1],
+            raw_u32: 0x12345678
+        }
+    );
+    for tail in 1..8 {
+        assert!(
+            matches!(inspect(&sub(b"DNAM",&vec![0;8+tail])).unwrap_err().kind,TypedInspectErrorKind::WrongFieldWidth{expected:8,actual,offset:14,..} if actual==tail as u64)
+        );
+    }
+    assert!(matches!(
+        inspect(&sub(b"DNAM", &[0; 8]).repeat(2)).unwrap_err().kind,
+        TypedInspectErrorKind::DuplicateField {
+            tag: crate::FOURCC_DNAM,
+            subrecord_index: 1,
+            offset: 14
+        }
+    ));
+}

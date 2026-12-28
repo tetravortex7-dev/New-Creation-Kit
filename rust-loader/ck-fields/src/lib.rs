@@ -3,8 +3,10 @@
 pub mod binding;
 mod counts;
 mod decode_field;
+mod dobj;
 pub mod error;
 pub mod extract;
+pub use dobj::{DobjDnam, DobjEntry, DobjV131Fields};
 mod gmst;
 mod groups;
 pub mod materialize;
@@ -42,8 +44,9 @@ pub use typed_inspect::{
     is_supported_typed_record_type, GlobV131Fields, KywdV131Fields, TypedEditorId,
     TypedFieldFraming, TypedFieldOffset, TypedFloatBits, TypedInspectError, TypedInspectErrorKind,
     TypedInspectLimits, TypedOpaqueField, TypedRawU32, TypedRecordInspectOutput, TypedRecordKind,
-    FOURCC_CNAM, FOURCC_FLTV, FOURCC_GLOB, FOURCC_GMST, FOURCC_KYWD, FOURCC_TNAM,
-    MAX_TYPED_BODY_BYTES, MAX_TYPED_EDID_BYTES, MAX_TYPED_OPAQUE_FIELDS, MAX_TYPED_SUBRECORDS,
+    FOURCC_CNAM, FOURCC_DNAM, FOURCC_DOBJ, FOURCC_FLTV, FOURCC_GLOB, FOURCC_GMST, FOURCC_KYWD,
+    FOURCC_TNAM, MAX_TYPED_BODY_BYTES, MAX_TYPED_EDID_BYTES, MAX_TYPED_OPAQUE_FIELDS,
+    MAX_TYPED_SUBRECORDS,
 };
 pub use types::{
     EditorIdOwned, EditorIdView, ExtractLimits, FieldEntryOwned, FieldEntryView, FieldPath,

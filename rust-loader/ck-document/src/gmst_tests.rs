@@ -91,21 +91,9 @@ fn active(bytes: Vec<u8>) -> Document {
     open_doc(vec![PluginInput::from_memory("Test.esp", bytes, true)])
 }
 
-fn loaded_gmst_bits(doc: &Document, form: FormHandle) -> (GmstNumericKind, u32) {
-    let TypedInspectionPayload::GmstV131 { fields, .. } = doc
-        .inspect_typed_form(&doc.revision(), form)
-        .unwrap()
-        .payload
-    else {
-        panic!("expected GmstV131");
-    };
-    match fields.data.unwrap() {
-        GmstData::Float(v) => (GmstNumericKind::Float, v.raw_bits()),
-        GmstData::IntegerI(v) => (GmstNumericKind::IntegerI, v.raw_u32()),
-        GmstData::IntegerU(v) => (GmstNumericKind::IntegerU, v.raw_u32()),
-        GmstData::Unsupported { .. } => panic!("unexpected unsupported gmst"),
-    }
-}
+#[path = "gmst_reopen_tests.rs"]
+mod reopen;
+use reopen::loaded_gmst_bits;
 
 #[test]
 fn gmst_mixed_history_pending_revert_and_byte_exact_save_reopen() {
@@ -669,18 +657,25 @@ fn gmst_batch_budgets_source_binding_and_missing_or_replaced_source() {
     let kywds = d.kywd_changes().to_vec();
     assert_eq!((gmsts.len(), globs.len(), kywds.len()), (2, 1, 1));
     d.undo_steps(&d.revision(), 1).unwrap();
-    assert_eq!((d.undo_depth(), d.redo_depth()), (0, 1));
-    assert!(!d.is_dirty());
-    assert!(d.changes().is_empty() && d.glob_changes().is_empty());
-    assert!(d.kywd_changes().is_empty() && d.gmst_changes().is_empty());
-    let history = &d.state.as_ref().unwrap().history;
-    assert!(history.applied_ops().is_empty());
-    assert_eq!(history.peek_redo().unwrap().replay_bytes(), replay_exact);
+    let undone = d.revision();
+    let check_undone = |d: &Document| {
+        assert!(d.check_revision(&undone).is_ok());
+        assert_eq!(d.status().change_count, 0);
+        assert_eq!((d.undo_depth(), d.redo_depth()), (0, 1));
+        assert!(!d.is_dirty());
+        assert!(d.changes().is_empty() && d.glob_changes().is_empty());
+        assert!(d.kywd_changes().is_empty() && d.gmst_changes().is_empty());
+        let history = &d.state.as_ref().unwrap().history;
+        assert!(history.applied_ops().is_empty());
+        assert_eq!(history.peek_redo().unwrap().replay_bytes(), replay_exact);
+    };
+    check_undone(&d);
     d.group_history_budget = group_exact - 1;
     assert!(matches!(
         d.redo_steps(&d.revision(), 1),
         Err(Error::Edit(ck_edit::Error::HistoryBudgetExceeded { .. }))
     ));
+    check_undone(&d);
     d.group_history_budget = group_exact;
     d.redo_steps(&d.revision(), 1).unwrap();
     assert_eq!((d.undo_depth(), d.redo_depth()), (1, 0));
