@@ -27,7 +27,7 @@ pub struct KywdChange {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct KywdProof(KywdChange);
+pub struct KywdProof(pub(super) KywdChange);
 
 impl KywdProof {
     pub fn form(self) -> FormHandle {

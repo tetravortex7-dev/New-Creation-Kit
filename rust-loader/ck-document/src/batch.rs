@@ -23,15 +23,7 @@ impl Document {
         let (_, changed_destinations) =
             editor.batch_copy_list_slots(&editor.revision(), form, &copies)?;
         if changed_destinations != 0 {
-            let requested_bytes = ops.iter().fold(copies.replay_bytes(), |n, op| {
-                n.saturating_add(op.replay_bytes())
-            });
-            if requested_bytes > self.batch_replay_budget {
-                return Err(Error::BatchReplayBudgetExceeded {
-                    requested_bytes,
-                    budget_bytes: self.batch_replay_budget,
-                });
-            }
+            check_replay_budget(ops, copies.replay_bytes(), self.batch_replay_budget)?;
             let next = state
                 .edit_sequence
                 .checked_add(1)
@@ -53,4 +45,21 @@ impl Document {
             is_dirty,
         })
     }
+}
+
+pub(crate) fn check_replay_budget(
+    ops: &[ReplayEdit],
+    added: usize,
+    budget_bytes: usize,
+) -> Result<(), Error> {
+    let requested_bytes = ops
+        .iter()
+        .fold(added, |n, op| n.saturating_add(op.replay_bytes()));
+    if requested_bytes > budget_bytes {
+        return Err(Error::BatchReplayBudgetExceeded {
+            requested_bytes,
+            budget_bytes,
+        });
+    }
+    Ok(())
 }

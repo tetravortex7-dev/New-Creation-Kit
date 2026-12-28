@@ -1,6 +1,11 @@
 #![forbid(unsafe_code)]
 
 mod batch;
+mod scalar;
+#[cfg(test)]
+mod scalar_tests;
+pub use ck_edit::{MAX_SCALAR_EDITS, SCALAR_HISTORY_BYTES, SCALAR_REPLAY_BYTES};
+pub use scalar::{ScalarEdit, ScalarField, ScalarTarget};
 mod glob;
 #[cfg(test)]
 mod glob_tests;

@@ -73,6 +73,16 @@ impl Document {
         query: &AllPendingChangesQuery,
         cursor: Option<&AllPendingChangesCursor>,
     ) -> Result<AllPendingChangesPage, Error> {
+        self.all_pending_changes_with_budget(revision, query, cursor, MAX_RESULT_ALLOCATION_BYTES)
+    }
+
+    pub(crate) fn all_pending_changes_with_budget(
+        &self,
+        revision: &DocumentRevision,
+        query: &AllPendingChangesQuery,
+        cursor: Option<&AllPendingChangesCursor>,
+        budget_limit: usize,
+    ) -> Result<AllPendingChangesPage, Error> {
         self.check_open_revision(revision)?;
         let state = self.state.as_ref().ok_or(Error::NoDocument)?;
         let reg = state.view.registry();
@@ -118,7 +128,7 @@ impl Document {
             };
         let matching_changes = range.len();
         let next_index = (start_index + query.page_size).min(matching_changes);
-        let mut budget = ResultBudget::new(MAX_RESULT_ALLOCATION_BYTES);
+        let mut budget = ResultBudget::new(budget_limit);
         budget.charge(size_of::<AllPendingChangesPage>())?;
         let count = next_index - start_index;
         budget.charge(count * size_of::<PendingChange>())?;

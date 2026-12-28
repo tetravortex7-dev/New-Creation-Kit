@@ -4,6 +4,7 @@ use ck_store::FormHandle;
 
 pub(crate) enum ReplayEdit {
     Single(Operation),
+    Scalars(Box<[ck_edit::ScalarWrite]>),
     Batch {
         form: FormHandle,
         copies: SlotCopies,
@@ -17,6 +18,7 @@ impl ReplayEdit {
         rev: &Revision,
     ) -> Result<Revision, ck_edit::Error> {
         match self {
+            Self::Scalars(writes) => Ok(editor.prepare_scalars(rev, writes)?.commit()),
             Self::Single(op) => editor.apply(rev, *op),
             Self::Batch { form, copies } => Ok(editor.batch_copy_list_slots(rev, *form, copies)?.0),
         }
@@ -24,6 +26,7 @@ impl ReplayEdit {
 
     pub(crate) fn replay_bytes(&self) -> usize {
         match self {
+            Self::Scalars(writes) => std::mem::size_of_val(&**writes),
             Self::Single(_) => 0,
             Self::Batch { copies, .. } => copies.replay_bytes(),
         }

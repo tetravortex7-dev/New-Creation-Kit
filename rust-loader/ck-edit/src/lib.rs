@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+mod scalar;
+pub use scalar::{ScalarWrite, MAX_SCALAR_EDITS, SCALAR_HISTORY_BYTES, SCALAR_REPLAY_BYTES};
 mod batch;
 mod flst;
 mod glob;
@@ -65,6 +67,9 @@ pub enum Error {
     InvalidBatchCount {
         requested: usize,
         maximum: usize,
+    },
+    DuplicateScalar {
+        index: usize,
     },
     DuplicateDestination {
         index: usize,
@@ -145,6 +150,7 @@ enum SlotSource {
 }
 
 enum UndoEntry {
+    Scalars(Box<[scalar::Prior]>),
     Glob {
         row: usize,
         prior: Option<GlobChange>,
@@ -687,6 +693,7 @@ impl<'s> Editor<'s> {
     }
     fn pop_one_undo(&mut self) {
         match self.undo.pop().unwrap() {
+            UndoEntry::Scalars(prior) => self.restore_scalars(&prior),
             UndoEntry::Single { key, prior } => {
                 if let Some(c) = prior {
                     self.changes.insert(key, c);

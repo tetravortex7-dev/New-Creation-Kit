@@ -14,7 +14,7 @@ This reference describes the existing `ck_document::Error` envelope and the edit
 | FormNotFound | Form cannot be resolved in the current snapshot. | Check namespace, local ID, and load order. |
 | NoSelection | No current selection for a selection-based operation. | Select a form or use the explicit keyed operation. |
 | InvalidQuery(String) | Filter, range, limit or query arguments invalid. | Read detail; correct the arguments using the documented bounds. |
-| BatchReplayBudgetExceeded { requested_bytes, budget_bytes } | Applied batch replay pair-payload plus the new changing `BatchCopyListSlots` would exceed `BATCH_REPLAY_BUDGET_BYTES` (1 MiB). | Reduce pairs in the batch or save/reopen a verified copy before continuing. |
+| BatchReplayBudgetExceeded { requested_bytes, budget_bytes } | Applied list and scalar replay payloads plus a new changing `BatchCopyListSlots` or `BatchSetScalars` would exceed `BATCH_REPLAY_BUDGET_BYTES` (1 MiB). | Reduce batch size or save/reopen a verified copy before continuing. |
 | ResultBudgetExceeded { requested_bytes, budget_bytes } | Page cannot fit the result budget. | Reduce page size/range; if still failing, report the oversized result. |
 | MalformedRecord(TypedRecordError) | On-demand typed inspection or comparison of a supported `GLOB`/`KYWD` v131 winner or immutable contribution failed source/envelope binding, decompression, subrecord framing, field width/cardinality, or subrecord count bounds. | Inspect `record_type`, `internal_version`, `plugin`, `record_seq`, `header_offset`, `kind`, and `detail`; do not fabricate field values or bypass validation. |
 | UnsavedChanges | Open or close would discard a dirty draft without permission. | Save a verified copy or obtain explicit discard authorization. |
@@ -96,7 +96,7 @@ Typed inspection is strictly read-only and never mutates document state, revisio
 `all_pending_changes`, `changes-all` and `changes-all-next` preserve draft and selection on every outcome. CLI errors preserve the previous cursor.
 
 - `NoDocument` requires opening inputs. For `StaleRevision` refresh the revision and restart. For `StaleCursor` (foreign document, earlier generation or edit sequence) restart without a cursor. For `CursorFilterMismatch` restore the normalized namespace and scope or start a new query.
-- `InvalidQuery` covers empty, nonprintable, non-ASCII or over-256-byte namespaces, limits outside 1–256, malformed limits, unknown CLI scope or unexpected arguments. Use printable ASCII, decimal limits and scope all, flst, glob or kywd. Put optional decimal generation:sequence first. Unrecognized revision tokens are unexpected arguments.
+- `InvalidQuery` covers empty, nonprintable, non-ASCII or over-256-byte namespaces, limits outside 1–256, malformed limits, unknown CLI scope, unexpected arguments or any repeated `limit`, `scope` or `ns` on the same command. Supply each option at most once, even if values match. Use printable ASCII, decimal limits and scope all, flst, glob or kywd. Put optional decimal generation:sequence first. Unrecognized revision tokens are unexpected arguments.
 - CLI `InvalidSelection` means a numeric revision component overflowed u64 or there is no continuation. Use the current revision and start with `changes-all`. Continue only while has_more is true.
 - For `ResultBudgetExceeded` retry with a smaller page and report any single oversized row. `StaleHandle` indicates unresolved source or target evidence. Preserve the draft and report the inconsistent snapshot.
 
@@ -130,13 +130,22 @@ Both require an open document (`NoDocument`), current revision (`StaleRevision`)
 
 Failures preserve the current draft, selection, revision, cursors, and both history stacks. `kywd_changes()` is infallible.
 
+## BatchSetScalars
+
+The first failure aborts the whole batch. Draft, revision, selection, cursors, undo and redo stay intact. Correct the request before retrying.
+
+- `NoDocument` or `StaleRevision` requires opening the intended document or refreshing its revision. `ScalarEdit::check_count` and the operation return `Edit(InvalidBatchCount { requested, maximum: 256 })` outside 1..=256. Submit one bounded batch if atomicity is required.
+- `InvalidSelection` covers invalid keys and CLI syntax. Use `batch-set-scalars 1:0 Mod.esp:803:FLTV=80000000` with the current revision, a hexadecimal local ID, uppercase FLTV, CNAM or TNAM and exactly eight hex digits without sign or prefix. For `FormNotFound` or `Edit(UnknownForm)` resolve the exact loaded key or refresh the handle.
+- `Edit(DuplicateScalar { index })` identifies the zero-based repeated entry after key resolution. Keep one value per form and field. `Edit(NoActiveFile)`, `Edit(NotActiveOwnDefinition)`, `Edit(IncompleteSchema)` and `Edit(UsageNotRebuildable)` have the single-field causes described above. Check active ownership, record type, existing field, framing and usage evidence. Remove ineligible entries or open an eligible source.
+- `Edit(HistoryLimit)`, `Edit(HistoryBudgetExceeded { requested_bytes, budget_bytes })` and `BatchReplayBudgetExceeded { requested_bytes, budget_bytes }` indicate depth, grouped undo or shared replay exhaustion. Reduce effective writes where appropriate or save and reopen a verified copy. For `RevisionExhausted` or `Edit(RevisionExhausted)` start a fresh generation from a verified copy.
+
 ## BatchCopyListSlots
 
 `SlotCopies::new` returns `ck_edit::Error::InvalidBatchCount { requested, maximum: 256 }` for zero or too many pairs; supply 1..=256. `DuplicateDestination { index }` rejects even identical repeats; choose one source per destination. The CLI wraps these as `Error::Edit` and reports `InvalidSelection` for malformed pairs, integers or form keys. Use decimal `destination:source` pairs and a hexadecimal local form ID.
 
 Execution requires an open document (`NoDocument`), its current revision (`StaleRevision`), a valid same-generation handle (`Edit(UnknownForm)`; CLI unresolved key: `FormNotFound`), and an active file (`Edit(NoActiveFile)`). Refresh revision/resolve the key, or reopen with the intended active plugin. `Edit(NotActiveOwnDefinition)`, `Edit(IncompleteSchema)` and `Edit(UsageNotRebuildable)` refuse unsupported ownership, list layout/flags/scope, or usage evidence: select a proven writable list rather than overriding the refusal. `Edit(NoSlot)` means at least one endpoint does not exist: inspect current indices and fix the entire batch.
 
-`Edit(HistoryLimit)` or `Edit(HistoryBudgetExceeded { requested_bytes, budget_bytes })` means the changing operation would exceed depth or the cumulative grouped undo payload budget; use fewer effective destinations or save to a new copy and reopen before editing further. `BatchReplayBudgetExceeded { requested_bytes, budget_bytes }` is a separate document error: the applied branch plus this batch would exceed the pair-payload ceiling. Remove unnecessary pairs or save/reopen a verified copy. `RevisionExhausted` refuses revision wrap; reopen a verified copy. Every failure leaves the original draft, selection, cursors and both history stacks untouched.
+`Edit(HistoryLimit)` or `Edit(HistoryBudgetExceeded { requested_bytes, budget_bytes })` means the changing operation would exceed depth or the cumulative grouped undo payload budget; use fewer effective destinations or save to a new copy and reopen before editing further. `BatchReplayBudgetExceeded { requested_bytes, budget_bytes }` is a separate document error: the applied branch plus this batch would exceed the shared list and scalar replay ceiling. Remove unnecessary pairs or save/reopen a verified copy. `RevisionExhausted` refuses revision wrap; reopen a verified copy. Every failure leaves the original draft, selection, cursors and both history stacks untouched.
 
 ## CopyCurrentListSlot
 
@@ -161,7 +170,8 @@ The public document error wraps these as Edit(reason). Failed and no-op edits pr
 | IncompleteSchema | Record shape/flags are not supported by the current edit schema. | Inspect capabilities and stop unsupported edit. |
 | UsageNotRebuildable | Usage evidence cannot be safely rebuilt. | Preserve state; report incomplete semantic coverage. |
 | NoSlot | Slot does not exist or index is outside supported list. | Inspect slot count and correct the zero-based indices. |
-| InvalidBatchCount { requested, maximum } | `SlotCopies::new` received zero or more than `maximum` (256) pairs. | Pass `1..=256` `(destination, source)` pairs. |
+| InvalidBatchCount { requested, maximum } | List copy or scalar batch count outside 1..=256. | Supply 1..=256 pairs or scalar entries. |
+| DuplicateScalar { index } | Repeated scalar destination at zero-based entry `index`. | Keep one entry per resolved form and field. |
 | DuplicateDestination { index } | `SlotCopies::new` received duplicate destination slot `index`. | Supply at most one copy pair per destination slot. |
 | UnsupportedRemap | Requested remap/create/duplicate behavior is not supported. | Use only supported slot operations. |
 | IncompleteDependencies | Dependency evidence is insufficient for deletion/override removal. | Stop and report unsupported operation. |
@@ -169,7 +179,7 @@ The public document error wraps these as Edit(reason). Failed and no-op edits pr
 | InvalidStepCount { requested } | Multi-step UndoSteps/RedoSteps (or `Editor::undo_steps`) requested `0` steps (`steps` must be `>= 1`). | Pass a positive step count within `1..=available`; previous draft, history, selection, cursors, and revision are unchanged. |
 | InsufficientHistory { requested, available } | Multi-step UndoSteps/RedoSteps (or `Editor::undo_steps`) requested more logical steps than are currently available in that stack. | Use `available` (or refresh `status().undo_depth`/`redo_depth`) to clamp or reject the request; no steps were applied and all state is unchanged. |
 | HistoryLimit | History capacity reached (`undo_depth + redo_depth > history_limit` or undo stack full). | Stop; preserve draft. If appropriate, save/reopen explicitly to start a clean history. |
-| HistoryBudgetExceeded { requested_bytes, budget_bytes } | Cumulative grouped history payload (`RevertFormChanges` on FLST, `SwapListSlots`, `BatchCopyListSlots`, `MoveListSlot`, and mixed FLST+GLOB+KYWD `RevertAllChanges`, including multi-step redo replay) exceeds budget. | Reduce scope or step count if semantically acceptable; otherwise preserve state and report required/configured bytes. |
+| HistoryBudgetExceeded { requested_bytes, budget_bytes } | Cumulative grouped history payload (`RevertFormChanges` on FLST, `SwapListSlots`, `BatchCopyListSlots`, `BatchSetScalars`, `MoveListSlot`, and mixed FLST+GLOB+KYWD `RevertAllChanges`, including multi-step redo replay) exceeds budget. | Reduce scope or step count if semantically acceptable; otherwise preserve state and report required/configured bytes. |
 | RevisionExhausted | Edit-sequence counter exhausted (`u64::MAX`, checked before mutating single-step or multi-step operations). | Stop edits and preserve draft; export/reopen only through supported workflow. |
 
 ## Save causes

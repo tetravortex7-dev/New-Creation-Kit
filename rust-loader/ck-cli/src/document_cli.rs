@@ -266,6 +266,7 @@ fn dispatch(
                 change_count
             )])
         }
+        "batch-set-scalars" => crate::batch_cli::batch_scalars(doc, tokens),
         "batch-copy-slots" => crate::batch_cli::batch_copy(doc, tokens),
         "swap-slots" => {
             if tokens.len() != 5 {

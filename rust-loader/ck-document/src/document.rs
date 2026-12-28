@@ -553,6 +553,9 @@ impl Document {
                 form,
                 copies,
             } => self.batch_copy_list_slots(&revision, form, copies),
+            Command::BatchSetScalars { revision, entries } => {
+                self.batch_set_scalars(&revision, &entries)
+            }
             Command::SetGlobFltv {
                 revision,
                 form,

@@ -43,6 +43,7 @@ pub(super) fn actual_group_payload_bytes(editor: &Editor<'_>) -> usize {
             | UndoEntry::Kywd { .. }
             | UndoEntry::KywdForm { .. }
             | UndoEntry::Single { .. } => 0,
+            UndoEntry::Scalars(prior) => size_of_val(&**prior),
             UndoEntry::Group { prior, .. } => size_of_val(&**prior),
             UndoEntry::Swap { prior, .. } => size_of_val(&**prior),
             UndoEntry::Batch { prior, .. } => size_of_val(&**prior),

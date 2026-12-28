@@ -101,6 +101,10 @@ pub enum Command {
         form: FormHandle,
         copies: ck_edit::SlotCopies,
     },
+    BatchSetScalars {
+        revision: DocumentRevision,
+        entries: Vec<crate::ScalarEdit>,
+    },
     SetGlobFltv {
         revision: DocumentRevision,
         form: FormHandle,

@@ -1,0 +1,141 @@
+use super::*;
+use std::collections::HashSet;
+
+pub const MAX_SCALAR_EDITS: usize = 256;
+pub const SCALAR_HISTORY_BYTES: usize = size_of::<Prior>();
+pub const SCALAR_REPLAY_BYTES: usize = size_of::<ScalarWrite>();
+
+#[derive(Clone, Copy)]
+pub enum ScalarWrite {
+    Glob(GlobProof, u32),
+    Kywd(KywdProof, u32),
+}
+
+impl ScalarWrite {
+    pub fn check_count(requested: usize) -> Result<(), Error> {
+        if !(1..=MAX_SCALAR_EDITS).contains(&requested) {
+            return Err(Error::InvalidBatchCount {
+                requested,
+                maximum: MAX_SCALAR_EDITS,
+            });
+        }
+        Ok(())
+    }
+}
+
+pub(super) enum Prior {
+    Glob(usize, Option<GlobChange>),
+    Kywd(KywdKey, Option<KywdChange>),
+}
+
+pub struct ScalarPlan<'a, 's> {
+    editor: &'a mut Editor<'s>,
+    writes: Vec<(usize, ScalarWrite)>,
+    sequence: u64,
+    group_bytes: usize,
+}
+
+impl<'s> Editor<'s> {
+    pub fn prepare_scalars(
+        &mut self,
+        rev: &Revision,
+        entries: &[ScalarWrite],
+    ) -> Result<ScalarPlan<'_, 's>, Error> {
+        self.check(rev)?;
+        ScalarWrite::check_count(entries.len())?;
+        if self.has_usage {
+            return Err(Error::UsageNotRebuildable);
+        }
+        let mut seen = HashSet::with_capacity(entries.len());
+        let mut writes = Vec::with_capacity(entries.len());
+        for (index, &entry) in entries.iter().enumerate() {
+            let (form, version, field) = match entry {
+                ScalarWrite::Glob(p, _) => (p.0.form, p.0.version, None),
+                ScalarWrite::Kywd(p, _) => (p.0.form, p.0.version, Some(p.0.field)),
+            };
+            let row = self.form_row(form)?;
+            if self.base.forms()[row].winner.active_version() != Some(version) {
+                return Err(Error::UnknownForm);
+            }
+            if !seen.insert((row, field)) {
+                return Err(Error::DuplicateScalar { index });
+            }
+            let changed = match entry {
+                ScalarWrite::Glob(p, bits) => {
+                    self.globs.get(&row).map_or(p.original(), |c| c.after) != bits
+                }
+                ScalarWrite::Kywd(p, bits) => {
+                    self.kywds
+                        .get(&(row, p.field()))
+                        .map_or(p.original(), |c| c.after)
+                        != bits
+                }
+            };
+            if changed {
+                writes.push((row, entry));
+            }
+        }
+        let mut sequence = self.revision.sequence;
+        let mut group_bytes = self.group_history_bytes;
+        if !writes.is_empty() {
+            sequence = self.next()?;
+            if self.undo.len() >= self.history_limit {
+                return Err(Error::HistoryLimit);
+            }
+            group_bytes = self.checked_group_budget(writes.len() * SCALAR_HISTORY_BYTES)?;
+        }
+        Ok(ScalarPlan {
+            editor: self,
+            writes,
+            sequence,
+            group_bytes,
+        })
+    }
+
+    pub(super) fn restore_scalars(&mut self, prior: &[Prior]) {
+        for item in prior {
+            match *item {
+                Prior::Glob(row, old) => self.restore_glob(row, old),
+                Prior::Kywd((row, field), old) => self.restore_kywd(row, field, old),
+            }
+        }
+        self.group_history_bytes -= size_of_val(prior);
+    }
+}
+
+impl ScalarPlan<'_, '_> {
+    pub fn changed(&self) -> usize {
+        self.writes.len()
+    }
+
+    pub fn replay(&self) -> Box<[ScalarWrite]> {
+        self.writes.iter().map(|&(_, w)| w).collect()
+    }
+
+    pub fn commit(self) -> Revision {
+        let e = self.editor;
+        if self.writes.is_empty() {
+            return e.revision();
+        }
+        let mut prior = Vec::with_capacity(self.writes.len());
+        for (row, write) in self.writes {
+            match write {
+                ScalarWrite::Glob(p, bits) => {
+                    prior.push(Prior::Glob(row, e.globs.get(&row).copied()));
+                    let change = GlobChange { after: bits, ..p.0 };
+                    e.restore_glob(row, (bits != change.before).then_some(change));
+                }
+                ScalarWrite::Kywd(p, bits) => {
+                    let key = (row, p.field());
+                    prior.push(Prior::Kywd(key, e.kywds.get(&key).copied()));
+                    let change = KywdChange { after: bits, ..p.0 };
+                    e.restore_kywd(row, p.field(), (bits != change.before).then_some(change));
+                }
+            }
+        }
+        e.undo.push(UndoEntry::Scalars(prior.into_boxed_slice()));
+        e.group_history_bytes = self.group_bytes;
+        e.revision.sequence = self.sequence;
+        e.revision()
+    }
+}

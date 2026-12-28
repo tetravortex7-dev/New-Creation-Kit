@@ -344,3 +344,137 @@ changes-all scope=glob"#,
         );
     }
 }
+
+#[test]
+fn batch_scalars_atomic_history_independent_cursors_and_exact_exports() {
+    let dir = ScratchDir::new("scalar");
+    let path = dir.path().join("Mod.esp");
+    let bytes = mixed_bytes();
+    fs::write(&path, &bytes).unwrap();
+    let script = dir.path().join("batch.txt");
+    fs::write(
+        &script,
+        r#"open Mod.esp active=Mod.esp
+swap-slots 1:0 Mod.esp:804 0 1
+batch-set-scalars 1:1 Mod.esp:801:TNAM=FFFFFFFF Mod.esp:803:FLTV=7fc01234 Mod.esp:801:CNAM=deadbeef
+batch-set-scalars 1:2 Mod.esp:801:CNAM=00FFFFFF Mod.esp:803:FLTV=80000000
+changes-all
+undo 1:3
+changes limit=1
+changes-all limit=1
+expect_err changes-all limit=0 limit=1
+expect_err changes-all-next ns= ns=Mod.esp
+expect_err changes-all-next scope=all scope=all
+expect_err changes-all ns=Mod.esp ns=Mod.esp
+expect_err batch-set-scalars 1:4 Mod.esp:801:CNAM=00000000 mod.esp:0801:CNAM=00000000
+expect_err batch-set-scalars 1:4 Mod.esp:801:TNAM=00000000 Mod.esp:802:TNAM=00000000
+expect_err batch-set-scalars 1:4 Mod.esp:801:CNAM=+0000001
+expect_err batch-set-scalars 1:4 Mod.esp:801:FNAM=00000000
+expect_err batch-set-scalars 1:4
+batch-set-scalars 1:4 Mod.esp:801:CNAM=DEADBEEF
+changes-all-next limit=4
+changes-next
+redo 1:4
+revert-form 1:5 Mod.esp:801
+revert-all 1:6
+undo 1:7 3
+changes-all
+redo 1:8 3
+changes-all
+undo 1:9 3
+save_as 1:10 . saved
+save_as_reopen 1:10 . reopened
+changes-all
+glob-fltv 2:0 Mod.esp:803
+expect_err batch-set-scalars 2:0 Mod.esp:+803:FLTV=00000000"#,
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_ck-cli"))
+        .current_dir(dir.path())
+        .arg("--document-script")
+        .arg(script)
+        .output()
+        .unwrap();
+    let out = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        output.status.success(),
+        "{out} {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let check = |n: usize, part: &str| {
+        assert!(
+            out.lines()
+                .any(|l| l.starts_with(&format!("line={n} ")) && l.contains(part)),
+            "{n} {part} in {out}"
+        )
+    };
+    check(
+        3,
+        "edit_sequence=2 changed_destinations=3 dirty=true changes=5 undo_depth=2 redo_depth=0",
+    );
+    check(
+        4,
+        "edit_sequence=3 changed_destinations=2 dirty=true changes=4 undo_depth=3",
+    );
+    check(5, "before_raw=00000000 after_raw=80000000");
+    for n in 9..=12 {
+        check(n, "error=InvalidQuery");
+    }
+    check(13, "reason=DuplicateScalar { index: 1 }");
+    check(14, "reason=IncompleteSchema");
+    for n in 15..=16 {
+        check(n, "error=InvalidSelection");
+    }
+    check(17, "reason=InvalidBatchCount");
+    check(
+        18,
+        "edit_sequence=4 changed_destinations=0 dirty=true changes=5 undo_depth=2 redo_depth=1",
+    );
+    check(19, "start=1 next=5 returned=4 has_more=false");
+    check(20, "start=1 next=2 returned=1");
+    check(25, "total=5 matching=5");
+    check(27, "dirty=false total=0");
+    check(33, "error=InvalidSelection");
+    check(31, "generation=2 edit_sequence=0 dirty=false total=0");
+    check(
+        32,
+        "original_bits=7FC01234 effective_bits=7FC01234 pending=false",
+    );
+    let mut expected = bytes.clone();
+    for (tag, before, after) in [
+        (b"CNAM", 0xffffffu32, 0xdeadbeefu32),
+        (b"TNAM", 0, u32::MAX),
+        (b"FLTV", 0, 0x7fc01234),
+    ] {
+        let off = bytes.windows(4).position(|w| w == tag).unwrap() + 6;
+        for n in [19, 25] {
+            check(
+                n,
+                &format!("offset={off} before_raw={before:08X} after_raw={after:08X}"),
+            );
+        }
+        expected[off..off + 4].copy_from_slice(&after.to_le_bytes());
+    }
+    let end = bytes.len();
+    for (slot, off, before, after) in [
+        (0, end - 14, 0x801u32, 0x802u32),
+        (1, end - 4, 0x802, 0x801),
+    ] {
+        assert!(
+            out.lines().any(
+                |line| line.starts_with("line=25 cmd=change_all_row kind=FLST.LNAM ")
+                    && line.contains(&format!("slot={slot} offset={off} before_raw={before:08X}"))
+                    && line.contains(&format!("after_raw={after:08X}"))
+            ),
+            "{out}"
+        );
+        expected[off..off + 4].copy_from_slice(&after.to_le_bytes());
+    }
+    for leaf in ["saved", "reopened"] {
+        assert_eq!(
+            fs::read(dir.path().join(leaf).join("Mod.esp")).unwrap(),
+            expected
+        );
+    }
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}

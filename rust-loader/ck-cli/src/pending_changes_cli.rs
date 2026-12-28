@@ -177,8 +177,17 @@ fn run_all(
     } else {
         (AllPendingChangesQuery::default(), None)
     };
+    let mut seen = std::collections::HashSet::new();
     for arg in args {
-        match arg.split_once('=') {
+        let option = arg.split_once('=');
+        if let Some((key, _)) = option {
+            if !seen.insert(key) {
+                return Err(Error::InvalidQuery(format!(
+                    "duplicate changes-all option {key}"
+                )));
+            }
+        }
+        match option {
             Some(("ns", value)) => query.namespace = Some(value.to_owned()),
             Some(("limit", value)) => query.page_size = parse_usize(value, "limit")?,
             Some(("scope", value)) => {

@@ -20,7 +20,7 @@ pub struct GlobChange {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct GlobProof(GlobChange);
+pub struct GlobProof(pub(super) GlobChange);
 
 impl GlobProof {
     pub fn original(self) -> u32 {
