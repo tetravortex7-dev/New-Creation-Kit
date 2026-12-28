@@ -16,18 +16,46 @@ Independent, GUI-free document/command facade built directly on `ck-io`, `ck-mas
 7. **Supported FLST Save As and reopen**: `SaveAs` delegates directly to `ck_save::save_copy` using the pinned immutable `MemorySource` inputs and explicit `SourceRevision`s of the published generation. `SaveAs` never overwrites existing directories or original plugin files, and failure retains the valid dirty session. `SaveAsAndReopen` exports the verified copy and then opens that written file on disk with a fresh `SourceGeneration` and `SourceRevision`, atomically publishing a clean next generation on success.
 8. **Explicit unsupported boundaries**: `Scope::NativeOnly` forms remain explicitly read-only/non-editable. Operations outside the proven loader contract (`SaveInPlace`, `VersionControl`, `CompactFormIds`, `ConvertToLightMaster`, `NativePreferences`) return `Error::Unsupported`.
 
+## Read-Only Object Window Catalog, Selection, and Inspector
+
+1. **Immutable canonical catalog paging (`catalog.rs`)**:
+   - `Document::catalog_page(&self, revision, query, cursor)` reads directly from the published `View::forms()` slice (already ordered by canonical `StableFormKey`: `(namespace, local_id)`) and `FormRegistry` without sorting or materializing all forms and without constructing any new full index.
+   - **Hard bounds**: default page size `100` (`DEFAULT_CATALOG_PAGE_SIZE`), maximum page size `256` (`MAX_CATALOG_PAGE_SIZE`), maximum scanned candidates per call `8,192` (`MAX_CATALOG_CANDIDATES_PER_CALL`), maximum filter string length `256` bytes (`MAX_FILTER_INPUT_LEN`), and `local_id` in `0x000001..=0xFFFFFF`. Zero or over-limit requests fail with `Error::InvalidQuery`.
+   - **Sparse continuation**: when a filter matches zero rows within the `max_candidates` scan window before reaching the end of the canonical range, `catalog_page` returns an empty `rows` vector with `exhausted = false` and a valid continuation `CatalogCursor`.
+   - **Supported filters**: `namespace` (ASCII case-insensitive, narrowed via `partition_point` to the plugin's contiguous canonical slice), `record_type` (`FourCc`), `scope` (`CatalogScopeFilter`), `local_id` (`u32`, narrowed in O(log N) when paired with `namespace`), and `editor_id` (proven `ProvenEditorId` only).
+   - **Proven EditorID boundary**: `catalog_page` and `FormInspector` never scan or guess `EDID` subrecords from opaque record bytes or unparsed fields. Every row and version reports an explicit `ProvenEditorIdStatus` (`Proven`, `BuiltinProfile`, `Empty`, `Absent`, `UnavailableOpaqueRecord`, `UnavailableNotInSchema`, `UnavailableNoActiveWinner`), and `CatalogPage::edid_availability` reports `UnavailableNoProvenEditorIds` when the registry contains zero proven EditorIDs.
+   - **Opaque cursor binding**: `CatalogCursor` binds `(DocumentRevision [owner, generation, edit_sequence], normalized filter, next_position, cumulative_returned)` and retains **no** `View` or snapshot generation. Passing a cursor from another document, a prior generation, or a prior edit sequence returns `Error::StaleCursor`; changing any normalized filter predicate returns `Error::CursorFilterMismatch`; calling while closed returns `Error::NoDocument`.
+2. **Selection (`catalog.rs`, `document.rs`)**:
+   - `Document::select_form`, `Document::resolve_selection_by_key`, `Document::select_handle`, and `Document::resolve_selection_by_handle` look up keys via `FormRegistry::form_handle_by_stable_key` (respecting `Regular` 24-bit vs `Light` 12-bit namespace bounds via `LocalFormNumber::new` and `FormRegistry::key_profile()`) and locate the canonical row in `View::forms()` via binary search (`O(log N)`, no linear scan).
+   - `FormSelection` binds `(DocumentRevision, FormHandle, canonical_row, namespace, namespace_class, local_id)` without holding a `View`. Cross-document handles, stale generation handles, and selections from prior edit sequences fail with `Error::StaleHandle` (or `Error::StaleRevision` / `Error::NoDocument`).
+   - Read-only catalog, selection, and inspection calls leave `is_dirty()`, `changes()`, `undo_depth()`, `edit_sequence()`, `generation()`, and `Reader` unchanged.
+   - Successful reload (`open`), edit (`ReplaceListSlot`), or `Undo` invalidates old cursors/selections/handles and clears `current_selection()`. Failed or cancelled `open` preserves `current_selection()`, existing cursors, and existing selections. `close` transitions all catalog/selection/inspector operations to `Error::NoDocument`.
+3. **Bounded Inspector (`inspector.rs`)**:
+   - `Document::inspect_form`, `Document::inspect_selection`, and `Document::inspect_selected` accept a bounded `SlotRange { offset, limit }` with `limit` in `1..=256` (`MAX_INSPECTOR_SLOT_LIMIT`) and `offset <= total_slots` (`Error::InvalidQuery` otherwise), reading directly from `View::slots_at(row)` without duplicating the full slot array.
+   - Reports structural identity, namespace class, defining plugin, uniform/conflicting `FormTypeSummary`, `Scope`, `UsageEvidenceStatus`, `WinnerOutcome`, winner/tombstone source plugin, raw FormID, record type, internal version, decoded `RecordFlagsDetail`, parse state, record sequence/offset/length, proven `ProvenEditorIdStatus`, and bounded version chain (`MAX_INSPECTOR_VERSIONS = 256`).
+   - For `Scope::PartialFormList`, `InspectorProjection::PartialFormList` projects the requested LNAM slot slice preserving exact order, duplicate targets, `Target::Physical` vs `Target::Builtin` origin, and `Document::changes()` draft overlays (`original_raw`, `effective_raw`, `is_modified`, `modified_slot_count`).
+   - For `Scope::NativeOnly`, `Scope::Inactive`, and `Scope::Blocked`, projection and semantic capabilities (`FormCapabilities`) explicitly report unsupported/unavailable boundaries (`NativeOnlyOpaqueRecord`, `InactiveWinner`, `BlockedValidation`, `NotActiveOwnDefinition`, `IncompleteSchemaOrFlags`, `UnsupportedRemap`, `IncompleteDependencies`).
+4. **Performance and allocation targets (measurement opt-in, not claimed untested)**:
+   - Target per-query additional allocation: `<= 1 MiB` (bounded by `<= 256` rows / `<= 256` slots / `<= 256` versions per call).
+   - Target unfiltered `catalog_page` p95 latency: `<= 10 ms`.
+
 ## CLI Usage
 
 - Strict default: `ck-cli --document-script <script>`
 - Explicit compatible full profile (for `Fallout4.esm` smoke/reload): `ck-cli --profile full-ck-1.11.246 --document-script <script>`
 - Optional explicit overrides with `--document-script`: `--full`, `--ck-1.11.246`, `--workers 1|2|4|6`, `--batch 1|8|32|64|128|256`, `--session-budget-mib <1..=7168>`, `--max-generations <1..=4>`.
+- Read-only Object Window script commands:
+  - `catalog [<gen>:<seq>] [ns=<name>] [type=<FOURCC>] [scope=<partial_flst|native_only|inactive|blocked>] [local=<hex>] [edid=<text>] [limit=<1..=256>] [candidates=<1..=8192>]`
+  - `next [<gen>:<seq>] [ns=...] [type=...] [scope=...] [local=...] [edid=...] [limit=...] [candidates=...]`
+  - `select [<gen>:<seq>] <namespace>:<local_hex>`
+  - `inspect [<gen>:<seq>] [<namespace>:<local_hex>] [offset=<N>] [limit=<1..=256>]`
 
 ## Verification
 
-- `cargo test --locked --offline --manifest-path rust-loader/ck-session/Cargo.toml`
-- `cargo fmt --check --manifest-path rust-loader/ck-session/Cargo.toml`
-- `cargo test --locked --offline --manifest-path rust-loader/ck-document/Cargo.toml`
 - `cargo fmt --check --manifest-path rust-loader/ck-document/Cargo.toml`
+- `cargo fmt --check --manifest-path rust-loader/ck-cli/Cargo.toml`
+- `cargo test --locked --offline --manifest-path rust-loader/ck-document/Cargo.toml`
 - `cargo test --locked --offline --manifest-path rust-loader/ck-cli/Cargo.toml`
 - `cargo test --release --locked --offline --manifest-path rust-loader/ck-cli/Cargo.toml`
-- `cargo fmt --check --manifest-path rust-loader/ck-cli/Cargo.toml`
+- Opt-in synthetic allocation/latency measurement: `cargo test --release --locked --offline --manifest-path rust-loader/ck-cli/Cargo.toml --test catalog_installed opt_in_synthetic_catalog_allocation_and_latency_measurement -- --ignored --nocapture`
+- Opt-in installed Fallout4.esm catalog E2E and measurement (requires `CK_CLI_DATA`): `cargo test --release --locked --offline --manifest-path rust-loader/ck-cli/Cargo.toml --test catalog_installed -- --ignored --nocapture`

@@ -18,6 +18,12 @@ pub enum UnsupportedFeature {
 pub enum Error {
     NoDocument,
     StaleRevision,
+    StaleCursor,
+    CursorFilterMismatch,
+    StaleHandle,
+    FormNotFound,
+    NoSelection,
+    InvalidQuery(String),
     UnsavedChanges,
     InvalidSelection(String),
     SourceBudgetExceeded {

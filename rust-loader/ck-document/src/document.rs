@@ -1,4 +1,10 @@
+use crate::catalog::{
+    canonical_row_for_handle, lookup_handle_by_key, query_catalog_page,
+    resolve_selection_by_handle, resolve_selection_by_key, validate_selection_in_view,
+    CatalogCursor, CatalogPage, CatalogQuery, FormSelection,
+};
 use crate::command::{Command, CommandOutput, Error};
+use crate::inspector::{inspect_row, FormInspector, SlotRange};
 use crate::open::{load_pinned_sources, run_candidate, PinnedPlugin};
 use crate::types::{
     CancelControl, DocumentConfig, DocumentRevision, DocumentStatus, FormSummary, OpenReport,
@@ -20,6 +26,7 @@ struct OpenState {
     applied_ops: Vec<Operation>,
     changes: Vec<Change>,
     edit_sequence: u64,
+    selected: Option<FormSelection>,
 }
 
 pub struct Document {
@@ -171,41 +178,135 @@ impl Document {
 
     pub fn find_form(&self, namespace: &str, local_id: u32) -> Option<FormHandle> {
         let state = self.state.as_ref()?;
-        let reg = state.view.registry();
-        state.view.forms().iter().find_map(|form| {
-            let entry = reg.form(form.handle).ok()?;
-            if entry
-                .stable_key
-                .namespace()
-                .canonical_name()
-                .eq_ignore_ascii_case(namespace)
-                && entry.stable_key.local().raw() == local_id
-            {
-                Some(form.handle)
-            } else {
-                None
-            }
-        })
+        lookup_handle_by_key(state.view.registry(), namespace, local_id)
+            .ok()
+            .flatten()
+            .map(|(handle, _, _)| handle)
+    }
+
+    pub fn catalog_page(
+        &self,
+        revision: &DocumentRevision,
+        query: &CatalogQuery,
+        cursor: Option<&CatalogCursor>,
+    ) -> Result<CatalogPage, Error> {
+        self.check_open_revision(revision)?;
+        let state = self.state.as_ref().ok_or(Error::NoDocument)?;
+        query_catalog_page(&state.view, self.revision(), query, cursor)
+    }
+
+    pub fn resolve_selection_by_key(
+        &self,
+        revision: &DocumentRevision,
+        namespace: &str,
+        local_id: u32,
+    ) -> Result<FormSelection, Error> {
+        self.check_open_revision(revision)?;
+        let state = self.state.as_ref().ok_or(Error::NoDocument)?;
+        resolve_selection_by_key(&state.view, self.revision(), namespace, local_id)
+    }
+
+    pub fn resolve_selection_by_handle(
+        &self,
+        revision: &DocumentRevision,
+        handle: FormHandle,
+    ) -> Result<FormSelection, Error> {
+        self.check_open_revision(revision)?;
+        let state = self.state.as_ref().ok_or(Error::NoDocument)?;
+        resolve_selection_by_handle(&state.view, self.revision(), handle)
+    }
+
+    pub fn select_form(
+        &mut self,
+        revision: &DocumentRevision,
+        namespace: &str,
+        local_id: u32,
+    ) -> Result<FormSelection, Error> {
+        let selection = self.resolve_selection_by_key(revision, namespace, local_id)?;
+        if let Some(state) = self.state.as_mut() {
+            state.selected = Some(selection.clone());
+        }
+        Ok(selection)
+    }
+
+    pub fn select_handle(
+        &mut self,
+        revision: &DocumentRevision,
+        handle: FormHandle,
+    ) -> Result<FormSelection, Error> {
+        let selection = self.resolve_selection_by_handle(revision, handle)?;
+        if let Some(state) = self.state.as_mut() {
+            state.selected = Some(selection.clone());
+        }
+        Ok(selection)
+    }
+
+    pub fn clear_selection(&mut self, revision: &DocumentRevision) -> Result<(), Error> {
+        self.check_open_revision(revision)?;
+        if let Some(state) = self.state.as_mut() {
+            state.selected = None;
+        }
+        Ok(())
+    }
+
+    pub fn current_selection(&self) -> Result<Option<&FormSelection>, Error> {
+        let state = self.state.as_ref().ok_or(Error::NoDocument)?;
+        Ok(state.selected.as_ref())
+    }
+
+    pub fn inspect_form(
+        &self,
+        revision: &DocumentRevision,
+        handle: FormHandle,
+        slot_range: SlotRange,
+    ) -> Result<FormInspector, Error> {
+        self.check_open_revision(revision)?;
+        let state = self.state.as_ref().ok_or(Error::NoDocument)?;
+        let row = canonical_row_for_handle(&state.view, handle)?;
+        inspect_row(
+            &state.view,
+            self.revision(),
+            &state.changes,
+            row,
+            slot_range,
+        )
+    }
+
+    pub fn inspect_selection(
+        &self,
+        revision: &DocumentRevision,
+        selection: &FormSelection,
+        slot_range: SlotRange,
+    ) -> Result<FormInspector, Error> {
+        self.check_open_revision(revision)?;
+        let current = self.revision();
+        let state = self.state.as_ref().ok_or(Error::NoDocument)?;
+        let row = validate_selection_in_view(&state.view, &current, selection)?;
+        inspect_row(&state.view, current, &state.changes, row, slot_range)
+    }
+
+    pub fn inspect_selected(
+        &self,
+        revision: &DocumentRevision,
+        slot_range: SlotRange,
+    ) -> Result<FormInspector, Error> {
+        self.check_open_revision(revision)?;
+        let current = self.revision();
+        let state = self.state.as_ref().ok_or(Error::NoDocument)?;
+        let selection = state.selected.as_ref().ok_or(Error::NoSelection)?;
+        let row = validate_selection_in_view(&state.view, &current, selection)?;
+        inspect_row(&state.view, current, &state.changes, row, slot_range)
     }
 
     pub fn projected_slots(&mut self, form: FormHandle) -> Result<Vec<Slot>, Error> {
-        let (row, count) = {
-            let state = self.state.as_ref().ok_or(Error::NoDocument)?;
-            let row = state
-                .view
-                .forms()
-                .iter()
-                .position(|f| f.handle == form)
-                .ok_or(Error::Edit(ck_edit::Error::UnknownForm))?;
-            let count = state.view.slots_at(row).map_or(0, |s| s.len());
-            (row, count)
-        };
         let state = self.state.as_ref().ok_or(Error::NoDocument)?;
+        let row = canonical_row_for_handle(&state.view, form)
+            .map_err(|_| Error::Edit(ck_edit::Error::UnknownForm))?;
         let base_slots = state
             .view
             .slots_at(row)
             .ok_or(Error::Edit(ck_edit::Error::UnknownForm))?;
-        let mut out = Vec::with_capacity(count);
+        let mut out = Vec::with_capacity(base_slots.len());
         for (index, &original) in base_slots.iter().enumerate() {
             let value = state
                 .changes
@@ -275,6 +376,7 @@ impl Document {
             applied_ops: Vec::new(),
             changes: Vec::new(),
             edit_sequence: 0,
+            selected: None,
         });
         Ok(OpenReport {
             revision: self.revision(),
@@ -386,6 +488,7 @@ impl Document {
             state.applied_ops.push(op);
             state.changes = next_changes;
             state.edit_sequence = next_seq;
+            state.selected = None;
         }
         let change_count = state.changes.len();
         let is_dirty = change_count != 0;
@@ -412,6 +515,7 @@ impl Document {
         state.applied_ops.pop();
         state.changes = next_changes;
         state.edit_sequence = next_seq;
+        state.selected = None;
         let change_count = state.changes.len();
         let is_dirty = change_count != 0;
         Ok(CommandOutput::Edited {

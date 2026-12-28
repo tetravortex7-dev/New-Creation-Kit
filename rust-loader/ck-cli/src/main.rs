@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod catalog_cli;
 mod document_cli;
 mod english;
 use ck_document::{

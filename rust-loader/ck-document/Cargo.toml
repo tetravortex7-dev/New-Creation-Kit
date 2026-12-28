@@ -9,6 +9,7 @@ ck-edit = { path = "../ck-edit" }
 ck-fields = { path = "../ck-fields" }
 ck-format = { path = "../ck-format" }
 ck-io = { path = "../ck-io" }
+ck-keys = { path = "../ck-keys" }
 ck-masters = { path = "../ck-masters" }
 ck-save = { path = "../ck-save" }
 ck-session = { path = "../ck-session" }

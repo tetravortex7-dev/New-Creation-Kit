@@ -1,3 +1,4 @@
+use crate::catalog_cli::{self, CatalogScriptState};
 use ck_document::{
     CancelControl, Command, CommandOutput, Document, DocumentConfig, DocumentRevision, Error,
     FormHandle, OpenRequest, Phase, PluginInput, SaveAsRequest, Scope, UnsupportedFeature,
@@ -25,6 +26,7 @@ pub fn run_script(path: &Path, config: DocumentConfig) -> Result<(), String> {
     );
     let mut doc = Document::new(config);
     let reader = doc.reader();
+    let mut catalog_state = CatalogScriptState::default();
     for (idx, raw_line) in text.lines().enumerate() {
         let line_no = idx + 1;
         let line = raw_line.trim();
@@ -46,7 +48,7 @@ pub fn run_script(path: &Path, config: DocumentConfig) -> Result<(), String> {
         } else {
             (false, tokens.as_slice())
         };
-        let result = dispatch(&mut doc, &reader, cmd_tokens);
+        let result = dispatch(&mut doc, &reader, &mut catalog_state, cmd_tokens);
         match (expect_err, result) {
             (false, Ok(line_out)) => {
                 for out in line_out {
@@ -82,7 +84,15 @@ pub fn run_script(path: &Path, config: DocumentConfig) -> Result<(), String> {
     Ok(())
 }
 
-fn dispatch(doc: &mut Document, reader: &Reader, tokens: &[String]) -> Result<Vec<String>, Error> {
+fn dispatch(
+    doc: &mut Document,
+    reader: &Reader,
+    catalog_state: &mut CatalogScriptState,
+    tokens: &[String],
+) -> Result<Vec<String>, Error> {
+    if let Some(result) = catalog_cli::dispatch(doc, catalog_state, tokens) {
+        return result;
+    }
     match tokens[0].as_str() {
         "reader_status" => {
             if tokens.len() != 1 {
@@ -434,7 +444,7 @@ fn run_open(doc: &mut Document, args: &[String]) -> Result<Vec<String>, Error> {
     )])
 }
 
-fn parse_revision(doc: &Document, text: &str) -> Result<DocumentRevision, Error> {
+pub(crate) fn parse_revision(doc: &Document, text: &str) -> Result<DocumentRevision, Error> {
     let (g, s) = text
         .split_once(':')
         .ok_or_else(|| Error::InvalidSelection(format!("invalid revision {text}")))?;
@@ -483,7 +493,7 @@ fn parse_phase(name: &str) -> Result<Phase, Error> {
     }
 }
 
-fn format_scope(scope: Scope) -> String {
+pub(crate) fn format_scope(scope: Scope) -> String {
     match scope {
         Scope::PartialFormList => "PartialFormList".into(),
         Scope::Blocked => "Blocked".into(),
@@ -501,6 +511,12 @@ fn format_error(err: &Error) -> String {
     match err {
         Error::NoDocument => "error=NoDocument".into(),
         Error::StaleRevision => "error=StaleRevision".into(),
+        Error::StaleCursor => "error=StaleCursor".into(),
+        Error::CursorFilterMismatch => "error=CursorFilterMismatch".into(),
+        Error::StaleHandle => "error=StaleHandle".into(),
+        Error::FormNotFound => "error=FormNotFound".into(),
+        Error::NoSelection => "error=NoSelection".into(),
+        Error::InvalidQuery(msg) => format!("error=InvalidQuery detail={msg:?}"),
         Error::UnsavedChanges => "error=UnsavedChanges".into(),
         Error::InvalidSelection(msg) => format!("error=InvalidSelection detail={msg:?}"),
         Error::SourceBudgetExceeded {

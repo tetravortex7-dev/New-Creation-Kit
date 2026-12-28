@@ -1,19 +1,40 @@
 #![forbid(unsafe_code)]
 
+mod catalog;
 mod command;
 mod document;
+mod inspector;
 mod open;
 mod profile;
 mod types;
 
 #[cfg(test)]
+mod catalog_tests;
+#[cfg(test)]
+mod inspector_tests;
+#[cfg(test)]
 mod tests;
 
+pub use catalog::{
+    CatalogCursor, CatalogPage, CatalogQuery, CatalogRow, CatalogScopeFilter, EditorIdAvailability,
+    FormSelection, FormTypeSummary, ProvenEditorIdStatus, WinnerSummary, DEFAULT_CATALOG_PAGE_SIZE,
+    MAX_CATALOG_CANDIDATES_PER_CALL, MAX_CATALOG_PAGE_SIZE, MAX_FILTER_INPUT_LEN,
+};
+pub use ck_format::FourCc;
+pub use ck_keys::FormNamespaceClass;
 pub use ck_session::Phase;
-pub use ck_store::FormHandle;
+pub use ck_store::{
+    AmbiguityReason, ContributionKind, FormHandle, VersionHandle, VersionParseState, WinnerOutcome,
+};
 pub use ck_validate::Scope;
 pub use command::{Command, CommandOutput, Error, UnsupportedFeature};
 pub use document::Document;
+pub use inspector::{
+    FormCapabilities, FormInspector, InspectorProjection, ProjectedFormListPage, ProjectedListSlot,
+    RecordFlagsDetail, SemanticActionStatus, SemanticUnsupportedReason, SlotRange,
+    SlotTargetOrigin, UsageEvidenceStatus, VersionInspection, DEFAULT_INSPECTOR_SLOT_LIMIT,
+    MAX_INSPECTOR_SLOT_LIMIT, MAX_INSPECTOR_VERSIONS,
+};
 pub use profile::{
     apply_stage_overrides, build_stage_limits, validate_batch, validate_max_generations,
     validate_session_budget, validate_workers, LoadProfile, FULL_COMPATIBLE_BATCH,
