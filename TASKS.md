@@ -16,6 +16,7 @@ An issue is the live coordination record. To claim a task, open or comment on an
 
 | ID | Status | Scope | Claim |
 |---|---|---|---|
+| NCK-48 | 🟡 In progress | MSTT observed legacy read-only inspection/comparison (block 22) | Maintainer; [Issue #8](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/8), branch `feat/nck-mstt-legacy`. |
 
 ## Ready for contributors
 
@@ -134,6 +135,37 @@ Independent physical oracles (seq/header offset/raw FormID/flags/body/OBND bytes
 - SimSettlements: 20333/0x146fea0/0x100723e/0x6000000/341/edffedff0000130013006100/01.
 
 Acceptance: independently frame all physical MSTT records, sequence from TES4=0 excluding GRUP, MAST mapping, raw field and flag equality, preserve blocked states; independently count unsupported legacy, winner/physical raw comparison, malformed widths/order/cardinality/NUL/XXXX, compressed and unobserved-flag rejection, exact/one-byte-short budgets and unchanged common type sizes, no editing. Preserve existing APIs and regressions; use public API/CLI, update contracts and API/errors documentation. Installed Windows proof required, do not distribute ESMs or game assets.
+
+### NCK-48: independently observed MSTT legacy evidence
+
+Hash-matched Fallout4.esm contains 197 physical MSTT legacy records, all uncompressed and four normal singleton fields as v131: EDID first (8-41 bytes), OBND12, MODL (17-69 bytes), DATA1 in exact relative order; both strings have exactly one terminal NUL, none embedded. Body 95-484 bytes, observed counts and lengths are evidence not arbitrary bounds. Exact version whitelist 99,109,119,120,122,126,127,128,129,130, plus previously supported 131. Preserve exact v131 semantics and flag policy. Legacy flags must be exact observed version-specific combinations (hex flags: count):
+
+| Version | Count | Flags and counts |
+|---|---:|---|
+| 99 | 36 | 10000:20, 0:15, 6000000:1 |
+| 109 | 1 | 2000000:1 |
+| 119 | 2 | 0:2 |
+| 120 | 1 | 0:1 |
+| 122 | 32 | 0:24, 10000:8 |
+| 126 | 86 | 10000:41, 0:33, 10200:7, 4000000:2, 4010000:2, 200:1 |
+| 127 | 17 | 0:8, 10000:4, 10200:4, 90000:1 |
+| 128 | 8 | 10000:6, 10200:1, 0:1 |
+| 129 | 2 | 10000:2 |
+| 130 | 12 | 0:8, 10000:3, 4010000:1 |
+
+Independent physical oracles in Fallout4 (version/seq/header offset/raw FormID/flags/body/OBND bytes/DATA):
+- 130/40098/0x100c777/0x23d900/0/236/000000000000000000000000/01.
+- 128/40121/0x100e3c3/0x21113d/0x10200/149/c3ffc3fffcff3d003d008d00/00.
+- 127/40147/0x10102a3/0x1e32c3/0/233/aaff53ff0600aa0059004001/01.
+- 126/40148/0x10103a4/0x1e2f2b/0/117/dafee3feedff13011d01ed00/01.
+- 122/40178/0x1011cfe/0x1c989f/0/213/ceffcfff0000620031000100/00.
+- 129/40360/0x102434e/0x1ad3f2/0x10000/155/29fc69fe0300eb03b5010300/01.
+- 119/40411/0x102aeaa/0x19401e/0/125/000000000000000000000000/00.
+- 120/40764/0x104277e/0xf9451/0/184/d6ffd1ff0000240020008500/01.
+- 99/40819/0x1045e98/0xd51b2/0x10000/268/71ff71ffefff8f008f009101/01.
+- 109/40990/0x10528e9/0x24855/0x2000000/146/d9ffedff0000280015004400/01.
+
+Acceptance: all 1316 physical MSTT records independently framed, sequence TES4=0 excluding GRUP, MAST mapping, 1119 v131 and 197 legacy exact version/flag counts and selected bytes, 16 v131 combos unchanged, expected 1316 unique available and zero blocked based on unchanged non-FLST validation and no deleted/ignored flags, session counts 961,1106,1171 (including repeated base); legacy versus v131 cross-version raw compare including equal/different selected fields, no opaque equality or edits. Distinguish unsupported versions/flags, malformed widths/order/cardinality/NUL/XXXX, compressed, exact and one-byte-short budgets, unchanged common type sizes and all previous tests. Preserve blocked/deleted/ignored/tombstone rules for synthetic negative cases. Update API.md/API_ERRORS.md, reverse map and crate contracts, Windows E2E required; no game assets redistributed.
 
 ## Done
 
