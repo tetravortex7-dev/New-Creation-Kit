@@ -1,0 +1,50 @@
+name: Development contribution / claim a task
+description: Claim an available NCK task or propose a new bounded contribution
+title: "[Task] "
+body:
+  - type: input
+    id: task
+    attributes:
+      label: Task ID / roadmap block
+      description: Check TASKS.md, ROADMAP.md and existing issues before claiming.
+      placeholder: "NCK-41 / block 19"
+    validations:
+      required: true
+  - type: dropdown
+    id: intent
+    attributes:
+      label: Intent
+      options:
+        - Claim a Ready task
+        - Propose a new Ready task
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Exact scope and planned result
+      description: What will you implement or verify, and what remains outside scope?
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence and test plan
+      description: Include applicable record versions, the relevant contract, expected tests and acceptance criteria. Do not attach proprietary assets, secrets or private logs.
+    validations:
+      required: true
+  - type: input
+    id: branch
+    attributes:
+      label: Proposed branch or fork (optional)
+  - type: checkboxes
+    id: coordination
+    attributes:
+      label: Coordination and quality
+      options:
+        - label: "I checked existing issues, TASKS.md, ROADMAP.md and the API contracts for duplicate work."
+          required: true
+        - label: "I will coordinate integration before overlapping another contributor's shared code."
+          required: true
+        - label: "I will preserve existing protections and tests and document the actual result."
+          required: true

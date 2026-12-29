@@ -10,7 +10,7 @@ Long-term: an independent, compatible Rust editor with a responsive UI and a sha
 
 ## Contribute
 
-See the [contributor roadmap](ROADMAP.md) for accepted implementations, the full 54-block functional map, open work, benchmark evidence, and contribution guidelines. Coordinate a task in [GitHub Issues](https://github.com/tetravortex7-dev/New-Creation-Kit/issues) before implementing it. The detailed reverse-engineering evidence is in [reverse.md](reverse.md).
+See the [contributor roadmap](ROADMAP.md) for accepted implementations, the full 54-block functional map, open work, benchmark evidence, and contribution guidelines. Pick a Ready item from the [task queue](TASKS.md) and coordinate it in [GitHub Issues](https://github.com/tetravortex7-dev/New-Creation-Kit/issues) before implementing it. The detailed reverse-engineering evidence is in [reverse.md](reverse.md).
 
 ## External interface
 
