@@ -141,7 +141,7 @@ The [portability map](PORTABILITY.md) identifies confirmed Windows-specific file
 ## Planned / assigned work
 
 - Stage 41 CONT v131 is Done; [Issue #1](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/1), `dec692c`, 838 checks passed. Stage 42 observed legacy CONT is Done, [Issue #2](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/2), `e4c864d`, 890 checks passed; see [TASKS.md](TASKS.md#nck-42-independently-observed-legacy-cont-evidence).
-- Stage 43 FURN v131 selected read-only inspection is In progress: [Issue #3](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/3), based on the [independently observed evidence](TASKS.md#nck-43-independently-observed-furn-evidence). Legacy support remains open.
+- Stage 43 FURN v131 selected read-only inspection is Done (`579cdf9`, docs `947fe36`, 924 checks passed): [Issue #3](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/3), based on the [independently observed evidence](TASKS.md#nck-43-independently-observed-furn-evidence). Legacy support remains open.
 - The [task queue](TASKS.md) and GitHub Issues track individual Ready, In progress and Done work items. Do not treat a block as unassigned if a contributor has already claimed a matching scope.
 
 ## How to contribute
