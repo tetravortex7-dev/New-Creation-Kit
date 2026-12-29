@@ -86,6 +86,41 @@ pub(crate) fn format_supported_versions(versions: &[u16]) -> String {
     out
 }
 
+#[allow(clippy::too_many_arguments)]
+fn append_stat_common(
+    lines: &mut Vec<String>,
+    prefix: &str,
+    decoded: u64,
+    total: usize,
+    edid: Option<&TypedEditorId>,
+    obnd: &ck_document::StatObnd,
+    modl: Option<&ck_document::StatModl>,
+    dnam_framing: ck_document::TypedFieldFraming,
+    dnam_bytes: &[u8],
+    opaque: usize,
+    truncated: bool,
+) {
+    lines.push(format!("cmd=typed_meta {prefix}decoded_bytes={decoded} total_subrecords={total} opaque_fields={opaque} opaque_truncated={truncated}"));
+    lines.push(format!(
+        "cmd=typed_stat {prefix}edid_present={} obnd_present=true modl_present={} dnam_present=true",
+        edid.is_some(),
+        modl.is_some()
+    ));
+    if let Some(e) = edid {
+        lines.push(format_edid(prefix, e));
+    }
+    lines.push(format_raw_hex(
+        prefix,
+        "OBND",
+        obnd.framing,
+        obnd.raw_bytes(),
+    ));
+    if let Some(m) = modl {
+        lines.push(format_raw_hex(prefix, "MODL", m.framing, m.raw_bytes()));
+    }
+    lines.push(format_raw_hex(prefix, "DNAM", dnam_framing, dnam_bytes));
+}
+
 pub(crate) fn append_stat(
     lines: &mut Vec<String>,
     prefix: &str,
@@ -95,30 +130,43 @@ pub(crate) fn append_stat(
     opaque: usize,
     truncated: bool,
 ) {
-    lines.push(format!("cmd=typed_meta {prefix}decoded_bytes={decoded} total_subrecords={total} opaque_fields={opaque} opaque_truncated={truncated}"));
-    lines.push(format!(
-        "cmd=typed_stat {prefix}edid_present={} obnd_present=true modl_present={} dnam_present=true",
-        fields.edid().is_some(),
-        fields.modl().is_some()
-    ));
-    if let Some(e) = fields.edid() {
-        lines.push(format_edid(prefix, e));
-    }
-    lines.push(format_raw_hex(
+    append_stat_common(
+        lines,
         prefix,
-        "OBND",
-        fields.obnd().framing,
-        fields.obnd().raw_bytes(),
-    ));
-    if let Some(m) = fields.modl() {
-        lines.push(format_raw_hex(prefix, "MODL", m.framing, m.raw_bytes()));
-    }
-    lines.push(format_raw_hex(
-        prefix,
-        "DNAM",
+        decoded,
+        total,
+        fields.edid(),
+        fields.obnd(),
+        fields.modl(),
         fields.dnam().framing,
         fields.dnam().raw_bytes(),
-    ));
+        opaque,
+        truncated,
+    );
+}
+
+pub(crate) fn append_stat_legacy(
+    lines: &mut Vec<String>,
+    prefix: &str,
+    decoded: u64,
+    total: usize,
+    fields: &ck_document::StatLegacyFields,
+    opaque: usize,
+    truncated: bool,
+) {
+    append_stat_common(
+        lines,
+        prefix,
+        decoded,
+        total,
+        Some(fields.edid()),
+        fields.obnd(),
+        fields.modl(),
+        fields.dnam().framing(),
+        fields.dnam().raw_bytes(),
+        opaque,
+        truncated,
+    );
 }
 
 pub(crate) fn append_misc(

@@ -15,7 +15,30 @@ pub const FOURCC_STAT: FourCc = FourCc(*b"STAT");
 
 pub const STAT_OBND_BYTES: usize = 12;
 pub const STAT_DNAM_BYTES: usize = 16;
+pub const STAT_DNAM8_BYTES: usize = 8;
 pub const FOURCC_MODL: FourCc = FourCc(*b"MODL");
+
+pub const STAT_DNAM8_INTERNAL_VERSIONS: [u16; 18] = [
+    25, 34, 35, 41, 57, 59, 60, 63, 71, 76, 84, 87, 90, 98, 99, 100, 105, 106,
+];
+pub const STAT_DNAM16_LEGACY_INTERNAL_VERSIONS: [u16; 14] = [
+    108, 109, 111, 118, 119, 120, 122, 124, 125, 126, 127, 128, 129, 130,
+];
+pub const STAT_SUPPORTED_INTERNAL_VERSIONS: [u16; 33] = [
+    25, 34, 35, 41, 57, 59, 60, 63, 71, 76, 84, 87, 90, 98, 99, 100, 105, 106, 108, 109, 111, 118,
+    119, 120, 122, 124, 125, 126, 127, 128, 129, 130, 131,
+];
+
+pub const fn stat_dnam_width(internal_version: u16) -> Option<usize> {
+    match internal_version {
+        25 | 34 | 35 | 41 | 57 | 59 | 60 | 63 | 71 | 76 | 84 | 87 | 90 | 98 | 99 | 100 | 105
+        | 106 => Some(STAT_DNAM8_BYTES),
+        108 | 109 | 111 | 118 | 119 | 120 | 122 | 124 | 125 | 126 | 127 | 128 | 129 | 130 | 131 => {
+            Some(STAT_DNAM_BYTES)
+        }
+        _ => None,
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StatRawBytes<const N: usize> {
@@ -62,6 +85,40 @@ impl<const N: usize> StatRawBytes<N> {
 
 pub type StatObnd = StatRawBytes<STAT_OBND_BYTES>;
 pub type StatDnam = StatRawBytes<STAT_DNAM_BYTES>;
+pub type StatDnam8 = StatRawBytes<STAT_DNAM8_BYTES>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatLegacyDnam {
+    Bytes8(StatDnam8),
+    Bytes16(StatDnam),
+}
+
+impl StatLegacyDnam {
+    pub const fn framing(&self) -> TypedFieldFraming {
+        match self {
+            Self::Bytes8(v) => v.framing,
+            Self::Bytes16(v) => v.framing,
+        }
+    }
+
+    pub const fn raw_bytes(&self) -> &[u8] {
+        match self {
+            Self::Bytes8(v) => v.raw_bytes().as_slice(),
+            Self::Bytes16(v) => v.raw_bytes().as_slice(),
+        }
+    }
+
+    pub const fn len(&self) -> usize {
+        match self {
+            Self::Bytes8(_) => STAT_DNAM8_BYTES,
+            Self::Bytes16(_) => STAT_DNAM_BYTES,
+        }
+    }
+
+    pub const fn is_empty(&self) -> bool {
+        false
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatModl {
@@ -112,17 +169,55 @@ impl StatV131Fields {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct StatLegacyInner {
+    edid: TypedEditorId,
+    obnd: StatObnd,
+    modl: Option<StatModl>,
+    dnam: StatLegacyDnam,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StatLegacyFields {
+    inner: Box<[StatLegacyInner; 1]>,
+}
+
+impl StatLegacyFields {
+    pub fn edid(&self) -> &TypedEditorId {
+        &self.inner[0].edid
+    }
+
+    pub fn obnd(&self) -> &StatObnd {
+        &self.inner[0].obnd
+    }
+
+    pub fn modl(&self) -> Option<&StatModl> {
+        self.inner[0].modl.as_ref()
+    }
+
+    pub fn dnam(&self) -> &StatLegacyDnam {
+        &self.inner[0].dnam
+    }
+
+    pub fn allocated_bytes(&self) -> usize {
+        size_of::<StatLegacyInner>()
+            + self.inner[0].edid.allocated_bytes()
+            + self.modl().map_or(0, |m| m.raw_bytes.capacity())
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct StatAccumulator<'a> {
     edid: Option<(TypedFieldFraming, &'a [u8])>,
     obnd: Option<StatObnd>,
     modl: Option<(TypedFieldFraming, &'a [u8])>,
-    dnam: Option<StatDnam>,
+    dnam: Option<StatLegacyDnam>,
 }
 
 impl<'a> StatAccumulator<'a> {
     pub(crate) fn push(
         &mut self,
+        internal_version: u16,
         framing: TypedFieldFraming,
         header_offset: u64,
         data_offset: u64,
@@ -148,7 +243,7 @@ impl<'a> StatAccumulator<'a> {
                     offset: Some(header_offset),
                     reason,
                 },
-                format!("STAT v131 {tag} at subrecord index {index}: {reason}"),
+                format!("STAT v{internal_version} {tag} at subrecord index {index}: {reason}"),
             )
         };
         if framing.extended_size {
@@ -177,7 +272,15 @@ impl<'a> StatAccumulator<'a> {
                 *slot = Some((framing, raw_bytes));
             }
             FOURCC_OBND => self.obnd = Some(StatObnd::decode(framing, raw_bytes, data_offset)?),
-            FOURCC_DNAM => self.dnam = Some(StatDnam::decode(framing, raw_bytes, data_offset)?),
+            FOURCC_DNAM => {
+                self.dnam = Some(
+                    if stat_dnam_width(internal_version) == Some(STAT_DNAM8_BYTES) {
+                        StatLegacyDnam::Bytes8(StatDnam8::decode(framing, raw_bytes, data_offset)?)
+                    } else {
+                        StatLegacyDnam::Bytes16(StatDnam::decode(framing, raw_bytes, data_offset)?)
+                    },
+                );
+            }
             _ => unreachable!(),
         }
         Ok(true)
@@ -197,7 +300,11 @@ impl<'a> StatAccumulator<'a> {
         limits: TypedInspectLimits,
     ) -> Result<TypedRecordInspectOutput, TypedInspectError> {
         let ver = header.internal_version;
+        let is_v131 = ver == crate::FALLOUT4_INTERNAL_VERSION;
 
+        if !is_v131 && self.edid.is_none() {
+            return Err(missing_stat(FOURCC_EDID, ver));
+        }
         let obnd = self.obnd.ok_or_else(|| missing_stat(FOURCC_OBND, ver))?;
         let dnam = self.dnam.ok_or_else(|| missing_stat(FOURCC_DNAM, ver))?;
         let edid_len = self.edid.map_or(0, |(_, b)| b.len());
@@ -205,7 +312,11 @@ impl<'a> StatAccumulator<'a> {
             return Err(edid_budget_error(edid_len, limits.max_edid_bytes));
         }
         let modl_len = self.modl.map_or(0, |(_, b)| b.len());
-        let inner_alloc = size_of::<StatInner>();
+        let inner_alloc = if is_v131 {
+            size_of::<StatInner>()
+        } else {
+            size_of::<StatLegacyInner>()
+        };
         let opaque_bytes = opaque_count * size_of::<TypedOpaqueField>();
         let budget = limits.max_result_bytes;
         let minimum = inner_alloc + opaque_bytes + edid_len + modl_len;
@@ -239,22 +350,47 @@ impl<'a> StatAccumulator<'a> {
         let retained = dynamic + opaque_fields.capacity() * size_of::<TypedOpaqueField>();
         check_result_budget(retained + inner_alloc, budget)?;
         opaque_fields.extend(opaque_pending.into_iter().take(opaque_count).flatten());
-        let mut owned = Vec::new();
-        owned
-            .try_reserve_exact(1)
-            .map_err(|_| result_budget_error(retained + inner_alloc, budget))?;
-        check_result_budget(retained + owned.capacity() * inner_alloc, budget)?;
-        owned.push(StatInner {
-            edid,
-            obnd,
-            modl,
-            dnam,
-        });
-        let inner = owned
-            .into_boxed_slice()
-            .try_into()
-            .map_err(|_| result_budget_error(retained + inner_alloc, budget))?;
-        let fields = TypedRecordKind::StatV131(StatV131Fields { inner });
+        let fields = if is_v131 {
+            let StatLegacyDnam::Bytes16(dnam) = dnam else {
+                unreachable!();
+            };
+            let mut owned = Vec::new();
+            owned
+                .try_reserve_exact(1)
+                .map_err(|_| result_budget_error(retained + inner_alloc, budget))?;
+            check_result_budget(retained + owned.capacity() * inner_alloc, budget)?;
+            owned.push(StatInner {
+                edid,
+                obnd,
+                modl,
+                dnam,
+            });
+            let inner = owned
+                .into_boxed_slice()
+                .try_into()
+                .map_err(|_| result_budget_error(retained + inner_alloc, budget))?;
+            TypedRecordKind::StatV131(StatV131Fields { inner })
+        } else {
+            let Some(edid) = edid else {
+                unreachable!();
+            };
+            let mut owned = Vec::new();
+            owned
+                .try_reserve_exact(1)
+                .map_err(|_| result_budget_error(retained + inner_alloc, budget))?;
+            check_result_budget(retained + owned.capacity() * inner_alloc, budget)?;
+            owned.push(StatLegacyInner {
+                edid,
+                obnd,
+                modl,
+                dnam,
+            });
+            let inner = owned
+                .into_boxed_slice()
+                .try_into()
+                .map_err(|_| result_budget_error(retained + inner_alloc, budget))?;
+            TypedRecordKind::StatLegacy(StatLegacyFields { inner })
+        };
         Ok(TypedRecordInspectOutput {
             record_type: header.record_type,
             internal_version: ver,

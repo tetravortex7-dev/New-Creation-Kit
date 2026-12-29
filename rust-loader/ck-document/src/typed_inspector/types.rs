@@ -5,7 +5,7 @@ use crate::types::DocumentRevision;
 use ck_fields::{
     AvifV131Fields, ClasV131Fields, DobjV131Fields, FactV131Fields, GlobV131Fields, GmstV131Fields,
     KywdV131Fields, MiscFields, MiscV131Fields, NpcFields, NpcV131Fields, RaceV131Fields,
-    StatV131Fields, TypedInspectError, TypedInspectErrorKind, TypedOpaqueField,
+    StatLegacyFields, StatV131Fields, TypedInspectError, TypedInspectErrorKind, TypedOpaqueField,
 };
 use ck_format::FourCc;
 use ck_keys::FormNamespaceClass;
@@ -113,6 +113,14 @@ pub enum TypedInspectionPayload {
         decoded_body_bytes: u64,
         total_subrecords: usize,
         fields: StatV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
+    StatLegacy {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: StatLegacyFields,
         opaque_fields: Vec<TypedOpaqueField>,
         total_opaque_fields: usize,
         opaque_fields_truncated: bool,

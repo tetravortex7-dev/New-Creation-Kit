@@ -23,8 +23,10 @@ pub use clas::{
 };
 mod stat;
 pub use stat::{
-    StatDnam, StatModl, StatObnd, StatRawBytes, StatV131Fields, FOURCC_MODL, FOURCC_STAT,
-    STAT_DNAM_BYTES, STAT_OBND_BYTES,
+    stat_dnam_width, StatDnam, StatDnam8, StatLegacyDnam, StatLegacyFields, StatModl, StatObnd,
+    StatRawBytes, StatV131Fields, FOURCC_MODL, FOURCC_STAT, STAT_DNAM16_LEGACY_INTERNAL_VERSIONS,
+    STAT_DNAM8_BYTES, STAT_DNAM8_INTERNAL_VERSIONS, STAT_DNAM_BYTES, STAT_OBND_BYTES,
+    STAT_SUPPORTED_INTERNAL_VERSIONS,
 };
 mod misc;
 pub use misc::{

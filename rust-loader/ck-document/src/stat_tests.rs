@@ -28,10 +28,26 @@ fn stat_optional_comparison_provenance_and_budget() {
         record(b"STAT", 0x800, 0, &minimal),
         record(b"STAT", 0x801, 0, &both),
         record(b"STAT", 0x802, 0, &both),
-        record_ver(b"STAT", 0x803, 0, 130, &sub(b"OBND", &[0; 11])),
+        record_ver(b"STAT", 0x803, 0, 107, &sub(b"OBND", &[0; 11])),
         record(b"STAT", 0x804, 0, &body(Some(b"X\0"), None, 2)),
         record(b"STAT", 0x805, 0, &body(None, Some(b"X\0"), 2)),
+        record(b"STAT", 0x806, 0, &both),
+        record(b"STAT", 0x807, 0, &both),
     ];
+    let obnd_only = [
+        sub(b"EDID", b"\0"),
+        sub(b"OBND", &[9; 12]),
+        sub(b"MODL", b"\0"),
+        sub(b"DNAM", &[0; 16]),
+    ]
+    .concat();
+    let dnam_only = [
+        sub(b"EDID", b"\0"),
+        sub(b"OBND", &[0; 12]),
+        sub(b"MODL", b"\0"),
+        sub(b"DNAM", &[9; 16]),
+    ]
+    .concat();
     let patch = [
         record(
             b"STAT",
@@ -44,6 +60,8 @@ fn stat_optional_comparison_provenance_and_budget() {
         record(b"STAT", 0x803, 0, &minimal),
         record(b"STAT", 0x804, 0, &body(Some(b"X\0"), Some(b"M\0"), 2)),
         record(b"STAT", 0x805, 0, &body(Some(b"X\0"), Some(b"X\0"), 2)),
+        record(b"STAT", 0x806, 0, &obnd_only),
+        record(b"STAT", 0x807, 0, &dnam_only),
         record(b"STAT", 0x01000810, 0, &both),
         record(b"STAT", 0x01000811, 0, &body(None, Some(b"x"), 0)),
         record_ver(b"STAT", 0x01000812, 0, 132, &minimal),
@@ -51,12 +69,12 @@ fn stat_optional_comparison_provenance_and_budget() {
     let mut doc = open_doc(vec![
         PluginInput::from_memory(
             "Base.esm",
-            [tes4(FILE_FLAG_ESM, 6, &[]), group(b"STAT", &base)].concat(),
+            [tes4(FILE_FLAG_ESM, 8, &[]), group(b"STAT", &base)].concat(),
             false,
         ),
         PluginInput::from_memory(
             "Patch.esp",
-            [tes4(0, 9, &[b"Base.esm\0"]), group(b"STAT", &patch)].concat(),
+            [tes4(0, 11, &[b"Base.esm\0"]), group(b"STAT", &patch)].concat(),
             true,
         ),
     ]);
@@ -75,14 +93,24 @@ fn stat_optional_comparison_provenance_and_budget() {
     );
     use TypedFieldDifference::*;
     let v = VersionSelector::Index;
-    for (id, left, right, edid, modl, required) in [
-        (0x800, 0, 0, BothAbsent, BothAbsent, Same),
-        (0x800, 0, 1, AddedOnRight, AddedOnRight, Same),
-        (0x800, 1, 0, RemovedOnRight, RemovedOnRight, Same),
-        (0x801, 0, 1, DifferentValue, DifferentValue, DifferentValue),
-        (0x804, 0, 1, Same, AddedOnRight, Same),
-        (0x805, 0, 1, AddedOnRight, Same, Same),
-        (0x802, 0, 1, Same, Same, Same),
+    for (id, left, right, edid, obnd, modl, dnam) in [
+        (0x800, 0, 0, BothAbsent, Same, BothAbsent, Same),
+        (0x800, 0, 1, AddedOnRight, Same, AddedOnRight, Same),
+        (0x800, 1, 0, RemovedOnRight, Same, RemovedOnRight, Same),
+        (
+            0x801,
+            0,
+            1,
+            DifferentValue,
+            DifferentValue,
+            DifferentValue,
+            DifferentValue,
+        ),
+        (0x804, 0, 1, Same, Same, AddedOnRight, Same),
+        (0x805, 0, 1, AddedOnRight, Same, Same, Same),
+        (0x806, 0, 1, Same, DifferentValue, Same, Same),
+        (0x807, 0, 1, Same, Same, Same, DifferentValue),
+        (0x802, 0, 1, Same, Same, Same, Same),
     ] {
         let pair = [v(left), v(right)];
         let key = sel(id);
@@ -104,13 +132,16 @@ fn stat_optional_comparison_provenance_and_budget() {
             StatV131FieldDiffs {
                 edid,
                 modl,
-                obnd: required,
-                dnam: required
+                obnd,
+                dnam,
             }
         );
         assert_eq!(
             any_known_field_different,
-            edid.is_different() || modl.is_different()
+            edid.is_different()
+                || obnd.is_different()
+                || modl.is_different()
+                || dnam.is_different()
         );
         assert_eq!(right_opaque_fields, usize::from(id == 0x802));
         let mut exact = size_of::<TypedVersionComparison>();
@@ -167,10 +198,11 @@ fn stat_optional_comparison_provenance_and_budget() {
         TypedInspectionPayload::Unavailable(
             TypedInspectionUnavailable::UnsupportedInternalVersion {
                 internal_version: 132,
-                supported_versions: &[131],
+                supported_versions,
+                reason: "stat_internal_version_not_observed",
                 ..
             }
-        )
+        ) if supported_versions == STAT_SUPPORTED_INTERNAL_VERSIONS
     ));
     assert!(matches!(
         doc.inspect_typed_by_key(&rev, "Patch.esp", 0x811),
@@ -211,3 +243,4 @@ fn stat_preserves_gmst_raw_limits() {
 }
 
 mod installed;
+mod legacy;

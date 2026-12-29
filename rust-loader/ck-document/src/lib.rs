@@ -128,17 +128,19 @@ pub use ck_edit::{
     REVERT_ALL_GROUP_HISTORY_SLOT_BYTES, SWAP_GROUP_HISTORY_ENTRY_BYTES,
 };
 pub use ck_fields::{
-    AvifV131Fields, ClasData, ClasPrps, ClasV131Fields, DobjDnam, DobjEntry, DobjV131Fields,
-    FactFields, FactV131Fields, GlobV131Fields, GmstData, GmstV131Fields, KywdV131Fields, MiscData,
-    MiscFields, MiscObnd, MiscRawBytes, MiscV131Fields, NpcAcbs, NpcAidt, NpcData, NpcDnam,
-    NpcFields, NpcObnd, NpcRawBytes, NpcV131Fields, RaceData, RaceV131Fields, StatDnam, StatModl,
-    StatObnd, StatRawBytes, StatV131Fields, TypedEditorId, TypedFieldFraming, TypedFieldOffset,
-    TypedFloatBits, TypedOpaqueField, TypedRawU32, CLAS_DATA_BYTES, CLAS_PRPS_LEN_56,
-    CLAS_PRPS_LEN_64, MAX_TYPED_BODY_BYTES, MAX_TYPED_EDID_BYTES, MAX_TYPED_OPAQUE_FIELDS,
-    MAX_TYPED_RACE_BODY_BYTES, MAX_TYPED_RACE_SUBRECORDS, MAX_TYPED_SUBRECORDS, MISC_DATA_BYTES,
-    MISC_OBND_BYTES, MISC_SUPPORTED_INTERNAL_VERSIONS, NPC_ACBS_BYTES, NPC_AIDT_BYTES,
-    NPC_DATA_BYTES, NPC_DNAM_BYTES, NPC_OBND_BYTES, NPC_SUPPORTED_INTERNAL_VERSIONS,
-    RACE_DATA_BYTES, STAT_DNAM_BYTES, STAT_OBND_BYTES,
+    stat_dnam_width, AvifV131Fields, ClasData, ClasPrps, ClasV131Fields, DobjDnam, DobjEntry,
+    DobjV131Fields, FactFields, FactV131Fields, GlobV131Fields, GmstData, GmstV131Fields,
+    KywdV131Fields, MiscData, MiscFields, MiscObnd, MiscRawBytes, MiscV131Fields, NpcAcbs, NpcAidt,
+    NpcData, NpcDnam, NpcFields, NpcObnd, NpcRawBytes, NpcV131Fields, RaceData, RaceV131Fields,
+    StatDnam, StatDnam8, StatLegacyDnam, StatLegacyFields, StatModl, StatObnd, StatRawBytes,
+    StatV131Fields, TypedEditorId, TypedFieldFraming, TypedFieldOffset, TypedFloatBits,
+    TypedOpaqueField, TypedRawU32, CLAS_DATA_BYTES, CLAS_PRPS_LEN_56, CLAS_PRPS_LEN_64,
+    MAX_TYPED_BODY_BYTES, MAX_TYPED_EDID_BYTES, MAX_TYPED_OPAQUE_FIELDS, MAX_TYPED_RACE_BODY_BYTES,
+    MAX_TYPED_RACE_SUBRECORDS, MAX_TYPED_SUBRECORDS, MISC_DATA_BYTES, MISC_OBND_BYTES,
+    MISC_SUPPORTED_INTERNAL_VERSIONS, NPC_ACBS_BYTES, NPC_AIDT_BYTES, NPC_DATA_BYTES,
+    NPC_DNAM_BYTES, NPC_OBND_BYTES, NPC_SUPPORTED_INTERNAL_VERSIONS, RACE_DATA_BYTES,
+    STAT_DNAM16_LEGACY_INTERNAL_VERSIONS, STAT_DNAM8_BYTES, STAT_DNAM8_INTERNAL_VERSIONS,
+    STAT_DNAM_BYTES, STAT_OBND_BYTES, STAT_SUPPORTED_INTERNAL_VERSIONS,
 };
 pub use ck_format::FourCc;
 pub use ck_keys::FormNamespaceClass;
@@ -191,10 +193,11 @@ pub use typed_inspector::{
 pub use typed_version::{
     AvifV131FieldDiffs, ClasV131FieldDiffs, FactFieldDiffs, FactV131FieldDiffs, GlobV131FieldDiffs,
     GmstV131FieldDiffs, KywdV131FieldDiffs, MiscFieldDiffs, MiscV131FieldDiffs, NpcFieldDiffs,
-    NpcV131FieldDiffs, RaceV131FieldDiffs, StatV131FieldDiffs, TypedFieldDifference,
-    TypedVersionCompareCoverage, TypedVersionCompareOutcome, TypedVersionCompareUnavailable,
-    TypedVersionComparison, TypedVersionInspector, TypedVersionMetadataDiffs, TypedVersionPayload,
-    TypedVersionProvenance, TypedVersionSide, TypedVersionUnavailable,
+    NpcV131FieldDiffs, RaceV131FieldDiffs, StatFieldDiffs, StatV131FieldDiffs,
+    TypedFieldDifference, TypedVersionCompareCoverage, TypedVersionCompareOutcome,
+    TypedVersionCompareUnavailable, TypedVersionComparison, TypedVersionInspector,
+    TypedVersionMetadataDiffs, TypedVersionPayload, TypedVersionProvenance, TypedVersionSide,
+    TypedVersionUnavailable,
 };
 pub use types::{
     CancelControl, CandidateDiagnostics, DocumentConfig, DocumentRevision, DocumentStatus,

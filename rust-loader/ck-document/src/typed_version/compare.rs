@@ -13,39 +13,38 @@ pub(crate) fn compare_sides(
             }),
         );
     }
+    if let (Some(l), Some(r)) = (
+        stat_compare_parts(&left.payload),
+        stat_compare_parts(&right.payload),
+    ) {
+        let fields = StatFieldDiffs {
+            edid: diff_edid(l.0, r.0),
+            obnd: diff_value(Some(l.1), Some(r.1)),
+            modl: diff_value(l.2, r.2),
+            dnam: diff_value(Some(l.3), Some(r.3)),
+        };
+        let outcome = if left.provenance.internal_version == FALLOUT4_INTERNAL_VERSION
+            && right.provenance.internal_version == FALLOUT4_INTERNAL_VERSION
+        {
+            TypedVersionCompareOutcome::StatV131 {
+                any_known_field_different: fields.any_known_field_different(),
+                fields,
+                left_opaque_fields: l.4,
+                right_opaque_fields: r.4,
+                opaque_fields_compared: false,
+            }
+        } else {
+            TypedVersionCompareOutcome::StatLegacy {
+                any_known_field_different: fields.any_known_field_different(),
+                fields,
+                left_opaque_fields: l.4,
+                right_opaque_fields: r.4,
+                opaque_fields_compared: false,
+            }
+        };
+        return (TypedVersionCompareCoverage::KnownFieldsOnly, outcome);
+    }
     match (&left.payload, &right.payload) {
-        (
-            TypedVersionPayload::StatV131 {
-                fields: l,
-                total_opaque_fields: lo,
-                ..
-            },
-            TypedVersionPayload::StatV131 {
-                fields: r,
-                total_opaque_fields: ro,
-                ..
-            },
-        ) => {
-            let fields = StatV131FieldDiffs {
-                edid: diff_edid(l.edid(), r.edid()),
-                obnd: diff_value(Some(l.obnd().raw_bytes()), Some(r.obnd().raw_bytes())),
-                modl: diff_value(
-                    l.modl().map(|m| m.raw_bytes()),
-                    r.modl().map(|m| m.raw_bytes()),
-                ),
-                dnam: diff_value(Some(l.dnam().raw_bytes()), Some(r.dnam().raw_bytes())),
-            };
-            (
-                TypedVersionCompareCoverage::KnownFieldsOnly,
-                TypedVersionCompareOutcome::StatV131 {
-                    any_known_field_different: fields.any_known_field_different(),
-                    fields,
-                    left_opaque_fields: *lo,
-                    right_opaque_fields: *ro,
-                    opaque_fields_compared: false,
-                },
-            )
-        }
         (
             TypedVersionPayload::MiscV131 {
                 fields: lf,
@@ -462,6 +461,42 @@ fn diff_by<T: Copy>(
 
 fn diff_value<T: Eq + Copy>(left: Option<T>, right: Option<T>) -> TypedFieldDifference {
     diff_by(left, right, |a, b| a == b)
+}
+
+fn stat_compare_parts(
+    payload: &TypedVersionPayload,
+) -> Option<(
+    Option<&TypedEditorId>,
+    &[u8; 12],
+    Option<&[u8]>,
+    &[u8],
+    usize,
+)> {
+    match payload {
+        TypedVersionPayload::StatV131 {
+            fields,
+            total_opaque_fields,
+            ..
+        } => Some((
+            fields.edid(),
+            fields.obnd().raw_bytes(),
+            fields.modl().map(|m| m.raw_bytes()),
+            fields.dnam().raw_bytes().as_slice(),
+            *total_opaque_fields,
+        )),
+        TypedVersionPayload::StatLegacy {
+            fields,
+            total_opaque_fields,
+            ..
+        } => Some((
+            Some(fields.edid()),
+            fields.obnd().raw_bytes(),
+            fields.modl().map(|m| m.raw_bytes()),
+            fields.dnam().raw_bytes(),
+            *total_opaque_fields,
+        )),
+        _ => None,
+    }
 }
 
 fn diff_edid(left: Option<&TypedEditorId>, right: Option<&TypedEditorId>) -> TypedFieldDifference {

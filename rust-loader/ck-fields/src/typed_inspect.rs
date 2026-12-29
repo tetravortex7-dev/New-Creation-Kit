@@ -340,6 +340,7 @@ fn inspect_view(
                 raw_bytes,
             )?),
             FOURCC_STAT => Some(stat.push(
+                header.internal_version,
                 framing,
                 sub.header_span.offset,
                 sub.data_span.offset,

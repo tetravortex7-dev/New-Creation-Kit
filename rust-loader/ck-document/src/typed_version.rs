@@ -21,10 +21,11 @@ mod types;
 pub use types::{
     AvifV131FieldDiffs, ClasV131FieldDiffs, FactFieldDiffs, FactV131FieldDiffs, GlobV131FieldDiffs,
     GmstV131FieldDiffs, KywdV131FieldDiffs, MiscFieldDiffs, MiscV131FieldDiffs, NpcFieldDiffs,
-    NpcV131FieldDiffs, RaceV131FieldDiffs, StatV131FieldDiffs, TypedFieldDifference,
-    TypedVersionCompareCoverage, TypedVersionCompareOutcome, TypedVersionCompareUnavailable,
-    TypedVersionComparison, TypedVersionInspector, TypedVersionMetadataDiffs, TypedVersionPayload,
-    TypedVersionProvenance, TypedVersionSide, TypedVersionUnavailable,
+    NpcV131FieldDiffs, RaceV131FieldDiffs, StatFieldDiffs, StatV131FieldDiffs,
+    TypedFieldDifference, TypedVersionCompareCoverage, TypedVersionCompareOutcome,
+    TypedVersionCompareUnavailable, TypedVersionComparison, TypedVersionInspector,
+    TypedVersionMetadataDiffs, TypedVersionPayload, TypedVersionProvenance, TypedVersionSide,
+    TypedVersionUnavailable,
 };
 
 impl Document {
@@ -250,6 +251,14 @@ fn inspect_version_side(
     )?;
     let payload = match output.fields {
         TypedRecordKind::StatV131(fields) => TypedVersionPayload::StatV131 {
+            decoded_body_bytes: output.decoded_body_bytes,
+            total_subrecords: output.total_subrecords,
+            fields,
+            opaque_fields: output.opaque_fields,
+            total_opaque_fields: output.total_opaque_fields,
+            opaque_fields_truncated: output.opaque_fields_truncated,
+        },
+        TypedRecordKind::StatLegacy(fields) => TypedVersionPayload::StatLegacy {
             decoded_body_bytes: output.decoded_body_bytes,
             total_subrecords: output.total_subrecords,
             fields,

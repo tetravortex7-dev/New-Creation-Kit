@@ -404,3 +404,199 @@ fn stat_cli_lines_bind_presence_and_side() {
         }
     }
 }
+
+#[test]
+fn stat_legacy_cli_outputs_widths_diffs_and_unsupported_versions() {
+    let dnam8 = [0x00, 0x00, 0xb4, 0x42, 0x00, 0x00, 0x00, 0x00];
+    let dnam16 = [
+        0x00, 0x00, 0xb4, 0x42, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x3f, 0x00, 0x00, 0x80,
+        0x3f,
+    ];
+    let v25_no_modl = [
+        sub(b"EDID", b"Leg25\0"),
+        sub(b"OBND", &[0; 12]),
+        sub(b"DNAM", &dnam8),
+    ]
+    .concat();
+    let v99_with_modl = [
+        sub(b"EDID", b"Leg99\0"),
+        sub(b"OBND", &[1; 12]),
+        sub(b"MODL", b"A\0"),
+        sub(b"DNAM", &dnam8),
+    ]
+    .concat();
+    let v131_same_prefix = [
+        sub(b"EDID", b"Leg99\0"),
+        sub(b"OBND", &[1; 12]),
+        sub(b"MODL", b"A\0"),
+        sub(b"DNAM", &dnam16),
+    ]
+    .concat();
+    let v106_same_8 = [
+        sub(b"EDID", b"Leg25\0"),
+        sub(b"OBND", &[0; 12]),
+        sub(b"DNAM", &dnam8),
+    ]
+    .concat();
+    let v108_dnam16 = [
+        sub(b"EDID", b"Leg108\0"),
+        sub(b"OBND", &[2; 12]),
+        sub(b"MODL", b"B\0"),
+        sub(b"DNAM", &dnam16),
+    ]
+    .concat();
+    let v131_obnd_diff = [
+        sub(b"EDID", b"Leg108\0"),
+        sub(b"OBND", &[3; 12]),
+        sub(b"MODL", b"B\0"),
+        sub(b"DNAM", &dnam16),
+    ]
+    .concat();
+    let gap_107 = [
+        sub(b"EDID", b"Gap\0"),
+        sub(b"OBND", &[0; 12]),
+        sub(b"DNAM", &dnam16),
+    ]
+    .concat();
+    let mut doc = Document::new(DocumentConfig::default());
+    doc.open(
+        OpenRequest::new(vec![
+            PluginInput::from_memory(
+                "Base.esm",
+                [
+                    tes4(1, 6, &[]),
+                    group(
+                        b"STAT",
+                        &[
+                            record(b"STAT", 0x820, 0, 99, &v99_with_modl),
+                            record(b"STAT", 0x821, 0, 25, &v25_no_modl),
+                            record(b"STAT", 0x822, 0, 108, &v108_dnam16),
+                            record(b"STAT", 0x823, 0, 107, &gap_107),
+                        ],
+                    ),
+                    group(
+                        b"GLOB",
+                        &[record(b"GLOB", 0x824, 0, 130, &sub(b"EDID", b"G\0"))],
+                    ),
+                    group(
+                        b"NPC_",
+                        &[record(b"NPC_", 0x825, 0, 128, &sub(b"EDID", b"N\0"))],
+                    ),
+                ]
+                .concat(),
+                false,
+            ),
+            PluginInput::from_memory(
+                "Patch.esp",
+                [
+                    tes4(0, 4, &[b"Base.esm\0"]),
+                    group(
+                        b"STAT",
+                        &[
+                            record(b"STAT", 0x820, 0, 131, &v131_same_prefix),
+                            record(b"STAT", 0x821, 0, 106, &v106_same_8),
+                            record(b"STAT", 0x822, 0, 131, &v131_obnd_diff),
+                            record(b"STAT", 0x01000826, 0, 132, &gap_107),
+                        ],
+                    ),
+                ]
+                .concat(),
+                true,
+            ),
+        ]),
+        CancelControl::none(),
+    )
+    .unwrap();
+
+    let v25 = dispatch(
+        &doc,
+        &tokens(&["inspect-typed-version", "Base.esm:821", "0"]),
+    )
+    .unwrap()
+    .unwrap();
+    assert!(v25[0].contains(" internal_version=25 "));
+    assert_eq!(
+        v25[2],
+        "cmd=typed_stat edid_present=true obnd_present=true modl_present=false dnam_present=true"
+    );
+    assert!(v25[5].ends_with(" len=8 extended=false raw_hex=0000B44200000000"));
+
+    let cmp_cross = dispatch(
+        &doc,
+        &tokens(&["compare-typed-versions", "Base.esm:820", "0", "1"]),
+    )
+    .unwrap()
+    .unwrap();
+    assert!(cmp_cross[0]
+        .ends_with("read_only=true full_record_equality_claimed=false coverage=known_fields_only"));
+    assert!(cmp_cross[1].contains("internal_version_changed=true"));
+    assert_eq!(
+        cmp_cross[2],
+        "cmd=typed_version_diff kind=stat_legacy any_known_field_different=true edid=same obnd=same modl=same dnam=different_value left_opaque_fields=0 right_opaque_fields=0 opaque_fields_compared=false"
+    );
+    assert!(cmp_cross.iter().any(|l| l.contains("side=left ")
+        && l.contains("tag=DNAM")
+        && l.ends_with("len=8 extended=false raw_hex=0000B44200000000")));
+    assert!(cmp_cross.iter().any(|l| l.contains("side=right ")
+        && l.contains("tag=DNAM")
+        && l.ends_with("len=16 extended=false raw_hex=0000B442000000000000803F0000803F")));
+
+    let cmp_same8 = dispatch(
+        &doc,
+        &tokens(&["compare-typed-versions", "Base.esm:821", "0", "1"]),
+    )
+    .unwrap()
+    .unwrap();
+    assert!(cmp_same8[1].contains("internal_version_changed=true"));
+    assert_eq!(
+        cmp_same8[2],
+        "cmd=typed_version_diff kind=stat_legacy any_known_field_different=false edid=same obnd=same modl=both_absent dnam=same left_opaque_fields=0 right_opaque_fields=0 opaque_fields_compared=false"
+    );
+
+    let cmp_obnd = dispatch(
+        &doc,
+        &tokens(&["compare-typed-versions", "Base.esm:822", "0", "1"]),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        cmp_obnd[2],
+        "cmd=typed_version_diff kind=stat_legacy any_known_field_different=true edid=same obnd=different_value modl=same dnam=same left_opaque_fields=0 right_opaque_fields=0 opaque_fields_compared=false"
+    );
+
+    let expected_versions =
+        "25,34,35,41,57,59,60,63,71,76,84,87,90,98,99,100,105,106,108,109,111,118,119,120,122,124,125,126,127,128,129,130,131";
+    for (key, ver) in [("Base.esm:823", 107), ("Patch.esp:826", 132)] {
+        let w = crate::typed_inspect_cli::dispatch(&doc, &tokens(&["inspect-typed", key]))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            w[1],
+            format!("cmd=typed_unavailable kind=unsupported_version type=STAT version={ver} supported_versions={expected_versions} reason=stat_internal_version_not_observed")
+        );
+        let v = dispatch(&doc, &tokens(&["inspect-typed-version", key, "0"]))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            v[1],
+            format!("cmd=typed_version_unavailable kind=unsupported_version type=STAT version={ver} supported_versions={expected_versions} reason=stat_internal_version_not_observed")
+        );
+    }
+
+    let glob_old =
+        crate::typed_inspect_cli::dispatch(&doc, &tokens(&["inspect-typed", "Base.esm:824"]))
+            .unwrap()
+            .unwrap();
+    assert_eq!(
+        glob_old[1],
+        "cmd=typed_unavailable kind=unsupported_version type=GLOB version=130 supported_version=131 reason=typed_inspection_verified_only_for_internal_version_131"
+    );
+    let npc_gap =
+        crate::typed_inspect_cli::dispatch(&doc, &tokens(&["inspect-typed", "Base.esm:825"]))
+            .unwrap()
+            .unwrap();
+    assert_eq!(
+        npc_gap[1],
+        "cmd=typed_unavailable kind=unsupported_version type=NPC_ version=128 supported_versions=127,129,130,131 reason=typed_inspection_verified_only_for_npc_internal_versions_127_129_130_131"
+    );
+}
