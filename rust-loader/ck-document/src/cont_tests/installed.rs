@@ -209,6 +209,41 @@ fn verify_raw(
     assert_eq!(seen[4], seen[5]);
     usize::from(seen[4])
 }
+fn raw_masters(raw: &[u8]) -> Vec<String> {
+    assert_eq!(&raw[..4], b"TES4");
+    let size = u32::from_le_bytes(raw[4..8].try_into().unwrap()) as usize;
+    let mut body = &raw[24..24 + size];
+    let mut names = Vec::new();
+    while !body.is_empty() {
+        let tag = &body[..4];
+        let len = u16::from_le_bytes(body[4..6].try_into().unwrap()) as usize;
+        let (mut data, rest) = body[6..].split_at(len);
+        body = rest;
+        let tag = if tag == b"XXXX" {
+            let len = u32::from_le_bytes(data.try_into().unwrap()) as usize;
+            let next = &body[..4];
+            assert_ne!(next, b"XXXX");
+            (data, body) = body[6..].split_at(len);
+            next
+        } else {
+            tag
+        };
+        if tag == b"MAST" {
+            let name = data.strip_suffix(&[0]).unwrap();
+            assert!(!name.is_empty() && !name.contains(&0));
+            names.push(std::str::from_utf8(name).unwrap().to_owned());
+        }
+    }
+    names
+}
+
+#[test]
+fn cont_raw_masters_preserve_slot_order_and_stop_at_tes4_end() {
+    let mut file = tes4(1, 0, &[b"Z.esm\0", b"A.esm\0"]);
+    file.extend(sub(b"MAST", b"Outside.esm\0"));
+    assert_eq!(raw_masters(&file), ["Z.esm", "A.esm"]);
+}
+
 fn session(root: &Path, slots: &[usize], scan: &mut Scan) {
     let inputs = slots
         .iter()
@@ -224,20 +259,7 @@ fn session(root: &Path, slots: &[usize], scan: &mut Scan) {
     let links: Vec<_> = pinned
         .iter()
         .map(|p| {
-            let meta = ck_masters::extract_plugin_metadata_from_bytes(
-                p.source.as_slice(),
-                Default::default(),
-            )
-            .unwrap();
-            let mut names: Vec<_> = meta
-                .masters
-                .iter()
-                .map(|m| {
-                    std::str::from_utf8(m.raw_name.without_single_trailing_nul().unwrap())
-                        .unwrap()
-                        .to_owned()
-                })
-                .collect();
+            let mut names = raw_masters(p.source.as_slice());
             names.push(p.name.clone());
             names
         })
@@ -304,6 +326,7 @@ fn session(root: &Path, slots: &[usize], scan: &mut Scan) {
                     p.raw_form_id
                 );
                 let flags = u32::from_le_bytes(raw[h + 8..h + 12].try_into().unwrap());
+                assert_eq!(p.flags.raw, flags);
                 assert_eq!(
                     p.is_compressed,
                     flags & ck_format::RECORD_FLAG_COMPRESSED != 0
@@ -353,6 +376,7 @@ fn session(root: &Path, slots: &[usize], scan: &mut Scan) {
                 if p.is_winner {
                     let w = doc.inspect_typed_form(&rev, row.handle).unwrap();
                     assert!(w.read_only && w.result_bytes <= MAX_RESULT_ALLOCATION_BYTES);
+                    assert_eq!(w.winner_flags.unwrap().raw, flags);
                     assert_eq!(w.winner_header_offset, Some(p.header_offset));
                     assert!(
                         matches!(w.payload,TypedInspectionPayload::ContV131{fields:f,..} if f==*fields)

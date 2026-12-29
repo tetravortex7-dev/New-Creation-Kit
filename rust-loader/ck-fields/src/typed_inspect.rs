@@ -73,7 +73,7 @@ fn check_supported_header(header: RecordHeader) -> Result<(), TypedInspectError>
                 internal_version: header.internal_version,
             },
             format!(
-                "record type {} is not supported by typed GLOB/KYWD/GMST/DOBJ/AVIF/FACT/RACE/CLAS/NPC_/MISC/STAT/DOOR/ACTI v{} inspector",
+                "record type {} is not supported by typed GLOB/KYWD/GMST/DOBJ/AVIF/FACT/RACE/CLAS/NPC_/MISC/STAT/DOOR/ACTI/CONT v{} inspector",
                 header.record_type, FALLOUT4_INTERNAL_VERSION
             ),
         ));

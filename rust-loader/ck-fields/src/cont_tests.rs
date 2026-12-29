@@ -73,8 +73,10 @@ fn cont_version_and_compression_gate_before_payload() {
         .unwrap_err()
         .kind,
         TypedInspectErrorKind::UnsupportedContLayout {
+            tag: FOURCC_CONT,
+            subrecord_index: None,
+            offset: None,
             reason: "compressed_cont_not_supported",
-            ..
         }
     ));
 }
@@ -85,10 +87,22 @@ fn cont_selected_fields_validate_duplicates_width_order_pair_and_xxxx() {
     for i in 0..6 {
         let mut v = parts.clone();
         v.remove(i);
-        assert!(matches!(
-            inspect(v.concat()),
-            Err(TypedInspectErrorKind::UnsupportedContLayout { .. })
-        ));
+        let expected = if i < 4 {
+            TypedInspectErrorKind::UnsupportedContLayout {
+                tag: ck_format::FourCc(*TAGS[i]),
+                subrecord_index: None,
+                offset: None,
+                reason: "missing_required_field",
+            }
+        } else {
+            TypedInspectErrorKind::UnsupportedContLayout {
+                tag: if i == 4 { FOURCC_QNAM } else { FOURCC_SNAM },
+                subrecord_index: Some(4),
+                offset: None,
+                reason: "unpaired_snam_qnam",
+            }
+        };
+        assert_eq!(inspect(v.concat()).unwrap_err(), expected);
         let mut v = parts.clone();
         v.insert(i, parts[i].clone());
         assert!(
@@ -114,8 +128,18 @@ fn cont_selected_fields_validate_duplicates_width_order_pair_and_xxxx() {
             for b in [b"".as_slice(), b"missing", b"A\0B\0", b"A\0\0"] {
                 let mut v = parts.clone();
                 v[i] = sub(TAGS[i], b);
-                assert!(
-                    matches!(inspect(v.concat()),Err(TypedInspectErrorKind::UnsupportedContLayout{tag,..}) if tag.0==*TAGS[i])
+                assert_eq!(
+                    inspect(v.concat()).unwrap_err(),
+                    TypedInspectErrorKind::UnsupportedContLayout {
+                        tag: ck_format::FourCc(*TAGS[i]),
+                        subrecord_index: Some(i),
+                        offset: Some(if i == 0 { 24 } else { 50 }),
+                        reason: if i == 0 {
+                            "invalid_edid_termination"
+                        } else {
+                            "invalid_modl_termination"
+                        },
+                    }
                 );
             }
         } else {
@@ -182,4 +206,46 @@ fn cont_opaque_fields_and_result_allocation_are_bounded() {
         inspect_cont(rec, limits).unwrap_err().kind,
         TypedInspectErrorKind::EdidBudgetExceeded { .. }
     ));
+}
+
+#[test]
+fn cont_body_limit_includes_opaque_framing() {
+    let mut body: Vec<_> = TAGS
+        .iter()
+        .zip(BYTES)
+        .flat_map(|(t, b)| sub(t, b))
+        .collect();
+    let padding = 1_048_576 - body.len() - 16;
+    body.extend(xxxx_sub(b"FULL", &vec![0; padding]));
+    assert_eq!(inspect(body.clone()).unwrap().decoded_body_bytes, 1_048_576);
+    body.truncate(body.len() - padding - 16);
+    body.extend(xxxx_sub(b"FULL", &vec![0; padding + 1]));
+    assert_eq!(
+        inspect(body).unwrap_err(),
+        TypedInspectErrorKind::BodyBudgetExceeded {
+            requested_bytes: 1_048_577,
+            budget_bytes: 1_048_576,
+        }
+    );
+}
+
+#[test]
+fn cont_scan_limit_counts_opaque_records_after_summary_truncation() {
+    let mut body: Vec<_> = TAGS
+        .iter()
+        .zip(BYTES)
+        .flat_map(|(t, b)| sub(t, b))
+        .collect();
+    let opaque = sub(b"FULL", &[]);
+    body.extend(opaque.repeat(8192 - TAGS.len()));
+    let out = inspect(body.clone()).unwrap();
+    assert_eq!(out.total_subrecords, 8192);
+    assert_eq!(out.total_opaque_fields, 8186);
+    assert_eq!(out.opaque_fields.len(), 256);
+    assert!(out.opaque_fields_truncated);
+    body.extend(opaque);
+    assert_eq!(
+        inspect(body).unwrap_err(),
+        TypedInspectErrorKind::SubrecordCountLimitExceeded { limit: 8192 }
+    );
 }
