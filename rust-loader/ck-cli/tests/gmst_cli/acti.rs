@@ -158,7 +158,7 @@ fn acti_legacy_synthetic_document_script() {
         )
         .unwrap();
     }
-    let out = run(&dir,"full-ck-1.11.246","open active=Patch.esp Base.esm Patch.esp\ninspect-typed-version Base.esm:810 0\ncompare-typed-versions Base.esm:810 0 1\ncompare-typed-versions Base.esm:810 1 0\nstatus",&[]);
+    let out = run(&dir,"strict","open active=Patch.esp Base.esm Patch.esp\ninspect-typed-version Base.esm:810 0\ncompare-typed-versions Base.esm:810 0 1\ncompare-typed-versions Base.esm:810 1 0\nstatus",&[]);
     assert!(line(&out, "line=2 cmd=inspect-typed-version ")
         .contains("raw_id=00000810 record_type=ACTI internal_version=54 "));
     assert_eq!(line(&out,"line=2 cmd=typed_acti "),"line=2 cmd=typed_acti edid_present=true obnd_present=true modl_present=false pnam_present=true snam_present=false vnam_present=false fnam_present=true");
