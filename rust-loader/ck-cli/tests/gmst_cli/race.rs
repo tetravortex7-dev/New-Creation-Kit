@@ -7,6 +7,54 @@ fn race_data(fill: u8) -> [u8; 200] {
     out
 }
 
+fn xxxx_sub(tag: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    [
+        sub(b"XXXX", &(data.len() as u32).to_le_bytes()),
+        tag.as_slice().to_vec(),
+        0u16.to_le_bytes().to_vec(),
+        data.to_vec(),
+    ]
+    .concat()
+}
+
+fn parse_catalog_discovery(out: &str) -> (Vec<(String, usize)>, usize, usize, bool) {
+    let mut forms = Vec::new();
+    let mut total_forms = 0usize;
+    let mut next_pos = 0usize;
+    let mut exhausted = None;
+    for line in out.lines() {
+        if line.contains("cmd=catalog ") || line.contains("cmd=next ") {
+            for tok in line.split_whitespace() {
+                if let Some(val) = tok.strip_prefix("total_forms=") {
+                    if let Ok(n) = val.parse::<usize>() {
+                        total_forms = n;
+                    }
+                } else if let Some(val) = tok.strip_prefix("next=") {
+                    if let Ok(n) = val.parse::<usize>() {
+                        next_pos = n;
+                    }
+                } else if let Some(val) = tok.strip_prefix("has_more=") {
+                    exhausted = Some(val == "false");
+                }
+            }
+        }
+        if !line.contains("cmd=catalog_row ") {
+            continue;
+        }
+        let form = line
+            .split_whitespace()
+            .find_map(|tok| tok.strip_prefix("form="));
+        let versions = line
+            .split_whitespace()
+            .find_map(|tok| tok.strip_prefix("versions="))
+            .and_then(|v| v.parse::<usize>().ok());
+        if let (Some(form), Some(versions)) = (form, versions) {
+            forms.push((form.to_owned(), versions));
+        }
+    }
+    (forms, total_forms, next_pos, exhausted.unwrap_or(false))
+}
+
 #[test]
 fn race_cli() {
     let dir = ScratchDir::new("race");
@@ -33,15 +81,21 @@ fn race_cli() {
         } else {
             body.clone()
         };
-        let mut big = [
-            sub(b"EDID", b"BigRace\0"),
+        let mut observed = [
+            sub(b"EDID", b"HumanRaceSubGraphData\0"),
             sub(b"DATA", &data),
             sub(b"BOD2", &[0; 4]),
             sub(b"PNAM", &[0; 4]),
             sub(b"UNAM", &[0; 4]),
         ]
         .concat();
-        big.extend(sub(b"MNAM", &[]).repeat(8_995));
+        let pad = sub(b"MNAM", &[0u8; 29]);
+        for _ in 0..31_233 {
+            observed.extend_from_slice(&pad);
+        }
+        observed.extend_from_slice(&sub(b"ATKD", &vec![0u8; 10_752]));
+        assert_eq!(observed.len(), 1_104_177);
+        let over_2m = xxxx_sub(b"ATKD", &vec![0u8; (2 << 20) - 15]);
 
         let mut race_records = vec![
             record(b"RACE", 0x810, 0, &body),
@@ -50,8 +104,9 @@ fn race_cli() {
             record(b"RACE", 0x813, 0, &bad_dup),
         ];
         if !patch {
-            race_records.push(record(b"RACE", 0x814, 0, &big));
+            race_records.push(record(b"RACE", 0x814, 0, &observed));
             race_records.push(record(b"RACE", 0x815, 0, &body));
+            race_records.push(record(b"RACE", 0x816, 0, &over_2m));
         }
         bytes.extend(group(b"RACE", &race_records));
         if patch {
@@ -84,8 +139,13 @@ compare-typed-versions Base.esm:811 0 1
 expect_err compare-typed-versions Base.esm:812 0 1
 expect_err inspect-typed Base.esm:813
 inspect-typed Base.esm:814
+compare-typed-versions Base.esm:814 0 0
 compare-typed-versions Base.esm:815 0 1
+expect_err inspect-typed Base.esm:816
 expect_err set-fact-data 1:0 Base.esm:810 00000001
+catalog type=RACE limit=3
+next
+next
 status",
         &[
             "line=2 cmd=typed_race edid_present=true data_present=true bod2_present=true pnam_present=false unam_present=true",
@@ -100,10 +160,15 @@ status",
             "kind=side_unavailable left_available=false right_available=true",
             "WrongFieldWidth",
             "DuplicateField",
-            "line=9 cmd=typed_meta",
-            "total_subrecords=9000 opaque_fields=8995 opaque_truncated=true",
+            "line=9 cmd=typed_meta decoded_bytes=1104177 total_subrecords=31239 opaque_fields=31234 opaque_truncated=true",
+            "line=10 cmd=typed_version_diff kind=race_v131 any_known_field_different=false",
             "kind=incompatible_record_types left_type=RACE right_type=FACT",
+            "ResultBudgetExceeded requested_bytes=2097153 budget_bytes=2097152",
             "NotActiveOwnDefinition",
+            "line=14 cmd=catalog status=ok",
+            "has_more=true",
+            "line=16 cmd=next status=ok",
+            "has_more=false",
             "dirty=false changes=0",
         ],
     );
@@ -119,69 +184,130 @@ status",
 #[test]
 #[ignore = "requires CK_CLI_DATA with Fallout4.esm and SimSettlements.esm"]
 fn installed_race_read_only() {
+    const MAX_DISCOVERY_PAGES: usize = 512;
     let dir = ScratchDir::new("race-installed");
     let root = PathBuf::from(std::env::var_os("CK_CLI_DATA").unwrap());
     let sim = "SimSettlements.esm";
     let copy = dir.path().join(sim);
     fs::copy(root.join(sim), &copy).unwrap();
     assert_eq!(fs::read(root.join(sim)).unwrap(), fs::read(&copy).unwrap());
-    let discovery = run(
-        &dir,
-        "full-ck-1.11.246",
-        &format!(
-            r#"open "{}" SimSettlements.esm
-catalog type=RACE limit=100"#,
+
+    let mut next_calls = 0usize;
+    let (forms, exhausted) = loop {
+        let mut discovery_script = format!(
+            "open \"{}\" SimSettlements.esm\ncatalog type=RACE limit=256 candidates=8192\n",
             root.join("Fallout4.esm").display()
-        ),
-        &["cmd=catalog status=ok"],
+        );
+        for _ in 0..next_calls {
+            discovery_script.push_str("next\n");
+        }
+        let discovery = run(
+            &dir,
+            "full-ck-1.11.246",
+            &discovery_script,
+            &["cmd=catalog status=ok"],
+        );
+        let (rows, total_forms, next_pos, done) = parse_catalog_discovery(&discovery);
+        if done || next_calls >= MAX_DISCOVERY_PAGES {
+            break (rows, done);
+        }
+        let step = total_forms.saturating_sub(next_pos).div_ceil(8_192).max(1);
+        next_calls = next_calls.saturating_add(step).min(MAX_DISCOVERY_PAGES);
+    };
+    assert!(
+        exhausted,
+        "RACE catalog did not reach has_more=false within {MAX_DISCOVERY_PAGES} next pages"
     );
-    let mut forms = Vec::new();
-    let mut total_versions = 0usize;
-    for line in discovery.lines() {
-        if !line.contains("cmd=catalog_row ") {
-            continue;
-        }
-        if let Some(form) = line
-            .split_whitespace()
-            .find_map(|tok| tok.strip_prefix("form="))
-        {
-            forms.push(form.to_owned());
-        }
-        if let Some(versions) = line
-            .split_whitespace()
-            .find_map(|tok| tok.strip_prefix("versions="))
-            .and_then(|v| v.parse::<usize>().ok())
-        {
-            total_versions += versions;
-        }
-    }
+    let total_versions: usize = forms.iter().map(|(_, v)| *v).sum();
     assert_eq!(total_versions, 49);
+    assert!(
+        forms
+            .iter()
+            .any(|(f, _)| f.eq_ignore_ascii_case("fallout4.esm:00166729")),
+        "missing Fallout4.esm:00166729 in discovered RACE catalog"
+    );
+    assert!(
+        forms
+            .iter()
+            .any(|(f, v)| f.eq_ignore_ascii_case("fallout4.esm:000359F4") && *v >= 2),
+        "missing multi-version override Fallout4.esm:000359F4 in discovered RACE catalog"
+    );
+
     let mut script = format!(
-        "open \"{}\" SimSettlements.esm\n",
+        "open \"{}\" SimSettlements.esm\n\
+         inspect-typed Fallout4.esm:00166729\n\
+         inspect-typed-version Fallout4.esm:00166729 0\n\
+         compare-typed-versions Fallout4.esm:00166729 0 0\n\
+         inspect-typed Fallout4.esm:000359F4\n\
+         inspect-typed-version Fallout4.esm:000359F4 0\n\
+         inspect-typed-version Fallout4.esm:000359F4 1\n\
+         compare-typed-versions Fallout4.esm:000359F4 0 1\n",
         root.join("Fallout4.esm").display()
     );
-    for form in &forms {
+    let mut expected_race_lines = 10usize;
+    for (form, versions) in &forms {
         script.push_str(&format!("inspect-typed {form}\n"));
-        script.push_str(&format!("inspect-typed-version {form} 0\n"));
+        expected_race_lines += 1;
+        for idx in 0..*versions {
+            script.push_str(&format!("inspect-typed-version {form} {idx}\n"));
+            expected_race_lines += 1;
+        }
         script.push_str(&format!("compare-typed-versions {form} 0 0\n"));
+        expected_race_lines += 2;
+        if *versions > 1 {
+            script.push_str(&format!(
+                "compare-typed-versions {form} 0 {}\n",
+                versions - 1
+            ));
+            expected_race_lines += 2;
+        }
     }
-    script.push_str(&format!(
-        "expect_err set-fact-data 1:0 {} DEADBEEF\n",
-        forms[0]
-    ));
-    script.push_str("status");
+    script.push_str("expect_err set-fact-data 1:0 Fallout4.esm:000359F4 DEADBEEF\nstatus");
     let out = run(
         &dir,
         "full-ck-1.11.246",
         &script,
         &[
+            "line=2 cmd=inspect-typed status=ok",
+            "line=2 cmd=typed_meta decoded_bytes=1104177 total_subrecords=31239",
+            "HumanRaceSubGraphData",
+            "line=4 cmd=typed_version_diff kind=race_v131 any_known_field_different=false",
+            "line=5 cmd=inspect-typed status=ok",
+            "winner_plugin=simsettlements.esm",
+            "line=6 cmd=inspect-typed-version status=ok",
+            "version_index=0 plugin=fallout4.esm",
+            "winner_version=false",
+            "line=7 cmd=inspect-typed-version status=ok",
+            "version_index=1 plugin=simsettlements.esm",
+            "winner_version=true",
+            "line=8 cmd=compare-typed-versions status=ok",
+            "full_record_equality_claimed=false coverage=known_fields_only",
+            "line=8 cmd=typed_version_meta_diff same_version=false plugin_changed=true",
+            "line=8 cmd=typed_version_diff kind=race_v131",
+            "line=8 cmd=typed_version_side side=left version_index=0 plugin=fallout4.esm",
+            "line=8 cmd=typed_version_side side=right version_index=1 plugin=simsettlements.esm",
             "cmd=typed_race edid_present=true data_present=true bod2_present=true pnam_present=true unam_present=true",
             "len=200 extended=false raw_hex=",
-            "kind=race_v131 any_known_field_different=false edid=same data=same bod2=same pnam=same unam=same",
             "opaque_truncated=true",
             "NoActiveFile",
             "dirty=false changes=0",
         ],
     );
-    assert_eq!(out.matches("cmd=typed_race ").count(), forms.len() * 4);
+    assert!(
+        out.lines().any(
+            |l| l.starts_with("line=8 cmd=typed_version_side side=left ")
+                && l.contains("plugin=fallout4.esm")
+                && l.contains("winner_version=false")
+        ),
+        "{out}"
+    );
+    assert!(
+        out.lines().any(
+            |l| l.starts_with("line=8 cmd=typed_version_side side=right ")
+                && l.contains("plugin=simsettlements.esm")
+                && l.contains("winner_version=true")
+        ),
+        "{out}"
+    );
+    assert_eq!(out.matches("cmd=typed_race ").count(), expected_race_lines);
 }

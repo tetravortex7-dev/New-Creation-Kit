@@ -19,7 +19,7 @@ pub use fact::{same_fact_layout, unsupported_version_reason};
 mod race;
 pub use race::{
     RaceData, RaceV131Fields, FOURCC_BOD2, FOURCC_PNAM, FOURCC_RACE, FOURCC_UNAM,
-    MAX_TYPED_RACE_SUBRECORDS, RACE_DATA_BYTES,
+    MAX_TYPED_RACE_BODY_BYTES, MAX_TYPED_RACE_SUBRECORDS, RACE_DATA_BYTES,
 };
 pub mod typed_inspect;
 pub mod types;

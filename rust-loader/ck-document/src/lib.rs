@@ -124,7 +124,7 @@ pub use ck_fields::{
     GlobV131Fields, GmstData, GmstV131Fields, KywdV131Fields, RaceData, RaceV131Fields,
     TypedEditorId, TypedFieldFraming, TypedFieldOffset, TypedFloatBits, TypedOpaqueField,
     TypedRawU32, MAX_TYPED_BODY_BYTES, MAX_TYPED_EDID_BYTES, MAX_TYPED_OPAQUE_FIELDS,
-    MAX_TYPED_RACE_SUBRECORDS, MAX_TYPED_SUBRECORDS, RACE_DATA_BYTES,
+    MAX_TYPED_RACE_BODY_BYTES, MAX_TYPED_RACE_SUBRECORDS, MAX_TYPED_SUBRECORDS, RACE_DATA_BYTES,
 };
 pub use ck_format::FourCc;
 pub use ck_keys::FormNamespaceClass;

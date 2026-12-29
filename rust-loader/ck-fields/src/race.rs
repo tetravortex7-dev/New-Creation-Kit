@@ -9,6 +9,7 @@ pub const FOURCC_BOD2: FourCc = FourCc(*b"BOD2");
 pub const FOURCC_PNAM: FourCc = FourCc(*b"PNAM");
 pub const FOURCC_UNAM: FourCc = FourCc(*b"UNAM");
 pub const RACE_DATA_BYTES: usize = 200;
+pub const MAX_TYPED_RACE_BODY_BYTES: u64 = 2 << 20;
 pub const MAX_TYPED_RACE_SUBRECORDS: usize = 65_536;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

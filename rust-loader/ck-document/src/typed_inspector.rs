@@ -15,8 +15,8 @@ use ck_fields::{
     FactV131Fields, GlobV131Fields, GmstV131Fields, KywdV131Fields, RaceV131Fields,
     TypedInspectError, TypedInspectErrorKind, TypedInspectLimits, TypedOpaqueField,
     TypedRecordInspectOutput, TypedRecordKind, FALLOUT4_INTERNAL_VERSION, FOURCC_RACE,
-    MAX_TYPED_BODY_BYTES, MAX_TYPED_EDID_BYTES, MAX_TYPED_OPAQUE_FIELDS, MAX_TYPED_RACE_SUBRECORDS,
-    MAX_TYPED_SUBRECORDS,
+    MAX_TYPED_BODY_BYTES, MAX_TYPED_EDID_BYTES, MAX_TYPED_OPAQUE_FIELDS, MAX_TYPED_RACE_BODY_BYTES,
+    MAX_TYPED_RACE_SUBRECORDS, MAX_TYPED_SUBRECORDS,
 };
 use ck_format::FourCc;
 use ck_io::ByteSource;
@@ -512,14 +512,15 @@ pub(crate) fn decode_version_typed_output(
         }
         None => (None, 0),
     };
+    let (max_body_bytes, max_subrecords) = if ver.record_type() == FOURCC_RACE {
+        (MAX_TYPED_RACE_BODY_BYTES, MAX_TYPED_RACE_SUBRECORDS)
+    } else {
+        (MAX_TYPED_BODY_BYTES, MAX_TYPED_SUBRECORDS)
+    };
     let limits = TypedInspectLimits {
-        max_body_bytes: MAX_TYPED_BODY_BYTES,
+        max_body_bytes,
         max_edid_bytes: MAX_TYPED_EDID_BYTES,
-        max_subrecords: if ver.record_type() == FOURCC_RACE {
-            MAX_TYPED_RACE_SUBRECORDS
-        } else {
-            MAX_TYPED_SUBRECORDS
-        },
+        max_subrecords,
         max_opaque_fields: MAX_TYPED_OPAQUE_FIELDS,
         max_result_bytes: budget_limit.saturating_sub(budget.used()),
     };

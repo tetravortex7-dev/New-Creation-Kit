@@ -9,8 +9,8 @@ use flate2::Compression;
 use crate::{
     inspect_typed_record_from_memory_source, TypedFieldOffset, TypedInspectErrorKind,
     TypedInspectLimits, TypedOpaqueField, TypedRecordKind, FOURCC_BOD2, FOURCC_DATA, FOURCC_EDID,
-    FOURCC_PNAM, FOURCC_RACE, FOURCC_UNAM, MAX_TYPED_OPAQUE_FIELDS, MAX_TYPED_RACE_SUBRECORDS,
-    RACE_DATA_BYTES,
+    FOURCC_PNAM, FOURCC_RACE, FOURCC_UNAM, MAX_TYPED_OPAQUE_FIELDS, MAX_TYPED_RACE_BODY_BYTES,
+    MAX_TYPED_RACE_SUBRECORDS, RACE_DATA_BYTES,
 };
 
 fn sub(tag: &[u8; 4], data: &[u8]) -> Vec<u8> {
@@ -283,6 +283,26 @@ fn race_streaming_subrecord_cap_and_result_budget() {
         TypedInspectErrorKind::ResultBudgetExceeded {
             requested_bytes: exact_bytes,
             budget_bytes: exact_bytes - 1,
+        }
+    );
+
+    let mut body_limits = TypedInspectLimits::default();
+    body_limits.max_body_bytes = MAX_TYPED_RACE_BODY_BYTES;
+    body_limits.max_subrecords = MAX_TYPED_RACE_SUBRECORDS;
+    let exact_body = xxxx_sub(b"ATKD", &vec![0u8; MAX_TYPED_RACE_BODY_BYTES as usize - 16]);
+    assert_eq!(exact_body.len() as u64, MAX_TYPED_RACE_BODY_BYTES);
+    let ok_body = inspect_race(build_record(0x807, 0, 131, &exact_body), body_limits).unwrap();
+    assert_eq!(ok_body.decoded_body_bytes, MAX_TYPED_RACE_BODY_BYTES);
+    assert_eq!(ok_body.total_opaque_fields, 1);
+
+    let over_body = xxxx_sub(b"ATKD", &vec![0u8; MAX_TYPED_RACE_BODY_BYTES as usize - 15]);
+    assert_eq!(over_body.len() as u64, MAX_TYPED_RACE_BODY_BYTES + 1);
+    let err = inspect_race(build_record(0x808, 0, 131, &over_body), body_limits).unwrap_err();
+    assert_eq!(
+        err.kind,
+        TypedInspectErrorKind::BodyBudgetExceeded {
+            requested_bytes: MAX_TYPED_RACE_BODY_BYTES + 1,
+            budget_bytes: MAX_TYPED_RACE_BODY_BYTES,
         }
     );
 }
