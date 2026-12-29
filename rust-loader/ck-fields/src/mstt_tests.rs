@@ -61,26 +61,64 @@ fn inspect(b: Vec<u8>) -> Result<TypedRecordInspectOutput, TypedInspectErrorKind
 
 #[test]
 fn mstt_version_compression_and_flags_gate_before_payload() {
-    assert_eq!(supported_internal_versions(FOURCC_MSTT), &[131]);
+    let expected = [99u16, 109, 119, 120, 122, 126, 127, 128, 129, 130, 131];
+    assert_eq!(MSTT_SUPPORTED_INTERNAL_VERSIONS, expected);
+    assert_eq!(supported_internal_versions(FOURCC_MSTT), &expected);
+    for v in 0..=135u16 {
+        let ok = expected.contains(&v);
+        assert_eq!(unsupported_version_reason(FOURCC_MSTT, v).is_none(), ok);
+        if !ok {
+            assert_eq!(
+                unsupported_version_reason(FOURCC_MSTT, v),
+                Some("mstt_internal_version_not_observed")
+            );
+        }
+    }
     for version in [
         0,
         74,
-        99,
-        109,
-        119,
-        120,
-        122,
-        126,
-        127,
-        128,
-        129,
-        130,
+        98,
+        100,
+        108,
+        110,
+        118,
+        121,
+        123,
+        124,
+        125,
         132,
         u16::MAX,
     ] {
-        assert!(
-            matches!(inspect_mstt(build_record(1,RECORD_FLAG_COMPRESSED,version,&[]),Default::default()).unwrap_err().kind,TypedInspectErrorKind::UnsupportedInternalVersion{internal_version,..} if internal_version==version)
-        );
+        assert!(matches!(
+            inspect_mstt(
+                build_record(1, RECORD_FLAG_COMPRESSED, version, &[]),
+                Default::default()
+            )
+            .unwrap_err()
+            .kind,
+            TypedInspectErrorKind::UnsupportedInternalVersion {
+                record_type: FOURCC_MSTT,
+                internal_version,
+                supported_version: 131,
+                supported_versions,
+            } if internal_version == version && supported_versions == expected
+        ));
+    }
+    for version in expected {
+        assert!(matches!(
+            inspect_mstt(
+                build_record(1, RECORD_FLAG_COMPRESSED, version, &[]),
+                Default::default()
+            )
+            .unwrap_err()
+            .kind,
+            TypedInspectErrorKind::UnsupportedMsttLayout {
+                tag: FOURCC_MSTT,
+                subrecord_index: None,
+                offset: None,
+                reason: "compressed_mstt_not_supported",
+            }
+        ));
     }
     for (flags, want) in [
         (RECORD_FLAG_COMPRESSED, "compressed_mstt_not_supported"),
@@ -88,9 +126,16 @@ fn mstt_version_compression_and_flags_gate_before_payload() {
         (0x8002000, "unobserved_mstt_flags"),
         (0x2000, "unobserved_mstt_flags"),
     ] {
-        assert!(
-            matches!(inspect_mstt(build_record(1,flags,131,&[]),Default::default()).unwrap_err().kind,TypedInspectErrorKind::UnsupportedMsttLayout{tag:FOURCC_MSTT,reason,..} if reason==want)
-        );
+        assert!(matches!(
+            inspect_mstt(build_record(1, flags, 131, &[]), Default::default())
+                .unwrap_err()
+                .kind,
+            TypedInspectErrorKind::UnsupportedMsttLayout {
+                tag: FOURCC_MSTT,
+                reason,
+                ..
+            } if reason == want
+        ));
     }
 }
 #[test]
@@ -302,9 +347,247 @@ fn mstt_accepts_exact_observed_masks() {
         0, 0x300, 0x10000, 0x200, 0x6000000, 0xa000000, 0x8000000, 0x2000000, 0x90000, 0x800,
         0x4000000, 0x100, 0x4010000, 0x8002100, 0x10200, 0x6010000,
     ] {
+        let out = inspect_mstt(build_record(1, flags, 131, &body), Default::default()).unwrap();
         assert!(
-            inspect_mstt(build_record(1, flags, 131, &body), Default::default()).is_ok(),
+            matches!(out.fields, TypedRecordKind::MsttV131(_)),
             "{flags:x}"
         );
     }
+}
+
+#[test]
+fn mstt_legacy_exact_per_version_flag_allowlist_and_rejections() {
+    let body: Vec<_> = TAGS
+        .iter()
+        .zip(BYTES)
+        .flat_map(|(t, b)| sub(t, b))
+        .collect();
+    let all_flags = [
+        0u32, 0x1, 0x100, 0x200, 0x300, 0x800, 0x2000, 0x10000, 0x10200, 0x10300, 0x90000,
+        0x2000000, 0x4000000, 0x4010000, 0x6000000, 0x6010000, 0x8000000, 0x8002000, 0x8002100,
+        0xa000000,
+    ];
+    let allowed: [(u16, &[u32]); 10] = [
+        (99, &[0, 0x10000, 0x6000000]),
+        (109, &[0x2000000]),
+        (119, &[0]),
+        (120, &[0]),
+        (122, &[0, 0x10000]),
+        (126, &[0, 0x200, 0x10000, 0x10200, 0x4000000, 0x4010000]),
+        (127, &[0, 0x10000, 0x10200, 0x90000]),
+        (128, &[0, 0x10000, 0x10200]),
+        (129, &[0x10000]),
+        (130, &[0, 0x10000, 0x4010000]),
+    ];
+    for (version, valid) in allowed {
+        for &flags in &all_flags {
+            let res = inspect_mstt(build_record(1, flags, version, &body), Default::default());
+            if valid.contains(&flags) {
+                let out = res.unwrap_or_else(|e| panic!("v{version} flags={flags:#x}: {e}"));
+                assert_eq!(out.internal_version, version);
+                let TypedRecordKind::MsttLegacy(f) = out.fields else {
+                    panic!()
+                };
+                assert_eq!(f.edid().raw_bytes(), BYTES[0]);
+                assert_eq!(f.obnd().raw_bytes(), BYTES[1]);
+                assert_eq!(f.modl().raw_bytes(), BYTES[2]);
+                assert_eq!(f.data().raw_bytes(), BYTES[3]);
+                let comp = inspect_mstt(
+                    build_record(1, flags | RECORD_FLAG_COMPRESSED, version, &body),
+                    Default::default(),
+                )
+                .unwrap_err();
+                assert_eq!(
+                    comp.kind,
+                    TypedInspectErrorKind::UnsupportedMsttLayout {
+                        tag: FOURCC_MSTT,
+                        subrecord_index: None,
+                        offset: None,
+                        reason: "compressed_mstt_not_supported",
+                    }
+                );
+            } else {
+                let err = res.unwrap_err();
+                assert_eq!(
+                    err.kind,
+                    TypedInspectErrorKind::UnsupportedMsttLayout {
+                        tag: FOURCC_MSTT,
+                        subrecord_index: None,
+                        offset: None,
+                        reason: "unobserved_mstt_flags",
+                    },
+                    "v{version} flags={flags:#x}"
+                );
+                assert!(err.detail.contains(&format!("MSTT v{version} flags ")));
+            }
+        }
+    }
+}
+
+#[test]
+fn mstt_legacy_selected_fields_malformed_and_budgets() {
+    let parts: Vec<_> = TAGS.iter().zip(BYTES).map(|(t, b)| sub(t, b)).collect();
+    let check_legacy = |version: u16, flags: u32, payload: Vec<u8>| {
+        inspect_mstt(
+            build_record(1, flags, version, &payload),
+            Default::default(),
+        )
+        .map_err(|e| e.kind)
+    };
+    for (version, flags) in [(99u16, 0x10000u32), (109, 0x2000000), (130, 0)] {
+        assert!(matches!(
+            check_legacy(version, flags, parts.concat()).unwrap().fields,
+            TypedRecordKind::MsttLegacy(_)
+        ));
+        for i in 0..4 {
+            let mut v = parts.clone();
+            v.remove(i);
+            assert_eq!(
+                check_legacy(version, flags, v.concat()).unwrap_err(),
+                TypedInspectErrorKind::UnsupportedMsttLayout {
+                    tag: ck_format::FourCc(*TAGS[i]),
+                    subrecord_index: None,
+                    offset: None,
+                    reason: "missing_required_field",
+                }
+            );
+            let mut v = parts.clone();
+            v.insert(i, parts[i].clone());
+            assert!(matches!(
+                check_legacy(version, flags, v.concat()),
+                Err(TypedInspectErrorKind::DuplicateField { tag, .. }) if tag.0 == *TAGS[i]
+            ));
+            let mut v = parts.clone();
+            v[i] = xxxx_sub(TAGS[i], BYTES[i]);
+            assert!(matches!(
+                check_legacy(version, flags, v.concat()),
+                Err(TypedInspectErrorKind::UnsupportedMsttLayout {
+                    tag,
+                    reason: "extended_size_not_supported",
+                    ..
+                }) if tag.0 == *TAGS[i]
+            ));
+            if i < 3 {
+                let mut v = parts.clone();
+                v.swap(i, i + 1);
+                assert!(matches!(
+                    check_legacy(version, flags, v.concat()),
+                    Err(TypedInspectErrorKind::UnsupportedMsttLayout {
+                        reason: "unexpected_subrecord_order",
+                        ..
+                    })
+                ));
+            }
+            if i == 0 || i == 2 {
+                for bad in [b"".as_slice(), b"missing", b"A\0B\0", b"A\0\0"] {
+                    let mut v = parts.clone();
+                    v[i] = sub(TAGS[i], bad);
+                    assert_eq!(
+                        check_legacy(version, flags, v.concat()).unwrap_err(),
+                        TypedInspectErrorKind::UnsupportedMsttLayout {
+                            tag: ck_format::FourCc(*TAGS[i]),
+                            subrecord_index: Some(i),
+                            offset: Some(if i == 0 { 24 } else { 50 }),
+                            reason: if i == 0 {
+                                "invalid_edid_termination"
+                            } else {
+                                "invalid_modl_termination"
+                            },
+                        }
+                    );
+                }
+            } else {
+                for width in [BYTES[i].len() - 1, BYTES[i].len() + 1] {
+                    let mut v = parts.clone();
+                    v[i] = sub(TAGS[i], &vec![0; width]);
+                    assert!(matches!(
+                        check_legacy(version, flags, v.concat()),
+                        Err(TypedInspectErrorKind::WrongFieldWidth {
+                            tag,
+                            expected,
+                            actual,
+                            ..
+                        }) if tag.0 == *TAGS[i]
+                            && actual == width as u64
+                            && expected == BYTES[i].len() as u64
+                    ));
+                }
+            }
+        }
+        let mut v = parts.clone();
+        v.insert(0, sub(b"VMAD", &[1, 2, 3, 4]));
+        let err = inspect_mstt(
+            build_record(1, flags, version, &v.concat()),
+            Default::default(),
+        )
+        .unwrap_err();
+        assert!(matches!(
+            err.kind,
+            TypedInspectErrorKind::UnsupportedMsttLayout {
+                tag: FOURCC_EDID,
+                subrecord_index: Some(1),
+                reason: "unexpected_subrecord_order",
+                ..
+            }
+        ));
+        assert!(err.detail.contains(&format!("MSTT v{version} EDID")));
+    }
+
+    let mut op = parts.clone();
+    op.insert(1, sub(b"FULL", &[1, 2, 3, 4]));
+    op.push(xxxx_sub(b"MODT", &[0x55; 16]));
+    op.push(sub(b"KWDA", &[0x66; 8]));
+    let rec = build_record(1, 0x10000, 126, &op.concat());
+    let mut limits = TypedInspectLimits::default();
+    limits.max_opaque_fields = 2;
+    let out = inspect_mstt(rec.clone(), limits).unwrap();
+    let TypedRecordKind::MsttLegacy(f) = out.fields else {
+        panic!()
+    };
+    assert_eq!(
+        (
+            out.total_subrecords,
+            out.total_opaque_fields,
+            out.opaque_fields.len(),
+            out.opaque_fields_truncated
+        ),
+        (7, 3, 2, true)
+    );
+    let cap = f.allocated_bytes()
+        + out.opaque_fields.capacity() * std::mem::size_of::<TypedOpaqueField>();
+    limits.max_result_bytes = cap;
+    assert!(inspect_mstt(rec.clone(), limits).is_ok());
+    limits.max_result_bytes = cap - 1;
+    assert!(matches!(
+        inspect_mstt(rec.clone(), limits).unwrap_err().kind,
+        TypedInspectErrorKind::ResultBudgetExceeded { .. }
+    ));
+    limits.max_result_bytes = cap;
+    limits.max_edid_bytes = 1;
+    assert!(matches!(
+        inspect_mstt(rec, limits).unwrap_err().kind,
+        TypedInspectErrorKind::EdidBudgetExceeded {
+            requested_bytes: 2,
+            budget_bytes: 1,
+        }
+    ));
+
+    let mut body = parts.concat();
+    let padding = 1_048_576 - body.len() - 16;
+    body.extend(xxxx_sub(b"MODT", &vec![0; padding]));
+    assert_eq!(
+        check_legacy(122, 0, body.clone())
+            .unwrap()
+            .decoded_body_bytes,
+        1_048_576
+    );
+    body.truncate(body.len() - padding - 16);
+    body.extend(xxxx_sub(b"MODT", &vec![0; padding + 1]));
+    assert_eq!(
+        check_legacy(122, 0, body).unwrap_err(),
+        TypedInspectErrorKind::BodyBudgetExceeded {
+            requested_bytes: 1_048_577,
+            budget_bytes: 1_048_576,
+        }
+    );
 }

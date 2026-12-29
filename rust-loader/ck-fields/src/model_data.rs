@@ -10,12 +10,48 @@ use ck_format::{FourCc, RecordHeader};
 use std::mem::size_of;
 
 pub const FOURCC_MSTT: FourCc = FourCc(*b"MSTT");
+pub const MSTT_SUPPORTED_INTERNAL_VERSIONS: [u16; 11] =
+    [99, 109, 119, 120, 122, 126, 127, 128, 129, 130, 131];
 pub type MsttRaw<T> = ModelRaw<T>;
 pub type GrasRaw<T> = ModelRaw<T>;
-pub type MsttV131Fields = ModelFields<1>;
+pub type MsttFields = ModelFields<1>;
+pub type MsttV131Fields = MsttFields;
 pub type GrasV131Fields = ModelFields<32>;
 
 pub const FOURCC_GRAS: FourCc = FourCc(*b"GRAS");
+
+pub(crate) const fn is_observed_mstt_flags(internal_version: u16, flags: u32) -> bool {
+    match internal_version {
+        99 => matches!(flags, 0 | 0x10000 | 0x6000000),
+        109 => flags == 0x2000000,
+        119 | 120 => flags == 0,
+        122 => matches!(flags, 0 | 0x10000),
+        126 => matches!(flags, 0 | 0x200 | 0x10000 | 0x10200 | 0x4000000 | 0x4010000),
+        127 => matches!(flags, 0 | 0x10000 | 0x10200 | 0x90000),
+        128 => matches!(flags, 0 | 0x10000 | 0x10200),
+        129 => flags == 0x10000,
+        130 => matches!(flags, 0 | 0x10000 | 0x4010000),
+        131 => matches!(
+            flags,
+            0 | 0x100
+                | 0x200
+                | 0x300
+                | 0x800
+                | 0x10000
+                | 0x10200
+                | 0x90000
+                | 0x2000000
+                | 0x4000000
+                | 0x4010000
+                | 0x6000000
+                | 0x6010000
+                | 0x8000000
+                | 0x8002100
+                | 0xa000000
+        ),
+        _ => false,
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModelRaw<T> {
@@ -65,6 +101,7 @@ impl<'a> ModelAccumulator<'a> {
     pub(crate) fn push(
         &mut self,
         kind: FourCc,
+        version: u16,
         framing: TypedFieldFraming,
         header_offset: u64,
         data_offset: u64,
@@ -92,7 +129,7 @@ impl<'a> ModelAccumulator<'a> {
                         reason,
                     }
                 },
-                format!("{kind} v131 {tag} at subrecord index {index}: {reason}"),
+                format!("{kind} v{version} {tag} at subrecord index {index}: {reason}"),
             )
         };
         if framing.extended_size {

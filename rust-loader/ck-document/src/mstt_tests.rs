@@ -35,7 +35,7 @@ fn mstt_comparison_independent_fields_flags_opaque_provenance_and_shared_budget(
         base.push(record_ver(b"MSTT", id, 0, 131, &body(l, &[1; 16])));
         patch.push(record_ver(b"MSTT", id, 0x300, 131, &body(r, &[2; 32])));
     }
-    base.push(record_ver(b"MSTT", 0x830, 0, 130, &[]));
+    base.push(record_ver(b"MSTT", 0x830, 0, 121, &[]));
     patch.push(record_ver(b"MSTT", 0x830, 0, 131, &body(RAW, &[])));
     base.push(record_ver(
         b"MSTT",
@@ -218,11 +218,11 @@ fn mstt_comparison_independent_fields_flags_opaque_provenance_and_shared_budget(
             .payload,
         TypedVersionPayload::Unavailable(TypedVersionUnavailable::UnsupportedInternalVersion {
             record_type: FOURCC_MSTT,
-            internal_version: 130,
+            internal_version: 121,
             supported_version: 131,
             supported_versions,
-            reason: "typed_inspection_verified_only_for_internal_version_131",
-        }) if supported_versions == [131]
+            reason: "mstt_internal_version_not_observed",
+        }) if supported_versions == MSTT_SUPPORTED_INTERNAL_VERSIONS
     ));
     let pair = [v(0), v(1)];
     let cmp = doc.compare_typed_versions(&rev, &sel, pair).unwrap();
@@ -306,7 +306,7 @@ fn mstt_read_only_rejects_edit_and_gates_legacy_winner() {
             b"MSTT",
             &[
                 record_ver(b"MSTT", 0x801, 0, 131, &body(RAW, &[])),
-                record_ver(b"MSTT", 0x802, 0, 130, &[]),
+                record_ver(b"MSTT", 0x802, 0, 121, &[]),
                 record_ver(b"MSTT", 0x803, 0, 132, &body(RAW, &[])),
                 record_ver(b"MSTT", 0x804, 0x2000, 131, &body(RAW, &[])),
             ],
@@ -379,12 +379,12 @@ fn mstt_read_only_rejects_edit_and_gates_legacy_winner() {
         TypedInspectionPayload::Unavailable(
             TypedInspectionUnavailable::UnsupportedInternalVersion {
                 record_type: FOURCC_MSTT,
-                internal_version: 130,
+                internal_version: 121,
                 supported_version: 131,
                 supported_versions,
-                reason: "typed_inspection_verified_only_for_internal_version_131",
+                reason: "mstt_internal_version_not_observed",
             }
-        ) if supported_versions == [131]
+        ) if supported_versions == MSTT_SUPPORTED_INTERNAL_VERSIONS
     ));
     assert_eq!(
         (
@@ -632,3 +632,4 @@ fn mstt_malformed_override_identifies_the_physical_field_on_either_side() {
 }
 
 mod installed;
+mod legacy;

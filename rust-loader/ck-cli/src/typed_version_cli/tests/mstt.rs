@@ -18,20 +18,32 @@ fn mstt_cli_checks_both_sides_flags_diff_and_unavailable() {
         sub(b"DATA", &[2]),
     ]
     .concat();
+    let same_body = [
+        sub(b"EDID", b"Crate\0"),
+        sub(b"OBND", &[1; 12]),
+        sub(b"MODL", b"\xff\0"),
+        sub(b"DATA", &[1]),
+    ]
+    .concat();
     let mut doc = Document::new(DocumentConfig::default());
     doc.open(
         OpenRequest::new(vec![
             PluginInput::from_memory(
                 "Base.esm",
                 [
-                    tes4(1, 4, &[]),
+                    tes4(1, 9, &[]),
                     group(
                         b"MSTT",
                         &[
                             record(b"MSTT", 0x810, 0, 131, &base_body),
-                            record(b"MSTT", 0x811, 0, 130, &[]),
+                            record(b"MSTT", 0x811, 0, 121, &[]),
                             record(b"MSTT", 0x813, 0x10300, 131, &base_body),
                             record(b"MSTT", 0x814, 0x20, 131, &base_body),
+                            record(b"MSTT", 0x815, 0x2000000, 109, &base_body),
+                            record(b"MSTT", 0x816, 0, 130, &base_body),
+                            record(b"MSTT", 0x817, 0, 109, &base_body),
+                            record(b"MSTT", 0x818, 0x20, 126, &base_body),
+                            record(b"MSTT", 0x819, 0x10000, 129, &base_body),
                         ],
                     ),
                 ]
@@ -41,10 +53,14 @@ fn mstt_cli_checks_both_sides_flags_diff_and_unavailable() {
             PluginInput::from_memory(
                 "Patch.esp",
                 [
-                    tes4(0, 1, &[b"Base.esm\0"]),
+                    tes4(0, 3, &[b"Base.esm\0"]),
                     group(
                         b"MSTT",
-                        &[record(b"MSTT", 0x810, 0x10000, 131, &patch_body)],
+                        &[
+                            record(b"MSTT", 0x810, 0x10000, 131, &patch_body),
+                            record(b"MSTT", 0x815, 0x300, 131, &patch_body),
+                            record(b"MSTT", 0x816, 0x10000, 131, &same_body),
+                        ],
                     ),
                 ]
                 .concat(),
@@ -55,27 +71,23 @@ fn mstt_cli_checks_both_sides_flags_diff_and_unavailable() {
     )
     .unwrap();
 
-    for err in [
-        crate::typed_inspect_cli::dispatch(&doc, &tokens(&["inspect-typed", "Base.esm:813"])),
-        dispatch(
-            &doc,
-            &tokens(&["inspect-typed-version", "Base.esm:813", "0"]),
-        ),
-        dispatch(
-            &doc,
-            &tokens(&["compare-typed-versions", "Base.esm:813", "0", "0"]),
-        ),
-    ] {
-        assert!(matches!(
-            err.unwrap().unwrap_err(),
-            ck_document::Error::MalformedRecord(ck_document::TypedRecordError {
-                kind: ck_document::TypedRecordErrorKind::UnsupportedMsttLayout {
-                    reason: "unobserved_mstt_flags",
+    for key in ["Base.esm:813", "Base.esm:817"] {
+        for err in [
+            crate::typed_inspect_cli::dispatch(&doc, &tokens(&["inspect-typed", key])),
+            dispatch(&doc, &tokens(&["inspect-typed-version", key, "0"])),
+            dispatch(&doc, &tokens(&["compare-typed-versions", key, "0", "0"])),
+        ] {
+            assert!(matches!(
+                err.unwrap().unwrap_err(),
+                ck_document::Error::MalformedRecord(ck_document::TypedRecordError {
+                    kind: ck_document::TypedRecordErrorKind::UnsupportedMsttLayout {
+                        reason: "unobserved_mstt_flags",
+                        ..
+                    },
                     ..
-                },
-                ..
-            })
-        ));
+                })
+            ));
+        }
     }
     let w = crate::typed_inspect_cli::dispatch(&doc, &tokens(&["inspect-typed", "Base.esm:810"]))
         .unwrap()
@@ -117,24 +129,62 @@ fn mstt_cli_checks_both_sides_flags_diff_and_unavailable() {
         }
     }
 
-    let tomb_win =
-        crate::typed_inspect_cli::dispatch(&doc, &tokens(&["inspect-typed", "Base.esm:814"]))
+    let leg_win =
+        crate::typed_inspect_cli::dispatch(&doc, &tokens(&["inspect-typed", "Base.esm:819"]))
             .unwrap()
             .unwrap();
-    assert!(tomb_win
-        .last()
-        .unwrap()
-        .starts_with("cmd=typed_unavailable kind=inactive "));
-    let tomb_ver = dispatch(
+    assert!(leg_win[0].contains("internal_version=129 flags=00010000 compressed=false "));
+    assert!(leg_win.iter().any(|s| {
+        s == "cmd=typed_mstt edid_present=true obnd_present=true modl_present=true data_present=true"
+    }));
+    let leg_self = dispatch(
         &doc,
-        &tokens(&["inspect-typed-version", "Base.esm:814", "0"]),
+        &tokens(&["compare-typed-versions", "Base.esm:819", "0", "0"]),
     )
     .unwrap()
     .unwrap();
-    assert!(tomb_ver
-        .last()
-        .unwrap()
-        .starts_with("cmd=typed_version_unavailable kind=deleted_version tombstone=true "));
+    assert!(leg_self.iter().any(|s| {
+        s == "cmd=typed_version_diff kind=mstt_legacy any_known_field_different=false edid=same obnd=same modl=same data=same left_opaque_fields=2 right_opaque_fields=2 opaque_fields_compared=false"
+    }));
+
+    let cross_diff = dispatch(
+        &doc,
+        &tokens(&["compare-typed-versions", "Base.esm:815", "0", "1"]),
+    )
+    .unwrap()
+    .unwrap();
+    assert!(cross_diff[1].contains("internal_version_changed=true flags_changed=true "));
+    assert!(cross_diff.iter().any(|s| {
+        s == "cmd=typed_version_diff kind=mstt_legacy any_known_field_different=true edid=same obnd=same modl=same data=different_value left_opaque_fields=2 right_opaque_fields=0 opaque_fields_compared=false"
+    }));
+
+    let cross_same = dispatch(
+        &doc,
+        &tokens(&["compare-typed-versions", "Base.esm:816", "0", "1"]),
+    )
+    .unwrap()
+    .unwrap();
+    assert!(cross_same[1].contains("internal_version_changed=true flags_changed=true "));
+    assert!(cross_same.iter().any(|s| {
+        s == "cmd=typed_version_diff kind=mstt_legacy any_known_field_different=false edid=same obnd=same modl=same data=same left_opaque_fields=2 right_opaque_fields=0 opaque_fields_compared=false"
+    }));
+
+    for key in ["Base.esm:814", "Base.esm:818"] {
+        let tomb_win = crate::typed_inspect_cli::dispatch(&doc, &tokens(&["inspect-typed", key]))
+            .unwrap()
+            .unwrap();
+        assert!(tomb_win
+            .last()
+            .unwrap()
+            .starts_with("cmd=typed_unavailable kind=inactive "));
+        let tomb_ver = dispatch(&doc, &tokens(&["inspect-typed-version", key, "0"]))
+            .unwrap()
+            .unwrap();
+        assert!(tomb_ver
+            .last()
+            .unwrap()
+            .starts_with("cmd=typed_version_unavailable kind=deleted_version tombstone=true "));
+    }
 
     for (cmd_name, lines) in [
         (
@@ -155,7 +205,7 @@ fn mstt_cli_checks_both_sides_flags_diff_and_unavailable() {
     ] {
         assert_eq!(
             lines.last().unwrap(),
-            &format!("cmd={cmd_name} kind=unsupported_version type=MSTT version=130 supported_version=131 reason=typed_inspection_verified_only_for_internal_version_131")
+            &format!("cmd={cmd_name} kind=unsupported_version type=MSTT version=121 supported_versions=99,109,119,120,122,126,127,128,129,130,131 reason=mstt_internal_version_not_observed")
         );
     }
 }

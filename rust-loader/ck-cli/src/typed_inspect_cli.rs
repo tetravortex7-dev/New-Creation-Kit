@@ -162,6 +162,14 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
             opaque_fields,
             total_opaque_fields,
             opaque_fields_truncated,
+        }
+        | TypedInspectionPayload::MsttLegacy {
+            decoded_body_bytes,
+            total_subrecords,
+            fields,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
         } => {
             crate::typed_version_cli::append_model_data(
                 "typed_mstt",
@@ -616,6 +624,7 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
                     || record_type.0 == *b"ACTI"
                     || record_type.0 == *b"CONT"
                     || record_type.0 == *b"FURN"
+                    || record_type.0 == *b"MSTT"
                 {
                     lines.push(format!(
                         "cmd=typed_unavailable kind=unsupported_version type={record_type} version={internal_version} supported_versions={} reason={reason}",

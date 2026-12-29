@@ -36,7 +36,7 @@ pub(super) fn compare(
     right: &TypedVersionPayload,
     budget: &mut ResultBudget,
 ) -> Result<Option<TypedVersionCompareOutcome>, Error> {
-    use TypedVersionPayload::{GrasV131, MsttV131};
+    use TypedVersionPayload::{GrasV131, MsttLegacy, MsttV131};
     Ok(Some(match (left, right) {
         (
             GrasV131 {
@@ -62,6 +62,28 @@ pub(super) fn compare(
                 ..
             },
         ) => TypedVersionCompareOutcome::MsttV131(compare_fields(l, r, *lo, *ro, budget)?),
+        (
+            MsttV131 {
+                fields: l,
+                total_opaque_fields: lo,
+                ..
+            }
+            | MsttLegacy {
+                fields: l,
+                total_opaque_fields: lo,
+                ..
+            },
+            MsttV131 {
+                fields: r,
+                total_opaque_fields: ro,
+                ..
+            }
+            | MsttLegacy {
+                fields: r,
+                total_opaque_fields: ro,
+                ..
+            },
+        ) => TypedVersionCompareOutcome::MsttLegacy(compare_fields(l, r, *lo, *ro, budget)?),
         _ => return Ok(None),
     }))
 }

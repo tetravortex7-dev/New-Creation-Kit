@@ -25,7 +25,8 @@ mod flor;
 pub use flor::{FlorRaw, FlorV131Fields, FOURCC_FLOR, FOURCC_PFIG};
 mod model_data;
 pub use model_data::{
-    GrasRaw, GrasV131Fields, ModelFields, MsttRaw, MsttV131Fields, FOURCC_GRAS, FOURCC_MSTT,
+    GrasRaw, GrasV131Fields, ModelFields, MsttFields, MsttRaw, MsttV131Fields, FOURCC_GRAS,
+    FOURCC_MSTT, MSTT_SUPPORTED_INTERNAL_VERSIONS,
 };
 mod furn;
 pub use furn::{

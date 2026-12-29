@@ -337,6 +337,7 @@ fn inspect_view(
             )?),
             FOURCC_GRAS | FOURCC_MSTT => Some(model_data.push(
                 record_type,
+                header.internal_version,
                 framing,
                 sub.header_span.offset,
                 sub.data_span.offset,
@@ -519,8 +520,13 @@ fn inspect_view(
         );
     }
     if record_type == FOURCC_MSTT {
+        let wrap = if header.internal_version == FALLOUT4_INTERNAL_VERSION {
+            TypedRecordKind::MsttV131
+        } else {
+            TypedRecordKind::MsttLegacy
+        };
         return model_data.finish(
-            TypedRecordKind::MsttV131,
+            wrap,
             opaque_pending,
             opaque_count,
             total_opaque_fields,

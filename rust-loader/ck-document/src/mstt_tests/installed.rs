@@ -17,20 +17,46 @@ const ESM: [&str; 8] = [
 struct Scan {
     physical: [HashSet<(u64, u64)>; 8],
     legacy: BTreeMap<u16, usize>,
-    flags: BTreeMap<u32, usize>,
+    flags: BTreeMap<u16, BTreeMap<u32, usize>>,
     available: usize,
+    blocked: usize,
     supported: [usize; 8],
     seen_oracles: HashSet<(usize, u32)>,
 }
 
 fn oracle(slot: usize, p: &TypedVersionProvenance, selected: [&[u8]; 4], scan: &mut Scan) {
-    let (seq, h, flags, len, obnd, data) = match (slot, p.raw_form_id) {
-        (0, 0x249fe1) => (40081, 0x100b7c9, 0x300, 125, "008000800080ff7fff7fff7f", 0),
-        (1, 0x1010a69) => (1796, 0xb0a9c, 0x10000, 127, "f0fef1fe18000e010e011800", 1),
-        (3, 0x104dc91) => (3106, 0x172fb5, 0x10000, 334, "9effddff000062003200b400", 1),
-        (5, 0x10053dc) => (1022, 0x8a30f, 0, 274, "d5fff5ffa4ff2b0011008300", 1),
-        (6, 0x1055a4d) => (3974, 0x1c4858, 0, 162, "efffdfff97000d00e8ffa900", 1),
+    let (ver, seq, h, flags, len, obnd, data) = match (slot, p.raw_form_id) {
+        (0, 0x249fe1) => (
+            131u16,
+            40081u64,
+            0x100b7c9u64,
+            0x300u32,
+            125u64,
+            "008000800080ff7fff7fff7f",
+            0u8,
+        ),
+        (1, 0x1010a69) => (
+            131,
+            1796,
+            0xb0a9c,
+            0x10000,
+            127,
+            "f0fef1fe18000e010e011800",
+            1,
+        ),
+        (3, 0x104dc91) => (
+            131,
+            3106,
+            0x172fb5,
+            0x10000,
+            334,
+            "9effddff000062003200b400",
+            1,
+        ),
+        (5, 0x10053dc) => (131, 1022, 0x8a30f, 0, 274, "d5fff5ffa4ff2b0011008300", 1),
+        (6, 0x1055a4d) => (131, 3974, 0x1c4858, 0, 162, "efffdfff97000d00e8ffa900", 1),
         (7, 0x100723e) => (
+            131,
             20333,
             0x146fea0,
             0x6000000,
@@ -38,12 +64,60 @@ fn oracle(slot: usize, p: &TypedVersionProvenance, selected: [&[u8]; 4], scan: &
             "edffedff0000130013006100",
             1,
         ),
+        (0, 0x23d900) => (130, 40098, 0x100c777, 0, 236, "000000000000000000000000", 1),
+        (0, 0x21113d) => (
+            128,
+            40121,
+            0x100e3c3,
+            0x10200,
+            149,
+            "c3ffc3fffcff3d003d008d00",
+            0,
+        ),
+        (0, 0x1e32c3) => (127, 40147, 0x10102a3, 0, 233, "aaff53ff0600aa0059004001", 1),
+        (0, 0x1e2f2b) => (126, 40148, 0x10103a4, 0, 117, "dafee3feedff13011d01ed00", 1),
+        (0, 0x1c989f) => (122, 40178, 0x1011cfe, 0, 213, "ceffcfff0000620031000100", 0),
+        (0, 0x1ad3f2) => (
+            129,
+            40360,
+            0x102434e,
+            0x10000,
+            155,
+            "29fc69fe0300eb03b5010300",
+            1,
+        ),
+        (0, 0x19401e) => (119, 40411, 0x102aeaa, 0, 125, "000000000000000000000000", 0),
+        (0, 0xf9451) => (120, 40764, 0x104277e, 0, 184, "d6ffd1ff0000240020008500", 1),
+        (0, 0xd51b2) => (
+            99,
+            40819,
+            0x1045e98,
+            0x10000,
+            268,
+            "71ff71ffefff8f008f009101",
+            1,
+        ),
+        (0, 0x24855) => (
+            109,
+            40990,
+            0x10528e9,
+            0x2000000,
+            146,
+            "d9ffedff0000280015004400",
+            1,
+        ),
         _ => return,
     };
     assert!(scan.seen_oracles.insert((slot, p.raw_form_id)));
     assert_eq!(
-        (p.record_seq, p.header_offset, p.flags.raw, p.payload_len),
-        (seq, h, flags, len)
+        (
+            p.internal_version,
+            p.record_seq,
+            p.header_offset,
+            p.flags.raw,
+            p.payload_len
+        ),
+        (ver, seq, h, flags, len)
     );
     assert_eq!(
         selected[1]
@@ -54,6 +128,7 @@ fn oracle(slot: usize, p: &TypedVersionProvenance, selected: [&[u8]; 4], scan: &
     );
     assert_eq!(selected[3], &[data]);
 }
+
 fn physical_identities(raw: &[u8]) -> HashSet<(u64, u64)> {
     let mut identities = HashSet::new();
     let mut ends = vec![raw.len()];
@@ -91,7 +166,12 @@ fn raw_fields<'a>(
     version_payload: &TypedVersionPayload,
 ) -> [&'a [u8]; 4] {
     let start = p.header_offset as usize + 24;
-    assert!((99..=2108).contains(&p.payload_len));
+    let is_v131 = p.internal_version == 131;
+    if is_v131 {
+        assert!((99..=2108).contains(&p.payload_len));
+    } else {
+        assert!((95..=484).contains(&p.payload_len));
+    }
     let body = &raw[start..start + p.payload_len as usize];
     let mut selected = [&[][..]; 4];
     let mut count = 0;
@@ -124,10 +204,20 @@ fn raw_fields<'a>(
             match i {
                 0 => {
                     assert_eq!(n, 0);
-                    assert!((7..=56).contains(&len));
+                    if is_v131 {
+                        assert!((7..=56).contains(&len));
+                    } else {
+                        assert!((8..=41).contains(&len));
+                    }
                 }
                 1 => assert_eq!(len, 12),
-                2 => assert!((14..=94).contains(&len)),
+                2 => {
+                    if is_v131 {
+                        assert!((14..=94).contains(&len));
+                    } else {
+                        assert!((17..=69).contains(&len));
+                    }
+                }
                 3 => assert_eq!(len, 1),
                 _ => unreachable!(),
             }
@@ -136,7 +226,9 @@ fn raw_fields<'a>(
             }
             selected[i] = bytes;
             count += 1;
-            if let TypedVersionPayload::MsttV131 { fields, .. } = version_payload {
+            if let TypedVersionPayload::MsttV131 { fields, .. }
+            | TypedVersionPayload::MsttLegacy { fields, .. } = version_payload
+            {
                 let parts = [
                     (fields.edid().framing, fields.edid().raw_bytes()),
                     (fields.obnd().framing, fields.obnd().raw_bytes()),
@@ -153,6 +245,14 @@ fn raw_fields<'a>(
     }
     assert_eq!(count, 4);
     if let TypedVersionPayload::MsttV131 {
+        total_subrecords,
+        decoded_body_bytes,
+        opaque_fields,
+        total_opaque_fields,
+        opaque_fields_truncated,
+        ..
+    }
+    | TypedVersionPayload::MsttLegacy {
         total_subrecords,
         decoded_body_bytes,
         opaque_fields,
@@ -176,6 +276,7 @@ fn raw_fields<'a>(
     }
     selected
 }
+
 fn raw_masters(raw: &[u8]) -> Vec<String> {
     assert_eq!(&raw[..4], b"TES4");
     let size = u32::from_le_bytes(raw[4..8].try_into().unwrap()) as usize;
@@ -238,12 +339,14 @@ fn mstt_independent_scan_matches_memory_catalog_and_override() {
         PluginInput::from_memory(
             ESM[0],
             [
-                tes4(1, 2, &[]),
+                tes4(1, 4, &[]),
                 group(
                     b"MSTT",
                     &[
                         record_ver(b"MSTT", 0x821, 0x300, 131, &payload),
-                        record_ver(b"MSTT", 0x822, 0, 130, &[]),
+                        record_ver(b"MSTT", 0x822, 0, 130, &payload),
+                        record_ver(b"MSTT", 0x823, 0x2000000, 109, &payload),
+                        record_ver(b"MSTT", 0x824, 0, 121, &[]),
                     ],
                 ),
             ]
@@ -254,12 +357,13 @@ fn mstt_independent_scan_matches_memory_catalog_and_override() {
     let patch = PluginInput::from_memory(
         ESM[3],
         [
-            tes4(1, 2, &[b"Fallout4.esm\0"]),
+            tes4(1, 3, &[b"Fallout4.esm\0"]),
             group(
                 b"MSTT",
                 &[
                     record_ver(b"MSTT", 0x821, 0x300, 131, &payload),
-                    record_ver(b"MSTT", 0x01000822, 0, 131, &payload),
+                    record_ver(b"MSTT", 0x822, 0, 131, &payload),
+                    record_ver(b"MSTT", 0x01000825, 0, 131, &payload),
                 ],
             ),
         ]
@@ -267,16 +371,40 @@ fn mstt_independent_scan_matches_memory_catalog_and_override() {
         false,
     );
     let mut scan = Scan::default();
-    assert_eq!(verify_session(&open_doc(vec![base()]), &[0], &mut scan), 1);
+    assert_eq!(verify_session(&open_doc(vec![base()]), &[0], &mut scan), 3);
+    let combined = open_doc(vec![base(), patch]);
+    assert_eq!(verify_session(&combined, &[0, 3], &mut scan), 6);
+    let rev = combined.revision();
+    let sel = combined
+        .resolve_selection_by_key(&rev, ESM[0], 0x822)
+        .unwrap();
+    let cmp = combined
+        .compare_typed_versions(
+            &rev,
+            &sel,
+            [VersionSelector::Index(0), VersionSelector::Index(1)],
+        )
+        .unwrap();
+    assert!(cmp.metadata_differences.internal_version);
+    assert!(matches!(
+        cmp.outcome,
+        TypedVersionCompareOutcome::MsttLegacy(ref d)
+            if !d.any_known_field_different && !d.opaque_fields_compared
+    ));
+    assert_eq!(scan.legacy, BTreeMap::from([(109, 1), (130, 1)]));
     assert_eq!(
-        verify_session(&open_doc(vec![base(), patch]), &[0, 3], &mut scan),
-        3
+        scan.flags,
+        BTreeMap::from([
+            (109, BTreeMap::from([(0x2000000, 1)])),
+            (130, BTreeMap::from([(0, 1)])),
+            (131, BTreeMap::from([(0, 2), (0x300, 2)])),
+        ])
     );
-    assert_eq!(scan.legacy, BTreeMap::from([(130, 1)]));
-    assert_eq!(scan.flags, BTreeMap::from([(0, 1), (0x300, 2)]));
-    assert_eq!(scan.available, 3);
-    assert_eq!(scan.supported, [1, 0, 0, 2, 0, 0, 0, 0]);
+    assert_eq!(scan.available, 6);
+    assert_eq!(scan.blocked, 0);
+    assert_eq!(scan.supported, [1, 0, 0, 3, 0, 0, 0, 0]);
 }
+
 fn verify_session(doc: &Document, slots: &[usize], scan: &mut Scan) -> usize {
     let mut session_available = 0;
     let rev = doc.revision();
@@ -338,7 +466,7 @@ fn verify_session(doc: &Document, slots: &[usize], scan: &mut Scan) -> usize {
 
                 assert_eq!(
                     p.is_tombstone,
-                    matches!(info.winner,WinnerOutcome::Deleted{tombstone,..} if tombstone==p.handle)
+                    matches!(info.winner, WinnerOutcome::Deleted { tombstone, .. } if tombstone == p.handle)
                 );
                 assert_eq!(p.is_winner, info.winner.active_version() == Some(p.handle));
                 let encoded_slot = (p.raw_form_id >> 24) as usize;
@@ -373,37 +501,57 @@ fn verify_session(doc: &Document, slots: &[usize], scan: &mut Scan) -> usize {
                 assert_eq!(p.internal_version, version);
                 assert_eq!(p.is_compressed, flags & 0x40000 != 0);
                 let payload = &info.version.payload;
-                if version == 131 {
+                let supported_ver = MSTT_SUPPORTED_INTERNAL_VERSIONS.contains(&version);
+                if supported_ver {
                     assert!(!p.is_compressed);
                     let parts = raw_fields(raw, p, payload);
-                    if !repeated {
-                        scan.supported[slot] += 1;
-                        *scan.flags.entry(flags).or_default() += 1;
-                        oracle(slot, p, parts, scan);
+                    if version != 131 {
+                        assert_eq!(slot, 0);
                     }
-                } else {
-                    assert_eq!(slot, 0);
                     if !repeated {
-                        *scan.legacy.entry(version).or_default() += 1;
+                        if version == 131 {
+                            scan.supported[slot] += 1;
+                        } else {
+                            *scan.legacy.entry(version).or_default() += 1;
+                        }
+                        *scan
+                            .flags
+                            .entry(version)
+                            .or_default()
+                            .entry(flags)
+                            .or_default() += 1;
+                        oracle(slot, p, parts, scan);
                     }
                 }
                 use TypedVersionPayload::Unavailable;
                 use TypedVersionUnavailable as U;
                 if info.scope == Scope::Blocked {
                     assert!(matches!(payload, Unavailable(U::Blocked { .. })));
+                    if !repeated {
+                        scan.blocked += 1;
+                    }
                 } else if flags & 0x1000 != 0 {
                     assert!(matches!(payload, Unavailable(U::IgnoredVersion { .. })));
                 } else if flags & 0x20 != 0 || p.is_tombstone {
                     assert!(
-                        matches!(payload,Unavailable(U::DeletedVersion{is_tombstone,..}) if *is_tombstone==p.is_tombstone)
+                        matches!(payload, Unavailable(U::DeletedVersion { is_tombstone, .. }) if *is_tombstone == p.is_tombstone)
                     );
-                } else if version != 131 {
+                } else if !supported_ver {
                     assert!(
-                        matches!(payload,Unavailable(U::UnsupportedInternalVersion{record_type:FOURCC_MSTT,internal_version,supported_versions,..}) if *internal_version==version && *supported_versions==[131])
+                        matches!(payload, Unavailable(U::UnsupportedInternalVersion { record_type: FOURCC_MSTT, internal_version, supported_versions, reason: "mstt_internal_version_not_observed", .. }) if *internal_version == version && *supported_versions == MSTT_SUPPORTED_INTERNAL_VERSIONS)
                     );
-                } else {
+                } else if version == 131 {
                     assert!(
                         matches!(payload, TypedVersionPayload::MsttV131 { .. }),
+                        "{p:?}"
+                    );
+                    session_available += 1;
+                    if !repeated {
+                        scan.available += 1;
+                    }
+                } else {
+                    assert!(
+                        matches!(payload, TypedVersionPayload::MsttLegacy { .. }),
                         "{p:?}"
                     );
                     session_available += 1;
@@ -423,20 +571,22 @@ fn verify_session(doc: &Document, slots: &[usize], scan: &mut Scan) -> usize {
                             )
                         )),
                         Scope::Inactive => assert!(
-                            matches!(w.payload,TypedInspectionPayload::Unavailable(TypedInspectionUnavailable::Inactive{winner,..}) if winner==info.winner)
+                            matches!(w.payload, TypedInspectionPayload::Unavailable(TypedInspectionUnavailable::Inactive { winner, .. }) if winner == info.winner)
                         ),
                         _ if p.is_winner => {
                             assert_eq!(w.winner_flags.unwrap().raw, flags);
                             assert_eq!(w.winner_version, Some(p.handle));
                             assert_eq!(w.winner_header_offset, Some(p.header_offset));
-                            if let TypedVersionPayload::MsttV131 { fields, .. } = payload {
-                                assert!(
-                                    matches!(w.payload,TypedInspectionPayload::MsttV131{fields:f,..} if f==*fields)
-                                );
-                            } else {
-                                assert!(
-                                    matches!(w.payload,TypedInspectionPayload::Unavailable(TypedInspectionUnavailable::UnsupportedInternalVersion{internal_version,..}) if internal_version==version)
-                                );
+                            match payload {
+                                TypedVersionPayload::MsttV131 { fields, .. } => assert!(
+                                    matches!(w.payload, TypedInspectionPayload::MsttV131 { fields: f, .. } if f == *fields)
+                                ),
+                                TypedVersionPayload::MsttLegacy { fields, .. } => assert!(
+                                    matches!(w.payload, TypedInspectionPayload::MsttLegacy { fields: f, .. } if f == *fields)
+                                ),
+                                _ => assert!(
+                                    matches!(w.payload, TypedInspectionPayload::Unavailable(TypedInspectionUnavailable::UnsupportedInternalVersion { internal_version, .. }) if internal_version == version)
+                                ),
                             }
                         }
                         _ => {}
@@ -473,9 +623,13 @@ fn verify_session(doc: &Document, slots: &[usize], scan: &mut Scan) -> usize {
                             }
                         )
                     ));
+                } else if version == 131 {
+                    assert!(
+                        matches!(cmp.outcome, TypedVersionCompareOutcome::MsttV131(ref d) if !d.opaque_fields_compared && !d.any_known_field_different)
+                    );
                 } else {
                     assert!(
-                        matches!(cmp.outcome,TypedVersionCompareOutcome::MsttV131(ref d) if !d.opaque_fields_compared && !d.any_known_field_different)
+                        matches!(cmp.outcome, TypedVersionCompareOutcome::MsttLegacy(ref d) if !d.opaque_fields_compared && !d.any_known_field_different)
                     );
                 }
                 assert!(cmp
@@ -514,58 +668,94 @@ fn installed_mstt_catalog_read_only() {
     let root = std::path::PathBuf::from(std::env::var_os("CK_CLI_DATA").unwrap());
     let mut scan = Scan::default();
     for (slots, expected) in [
-        (&[0][..], 764),
-        (&[0, 1, 2, 3, 4, 5, 6], 909),
-        (&[0, 7], 974),
+        (&[0][..], 961),
+        (&[0, 1, 2, 3, 4, 5, 6], 1106),
+        (&[0, 7], 1171),
     ] {
         assert_eq!(session(&root, slots, &mut scan), expected);
     }
 
     assert_eq!(scan.supported, [764, 22, 0, 53, 0, 1, 69, 210]);
-    assert_eq!(scan.seen_oracles.len(), 6);
+    assert_eq!(scan.seen_oracles.len(), 16);
     assert_eq!(
         scan.legacy,
         BTreeMap::from([
-            (126, 86),
             (99, 36),
-            (122, 32),
-            (127, 17),
-            (130, 12),
-            (128, 8),
-            (129, 2),
+            (109, 1),
             (119, 2),
             (120, 1),
-            (109, 1)
+            (122, 32),
+            (126, 86),
+            (127, 17),
+            (128, 8),
+            (129, 2),
+            (130, 12),
         ])
     );
     assert_eq!(
         scan.flags,
         BTreeMap::from([
-            (0, 773),
-            (0x300, 2),
-            (0x10000, 144),
-            (0x200, 8),
-            (0x6000000, 29),
-            (0xa000000, 63),
-            (0x8000000, 30),
-            (0x2000000, 10),
-            (0x90000, 1),
-            (0x800, 1),
-            (0x4000000, 30),
-            (0x100, 3),
-            (0x4010000, 10),
-            (0x8002100, 2),
-            (0x10200, 9),
-            (0x6010000, 4)
+            (99, BTreeMap::from([(0, 15), (0x10000, 20), (0x6000000, 1)])),
+            (109, BTreeMap::from([(0x2000000, 1)])),
+            (119, BTreeMap::from([(0, 2)])),
+            (120, BTreeMap::from([(0, 1)])),
+            (122, BTreeMap::from([(0, 24), (0x10000, 8)])),
+            (
+                126,
+                BTreeMap::from([
+                    (0, 33),
+                    (0x200, 1),
+                    (0x10000, 41),
+                    (0x10200, 7),
+                    (0x4000000, 2),
+                    (0x4010000, 2),
+                ])
+            ),
+            (
+                127,
+                BTreeMap::from([(0, 8), (0x10000, 4), (0x10200, 4), (0x90000, 1)])
+            ),
+            (128, BTreeMap::from([(0, 1), (0x10000, 6), (0x10200, 1)])),
+            (129, BTreeMap::from([(0x10000, 2)])),
+            (130, BTreeMap::from([(0, 8), (0x10000, 3), (0x4010000, 1)])),
+            (
+                131,
+                BTreeMap::from([
+                    (0, 773),
+                    (0x100, 3),
+                    (0x200, 8),
+                    (0x300, 2),
+                    (0x800, 1),
+                    (0x10000, 144),
+                    (0x10200, 9),
+                    (0x90000, 1),
+                    (0x2000000, 10),
+                    (0x4000000, 30),
+                    (0x4010000, 10),
+                    (0x6000000, 29),
+                    (0x6010000, 4),
+                    (0x8000000, 30),
+                    (0x8002100, 2),
+                    (0xa000000, 63),
+                ])
+            ),
         ])
     );
     assert_eq!(scan.legacy.values().sum::<usize>(), 197);
-    assert_eq!(scan.flags.values().sum::<usize>(), 1119);
-    assert_eq!(scan.available, 1119);
+    assert_eq!(scan.flags[&131].values().sum::<usize>(), 1119);
+    assert_eq!(
+        scan.flags
+            .iter()
+            .filter(|(&v, _)| v != 131)
+            .map(|(_, m)| m.values().sum::<usize>())
+            .sum::<usize>(),
+        197
+    );
+    assert_eq!(scan.available, 1316);
+    assert_eq!(scan.blocked, 0);
     println!(
-        "MSTT v131 available={} unavailable={}",
-        scan.available,
-        1119 - scan.available
+        "MSTT available={} v131=1119 legacy=197 blocked={}",
+        scan.available, scan.blocked
     );
     assert_eq!(scan.physical.iter().map(HashSet::len).sum::<usize>(), 1316);
     for rows in &scan.physical {

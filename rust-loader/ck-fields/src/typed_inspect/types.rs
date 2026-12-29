@@ -84,6 +84,7 @@ pub struct KywdV131Fields {
 pub enum TypedRecordKind {
     FlorV131(crate::FlorV131Fields),
     MsttV131(crate::MsttV131Fields),
+    MsttLegacy(crate::MsttFields),
     GrasV131(crate::GrasV131Fields),
     FurnV131(crate::FurnV131Fields),
     FurnLegacy(crate::FurnLegacyFields),

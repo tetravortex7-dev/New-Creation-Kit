@@ -73,24 +73,7 @@ pub(super) fn check_supported_header(header: RecordHeader) -> Result<(), TypedIn
         ));
     }
     if header.record_type == FOURCC_MSTT
-        && !matches!(
-            header.flags,
-            0 | 0x100
-                | 0x200
-                | 0x300
-                | 0x800
-                | 0x10000
-                | 0x10200
-                | 0x90000
-                | 0x2000000
-                | 0x4000000
-                | 0x4010000
-                | 0x6000000
-                | 0x6010000
-                | 0x8000000
-                | 0x8002100
-                | 0xa000000
-        )
+        && !crate::model_data::is_observed_mstt_flags(header.internal_version, header.flags)
     {
         let reason = if header.is_compressed() {
             "compressed_mstt_not_supported"
@@ -104,7 +87,10 @@ pub(super) fn check_supported_header(header: RecordHeader) -> Result<(), TypedIn
                 offset: None,
                 reason,
             },
-            format!("MSTT v131 flags {:#010x}: {reason}", header.flags),
+            format!(
+                "MSTT v{} flags {:#010x}: {reason}",
+                header.internal_version, header.flags
+            ),
         ));
     }
     if header.record_type == FOURCC_GRAS && header.flags != 0 {
