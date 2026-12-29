@@ -2,7 +2,7 @@
 
 New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creation Kit workflow. The goal is a responsive editor, parallel processing where measurements justify it, lower memory use, and a shared command/API layer for both a Rust GUI and Model Context Protocol (MCP) clients. The GUI, its visual design, a complete editing workflow and MCP are planned, not implemented. No finalized UI design exists.
 
-The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 41 numbered engineering stages are individual implementation slices, not 41 of 54 complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
+The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 42 numbered engineering stages are individual implementation slices, not 42 of 54 complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
 
 ## Where the project is today
 
@@ -14,7 +14,7 @@ The detailed evidence and all 213 observed menu positions are in [the functional
 
 ## Accepted implementation inventory (do not reimplement)
 
-The accepted source baseline is [`dec692c`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/dec692cf25a46a7eafe6632f2cabf35f543da55e) (stage 41, 393 Debug + 393 Release + 52 installed E2E checks passed; 19 source/copied file hashes unchanged). This inventory describes implemented capabilities, not full completion of the corresponding CK blocks.
+The accepted source baseline is [`e4c864d`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/e4c864dca04a545aa279e4364581036013d619cf) (stage 42, 419 Debug + 419 Release + 52 installed E2E checks passed; 29 source/copied/evidence file hashes unchanged; API documentation correction `aa13df1`). This inventory describes implemented capabilities, not full completion of the corresponding CK blocks.
 
 | Area | Existing implementation |
 |---|---|
@@ -49,6 +49,7 @@ The accepted source baseline is [`dec692c`](https://github.com/tetravortex7-dev/
 | 39 | ACTI v131, seven selected fields, shared budget preserved | `8421dfa` |
 | 40 | ACTI 27 observed legacy versions, seven fields and cross-version comparison | `37a7fc1` |
 | 41 | CONT v131 six selected fields, physical inspection/comparison | `dec692c` |
+| 42 | CONT five observed legacy versions, four selected fields and cross-version comparison | `e4c864d` |
 
 Stages 01–20 established the loaders, command/history foundation and earlier typed operations described above. These paths are already implemented within their documented bounds; read [API.md](API.md), [API_ERRORS.md](API_ERRORS.md) and the applicable crate contract before extending them.
 
@@ -90,7 +91,7 @@ Each result is limited to the recorded machine, inputs and configuration. We ret
 | 16 | Equipment and inventory definitions | Open | Game-item schemas, model variants, armor slots and safe editing. |
 | 17 | Templates and object modifications | Open | Object Mod properties, attachment points, template validation and ordering. |
 | 18 | Recipes and workshop | Open | Recipe schemas, component counts, workshop links and safe creation/editing. |
-| 19 | Inventory, leveled lists and loot | Partial | CONT v131 selected raw fields implemented; legacy, inventory semantics, leveled-list schemas, nesting, duplicate entries, encounter zones and cycle handling open. |
+| 19 | Inventory, leveled lists and loot | Partial | CONT v131 and five observed legacy versions: selected raw fields and cross-version comparison implemented; inventory semantics, leveled-list schemas, nesting, duplicate entries, encounter zones and cycle handling open. |
 | 20 | Effects and consumables | Open | Effect lists, spells, consumables, conditions and serialization. |
 | 21 | Text objects | Open | Books, notes, terminals, messages and localized/conditional content. |
 | 22 | Basic objects and destructibles | Partial | Extend STAT, DOOR, ACTI and related objects; furniture, flora, collections, models and safe editing. |
@@ -139,7 +140,7 @@ The [portability map](PORTABILITY.md) identifies confirmed Windows-specific file
 
 ## Planned / assigned work
 
-- Stage 41 CONT v131 is Done; [Issue #1](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/1), `dec692c`, 838 checks passed. Stage 42 observed legacy CONT is In progress, claimed by the maintainer in [Issue #2](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/2); see [TASKS.md](TASKS.md#nck-42-independently-observed-legacy-cont-evidence).
+- Stage 41 CONT v131 is Done; [Issue #1](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/1), `dec692c`, 838 checks passed. Stage 42 observed legacy CONT is Done, [Issue #2](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/2), `e4c864d`, 890 checks passed; see [TASKS.md](TASKS.md#nck-42-independently-observed-legacy-cont-evidence).
 - The [task queue](TASKS.md) and GitHub Issues track individual Ready, In progress and Done work items. Do not treat a block as unassigned if a contributor has already claimed a matching scope.
 
 ## How to contribute

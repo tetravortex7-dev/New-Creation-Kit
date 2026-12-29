@@ -16,7 +16,6 @@ An issue is the live coordination record. To claim a task, open or comment on an
 
 | ID | Status | Scope | Claim |
 |---|---|---|---|
-| NCK-42 | 🟡 In progress | CONT observed legacy read-only inspection/comparison (block 19) | Maintainer; [Issue #2](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/2), branch `feat/nck-cont-legacy`. |
 
 ## Ready for contributors
 
@@ -69,6 +68,6 @@ Acceptance: physical version checked before decoding; exact whitelist only, forb
 
 ## Done
 
-✅ Stages 01–41 are accepted within their documented scope, not necessarily entire CK blocks. See [accepted implementation inventory](ROADMAP.md#accepted-implementation-inventory-do-not-reimplement), [API reference](API.md), [errors](API_ERRORS.md), and the current source. Stage 41: [Issue #1](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/1); verified [commit `dec692c`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/dec692cf25a46a7eafe6632f2cabf35f543da55e), 393 Debug + 393 Release + 52 installed E2E = 838 PASS, 19 hashes unchanged. 701 v131 CONT inspected and 24 unsupported legacy counted; no inventory semantics or edit. Stage 40: `37a7fc1`, 818 checks PASS.
+✅ Stages 01–42 are accepted within their documented scope, not necessarily entire CK blocks. See [accepted implementation inventory](ROADMAP.md#accepted-implementation-inventory-do-not-reimplement), [API reference](API.md), [errors](API_ERRORS.md), and the current source. Stage 42: [Issue #2](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/2); verified [implementation `e4c864d`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/e4c864dca04a545aa279e4364581036013d619cf) and [API documentation correction `aa13df1`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/aa13df1c6e5afaf935fd37cf1ceeaf9cd315cbb6), 419 Debug + 419 Release + 52 installed E2E = 890 PASS, 29 source/copy/evidence hashes unchanged; independent GO. 725 physical CONT records (701 v131 and 24 observed legacy), four raw selected fields on legacy, verified cross-version comparison, no inventory semantics or edit. Stage 41: [Issue #1](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/1); verified [commit `dec692c`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/dec692cf25a46a7eafe6632f2cabf35f543da55e), 393 Debug + 393 Release + 52 installed E2E = 838 PASS, 19 hashes unchanged. 701 v131 CONT inspected and 24 unsupported legacy counted; no inventory semantics or edit. Stage 40: `37a7fc1`, 818 checks PASS.
 
 For every accepted task, update this queue and the roadmap, include the verified commit and test results, and keep the remaining limitations visible. Never claim the full block is done merely because selected fields are readable.
