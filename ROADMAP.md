@@ -2,19 +2,19 @@
 
 New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creation Kit workflow. The goal is a responsive editor, parallel processing where measurements justify it, lower memory use, and a shared command/API layer for both a Rust GUI and Model Context Protocol (MCP) clients. The GUI, its visual design, a complete editing workflow and MCP are planned, not implemented. No finalized UI design exists.
 
-The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 42 numbered engineering stages are individual implementation slices, not 42 of 54 complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
+The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 44 numbered engineering stages are individual implementation slices, not 44 of 54 complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
 
 ## Where the project is today
 
 - Modular Rust plugin loading, physical record provenance, master resolution, version selection, bounded memory and diagnostics, immutable published snapshots, and an experimental standalone CLI.
-- Verified partial readers and comparison operations for selected fields of FLST, KYWD, GLOB, GMST, DOBJ, AVIF, FACT, RACE, CLAS, NPC_, MISC, STAT, DOOR, ACTI and CONT. See the [API reference](API.md) for the exact accepted types, versions and fields. The remaining fields are opaque, and their behavior is not inferred.
+- Verified partial readers and comparison operations for selected fields of FLST, KYWD, GLOB, GMST, DOBJ, AVIF, FACT, RACE, CLAS, NPC_, MISC, STAT, DOOR, ACTI, CONT and FURN. See the [API reference](API.md) for the exact accepted types, versions and fields. The remaining fields are opaque, and their behavior is not inferred.
 - Restricted transactional edits and byte-checked SaveAs/reopen for supported forms, with undo/redo/revert. General editing, creating arbitrary forms, scene editing, and resource round trips remain open.
 - Reader support for selected BA2 general archives and string tables. Resource production, complete localization and graphics are open.
 - The project is not a fork of Bethesda's proprietary editor code and does not distribute game binaries or ESM/BA2 files. Tests that need the game use a legally installed local copy. The inherited LGPL-3.0 license is preserved; see [LICENSE](LICENSE).
 
 ## Accepted implementation inventory (do not reimplement)
 
-The accepted source baseline is [`e4c864d`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/e4c864dca04a545aa279e4364581036013d619cf) (stage 42, 419 Debug + 419 Release + 52 installed E2E checks passed; 29 source/copied/evidence file hashes unchanged; API documentation correction `aa13df1`). This inventory describes implemented capabilities, not full completion of the corresponding CK blocks.
+The accepted source baseline is [`7853035`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/78530357fd2630143d74cfd41db0e54a097802aa) (stage 44, 441 Debug + 441 Release + 54 installed E2E checks passed; 29 source/copied/evidence file hashes unchanged; implementation `24e3b68` plus documentation corrections). This inventory describes implemented capabilities, not full completion of the corresponding CK blocks.
 
 | Area | Existing implementation |
 |---|---|
@@ -51,6 +51,7 @@ The accepted source baseline is [`e4c864d`](https://github.com/tetravortex7-dev/
 | 41 | CONT v131 six selected fields, physical inspection/comparison | `dec692c` |
 | 42 | CONT five observed legacy versions, four selected fields and cross-version comparison | `e4c864d` |
 | 43 | FURN v131 seven selected fields, read-only physical inspection and comparison | `579cdf9` |
+| 44 | FURN 22 observed legacy versions, seven selected raw fields and cross-version comparison | `24e3b68` |
 
 Stages 01–20 established the loaders, command/history foundation and earlier typed operations described above. These paths are already implemented within their documented bounds; read [API.md](API.md), [API_ERRORS.md](API_ERRORS.md) and the applicable crate contract before extending them.
 
@@ -142,8 +143,8 @@ The [portability map](PORTABILITY.md) identifies confirmed Windows-specific file
 ## Planned / assigned work
 
 - Stage 41 CONT v131 is Done; [Issue #1](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/1), `dec692c`, 838 checks passed. Stage 42 observed legacy CONT is Done, [Issue #2](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/2), `e4c864d`, 890 checks passed; see [TASKS.md](TASKS.md#nck-42-independently-observed-legacy-cont-evidence).
-- Stage 43 FURN v131 selected read-only inspection is Done (`579cdf9`, docs `947fe36`, 924 checks passed): [Issue #3](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/3), based on the [independently observed evidence](TASKS.md#nck-43-independently-observed-furn-evidence). Legacy support remains open.
-- Stage 44 FURN observed legacy selected read-only inspection is In progress: [Issue #4](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/4), based on [independently observed legacy evidence](TASKS.md#nck-44-independently-observed-legacy-furn-evidence).
+- Stage 43 FURN v131 selected read-only inspection is Done (`579cdf9`, docs `947fe36`, 924 checks passed): [Issue #3](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/3), based on the [independently observed evidence](TASKS.md#nck-43-independently-observed-furn-evidence). Observed legacy support is covered in stage 44; unobserved versions and editing remain open.
+- Stage 44 FURN observed legacy selected read-only inspection is Done (`24e3b68`, documentation `7853035`, 936 checks passed): [Issue #4](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/4), based on [independently observed legacy evidence](TASKS.md#nck-44-independently-observed-legacy-furn-evidence). Unsupported versions and editing remain open.
 - The [task queue](TASKS.md) and GitHub Issues track individual Ready, In progress and Done work items. Do not treat a block as unassigned if a contributor has already claimed a matching scope.
 
 ## How to contribute
