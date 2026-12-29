@@ -16,6 +16,7 @@ An issue is the live coordination record. To claim a task, open or comment on an
 
 | ID | Status | Scope | Claim |
 |---|---|---|---|
+| NCK-49 | 🟡 In progress | SCOL v131 read-only static collection inspection/comparison (block 22) | Maintainer; [Issue #9](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/9), branch `feat/nck-scol-v131`. |
 
 ## Ready for contributors
 
@@ -165,6 +166,24 @@ Independent physical oracles in Fallout4 (version/seq/header offset/raw FormID/f
 - 109/40990/0x10528e9/0x24855/0x2000000/146/d9ffedff0000280015004400/01.
 
 Acceptance: all 1316 physical MSTT records independently framed, sequence TES4=0 excluding GRUP, MAST mapping, 1119 v131 and 197 legacy exact version/flag counts and selected bytes, 16 v131 combos unchanged, expected 1316 unique available and zero blocked based on unchanged non-FLST validation and no deleted/ignored flags, session counts 961,1106,1171 (including repeated base); legacy versus v131 cross-version raw compare including equal/different selected fields, no opaque equality or edits. Distinguish unsupported versions/flags, malformed widths/order/cardinality/NUL/XXXX, compressed, exact and one-byte-short budgets, unchanged common type sizes and all previous tests. Preserve blocked/deleted/ignored/tombstone rules for synthetic negative cases. Update API.md/API_ERRORS.md, reverse map and crate contracts, Windows E2E required; no game assets redistributed.
+
+### NCK-49: independently observed SCOL v131 evidence
+
+Independent raw traversal of eight SHA-256-matched installed ESMs counts 5955 physical SCOL records. 5946 v131: Fallout4 2608, DLCRobot 152, DLCworkshop01 3, DLCCoast 235, DLCworkshop02 0, DLCworkshop03 219, DLCNukaWorld 287, SimSettlements 2442. 9 unsupported legacy all Fallout4: v126 eight and v71 one. Source records are not redistributed.
+
+All v131 uncompressed, body 127–43022 bytes. Ordinary singleton EDID first (4–62 bytes, exactly one terminal NUL), OBND12, MODL33–42 (exactly one terminal NUL) in that relative order. 70674 strictly alternating ONAM/DATA pairs total; ONAM4, DATA positive exact multiple of 28 (28–15848 bytes), 0–370 pairs per record; no XXXX anywhere. These observed lengths/counts are evidence, not arbitrary memory limits. Keep pair data raw and ordered; no guessed transform, reference semantics, editing or semantic inference. Other fields opaque. Require exact v131 flags, hex values and physical counts: 0:5769, 400:71, 10:61, 4000000:20, 8000000:18, 8000010:5, 2000000:2. Preserve existing deleted/ignored/tombstone/blocked behavior and storage locality safeguards.
+
+Canonical MAST mapping across all signatures finds 5942 unique v131 keys and four duplicate v131 physical contributions; no cross-signature conflicts, none ignored/deleted. Expected typed availability 5942 available / zero blocked under the existing non-FLST contract; independent session available counts 2608 (Fallout4), 3500 (Fallout4 + DLCs), 5050 (Fallout4 + SimSettlements). Do not relax current shared budgets or grow existing public types; synthetic malformed pairs and budget exact/one-byte-short checks required.
+
+Seven fixed v131 oracles (plugin; physical sequence / header offset / raw FormID / flags / body bytes / OBND hex / pair count / total DATA bytes):
+
+- Fallout4: 37464/0xdb38e9/0x249df2/0/924/00fe00fef4ff080108020002/4/560.
+- DLCRobot: 1644/0x75bf6/0x1011290/0/1818/3cff80fee0ff9e004f02f404/9/1568.
+- DLCworkshop01: 591/0x47d33/0x2239cf/0/1069/cffff1ff5dff2d0038006602/8/224.
+- DLCCoast: 2871/0x131b0b/0x1057127/0/473/50fe45fe3d00af01fb00a900/1/140.
+- DLCworkshop03: 803/0x539cb/0x100207e/0/356/e0ffebff0000220025007d00/2/84.
+- DLCNukaWorld: 3687/0x18985d/0x1056dbd/0/498/f4fe00ffe8ff0c0100037701/1/56.
+- SimSettlements: 17891/0x103e56b/0x1002674/0/197/85ff6bffe6ff9400b800d100/2/56.
 
 ## Done
 
