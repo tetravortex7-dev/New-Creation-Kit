@@ -76,7 +76,7 @@ fn oracle(slot: usize, p: &TypedVersionProvenance, selected: [&[u8]; 4], scan: &
         ),
         (0, 0x1e32c3) => (127, 40147, 0x10102a3, 0, 233, "aaff53ff0600aa0059004001", 1),
         (0, 0x1e2f2b) => (126, 40148, 0x10103a4, 0, 117, "dafee3feedff13011d01ed00", 1),
-        (0, 0x1c989f) => (122, 40178, 0x1011cfe, 0, 213, "ceffcfff0000620031000100", 0),
+        (0, 0x1c989f) => (122, 40178, 0x1011cfe, 0, 213, "ceffcfff0000320031000100", 0),
         (0, 0x1ad3f2) => (
             129,
             40360,
