@@ -3,6 +3,27 @@ pub type MsttFieldDiffs = GrasFieldDiffs;
 pub type MsttVersionDiff = GrasVersionDiff;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DebrFieldDiffs {
+    pub edid: TypedFieldDifference,
+    pub pairs: TypedFieldDifference,
+}
+
+impl DebrFieldDiffs {
+    pub const fn any_known_field_different(self) -> bool {
+        self.edid.is_different() || self.pairs.is_different()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DebrVersionDiff {
+    pub fields: DebrFieldDiffs,
+    pub any_known_field_different: bool,
+    pub left_opaque_fields: usize,
+    pub right_opaque_fields: usize,
+    pub opaque_fields_compared: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScolFieldDiffs {
     pub edid: TypedFieldDifference,
     pub obnd: TypedFieldDifference,
@@ -62,7 +83,23 @@ pub(super) fn compare(
     right: &TypedVersionPayload,
     budget: &mut ResultBudget,
 ) -> Result<Option<TypedVersionCompareOutcome>, Error> {
-    use TypedVersionPayload::{GrasV131, MsttLegacy, MsttV131};
+    use TypedVersionPayload::{DebrV131, GrasV131, MsttLegacy, MsttV131};
+    if let (
+        DebrV131 {
+            fields: l,
+            total_opaque_fields: lo,
+            ..
+        },
+        DebrV131 {
+            fields: r,
+            total_opaque_fields: ro,
+            ..
+        },
+    ) = (left, right)
+    {
+        let diff = compare_debr(l, r, *lo, *ro, budget)?;
+        return Ok(Some(TypedVersionCompareOutcome::DebrV131(diff)));
+    }
     if let (Some((l, lo)), Some((r, ro))) = (scol_parts(left), scol_parts(right)) {
         let diff = compare_scol(l, r, lo, ro, budget)?;
         return Ok(Some(
@@ -217,4 +254,42 @@ fn compare_scol(
 }
 fn pair_bytes(p: &ck_fields::ScolPair) -> (&[u8], &[u8]) {
     (p.onam.raw_bytes(), p.data.raw_bytes())
+}
+
+fn compare_debr(
+    l: &ck_fields::DebrV131Fields,
+    r: &ck_fields::DebrV131Fields,
+    lo: usize,
+    ro: usize,
+    budget: &mut ResultBudget,
+) -> Result<Box<DebrVersionDiff>, Error> {
+    budget.charge(size_of::<DebrVersionDiff>())?;
+    let fields = DebrFieldDiffs {
+        edid: if l.edid().raw_bytes() == r.edid().raw_bytes() {
+            TypedFieldDifference::Same
+        } else {
+            TypedFieldDifference::DifferentValue
+        },
+        pairs: if l
+            .pairs()
+            .iter()
+            .map(debr_pair_bytes)
+            .eq(r.pairs().iter().map(debr_pair_bytes))
+        {
+            TypedFieldDifference::Same
+        } else {
+            TypedFieldDifference::DifferentValue
+        },
+    };
+    Ok(Box::new(DebrVersionDiff {
+        fields,
+        any_known_field_different: fields.any_known_field_different(),
+        left_opaque_fields: lo,
+        right_opaque_fields: ro,
+        opaque_fields_compared: false,
+    }))
+}
+
+fn debr_pair_bytes(p: &ck_fields::DebrPair) -> (&[u8], &[u8]) {
+    (p.data.raw_bytes(), p.modt.raw_bytes())
 }

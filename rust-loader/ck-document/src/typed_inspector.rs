@@ -233,6 +233,14 @@ fn decode_winner_typed_payload(
         "pinned immutable source missing for winner plugin",
     )?;
     Ok(match output.fields {
+        TypedRecordKind::DebrV131(fields) => TypedInspectionPayload::DebrV131 {
+            decoded_body_bytes: output.decoded_body_bytes,
+            total_subrecords: output.total_subrecords,
+            fields,
+            opaque_fields: output.opaque_fields,
+            total_opaque_fields: output.total_opaque_fields,
+            opaque_fields_truncated: output.opaque_fields_truncated,
+        },
         TypedRecordKind::FlorV131(fields) => TypedInspectionPayload::FlorV131 {
             decoded_body_bytes: output.decoded_body_bytes,
             total_subrecords: output.total_subrecords,
@@ -570,6 +578,7 @@ pub(crate) fn decode_version_typed_output(
         }
     }
     let field_bytes = match &output.fields {
+        TypedRecordKind::DebrV131(f) => f.allocated_bytes(),
         TypedRecordKind::FlorV131(f) => f.allocated_bytes(),
         TypedRecordKind::MsttV131(f) | TypedRecordKind::MsttLegacy(f) => f.allocated_bytes(),
         TypedRecordKind::ScolLegacy(f) => f.allocated_bytes(),

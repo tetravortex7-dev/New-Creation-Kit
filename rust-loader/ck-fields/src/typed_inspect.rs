@@ -64,6 +64,7 @@ pub const fn is_supported_typed_record_type(record_type: FourCc) -> bool {
             | FOURCC_FLOR
             | FOURCC_GRAS
             | crate::FOURCC_SCOL
+            | crate::FOURCC_DEBR
             | FOURCC_MSTT
             | FOURCC_FURN
             | FOURCC_CONT
@@ -73,117 +74,10 @@ pub const fn is_supported_typed_record_type(record_type: FourCc) -> bool {
     )
 }
 
+mod envelope;
+pub use envelope::{inspect_typed_record_from_memory_source, inspect_typed_record_in_plugin};
 mod header;
 use header::check_supported_header;
-#[allow(clippy::too_many_arguments)]
-pub fn inspect_typed_record_from_memory_source(
-    source: &MemorySource,
-    record_seq: u64,
-    parent_group_id: Option<u64>,
-    depth: u32,
-    header_span: ByteSpan,
-    payload_span: ByteSpan,
-    header: RecordHeader,
-    limits: TypedInspectLimits,
-) -> Result<TypedRecordInspectOutput, TypedInspectError> {
-    inspect_typed_record_in_plugin(
-        source,
-        record_seq,
-        parent_group_id,
-        depth,
-        header_span,
-        payload_span,
-        header,
-        false,
-        limits,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-pub fn inspect_typed_record_in_plugin(
-    source: &MemorySource,
-    record_seq: u64,
-    parent_group_id: Option<u64>,
-    depth: u32,
-    header_span: ByteSpan,
-    payload_span: ByteSpan,
-    header: RecordHeader,
-    localized: bool,
-    limits: TypedInspectLimits,
-) -> Result<TypedRecordInspectOutput, TypedInspectError> {
-    check_supported_header(header)?;
-
-    let payload = if header.is_compressed() {
-        if payload_span.len < COMPRESSED_PREFIX_SIZE {
-            return Err(TypedInspectError::new(
-                TypedInspectErrorKind::DecodeFailed {
-                    offset: payload_span.offset,
-                },
-                format!(
-                    "compressed payload shorter than 4-byte prefix ({} bytes)",
-                    payload_span.len
-                ),
-            ));
-        }
-        let prefix_span = ByteSpan::new(payload_span.offset, COMPRESSED_PREFIX_SIZE);
-        let prefix = prefix_span.slice(0, source.as_slice()).map_err(|err| {
-            TypedInspectError::new(
-                TypedInspectErrorKind::DecodeFailed { offset: err.offset },
-                format!("compressed prefix out of bounds: {err}"),
-            )
-        })?;
-        let declared_uncompressed_size =
-            u32::from_le_bytes([prefix[0], prefix[1], prefix[2], prefix[3]]);
-        let stream_offset = payload_span
-            .offset
-            .checked_add(COMPRESSED_PREFIX_SIZE)
-            .ok_or_else(|| {
-                TypedInspectError::new(
-                    TypedInspectErrorKind::DecodeFailed {
-                        offset: payload_span.offset,
-                    },
-                    "compressed stream offset overflow",
-                )
-            })?;
-        let stream_span = ByteSpan::new(stream_offset, payload_span.len - COMPRESSED_PREFIX_SIZE);
-        RecordPayload::Compressed(CompressedEnvelope {
-            declared_uncompressed_size,
-            stream_span,
-        })
-    } else {
-        RecordPayload::Uncompressed {
-            layout: UncompressedLayout::Unchecked,
-        }
-    };
-
-    let event = RecordEvent {
-        seq: record_seq,
-        parent_group_id,
-        depth,
-        header_span,
-        payload_span,
-        header,
-        payload,
-        semantics: RecordSemantics::UnknownSchema,
-        tes4: None,
-    };
-
-    let envelope =
-        VerifiedRecordEnvelope::from_memory_source(source, &event).map_err(map_decode_error)?;
-    let decode_limits = DecodeLimits {
-        max_single_record_bytes: limits.max_body_bytes,
-        max_decoder_buffer_bytes: limits.max_body_bytes,
-        max_compressed_stream_bytes: limits.max_body_bytes,
-        stream_chunk_bytes: DEFAULT_STREAM_CHUNK_BYTES,
-        subrecord_policy: SubrecordPolicy::Deferred,
-        retain_streamed_compressed_original: false,
-    };
-    let mut decoder = RecordDecoder::new(decode_limits).map_err(map_decode_error)?;
-    let decoded = decoder
-        .decode_from_memory_source(source, &envelope, None)
-        .map_err(map_decode_error)?;
-    inspect_view(&decoded, localized, limits)
-}
 
 pub fn inspect_typed_record_view(
     view: &DecodedRecordView<'_>,
@@ -250,6 +144,7 @@ fn inspect_view(
     let mut flor = FlorAccumulator::default();
     let mut model_data = ModelAccumulator::default();
     let mut scol = crate::scol::ScolAccumulator::default();
+    let mut debr = crate::debr::DebrAccumulator::default();
     let mut furn = FurnAccumulator::default();
     let mut cont = ContAccumulator::default();
     let mut acti = ActiAccumulator::default();
@@ -339,6 +234,12 @@ fn inspect_view(
             )?),
             crate::FOURCC_SCOL => Some(scol.push(
                 header.internal_version,
+                framing,
+                sub.header_span.offset,
+                sub.data_span.offset,
+                raw_bytes,
+            )?),
+            crate::FOURCC_DEBR => Some(debr.push(
                 framing,
                 sub.header_span.offset,
                 sub.data_span.offset,
@@ -488,170 +389,179 @@ fn inspect_view(
         }
     }
 
-    if record_type == FOURCC_CLAS {
-        let fields = clas.finish(limits)?;
-        return Ok(TypedRecordInspectOutput {
-            record_type,
-            internal_version: header.internal_version,
-            is_compressed,
-            decoded_body_bytes: body.len() as u64,
-            total_subrecords,
-            fields: TypedRecordKind::ClasV131(fields),
-            opaque_fields: Vec::new(),
-            total_opaque_fields: 0,
-            opaque_fields_truncated: false,
-        });
-    }
-    if record_type == FOURCC_NPC {
-        return npc.finish(
-            opaque_pending,
-            opaque_count,
-            total_opaque_fields,
-            opaque_fields_truncated,
-            header,
-            is_compressed,
-            body.len() as u64,
-            total_subrecords,
-            limits,
-        );
-    }
-    if record_type == FOURCC_FLOR {
-        return flor.finish(
-            opaque_pending,
-            opaque_count,
-            total_opaque_fields,
-            opaque_fields_truncated,
-            header,
-            is_compressed,
-            body.len() as u64,
-            total_subrecords,
-            limits,
-        );
-    }
-    if record_type == FOURCC_MSTT {
-        let wrap = if header.internal_version == FALLOUT4_INTERNAL_VERSION {
-            TypedRecordKind::MsttV131
-        } else {
-            TypedRecordKind::MsttLegacy
-        };
-        return model_data.finish(
-            wrap,
-            opaque_pending,
-            opaque_count,
-            total_opaque_fields,
-            opaque_fields_truncated,
-            header,
-            is_compressed,
-            body.len() as u64,
-            total_subrecords,
-            limits,
-        );
-    }
-    if record_type == crate::FOURCC_SCOL {
-        return scol.finish(
-            view,
-            limits,
-            total_subrecords,
-            opaque_pending,
-            opaque_count,
-            total_opaque_fields,
-        );
-    }
-    if record_type == FOURCC_GRAS {
-        return model_data.finish(
-            TypedRecordKind::GrasV131,
-            opaque_pending,
-            opaque_count,
-            total_opaque_fields,
-            opaque_fields_truncated,
-            header,
-            is_compressed,
-            body.len() as u64,
-            total_subrecords,
-            limits,
-        );
-    }
-    if record_type == FOURCC_FURN {
-        return furn.finish(
-            opaque_pending,
-            opaque_count,
-            total_opaque_fields,
-            opaque_fields_truncated,
-            header,
-            is_compressed,
-            body.len() as u64,
-            total_subrecords,
-            limits,
-        );
-    }
-    if record_type == FOURCC_CONT {
-        return cont.finish(
-            opaque_pending,
-            opaque_count,
-            total_opaque_fields,
-            opaque_fields_truncated,
-            header,
-            is_compressed,
-            body.len() as u64,
-            total_subrecords,
-            limits,
-        );
-    }
-
-    if record_type == FOURCC_ACTI {
-        return acti.finish(
-            opaque_pending,
-            opaque_count,
-            total_opaque_fields,
-            opaque_fields_truncated,
-            header,
-            is_compressed,
-            body.len() as u64,
-            total_subrecords,
-            limits,
-        );
-    }
-
-    if record_type == FOURCC_DOOR {
-        return door.finish(
-            opaque_pending,
-            opaque_count,
-            total_opaque_fields,
-            opaque_fields_truncated,
-            header,
-            is_compressed,
-            body.len() as u64,
-            total_subrecords,
-            limits,
-        );
-    }
-
-    if record_type == FOURCC_STAT {
-        return stat.finish(
-            opaque_pending,
-            opaque_count,
-            total_opaque_fields,
-            opaque_fields_truncated,
-            header,
-            is_compressed,
-            body.len() as u64,
-            total_subrecords,
-            limits,
-        );
-    }
-
-    if record_type == FOURCC_MISC {
-        return misc.finish(
-            opaque_pending,
-            opaque_count,
-            total_opaque_fields,
-            opaque_fields_truncated,
-            header,
-            is_compressed,
-            body.len() as u64,
-            total_subrecords,
-            limits,
-        );
+    let body_len = body.len() as u64;
+    match record_type {
+        FOURCC_CLAS => {
+            return Ok(TypedRecordInspectOutput {
+                record_type,
+                internal_version: header.internal_version,
+                is_compressed,
+                decoded_body_bytes: body_len,
+                total_subrecords,
+                fields: TypedRecordKind::ClasV131(clas.finish(limits)?),
+                opaque_fields: Vec::new(),
+                total_opaque_fields: 0,
+                opaque_fields_truncated: false,
+            });
+        }
+        crate::FOURCC_SCOL => {
+            return scol.finish(
+                view,
+                limits,
+                total_subrecords,
+                opaque_pending,
+                opaque_count,
+                total_opaque_fields,
+            );
+        }
+        crate::FOURCC_DEBR => {
+            return debr.finish(
+                view,
+                limits,
+                total_subrecords,
+                opaque_pending,
+                opaque_count,
+                total_opaque_fields,
+            );
+        }
+        FOURCC_NPC => {
+            return npc.finish(
+                opaque_pending,
+                opaque_count,
+                total_opaque_fields,
+                opaque_fields_truncated,
+                header,
+                is_compressed,
+                body_len,
+                total_subrecords,
+                limits,
+            );
+        }
+        FOURCC_FLOR => {
+            return flor.finish(
+                opaque_pending,
+                opaque_count,
+                total_opaque_fields,
+                opaque_fields_truncated,
+                header,
+                is_compressed,
+                body_len,
+                total_subrecords,
+                limits,
+            );
+        }
+        FOURCC_MSTT => {
+            let wrap = if header.internal_version == FALLOUT4_INTERNAL_VERSION {
+                TypedRecordKind::MsttV131
+            } else {
+                TypedRecordKind::MsttLegacy
+            };
+            return model_data.finish(
+                wrap,
+                opaque_pending,
+                opaque_count,
+                total_opaque_fields,
+                opaque_fields_truncated,
+                header,
+                is_compressed,
+                body_len,
+                total_subrecords,
+                limits,
+            );
+        }
+        FOURCC_GRAS => {
+            return model_data.finish(
+                TypedRecordKind::GrasV131,
+                opaque_pending,
+                opaque_count,
+                total_opaque_fields,
+                opaque_fields_truncated,
+                header,
+                is_compressed,
+                body_len,
+                total_subrecords,
+                limits,
+            );
+        }
+        FOURCC_FURN => {
+            return furn.finish(
+                opaque_pending,
+                opaque_count,
+                total_opaque_fields,
+                opaque_fields_truncated,
+                header,
+                is_compressed,
+                body_len,
+                total_subrecords,
+                limits,
+            );
+        }
+        FOURCC_CONT => {
+            return cont.finish(
+                opaque_pending,
+                opaque_count,
+                total_opaque_fields,
+                opaque_fields_truncated,
+                header,
+                is_compressed,
+                body_len,
+                total_subrecords,
+                limits,
+            );
+        }
+        FOURCC_ACTI => {
+            return acti.finish(
+                opaque_pending,
+                opaque_count,
+                total_opaque_fields,
+                opaque_fields_truncated,
+                header,
+                is_compressed,
+                body_len,
+                total_subrecords,
+                limits,
+            );
+        }
+        FOURCC_DOOR => {
+            return door.finish(
+                opaque_pending,
+                opaque_count,
+                total_opaque_fields,
+                opaque_fields_truncated,
+                header,
+                is_compressed,
+                body_len,
+                total_subrecords,
+                limits,
+            );
+        }
+        FOURCC_STAT => {
+            return stat.finish(
+                opaque_pending,
+                opaque_count,
+                total_opaque_fields,
+                opaque_fields_truncated,
+                header,
+                is_compressed,
+                body_len,
+                total_subrecords,
+                limits,
+            );
+        }
+        FOURCC_MISC => {
+            return misc.finish(
+                opaque_pending,
+                opaque_count,
+                total_opaque_fields,
+                opaque_fields_truncated,
+                header,
+                is_compressed,
+                body_len,
+                total_subrecords,
+                limits,
+            );
+        }
+        _ => {}
     }
 
     if record_type == FOURCC_FACT && header.internal_version != FALLOUT4_INTERNAL_VERSION {

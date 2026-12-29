@@ -23,8 +23,13 @@ pub use clas::{
 };
 mod flor;
 pub use flor::{FlorRaw, FlorV131Fields, FOURCC_FLOR, FOURCC_PFIG};
+mod debr;
 mod model_data;
 mod scol;
+pub use debr::{
+    DebrPair, DebrRaw, DebrV131Fields, DEBR_DATA_LEN_33, DEBR_DATA_LEN_40, DEBR_MODT_LEN_68,
+    DEBR_MODT_LEN_80, FOURCC_DEBR, FOURCC_MODT,
+};
 pub use model_data::{
     GrasRaw, GrasV131Fields, ModelFields, MsttFields, MsttRaw, MsttV131Fields, FOURCC_GRAS,
     FOURCC_MSTT, MSTT_SUPPORTED_INTERNAL_VERSIONS,
@@ -85,6 +90,8 @@ mod acti_tests;
 mod clas_tests;
 #[cfg(test)]
 mod cont_tests;
+#[cfg(test)]
+mod debr_tests;
 #[cfg(test)]
 mod door_tests;
 #[cfg(test)]

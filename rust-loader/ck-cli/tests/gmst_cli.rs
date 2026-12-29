@@ -789,3 +789,6 @@ mod furn;
 
 #[path = "gmst_cli/scol.rs"]
 mod scol;
+
+#[path = "gmst_cli/debr.rs"]
+mod debr;

@@ -7,7 +7,7 @@ pub(super) fn check_supported_header(header: RecordHeader) -> Result<(), TypedIn
                 internal_version: header.internal_version,
             },
             format!(
-                "record type {} is not supported by typed GLOB/KYWD/GMST/DOBJ/AVIF/FACT/RACE/CLAS/NPC_/MISC/STAT/DOOR/ACTI/CONT/FURN/FLOR/GRAS/MSTT/SCOL v{} inspector",
+                "record type {} is not supported by typed GLOB/KYWD/GMST/DOBJ/AVIF/FACT/RACE/CLAS/NPC_/MISC/STAT/DOOR/ACTI/CONT/FURN/FLOR/GRAS/MSTT/SCOL/DEBR v{} inspector",
                 header.record_type, FALLOUT4_INTERNAL_VERSION
             ),
         ));
@@ -119,6 +119,22 @@ pub(super) fn check_supported_header(header: RecordHeader) -> Result<(), TypedIn
                 "SCOL v{} flags {:#010x}: {reason}",
                 header.internal_version, header.flags
             ),
+        ));
+    }
+    if header.record_type == crate::FOURCC_DEBR && header.flags != 0 {
+        let reason = if header.is_compressed() {
+            "compressed_debr_not_supported"
+        } else {
+            "unobserved_debr_flags"
+        };
+        return Err(TypedInspectError::new(
+            TypedInspectErrorKind::UnsupportedDebrLayout {
+                tag: crate::FOURCC_DEBR,
+                subrecord_index: None,
+                offset: None,
+                reason,
+            },
+            format!("DEBR v131 flags {:#010x}: {reason}", header.flags),
         ));
     }
     if header.record_type == FOURCC_GRAS && header.flags != 0 {

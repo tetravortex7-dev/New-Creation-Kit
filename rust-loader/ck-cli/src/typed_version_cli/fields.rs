@@ -7,7 +7,7 @@ fn format_offset(offset: TypedFieldOffset) -> (&'static str, u64) {
     }
 }
 
-pub(super) fn format_edid(prefix: &str, edid: &TypedEditorId) -> String {
+pub(crate) fn format_edid(prefix: &str, edid: &TypedEditorId) -> String {
     let (space, offset) = format_offset(edid.framing.offset);
     format!(
         "cmd=typed_field {prefix}tag=EDID index={} space={space} offset={offset} len={} extended={} nul_terminated={} interior_nul={} utf8_valid={} text={:?}",
@@ -21,7 +21,7 @@ pub(super) fn format_edid(prefix: &str, edid: &TypedEditorId) -> String {
     )
 }
 
-pub(super) fn format_fltv(prefix: &str, fltv: &TypedFloatBits) -> String {
+pub(crate) fn format_fltv(prefix: &str, fltv: &TypedFloatBits) -> String {
     let (space, offset) = format_offset(fltv.framing.offset);
     format!(
         "cmd=typed_field {prefix}tag=FLTV index={} space={space} offset={offset} len={} extended={} raw_bits={:08X} f32_view={}",
@@ -33,7 +33,7 @@ pub(super) fn format_fltv(prefix: &str, fltv: &TypedFloatBits) -> String {
     )
 }
 
-pub(super) fn format_raw_u32(prefix: &str, tag: &str, field: &TypedRawU32) -> String {
+pub(crate) fn format_raw_u32(prefix: &str, tag: &str, field: &TypedRawU32) -> String {
     let (space, offset) = format_offset(field.framing.offset);
     format!(
         "cmd=typed_field {prefix}tag={tag} index={} space={space} offset={offset} len={} extended={} raw_u32={:08X}",
@@ -44,7 +44,7 @@ pub(super) fn format_raw_u32(prefix: &str, tag: &str, field: &TypedRawU32) -> St
     )
 }
 
-pub(super) fn format_opaque(prefix: &str, opaque: &TypedOpaqueField) -> String {
+pub(crate) fn format_opaque(prefix: &str, opaque: &TypedOpaqueField) -> String {
     let (space, offset) = format_offset(opaque.framing.offset);
     format!(
         "cmd=typed_opaque {prefix}tag={} index={} space={space} offset={offset} len={} extended={}",
@@ -671,5 +671,36 @@ pub(crate) fn append_scol(
     for pair in fields.pairs() {
         push(pair.onam.framing, pair.onam.raw_bytes());
         push(pair.data.framing, pair.data.raw_bytes());
+    }
+}
+
+pub(crate) fn append_debr(
+    lines: &mut Vec<String>,
+    prefix: &str,
+    decoded: u64,
+    total: usize,
+    fields: &ck_fields::DebrV131Fields,
+    opaque: usize,
+    truncated: bool,
+) {
+    lines.push(format!("cmd=typed_meta {prefix}decoded_bytes={decoded} total_subrecords={total} opaque_fields={opaque} opaque_truncated={truncated}"));
+    lines.push(format!(
+        "cmd=typed_debr {prefix}edid_present=true pair_count={}",
+        fields.pairs().len()
+    ));
+    lines.push(format_edid(prefix, fields.edid()));
+    for pair in fields.pairs() {
+        lines.push(format_raw_hex(
+            prefix,
+            pair.data.framing.tag,
+            pair.data.framing,
+            pair.data.raw_bytes(),
+        ));
+        lines.push(format_raw_hex(
+            prefix,
+            pair.modt.framing.tag,
+            pair.modt.framing,
+            pair.modt.raw_bytes(),
+        ));
     }
 }

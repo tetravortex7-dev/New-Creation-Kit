@@ -4,9 +4,8 @@ use crate::catalog_cli::{
 };
 use crate::document_cli::format_scope;
 use ck_document::{
-    Document, Error, TypedEditorId, TypedFieldOffset, TypedFloatBits, TypedFormInspector,
-    TypedInspectionCoverage, TypedInspectionPayload, TypedInspectionUnavailable, TypedOpaqueField,
-    TypedRawU32,
+    Document, Error, TypedFieldOffset, TypedFormInspector, TypedInspectionCoverage,
+    TypedInspectionPayload, TypedInspectionUnavailable,
 };
 
 pub fn dispatch(doc: &Document, tokens: &[String]) -> Option<Result<Vec<String>, Error>> {
@@ -92,6 +91,27 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
     ));
 
     match &info.payload {
+        TypedInspectionPayload::DebrV131 {
+            decoded_body_bytes,
+            total_subrecords,
+            fields,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
+        } => {
+            crate::typed_version_cli::append_debr(
+                &mut lines,
+                "",
+                *decoded_body_bytes,
+                *total_subrecords,
+                fields,
+                *total_opaque_fields,
+                *opaque_fields_truncated,
+            );
+            opaque_fields
+                .iter()
+                .for_each(|o| lines.push(format_opaque(o)));
+        }
         TypedInspectionPayload::StatV131 {
             decoded_body_bytes,
             total_subrecords,
@@ -692,18 +712,8 @@ fn format_offset(offset: TypedFieldOffset) -> (&'static str, u64) {
     }
 }
 
-fn format_edid(edid: &TypedEditorId) -> String {
-    let (space, offset) = format_offset(edid.framing.offset);
-    format!(
-        "cmd=typed_field tag=EDID index={} space={space} offset={offset} len={} extended={} nul_terminated={} interior_nul={} utf8_valid={} text={:?}",
-        edid.framing.subrecord_index,
-        edid.framing.data_len,
-        edid.framing.extended_size,
-        edid.nul_terminated(),
-        edid.has_interior_nul(),
-        edid.is_utf8_valid(),
-        edid.text_lossy()
-    )
+fn format_edid(edid: &ck_document::TypedEditorId) -> String {
+    crate::typed_version_cli::format_edid("", edid)
 }
 
 pub(crate) fn format_gmst_data(prefix: &str, data: &ck_document::GmstData) -> String {
@@ -746,38 +756,16 @@ pub(crate) fn format_gmst_data(prefix: &str, data: &ck_document::GmstData) -> St
     format!("cmd=typed_field {prefix}tag=DATA index={} space={space} offset={offset} len={} extended={} {value}",frame.subrecord_index,frame.data_len,frame.extended_size)
 }
 
-fn format_fltv(fltv: &TypedFloatBits) -> String {
-    let (space, offset) = format_offset(fltv.framing.offset);
-    format!(
-        "cmd=typed_field tag=FLTV index={} space={space} offset={offset} len={} extended={} raw_bits={:08X} f32_view={}",
-        fltv.framing.subrecord_index,
-        fltv.framing.data_len,
-        fltv.framing.extended_size,
-        fltv.raw_bits(),
-        fltv.as_f32()
-    )
+fn format_fltv(fltv: &ck_document::TypedFloatBits) -> String {
+    crate::typed_version_cli::format_fltv("", fltv)
 }
 
-fn format_raw_u32(tag: &str, field: &TypedRawU32) -> String {
-    let (space, offset) = format_offset(field.framing.offset);
-    format!(
-        "cmd=typed_field tag={tag} index={} space={space} offset={offset} len={} extended={} raw_u32={:08X}",
-        field.framing.subrecord_index,
-        field.framing.data_len,
-        field.framing.extended_size,
-        field.raw_u32()
-    )
+fn format_raw_u32(tag: &str, field: &ck_document::TypedRawU32) -> String {
+    crate::typed_version_cli::format_raw_u32("", tag, field)
 }
 
-fn format_opaque(opaque: &TypedOpaqueField) -> String {
-    let (space, offset) = format_offset(opaque.framing.offset);
-    format!(
-        "cmd=typed_opaque tag={} index={} space={space} offset={offset} len={} extended={}",
-        opaque.framing.tag,
-        opaque.framing.subrecord_index,
-        opaque.framing.data_len,
-        opaque.framing.extended_size
-    )
+fn format_opaque(opaque: &ck_document::TypedOpaqueField) -> String {
+    crate::typed_version_cli::format_opaque("", opaque)
 }
 
 #[cfg(test)]

@@ -20,14 +20,15 @@ use std::mem::size_of;
 mod types;
 pub use types::{
     ActiFieldDiffs, ActiVersionDiff, AvifV131FieldDiffs, ClasV131FieldDiffs, ContFieldDiffs,
-    ContVersionDiff, DoorFieldDiffs, FactFieldDiffs, FactV131FieldDiffs, FlorFieldDiffs,
-    FlorVersionDiff, FurnFieldDiffs, FurnVersionDiff, GlobV131FieldDiffs, GmstV131FieldDiffs,
-    GrasFieldDiffs, GrasVersionDiff, KywdV131FieldDiffs, MiscFieldDiffs, MiscV131FieldDiffs,
-    MsttFieldDiffs, MsttVersionDiff, NpcFieldDiffs, NpcV131FieldDiffs, RaceV131FieldDiffs,
-    ScolFieldDiffs, ScolVersionDiff, StatFieldDiffs, StatV131FieldDiffs, TypedFieldDifference,
-    TypedVersionCompareCoverage, TypedVersionCompareOutcome, TypedVersionCompareUnavailable,
-    TypedVersionComparison, TypedVersionInspector, TypedVersionMetadataDiffs, TypedVersionPayload,
-    TypedVersionProvenance, TypedVersionSide, TypedVersionUnavailable,
+    ContVersionDiff, DebrFieldDiffs, DebrVersionDiff, DoorFieldDiffs, FactFieldDiffs,
+    FactV131FieldDiffs, FlorFieldDiffs, FlorVersionDiff, FurnFieldDiffs, FurnVersionDiff,
+    GlobV131FieldDiffs, GmstV131FieldDiffs, GrasFieldDiffs, GrasVersionDiff, KywdV131FieldDiffs,
+    MiscFieldDiffs, MiscV131FieldDiffs, MsttFieldDiffs, MsttVersionDiff, NpcFieldDiffs,
+    NpcV131FieldDiffs, RaceV131FieldDiffs, ScolFieldDiffs, ScolVersionDiff, StatFieldDiffs,
+    StatV131FieldDiffs, TypedFieldDifference, TypedVersionCompareCoverage,
+    TypedVersionCompareOutcome, TypedVersionCompareUnavailable, TypedVersionComparison,
+    TypedVersionInspector, TypedVersionMetadataDiffs, TypedVersionPayload, TypedVersionProvenance,
+    TypedVersionSide, TypedVersionUnavailable,
 };
 
 impl Document {
@@ -252,6 +253,14 @@ fn inspect_version_side(
         "pinned immutable source missing for version plugin",
     )?;
     let payload = match output.fields {
+        TypedRecordKind::DebrV131(fields) => TypedVersionPayload::DebrV131 {
+            decoded_body_bytes: output.decoded_body_bytes,
+            total_subrecords: output.total_subrecords,
+            fields,
+            opaque_fields: output.opaque_fields,
+            total_opaque_fields: output.total_opaque_fields,
+            opaque_fields_truncated: output.opaque_fields_truncated,
+        },
         TypedRecordKind::FlorV131(fields) => TypedVersionPayload::FlorV131 {
             decoded_body_bytes: output.decoded_body_bytes,
             total_subrecords: output.total_subrecords,
