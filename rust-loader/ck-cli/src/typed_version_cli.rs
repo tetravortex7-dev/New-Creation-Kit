@@ -133,6 +133,22 @@ fn format_typed_version_comparison(cmp: &TypedVersionComparison) -> Vec<String> 
     ];
 
     match &cmp.outcome {
+        TypedVersionCompareOutcome::RaceV131 {
+            fields,
+            any_known_field_different,
+            left_opaque_fields,
+            right_opaque_fields,
+            opaque_fields_compared,
+        } => {
+            lines.push(format!(
+                "cmd=typed_version_diff kind=race_v131 any_known_field_different={any_known_field_different} edid={} data={} bod2={} pnam={} unam={} left_opaque_fields={left_opaque_fields} right_opaque_fields={right_opaque_fields} opaque_fields_compared={opaque_fields_compared}",
+                format_field_diff(fields.edid),
+                format_field_diff(fields.data),
+                format_field_diff(fields.bod2),
+                format_field_diff(fields.pnam),
+                format_field_diff(fields.unam)
+            ));
+        }
         TypedVersionCompareOutcome::DobjV131 {
             dnam,
             any_known_field_different,
@@ -295,6 +311,27 @@ fn append_version_payload(
 ) {
     let prefix = side.map_or_else(String::new, |s| format!("side={s} "));
     match payload {
+        TypedVersionPayload::RaceV131 {
+            decoded_body_bytes,
+            total_subrecords,
+            fields,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
+        } => {
+            crate::typed_version_cli::append_race(
+                lines,
+                &prefix,
+                *decoded_body_bytes,
+                *total_subrecords,
+                fields,
+                *total_opaque_fields,
+                *opaque_fields_truncated,
+            );
+            for opaque in opaque_fields {
+                lines.push(format_opaque(&prefix, opaque));
+            }
+        }
         TypedVersionPayload::FactV131 {
             decoded_body_bytes,
             total_subrecords,
@@ -491,7 +528,7 @@ fn append_version_payload(
 }
 
 mod fields;
-pub(crate) use fields::{append_avif, append_fact};
+pub(crate) use fields::{append_avif, append_fact, append_race};
 use fields::{
     format_compare_coverage, format_coverage, format_edid, format_field_diff, format_fltv,
     format_opaque, format_raw_u32,

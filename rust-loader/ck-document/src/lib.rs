@@ -19,6 +19,8 @@ mod glob;
 mod glob_tests;
 mod gmst;
 mod gmst_lookup;
+#[cfg(test)]
+mod race_tests;
 pub use gmst_lookup::*;
 mod avif;
 mod fact;
@@ -119,9 +121,10 @@ pub use ck_edit::{
 };
 pub use ck_fields::{
     AvifV131Fields, DobjDnam, DobjEntry, DobjV131Fields, FactFields, FactV131Fields,
-    GlobV131Fields, GmstData, GmstV131Fields, KywdV131Fields, TypedEditorId, TypedFieldFraming,
-    TypedFieldOffset, TypedFloatBits, TypedOpaqueField, TypedRawU32, MAX_TYPED_BODY_BYTES,
-    MAX_TYPED_EDID_BYTES, MAX_TYPED_OPAQUE_FIELDS, MAX_TYPED_SUBRECORDS,
+    GlobV131Fields, GmstData, GmstV131Fields, KywdV131Fields, RaceData, RaceV131Fields,
+    TypedEditorId, TypedFieldFraming, TypedFieldOffset, TypedFloatBits, TypedOpaqueField,
+    TypedRawU32, MAX_TYPED_BODY_BYTES, MAX_TYPED_EDID_BYTES, MAX_TYPED_OPAQUE_FIELDS,
+    MAX_TYPED_RACE_SUBRECORDS, MAX_TYPED_SUBRECORDS, RACE_DATA_BYTES,
 };
 pub use ck_format::FourCc;
 pub use ck_keys::FormNamespaceClass;
@@ -173,7 +176,7 @@ pub use typed_inspector::{
 };
 pub use typed_version::{
     AvifV131FieldDiffs, FactFieldDiffs, FactV131FieldDiffs, GlobV131FieldDiffs, GmstV131FieldDiffs,
-    KywdV131FieldDiffs, TypedFieldDifference, TypedVersionCompareCoverage,
+    KywdV131FieldDiffs, RaceV131FieldDiffs, TypedFieldDifference, TypedVersionCompareCoverage,
     TypedVersionCompareOutcome, TypedVersionCompareUnavailable, TypedVersionComparison,
     TypedVersionInspector, TypedVersionMetadataDiffs, TypedVersionPayload, TypedVersionProvenance,
     TypedVersionSide, TypedVersionUnavailable,

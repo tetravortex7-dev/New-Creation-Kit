@@ -2,6 +2,8 @@
 mod avif_edit;
 #[path = "gmst_cli/fact.rs"]
 mod fact;
+#[path = "gmst_cli/race.rs"]
+mod race;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;

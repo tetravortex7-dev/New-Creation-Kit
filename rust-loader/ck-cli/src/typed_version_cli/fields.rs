@@ -55,6 +55,52 @@ pub(super) fn format_opaque(prefix: &str, opaque: &TypedOpaqueField) -> String {
     )
 }
 
+pub(crate) fn append_race(
+    lines: &mut Vec<String>,
+    prefix: &str,
+    decoded: u64,
+    total: usize,
+    fields: &ck_document::RaceV131Fields,
+    opaque: usize,
+    truncated: bool,
+) {
+    use std::fmt::Write;
+    lines.push(format!("cmd=typed_meta {prefix}decoded_bytes={decoded} total_subrecords={total} opaque_fields={opaque} opaque_truncated={truncated}"));
+    lines.push(format!(
+        "cmd=typed_race {prefix}edid_present={} data_present={} bod2_present={} pnam_present={} unam_present={}",
+        fields.edid.is_some(),
+        fields.data.is_some(),
+        fields.bod2.is_some(),
+        fields.pnam.is_some(),
+        fields.unam.is_some()
+    ));
+    if let Some(edid) = &fields.edid {
+        lines.push(format_edid(prefix, edid));
+    }
+    if let Some(data) = &fields.data {
+        let f = data.framing;
+        let (space, offset) = format_offset(f.offset);
+        let mut line = format!(
+            "cmd=typed_field {prefix}tag=DATA index={} space={space} offset={offset} len={} extended={} raw_hex=",
+            f.subrecord_index, f.data_len, f.extended_size
+        );
+        line.reserve(data.raw_bytes().len() * 2);
+        for byte in data.raw_bytes() {
+            write!(line, "{byte:02X}").unwrap();
+        }
+        lines.push(line);
+    }
+    for (tag, field) in [
+        ("BOD2", fields.bod2.as_ref()),
+        ("PNAM", fields.pnam.as_ref()),
+        ("UNAM", fields.unam.as_ref()),
+    ] {
+        if let Some(value) = field {
+            lines.push(format_raw_u32(prefix, tag, value));
+        }
+    }
+}
+
 pub(crate) fn append_fact(
     lines: &mut Vec<String>,
     prefix: &str,

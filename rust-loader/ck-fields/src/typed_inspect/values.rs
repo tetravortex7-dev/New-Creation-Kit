@@ -1,6 +1,106 @@
 use super::*;
 use crate::decode_field::parse_editor_id;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypedEditorId {
+    pub framing: TypedFieldFraming,
+    raw_bytes: Vec<u8>,
+    text_len: usize,
+    nul_terminated: bool,
+    has_interior_nul: bool,
+    utf8_valid: bool,
+}
+
+impl TypedEditorId {
+    pub fn allocated_bytes(&self) -> usize {
+        self.raw_bytes.capacity()
+    }
+
+    pub fn raw_bytes(&self) -> &[u8] {
+        &self.raw_bytes
+    }
+
+    pub fn text_bytes(&self) -> &[u8] {
+        &self.raw_bytes[..self.text_len]
+    }
+
+    pub const fn text_len(&self) -> usize {
+        self.text_len
+    }
+
+    pub const fn nul_terminated(&self) -> bool {
+        self.nul_terminated
+    }
+
+    pub const fn has_interior_nul(&self) -> bool {
+        self.has_interior_nul
+    }
+
+    pub const fn is_utf8_valid(&self) -> bool {
+        self.utf8_valid
+    }
+
+    pub const fn is_empty_text(&self) -> bool {
+        self.text_len == 0
+    }
+
+    pub fn text_utf8(&self) -> Option<&str> {
+        if self.utf8_valid {
+            std::str::from_utf8(self.text_bytes()).ok()
+        } else {
+            None
+        }
+    }
+
+    pub fn text_lossy(&self) -> Cow<'_, str> {
+        String::from_utf8_lossy(self.text_bytes())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TypedFloatBits {
+    pub framing: TypedFieldFraming,
+    pub(super) raw_bits: u32,
+}
+
+impl TypedFloatBits {
+    pub const fn raw_bits(&self) -> u32 {
+        self.raw_bits
+    }
+
+    pub const fn raw_bytes(&self) -> [u8; 4] {
+        self.raw_bits.to_le_bytes()
+    }
+
+    pub const fn as_f32(&self) -> f32 {
+        f32::from_bits(self.raw_bits)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TypedRawU32 {
+    pub framing: TypedFieldFraming,
+    pub(super) raw_u32: u32,
+}
+
+impl TypedRawU32 {
+    pub fn with_raw_u32(self, raw_u32: u32) -> Self {
+        Self { raw_u32, ..self }
+    }
+    pub const fn raw_u32(&self) -> u32 {
+        self.raw_u32
+    }
+
+    pub const fn raw_bytes(&self) -> [u8; 4] {
+        self.raw_u32.to_le_bytes()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TypedOpaqueField {
+    pub framing: TypedFieldFraming,
+}
+
 pub(super) fn edid_budget_error(requested_bytes: usize, budget_bytes: usize) -> TypedInspectError {
     TypedInspectError::new(
         TypedInspectErrorKind::EdidBudgetExceeded {

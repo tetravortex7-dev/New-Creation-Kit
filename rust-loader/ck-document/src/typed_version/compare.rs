@@ -15,6 +15,39 @@ pub(crate) fn compare_sides(
     }
     match (&left.payload, &right.payload) {
         (
+            TypedVersionPayload::RaceV131 {
+                fields: lf,
+                total_opaque_fields: lo,
+                ..
+            },
+            TypedVersionPayload::RaceV131 {
+                fields: rf,
+                total_opaque_fields: ro,
+                ..
+            },
+        ) => {
+            let fields = RaceV131FieldDiffs {
+                edid: diff_edid(lf.edid.as_ref(), rf.edid.as_ref()),
+                data: diff_value(
+                    lf.data.as_ref().map(|v| v.raw_bytes()),
+                    rf.data.as_ref().map(|v| v.raw_bytes()),
+                ),
+                bod2: diff_value(lf.bod2.map(|v| v.raw_u32()), rf.bod2.map(|v| v.raw_u32())),
+                pnam: diff_value(lf.pnam.map(|v| v.raw_u32()), rf.pnam.map(|v| v.raw_u32())),
+                unam: diff_value(lf.unam.map(|v| v.raw_u32()), rf.unam.map(|v| v.raw_u32())),
+            };
+            (
+                TypedVersionCompareCoverage::KnownFieldsOnly,
+                TypedVersionCompareOutcome::RaceV131 {
+                    any_known_field_different: fields.any_known_field_different(),
+                    fields,
+                    left_opaque_fields: *lo,
+                    right_opaque_fields: *ro,
+                    opaque_fields_compared: false,
+                },
+            )
+        }
+        (
             TypedVersionPayload::DobjV131 {
                 fields: lf,
                 total_opaque_fields: lo,

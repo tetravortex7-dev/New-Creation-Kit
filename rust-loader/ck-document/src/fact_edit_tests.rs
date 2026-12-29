@@ -38,14 +38,16 @@ fn fact_refuses_unproven_layouts_and_missing_targets() {
         parts.swap(i, (i + 1) % 4);
         bad.push(parts.concat());
     }
+    let mut edid_49 = vec![b'A'; 48];
+    edid_49.push(0);
     for name in [
         b"".as_slice(),
-        b"Short\0",
+        b"12345678\0",
         b"FactionABC",
         b"FactionA\0B\0",
         b"FactionAB\0\0",
         b"FactionA\xff\0",
-        &[65; 49],
+        edid_49.as_slice(),
     ] {
         let mut parts = valid.clone();
         parts[0] = sub(b"EDID", name);
@@ -60,19 +62,83 @@ fn fact_refuses_unproven_layouts_and_missing_targets() {
     }
     for (index, extra) in [
         (1, sub(b"XXXX", &4u32.to_le_bytes())),
+        (1, sub(b"FULL", &[1; 3])),
         (1, sub(b"FULL", &[1; 37])),
         (1, sub(b"XNAM", &[0; 12]).repeat(43)),
         (1, sub(b"XNAM", &[0; 11])),
+        (1, sub(b"XNAM", &[0; 13])),
+        (2, sub(b"CRGR", &[0; 3])),
         (2, sub(b"CRGR", &[0; 5])),
+        (3, sub(b"VEND", &[0; 3])),
+        (3, sub(b"VEND", &[0; 5])),
+        (3, sub(b"VENC", &[0; 3])),
+        (3, sub(b"VENC", &[0; 5])),
         (3, sub(b"VEND", &[0; 4]).repeat(2)),
         (3, [sub(b"VENC", &[0; 4]), sub(b"VEND", &[0; 4])].concat()),
         (4, sub(b"PLVD", &[0; 15])),
+        (4, sub(b"PLVD", &[0; 17])),
         (4, sub(b"RNAM", &[0; 4])),
         (4, vec![0]),
     ] {
         let mut parts = valid.to_vec();
         parts.insert(index, extra);
         bad.push(parts.concat());
+    }
+    let extended_data = [
+        valid[0].clone(),
+        [
+            sub(b"XXXX", &4u32.to_le_bytes()),
+            b"DATA\x00\x00".to_vec(),
+            vec![0x11, 0x22, 0x33, 0x44],
+        ]
+        .concat(),
+        valid[2].clone(),
+        valid[3].clone(),
+    ]
+    .concat();
+    let mut ext_doc = editable_fact(&extended_data, 0, 131);
+    let ext_rev = ext_doc.revision();
+    let ext_form = ext_doc.find_form("Faction.esp", 0x801).unwrap();
+    let inspected = ext_doc.inspect_typed_form(&ext_rev, ext_form).unwrap();
+    let TypedInspectionPayload::FactV131 { fields, .. } = inspected.payload else {
+        panic!()
+    };
+    assert!(fields.data.unwrap().framing.extended_size);
+    assert_eq!(fields.data.unwrap().raw_u32(), 0x44332211);
+    assert!(matches!(
+        ext_doc.projected_fact_data(&ext_rev, ext_form),
+        Err(Error::Edit(ck_edit::Error::IncompleteSchema))
+    ));
+    assert!(matches!(
+        ext_doc.set_fact_data(&ext_rev, ext_form, 1),
+        Err(Error::Edit(ck_edit::Error::IncompleteSchema))
+    ));
+    ext_doc.check_revision(&ext_rev).unwrap();
+    assert!(!ext_doc.is_dirty());
+    let mut edid_48 = vec![b'B'; 47];
+    edid_48.push(0);
+    for (edid, full_len) in [(b"123456789\0".as_slice(), 4), (edid_48.as_slice(), 36)] {
+        let ok_body = [
+            sub(b"EDID", edid),
+            sub(b"FULL", &vec![b'x'; full_len]),
+            sub(b"XNAM", &[0; 12]).repeat(42),
+            sub(b"DATA", &[0; 4]),
+            sub(b"CRGR", &[0; 4]),
+            sub(b"CRVA", &[0; 20]),
+            sub(b"VEND", &[0; 4]),
+            sub(b"VENC", &[0; 4]),
+            sub(b"VENV", &[0; 12]),
+            sub(b"PLVD", &[0; 16]),
+        ]
+        .concat();
+        let ok_doc = editable_fact(&ok_body, 0, 131);
+        let ok_form = ok_doc.find_form("Faction.esp", 0x801).unwrap();
+        assert_eq!(
+            ok_doc
+                .projected_fact_data(&ok_doc.revision(), ok_form)
+                .unwrap(),
+            0
+        );
     }
     for (body, flags, version) in bad.into_iter().map(|b| (b, 0, 131)).chain([
         (valid.concat(), 0, 130),

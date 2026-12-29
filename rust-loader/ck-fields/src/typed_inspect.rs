@@ -11,7 +11,7 @@ use ck_format::{
 };
 use ck_io::MemorySource;
 
-use crate::{FALLOUT4_INTERNAL_VERSION, FOURCC_EDID};
+use crate::{RaceData, RaceV131Fields, FALLOUT4_INTERNAL_VERSION, FOURCC_EDID, FOURCC_RACE};
 
 pub const FOURCC_FACT: FourCc = FourCc(*b"FACT");
 pub const FOURCC_AVIF: FourCc = FourCc(*b"AVIF");
@@ -72,106 +72,6 @@ pub struct TypedFieldFraming {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TypedEditorId {
-    pub framing: TypedFieldFraming,
-    raw_bytes: Vec<u8>,
-    text_len: usize,
-    nul_terminated: bool,
-    has_interior_nul: bool,
-    utf8_valid: bool,
-}
-
-impl TypedEditorId {
-    pub fn allocated_bytes(&self) -> usize {
-        self.raw_bytes.capacity()
-    }
-
-    pub fn raw_bytes(&self) -> &[u8] {
-        &self.raw_bytes
-    }
-
-    pub fn text_bytes(&self) -> &[u8] {
-        &self.raw_bytes[..self.text_len]
-    }
-
-    pub const fn text_len(&self) -> usize {
-        self.text_len
-    }
-
-    pub const fn nul_terminated(&self) -> bool {
-        self.nul_terminated
-    }
-
-    pub const fn has_interior_nul(&self) -> bool {
-        self.has_interior_nul
-    }
-
-    pub const fn is_utf8_valid(&self) -> bool {
-        self.utf8_valid
-    }
-
-    pub const fn is_empty_text(&self) -> bool {
-        self.text_len == 0
-    }
-
-    pub fn text_utf8(&self) -> Option<&str> {
-        if self.utf8_valid {
-            std::str::from_utf8(self.text_bytes()).ok()
-        } else {
-            None
-        }
-    }
-
-    pub fn text_lossy(&self) -> Cow<'_, str> {
-        String::from_utf8_lossy(self.text_bytes())
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TypedFloatBits {
-    pub framing: TypedFieldFraming,
-    raw_bits: u32,
-}
-
-impl TypedFloatBits {
-    pub const fn raw_bits(&self) -> u32 {
-        self.raw_bits
-    }
-
-    pub const fn raw_bytes(&self) -> [u8; 4] {
-        self.raw_bits.to_le_bytes()
-    }
-
-    pub const fn as_f32(&self) -> f32 {
-        f32::from_bits(self.raw_bits)
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TypedRawU32 {
-    pub framing: TypedFieldFraming,
-    raw_u32: u32,
-}
-
-impl TypedRawU32 {
-    pub fn with_raw_u32(self, raw_u32: u32) -> Self {
-        Self { raw_u32, ..self }
-    }
-    pub const fn raw_u32(&self) -> u32 {
-        self.raw_u32
-    }
-
-    pub const fn raw_bytes(&self) -> [u8; 4] {
-        self.raw_u32.to_le_bytes()
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TypedOpaqueField {
-    pub framing: TypedFieldFraming,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GlobV131Fields {
     pub edid: Option<TypedEditorId>,
     pub fltv: Option<TypedFloatBits>,
@@ -203,6 +103,7 @@ pub struct KywdV131Fields {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedRecordKind {
+    RaceV131(RaceV131Fields),
     FactV131(FactV131Fields),
     FactLegacy(FactFields),
     AvifV131(AvifV131Fields),
@@ -305,7 +206,13 @@ pub type FactV131Fields = FactFields;
 pub const fn is_supported_typed_record_type(record_type: FourCc) -> bool {
     matches!(
         record_type,
-        FOURCC_GLOB | FOURCC_KYWD | FOURCC_GMST | FOURCC_DOBJ | FOURCC_AVIF | FOURCC_FACT
+        FOURCC_GLOB
+            | FOURCC_KYWD
+            | FOURCC_GMST
+            | FOURCC_DOBJ
+            | FOURCC_AVIF
+            | FOURCC_FACT
+            | FOURCC_RACE
     )
 }
 
@@ -317,7 +224,7 @@ fn check_supported_header(header: RecordHeader) -> Result<(), TypedInspectError>
                 internal_version: header.internal_version,
             },
             format!(
-                "record type {} is not supported by typed GLOB/KYWD/GMST/DOBJ/AVIF/FACT v{} inspector",
+                "record type {} is not supported by typed GLOB/KYWD/GMST/DOBJ/AVIF/FACT/RACE v{} inspector",
                 header.record_type, FALLOUT4_INTERNAL_VERSION
             ),
         ));
@@ -514,6 +421,7 @@ fn inspect_view(
     let mut data_source = None;
     let mut fltv: Option<TypedFloatBits> = None;
     let (mut data, mut crgr, mut vend, mut venc) = (None, None, None, None);
+    let (mut bod2, mut pnam, mut unam) = (None, None, None);
     let (mut nam0, mut avfl, mut nam1) = (None, None, None);
     let mut cnam: Option<TypedRawU32> = None;
     let mut tnam: Option<TypedRawU32> = None;
@@ -573,6 +481,7 @@ fn inspect_view(
             edid_source = Some((framing, raw_bytes));
         } else if (record_type == FOURCC_GMST && sub.tag == crate::FOURCC_DATA)
             || (record_type == FOURCC_DOBJ && sub.tag == FOURCC_DNAM)
+            || (record_type == FOURCC_RACE && sub.tag == crate::FOURCC_DATA)
         {
             if data_source
                 .replace((framing, raw_bytes, sub.data_span.offset))
@@ -586,6 +495,9 @@ fn inspect_view(
                     },
                     format!("duplicate {} subrecord in {record_type}", sub.tag),
                 ));
+            }
+            if record_type == FOURCC_RACE {
+                RaceData::check_width(framing, raw_bytes, sub.data_span.offset)?;
             }
         } else if record_type == FOURCC_GLOB && sub.tag == FOURCC_FLTV {
             if fltv.is_some() {
@@ -611,6 +523,9 @@ fn inspect_view(
                 (FOURCC_AVIF, b"NAM0") => Some(&mut nam0),
                 (FOURCC_AVIF, b"AVFL") => Some(&mut avfl),
                 (FOURCC_AVIF, b"NAM1") => Some(&mut nam1),
+                (FOURCC_RACE, b"BOD2") => Some(&mut bod2),
+                (FOURCC_RACE, b"PNAM") => Some(&mut pnam),
+                (FOURCC_RACE, b"UNAM") => Some(&mut unam),
                 _ => None,
             };
             if let Some(slot) = slot {
@@ -679,7 +594,22 @@ fn inspect_view(
     )?;
     opaque_fields.extend(opaque_pending.into_iter().take(opaque_count).flatten());
 
-    let fields = if record_type == FOURCC_FACT {
+    let fields = if record_type == FOURCC_RACE {
+        let used = edid_capacity
+            .saturating_add(opaque_fields.capacity() * std::mem::size_of::<TypedOpaqueField>());
+        let data = data_source
+            .map(|(framing, bytes, offset)| {
+                RaceData::decode(framing, bytes, offset, used, limits.max_result_bytes)
+            })
+            .transpose()?;
+        TypedRecordKind::RaceV131(RaceV131Fields {
+            edid,
+            data,
+            bod2,
+            pnam,
+            unam,
+        })
+    } else if record_type == FOURCC_FACT {
         let fields = FactFields {
             edid,
             data,
@@ -777,5 +707,6 @@ pub(crate) fn check_result_budget(
 
 mod values;
 use values::{decode_edid, decode_u32_le_exact, edid_budget_error};
+pub use values::{TypedEditorId, TypedFloatBits, TypedOpaqueField, TypedRawU32};
 mod decode_error;
 use decode_error::map_decode_error;
