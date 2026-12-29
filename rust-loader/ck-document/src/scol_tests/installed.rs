@@ -584,15 +584,15 @@ fn installed_scol_catalog_read_only() {
 
 fn legacy_oracle(p: &TypedVersionProvenance, f: &ScolFields, scan: &mut Scan) {
     let (v, seq, h, len, edid_len, obnd, model) = match p.raw_form_id {
-        0x537C1 => (126, 37993, 0xe7aebd, 143, 13, 25, Some(43)),
-        0x115795 => (126, 38335, 0xf05864, 100, 15, 27, Some(45)),
-        0x854A0 => (71, 38688, 0xf46568, 57, 33, 45, None),
-        0x6B7C9 => (126, 39243, 0xf93a66, 107, 11, 23, Some(41)),
-        0x6B7C7 => (126, 39244, 0xf93ae9, 107, 11, 23, Some(41)),
-        0x6B1C1 => (126, 39245, 0xf93b6c, 111, 15, 27, Some(45)),
-        0x6B19B => (126, 39246, 0xf93bf3, 111, 15, 27, Some(45)),
-        0x6AB16 => (126, 39248, 0xf93f64, 107, 11, 23, Some(41)),
-        0x6953F => (126, 39250, 0xf942fe, 111, 15, 27, Some(45)),
+        0x537C1 => (126, 37992, 0xe7aebd, 143, 13, 25, Some(43)),
+        0x115795 => (126, 38334, 0xf05864, 100, 15, 27, Some(45)),
+        0x854A0 => (71, 38687, 0xf46568, 57, 33, 45, None),
+        0x6B7C9 => (126, 39242, 0xf93a66, 107, 11, 23, Some(41)),
+        0x6B7C7 => (126, 39243, 0xf93ae9, 107, 11, 23, Some(41)),
+        0x6B1C1 => (126, 39244, 0xf93b6c, 111, 15, 27, Some(45)),
+        0x6B19B => (126, 39245, 0xf93bf3, 111, 15, 27, Some(45)),
+        0x6AB16 => (126, 39247, 0xf93f64, 107, 11, 23, Some(41)),
+        0x6953F => (126, 39249, 0xf942fe, 111, 15, 27, Some(45)),
         _ => return,
     };
     assert!(scan.legacy_oracles.insert(p.raw_form_id));
