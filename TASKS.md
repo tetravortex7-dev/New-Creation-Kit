@@ -14,13 +14,14 @@ An issue is the live coordination record. To claim a task, open or comment on an
 
 ## In progress
 
-No implementation tasks are currently claimed. Check GitHub Issues and pull requests before starting.
+| ID | Status | Scope | Claim |
+|---|---|---|---|
+| NCK-42 | 🟡 In progress | CONT observed legacy read-only inspection/comparison (block 19) | Maintainer; [Issue #2](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/2), branch `feat/nck-cont-legacy`. |
 
 ## Ready for contributors
 
 | ID | Status | Scope | What a good PR or evidence report should deliver |
 |---|---|---|---|
-| NCK-42 | 🟢 Ready | CONT observed legacy read-only inspection/comparison (block 19) | Extend only the five independently observed legacy versions below; preserve v131 behavior and exact budgets. |
 | NCK-R01 | 🟢 Ready | FURN schema evidence (block 22) | Independently count actual FURN versions, prove selected raw field widths/order/optional cases, establish negative cases and physical oracles. Do not infer undocumented semantics. |
 | NCK-R02 | 🟢 Ready | LVLI/LVLN schema evidence (block 19) | Document observed version/field patterns and bounded raw item/actor lists, repeated entries and malformed boundaries. Do not redistribute ESMs or implement unresolved semantics. |
 | NCK-R03 | 🟢 Ready | BOOK/MESG evidence (block 21) | Identify observed versions and string-reference layouts, distinguish localized IDs from inline text, document widths and test fixtures without copying game text. |

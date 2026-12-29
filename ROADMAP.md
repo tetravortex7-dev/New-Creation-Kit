@@ -139,7 +139,7 @@ The [portability map](PORTABILITY.md) identifies confirmed Windows-specific file
 
 ## Planned / assigned work
 
-- Stage 41 CONT v131 is Done; [Issue #1](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/1), `dec692c`, 838 checks passed. Stage 42 observed legacy CONT is Ready; see [TASKS.md](TASKS.md#nck-42-independently-observed-legacy-cont-evidence).
+- Stage 41 CONT v131 is Done; [Issue #1](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/1), `dec692c`, 838 checks passed. Stage 42 observed legacy CONT is In progress, claimed by the maintainer in [Issue #2](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/2); see [TASKS.md](TASKS.md#nck-42-independently-observed-legacy-cont-evidence).
 - The [task queue](TASKS.md) and GitHub Issues track individual Ready, In progress and Done work items. Do not treat a block as unassigned if a contributor has already claimed a matching scope.
 
 ## How to contribute
