@@ -169,6 +169,35 @@ pub(crate) fn append_stat_legacy(
     );
 }
 
+pub(crate) fn append_acti(
+    lines: &mut Vec<String>,
+    prefix: &str,
+    decoded: u64,
+    total: usize,
+    fields: &ck_document::ActiV131Fields,
+    opaque: usize,
+    truncated: bool,
+) {
+    lines.push(format!("cmd=typed_meta {prefix}decoded_bytes={decoded} total_subrecords={total} opaque_fields={opaque} opaque_truncated={truncated}"));
+    lines.push(format!("cmd=typed_acti {prefix}edid_present={} obnd_present=true modl_present={} pnam_present=true snam_present={} vnam_present={} fnam_present=true",fields.edid().is_some(),fields.modl().is_some(),fields.snam().is_some(),fields.vnam().is_some()));
+    if let Some(edid) = fields.edid() {
+        lines.push(format_edid(prefix, edid));
+    }
+    for (frame, raw) in [
+        Some((fields.obnd().framing, fields.obnd().raw_bytes())),
+        fields.modl().map(|v| (v.framing, v.raw_bytes())),
+        Some((fields.pnam().framing, fields.pnam().raw_bytes())),
+        fields.snam().map(|v| (v.framing, v.raw_bytes())),
+        fields.vnam().map(|v| (v.framing, v.raw_bytes())),
+        Some((fields.fnam().framing, fields.fnam().raw_bytes())),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        lines.push(format_raw_hex(prefix, frame.tag, frame, raw));
+    }
+}
+
 pub(crate) fn append_door(
     lines: &mut Vec<String>,
     prefix: &str,

@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 #[path = "gmst_cli/scratch.rs"]
 mod scratch;
-use scratch::ScratchDir;
+use scratch::{line, run, ScratchDir};
 
 fn sub(tag: &[u8; 4], data: &[u8]) -> Vec<u8> {
     [tag.as_slice(), &(data.len() as u16).to_le_bytes(), data].concat()
@@ -93,34 +93,6 @@ fn plugin(patch: bool) -> Vec<u8> {
         group(b"GMST", &records),
     ]
     .concat()
-}
-
-fn line<'a>(out: &'a str, start: &str) -> &'a str {
-    let mut lines = out.lines().filter(|l| l.starts_with(start));
-    let value = lines
-        .next()
-        .unwrap_or_else(|| panic!("missing {start} in {out}"));
-    assert!(lines.next().is_none(), "duplicate {start}");
-    value
-}
-
-fn run(dir: &ScratchDir, profile: &str, script: &str, expected: &[&str]) -> String {
-    fs::write(dir.path().join("read.txt"), script).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_ck-cli"))
-        .current_dir(dir.path())
-        .args(["--profile", profile, "--document-script", "read.txt"])
-        .output()
-        .unwrap();
-    let out = String::from_utf8(output.stdout).unwrap();
-    assert!(
-        output.status.success(),
-        "{out}\n{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    for marker in expected {
-        assert!(out.contains(marker), "missing {marker} in {out}");
-    }
-    out
 }
 
 #[test]
@@ -798,3 +770,6 @@ compare-typed-versions DLCRobot.esm:26B8 0 0"#,
 
 #[path = "gmst_cli/door.rs"]
 mod door;
+
+#[path = "gmst_cli/acti.rs"]
+mod acti;

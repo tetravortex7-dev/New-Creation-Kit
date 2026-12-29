@@ -88,6 +88,47 @@ pub(crate) fn compare_sides(
     }
     match (&left.payload, &right.payload) {
         (
+            TypedVersionPayload::ActiV131 {
+                fields: lf,
+                total_opaque_fields: lo,
+                ..
+            },
+            TypedVersionPayload::ActiV131 {
+                fields: rf,
+                total_opaque_fields: ro,
+                ..
+            },
+        ) => {
+            let fields = ActiFieldDiffs {
+                edid: diff_edid(lf.edid(), rf.edid()),
+                obnd: diff_value(Some(lf.obnd().raw_bytes()), Some(rf.obnd().raw_bytes())),
+                modl: diff_value(
+                    lf.modl().map(|v| v.raw_bytes()),
+                    rf.modl().map(|v| v.raw_bytes()),
+                ),
+                pnam: diff_value(Some(lf.pnam().raw_bytes()), Some(rf.pnam().raw_bytes())),
+                snam: diff_value(
+                    lf.snam().map(|v| v.raw_bytes()),
+                    rf.snam().map(|v| v.raw_bytes()),
+                ),
+                vnam: diff_value(
+                    lf.vnam().map(|v| v.raw_bytes()),
+                    rf.vnam().map(|v| v.raw_bytes()),
+                ),
+                fnam: diff_value(Some(lf.fnam().raw_bytes()), Some(rf.fnam().raw_bytes())),
+            };
+            (
+                TypedVersionCompareCoverage::KnownFieldsOnly,
+                TypedVersionCompareOutcome::ActiV131 {
+                    any_known_field_different: fields.any_known_field_different(),
+                    fields,
+                    left_opaque_fields: *lo,
+                    right_opaque_fields: *ro,
+                    opaque_fields_compared: false,
+                },
+            )
+        }
+        (
             TypedVersionPayload::MiscV131 {
                 fields: lf,
                 total_opaque_fields: lo,

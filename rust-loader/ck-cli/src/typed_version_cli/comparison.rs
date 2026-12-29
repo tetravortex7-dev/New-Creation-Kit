@@ -33,6 +33,21 @@ pub(super) fn format_typed_version_comparison(cmp: &TypedVersionComparison) -> V
     ];
 
     match &cmp.outcome {
+        TypedVersionCompareOutcome::ActiV131 {
+            fields,
+            any_known_field_different,
+            left_opaque_fields,
+            right_opaque_fields,
+            opaque_fields_compared,
+        } => {
+            lines.push(format!(
+                "cmd=typed_version_diff kind=acti_v131 any_known_field_different={any_known_field_different} edid={} obnd={} modl={} pnam={} snam={} vnam={} fnam={} left_opaque_fields={left_opaque_fields} right_opaque_fields={right_opaque_fields} opaque_fields_compared={opaque_fields_compared}",
+                format_field_diff(fields.edid),
+                format_field_diff(fields.obnd),
+                format_field_diff(fields.modl),
+                format_field_diff(fields.pnam), format_field_diff(fields.snam),format_field_diff(fields.vnam),format_field_diff(fields.fnam)
+            ));
+        }
         TypedVersionCompareOutcome::DoorV131 {
             fields,
             any_known_field_different,

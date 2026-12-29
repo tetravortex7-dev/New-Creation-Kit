@@ -21,6 +21,8 @@ pub use clas::{
     ClasData, ClasPrps, ClasV131Fields, CLAS_DATA_BYTES, CLAS_PRPS_LEN_56, CLAS_PRPS_LEN_64,
     FOURCC_CLAS, FOURCC_DESC, FOURCC_FULL, FOURCC_PRPS,
 };
+mod acti;
+pub use acti::{ActiRaw, ActiV131Fields, FOURCC_ACTI, FOURCC_VNAM};
 mod door;
 pub use door::{
     DoorFields, DoorRaw, DOOR_SUPPORTED_INTERNAL_VERSIONS, FOURCC_ANAM, FOURCC_DOOR, FOURCC_FNAM,
@@ -52,6 +54,8 @@ pub use race::{
 pub mod typed_inspect;
 pub mod types;
 
+#[cfg(test)]
+mod acti_tests;
 #[cfg(test)]
 mod clas_tests;
 #[cfg(test)]

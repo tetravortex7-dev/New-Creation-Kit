@@ -27,3 +27,31 @@ impl Drop for ScratchDir {
         let _ = fs::remove_dir_all(&self.path);
     }
 }
+
+pub(super) fn line<'a>(out: &'a str, start: &str) -> &'a str {
+    let mut lines = out.lines().filter(|l| l.starts_with(start));
+    let value = lines
+        .next()
+        .unwrap_or_else(|| panic!("missing {start} in {out}"));
+    assert!(lines.next().is_none(), "duplicate {start}");
+    value
+}
+
+pub(super) fn run(dir: &ScratchDir, profile: &str, script: &str, expected: &[&str]) -> String {
+    fs::write(dir.path().join("read.txt"), script).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_ck-cli"))
+        .current_dir(dir.path())
+        .args(["--profile", profile, "--document-script", "read.txt"])
+        .output()
+        .unwrap();
+    let out = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        output.status.success(),
+        "{out}\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    for marker in expected {
+        assert!(out.contains(marker), "missing {marker} in {out}");
+    }
+    out
+}

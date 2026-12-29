@@ -602,3 +602,5 @@ fn stat_legacy_cli_outputs_widths_diffs_and_unsupported_versions() {
 }
 
 mod door;
+
+mod acti;
