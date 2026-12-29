@@ -63,19 +63,23 @@ pub(super) fn compare(
     budget: &mut ResultBudget,
 ) -> Result<Option<TypedVersionCompareOutcome>, Error> {
     use TypedVersionPayload::{GrasV131, MsttLegacy, MsttV131};
+    if let (Some((l, lo)), Some((r, ro))) = (scol_parts(left), scol_parts(right)) {
+        let diff = compare_scol(l, r, lo, ro, budget)?;
+        return Ok(Some(
+            if matches!(
+                (left, right),
+                (
+                    TypedVersionPayload::ScolV131 { .. },
+                    TypedVersionPayload::ScolV131 { .. }
+                )
+            ) {
+                TypedVersionCompareOutcome::ScolV131(diff)
+            } else {
+                TypedVersionCompareOutcome::ScolLegacy(diff)
+            },
+        ));
+    }
     Ok(Some(match (left, right) {
-        (
-            TypedVersionPayload::ScolV131 {
-                fields: l,
-                total_opaque_fields: lo,
-                ..
-            },
-            TypedVersionPayload::ScolV131 {
-                fields: r,
-                total_opaque_fields: ro,
-                ..
-            },
-        ) => TypedVersionCompareOutcome::ScolV131(compare_scol(l, r, *lo, *ro, budget)?),
         (
             GrasV131 {
                 fields: l,
@@ -155,9 +159,24 @@ fn compare_fields<const N: usize>(
     }))
 }
 
+fn scol_parts(payload: &TypedVersionPayload) -> Option<(&ck_fields::ScolFields, usize)> {
+    match payload {
+        TypedVersionPayload::ScolV131 {
+            fields,
+            total_opaque_fields,
+            ..
+        } => Some((fields.as_fields(), *total_opaque_fields)),
+        TypedVersionPayload::ScolLegacy {
+            fields,
+            total_opaque_fields,
+            ..
+        } => Some((fields, *total_opaque_fields)),
+        _ => None,
+    }
+}
 fn compare_scol(
-    l: &ck_fields::ScolV131Fields,
-    r: &ck_fields::ScolV131Fields,
+    l: &ck_fields::ScolFields,
+    r: &ck_fields::ScolFields,
     lo: usize,
     ro: usize,
     budget: &mut ResultBudget,
@@ -173,7 +192,10 @@ fn compare_scol(
     let fields = ScolFieldDiffs {
         edid: raw(l.edid().raw_bytes(), r.edid().raw_bytes()),
         obnd: raw(l.obnd().raw_bytes(), r.obnd().raw_bytes()),
-        modl: raw(l.modl().raw_bytes(), r.modl().raw_bytes()),
+        modl: super::compare::diff_value(
+            l.modl().map(|m| m.raw_bytes()),
+            r.modl().map(|m| m.raw_bytes()),
+        ),
         pairs: if l
             .pairs()
             .iter()

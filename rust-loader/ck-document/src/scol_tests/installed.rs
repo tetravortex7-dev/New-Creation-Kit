@@ -16,6 +16,8 @@ const ESM: [&str; 8] = [
 #[derive(Default)]
 struct Scan {
     physical: [HashSet<(u64, u64)>; 8],
+    legacy_oracles: HashSet<u32>,
+    all_keys: HashSet<(String, u32)>,
     legacy: BTreeMap<u16, usize>,
     flags: BTreeMap<u32, usize>,
     keys: HashSet<(String, u32)>,
@@ -89,24 +91,55 @@ fn physical_identities(raw: &[u8]) -> HashSet<(u64, u64)> {
 }
 
 fn raw_fields(raw: &[u8], p: &TypedVersionProvenance, payload: &TypedVersionPayload) {
-    let TypedVersionPayload::ScolV131 {
-        fields: f,
+    let (
+        f,
         total_subrecords,
         decoded_body_bytes,
         opaque_fields,
         total_opaque_fields,
         opaque_fields_truncated,
-    } = payload
-    else {
-        panic!()
+    ) = match payload {
+        TypedVersionPayload::ScolV131 {
+            fields,
+            total_subrecords,
+            decoded_body_bytes,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
+        } => (
+            fields.as_fields(),
+            total_subrecords,
+            decoded_body_bytes,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
+        ),
+        TypedVersionPayload::ScolLegacy {
+            fields,
+            total_subrecords,
+            decoded_body_bytes,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
+        } => (
+            fields,
+            total_subrecords,
+            decoded_body_bytes,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
+        ),
+        _ => panic!(),
     };
     let start = p.header_offset as usize + 24;
     let body = &raw[start..start + p.payload_len as usize];
     let mut selected = vec![
         (f.edid().framing, f.edid().raw_bytes()),
         (f.obnd().framing, f.obnd().raw_bytes()),
-        (f.modl().framing, f.modl().raw_bytes()),
     ];
+    if let Some(m) = f.modl() {
+        selected.push((m.framing, m.raw_bytes()));
+    }
     for pair in f.pairs() {
         selected.push((pair.onam.framing, pair.onam.raw_bytes()));
         selected.push((pair.data.framing, pair.data.raw_bytes()));
@@ -243,7 +276,18 @@ fn scol_independent_scan_matches_memory_catalog_and_override() {
                     b"SCOL",
                     &[
                         record_ver(b"SCOL", 0x821, 0, 131, &payload),
-                        record_ver(b"SCOL", 0x822, 0, 126, &[]),
+                        record_ver(
+                            b"SCOL",
+                            0x822,
+                            0,
+                            126,
+                            &[
+                                sub(b"EDID", b"Test\0"),
+                                sub(b"OBND", &[0; 12]),
+                                sub(b"MODL", &[&[1; 32][..], &[0]].concat()),
+                            ]
+                            .concat(),
+                        ),
                     ],
                 ),
             ]
@@ -267,10 +311,10 @@ fn scol_independent_scan_matches_memory_catalog_and_override() {
         false,
     );
     let mut scan = Scan::default();
-    assert_eq!(verify_session(&open_doc(vec![base()]), &[0], &mut scan), 1);
+    assert_eq!(verify_session(&open_doc(vec![base()]), &[0], &mut scan), 2);
     assert_eq!(
         verify_session(&open_doc(vec![base(), patch]), &[0, 3], &mut scan),
-        2
+        3
     );
     assert_eq!((scan.keys.len(), scan.pairs), (2, 3));
     assert_eq!(scan.legacy, BTreeMap::from([(126, 1)]));
@@ -374,22 +418,26 @@ fn verify_session(doc: &Document, slots: &[usize], scan: &mut Scan) -> usize {
                 let payload = &info.version.payload;
 
                 assert_eq!(flags & 0x1020, 0);
+
+                assert!(!p.is_compressed);
+                assert_ne!(row.scope, Scope::Inactive);
+                assert!(info.winner.active_version().is_some());
+                raw_fields(raw, p, payload);
+                let key = (
+                    links[src][encoded_slot].to_ascii_lowercase(),
+                    p.raw_form_id & 0xffffff,
+                );
+                if p.is_winner {
+                    assert!(session_available.insert(key.clone()));
+                }
+                if !repeated {
+                    scan.all_keys.insert(key.clone());
+                }
                 if version == 131 {
-                    assert!(!p.is_compressed);
-                    assert_ne!(row.scope, Scope::Inactive);
-                    assert!(info.winner.active_version().is_some());
-                    raw_fields(raw, p, payload);
                     let TypedVersionPayload::ScolV131 { fields, .. } = payload else {
                         panic!()
                     };
                     assert!((127..=43022).contains(&p.payload_len) && fields.pairs().len() <= 370);
-                    let key = (
-                        links[src][encoded_slot].to_ascii_lowercase(),
-                        p.raw_form_id & 0xffffff,
-                    );
-                    if p.is_winner {
-                        assert!(session_available.insert(key.clone()));
-                    }
                     if !repeated {
                         scan.keys.insert(key);
                         scan.supported[slot] += 1;
@@ -399,12 +447,23 @@ fn verify_session(doc: &Document, slots: &[usize], scan: &mut Scan) -> usize {
                     }
                 } else {
                     assert_eq!(slot, 0);
-                    if !repeated {
-                        *scan.legacy.entry(version).or_default() += 1
-                    }
-                    assert!(
-                        matches!(payload,TypedVersionPayload::Unavailable(TypedVersionUnavailable::UnsupportedInternalVersion{record_type:FOURCC_SCOL,internal_version,supported_versions,..}) if *internal_version==version&&*supported_versions==[131])
+                    assert_eq!(flags, 0);
+                    let TypedVersionPayload::ScolLegacy { fields, .. } = payload else {
+                        panic!()
+                    };
+                    assert!(fields.pairs().is_empty());
+                    assert_eq!(
+                        fields.modl().map(|m| m.raw_bytes().len()),
+                        match version {
+                            71 => None,
+                            126 => Some(33),
+                            _ => panic!(),
+                        }
                     );
+                    if !repeated {
+                        *scan.legacy.entry(version).or_default() += 1;
+                        legacy_oracle(p, fields, scan);
+                    }
                 }
                 if p.is_winner {
                     let w = doc.inspect_typed_form(&rev, row.handle).unwrap();
@@ -417,9 +476,10 @@ fn verify_session(doc: &Document, slots: &[usize], scan: &mut Scan) -> usize {
                         TypedVersionPayload::ScolV131 { fields, .. } => assert!(
                             matches!(w.payload, TypedInspectionPayload::ScolV131 { fields: f, .. } if f == *fields)
                         ),
-                        _ => assert!(
-                            matches!(w.payload, TypedInspectionPayload::Unavailable(TypedInspectionUnavailable::UnsupportedInternalVersion { internal_version, .. }) if internal_version == version)
+                        TypedVersionPayload::ScolLegacy { fields, .. } => assert!(
+                            matches!(w.payload,TypedInspectionPayload::ScolLegacy{fields:f,..} if f==*fields)
                         ),
+                        _ => panic!(),
                     }
                 }
                 let cmp = doc
@@ -436,16 +496,19 @@ fn verify_session(doc: &Document, slots: &[usize], scan: &mut Scan) -> usize {
                 );
 
                 if version != 131 {
-                    assert!(matches!(
-                        cmp.outcome,
-                        TypedVersionCompareOutcome::Unavailable(
-                            TypedVersionCompareUnavailable::SideUnavailable {
-                                left_available: false,
-                                right_available: false,
-                                ..
-                            }
-                        )
-                    ));
+                    let TypedVersionCompareOutcome::ScolLegacy(d) = &cmp.outcome else {
+                        panic!()
+                    };
+                    assert!(!d.opaque_fields_compared && !d.any_known_field_different);
+                    assert_eq!(
+                        d.fields.modl,
+                        if version == 71 {
+                            TypedFieldDifference::BothAbsent
+                        } else {
+                            TypedFieldDifference::Same
+                        }
+                    );
+                    assert_eq!(d.fields.pairs, TypedFieldDifference::Same);
                 } else {
                     assert!(
                         matches!(cmp.outcome, TypedVersionCompareOutcome::ScolV131(ref d) if !d.opaque_fields_compared && !d.any_known_field_different)
@@ -487,9 +550,9 @@ fn installed_scol_catalog_read_only() {
     let root = std::path::PathBuf::from(std::env::var_os("CK_CLI_DATA").unwrap());
     let mut scan = Scan::default();
     for (slots, expected) in [
-        (&[0][..], 2608),
-        (&[0, 1, 2, 3, 4, 5, 6], 3500),
-        (&[0, 7], 5050),
+        (&[0][..], 2617),
+        (&[0, 1, 2, 3, 4, 5, 6], 3509),
+        (&[0, 7], 5059),
     ] {
         assert_eq!(session(&root, slots, &mut scan), expected);
     }
@@ -509,7 +572,43 @@ fn installed_scol_catalog_read_only() {
         ])
     );
     assert_eq!(scan.seen_oracles.len(), 7);
+    assert_eq!(scan.legacy_oracles.len(), 9);
+    let physical = scan.physical.iter().map(HashSet::len).sum::<usize>();
+    assert_eq!(physical, 5955);
+    assert_eq!(scan.all_keys.len(), 5951);
+    assert_eq!(physical - scan.all_keys.len(), 4);
     assert_eq!(scan.pairs, 70674);
     assert_eq!(scan.keys.len(), 5942);
     assert_eq!(scan.supported.iter().sum::<usize>() - scan.keys.len(), 4);
+}
+
+fn legacy_oracle(p: &TypedVersionProvenance, f: &ScolFields, scan: &mut Scan) {
+    let (v, seq, h, len, edid_len, obnd, model) = match p.raw_form_id {
+        0x537C1 => (126, 37993, 0xe7aebd, 143, 13, 25, Some(43)),
+        0x115795 => (126, 38335, 0xf05864, 100, 15, 27, Some(45)),
+        0x854A0 => (71, 38688, 0xf46568, 57, 33, 45, None),
+        0x6B7C9 => (126, 39243, 0xf93a66, 107, 11, 23, Some(41)),
+        0x6B7C7 => (126, 39244, 0xf93ae9, 107, 11, 23, Some(41)),
+        0x6B1C1 => (126, 39245, 0xf93b6c, 111, 15, 27, Some(45)),
+        0x6B19B => (126, 39246, 0xf93bf3, 111, 15, 27, Some(45)),
+        0x6AB16 => (126, 39248, 0xf93f64, 107, 11, 23, Some(41)),
+        0x6953F => (126, 39250, 0xf942fe, 111, 15, 27, Some(45)),
+        _ => return,
+    };
+    assert!(scan.legacy_oracles.insert(p.raw_form_id));
+    assert_eq!(
+        (
+            p.internal_version,
+            p.record_seq,
+            p.header_offset,
+            p.payload_len
+        ),
+        (v, seq, h, len)
+    );
+    let offset = |relative: u64| TypedFieldOffset::SourceFile(h + 24 + relative);
+    assert_eq!(f.edid().framing.offset, offset(6));
+    assert_eq!(f.edid().raw_bytes().len(), edid_len);
+    assert_eq!(f.obnd().framing.offset, offset(obnd));
+    assert_eq!(f.obnd().raw_bytes(), &[0; 12]);
+    assert_eq!(f.modl().map(|m| m.framing.offset), model.map(offset));
 }

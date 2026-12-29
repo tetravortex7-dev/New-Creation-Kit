@@ -338,6 +338,7 @@ fn inspect_view(
                 raw_bytes,
             )?),
             crate::FOURCC_SCOL => Some(scol.push(
+                header.internal_version,
                 framing,
                 sub.header_span.offset,
                 sub.data_span.offset,

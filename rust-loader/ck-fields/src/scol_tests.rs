@@ -124,7 +124,7 @@ fn scol_header_limits_raw_pairs_and_budget() {
         .unwrap();
         assert!(matches!(o.fields,TypedRecordKind::ScolV131(v) if v.pairs().is_empty()));
     }
-    for v in [71, 126, 130, 132] {
+    for v in [70, 72, 125, 127, 130, 132] {
         assert!(matches!(
             inspect_scol(
                 build_record(1, RECORD_FLAG_COMPRESSED, v, &[]),
@@ -208,5 +208,138 @@ fn scol_body_edid_subrecord_and_opaque_limits() {
         },
     ] {
         assert!(run(limits).is_err());
+    }
+}
+
+fn legacy(version: u16) -> Vec<Vec<u8>> {
+    let mut p = parts()[..2].to_vec();
+    if version == 126 {
+        p.push(sub(b"MODL", &[&[0xff; 32][..], &[0]].concat()));
+    }
+    p
+}
+#[test]
+fn scol_legacy_strict_layout_and_flags() {
+    assert_eq!(supported_internal_versions(FOURCC_SCOL), [71, 126, 131]);
+    for v in [71, 126] {
+        let p = legacy(v);
+        let run = |b: &[u8], flags| inspect_scol(build_record(1, flags, v, b), Default::default());
+        for f in [
+            1,
+            0x400,
+            0x10,
+            0x4000000,
+            0x8000000,
+            0x8000010,
+            0x2000000,
+            RECORD_FLAG_COMPRESSED,
+        ] {
+            let err = run(&p.concat(), f).unwrap_err();
+            assert!(
+                matches!(err.kind,TypedInspectErrorKind::UnsupportedScolLayout{reason,..} if reason==if f==RECORD_FLAG_COMPRESSED {"compressed_scol_not_supported"}else{"unobserved_scol_flags"})
+            );
+        }
+        for i in 0..p.len() {
+            let mut q = p.clone();
+            q.remove(i);
+            assert!(run(&q.concat(), 0).is_err());
+            let mut q = p.clone();
+            q.insert(i, p[i].clone());
+            assert!(run(&q.concat(), 0).is_err());
+            let mut q = p.clone();
+            q.swap(i, (i + 1) % p.len());
+            assert!(run(&q.concat(), 0).is_err());
+            let mut q = p.clone();
+            q[i] = xxxx_sub(p[i][..4].try_into().unwrap(), &p[i][6..]);
+            assert!(run(&q.concat(), 0).is_err());
+        }
+        for suffix in [
+            parts()[3].clone(),
+            parts()[4].clone(),
+            parts()[3..].concat(),
+            legacy(126)[2].clone(),
+            xxxx_sub(b"MODT", &[]),
+            b"bad".to_vec(),
+        ] {
+            assert!(run(&[p.concat(), suffix].concat(), 0).is_err());
+        }
+        assert!(run(&[sub(b"FULL", &[]), p.concat()].concat(), 0).is_err());
+        for n in [11, 13] {
+            let mut q = p.clone();
+            q[1] = sub(b"OBND", &vec![0; n]);
+            assert!(run(&q.concat(), 0).is_err());
+        }
+        for bad in [b"".as_slice(), b"x", b"x\0y\0", b"x\0\0"] {
+            let mut q = p.clone();
+            q[0] = sub(b"EDID", bad);
+            assert!(run(&q.concat(), 0).is_err());
+        }
+        if v == 126 {
+            for n in [32, 33, 34] {
+                let mut q = p.clone();
+                let mut m = vec![1; n];
+                if n != 33 {
+                    m[n - 1] = 0;
+                }
+                q[2] = sub(b"MODL", &m);
+                assert!(run(&q.concat(), 0).is_err());
+                m[0] = 0;
+                m[n - 1] = 0;
+                q[2] = sub(b"MODL", &m);
+                assert!(run(&q.concat(), 0).is_err());
+            }
+        }
+    }
+}
+#[test]
+fn scol_legacy_budget_and_opaque_boundaries() {
+    for v in [71, 126] {
+        let mut p = legacy(v);
+        p.insert(1, sub(b"FULL", &[1; 9]));
+        p.push(sub(b"MODT", &[3; 16]));
+        let b = p.concat();
+        let run = |limits| inspect_scol(build_record(1, 0, v, &b), limits);
+        let mut limits = TypedInspectLimits {
+            max_edid_bytes: 2,
+            max_subrecords: p.len(),
+            max_body_bytes: b.len() as u64,
+            max_opaque_fields: 1,
+            max_result_bytes: usize::MAX,
+        };
+        let o = run(limits).unwrap();
+        assert_eq!(o.total_opaque_fields, 2);
+        assert!(o.opaque_fields_truncated);
+        assert_eq!(o.opaque_fields.len(), 1);
+        assert_eq!(o.opaque_fields[0].framing.subrecord_index, 1);
+        let TypedRecordKind::ScolLegacy(f) = o.fields else {
+            panic!()
+        };
+        assert!(f.pairs().is_empty());
+        assert_eq!(f.modl().is_some(), v == 126);
+        if let Some(m) = f.modl() {
+            assert_eq!(m.raw_bytes(), &p[3][6..]);
+        }
+        let n = f.allocated_bytes() + std::mem::size_of::<TypedOpaqueField>();
+        limits.max_result_bytes = n;
+        run(limits).unwrap();
+        assert!(
+            matches!(run(TypedInspectLimits{max_result_bytes:n-1,..limits}).unwrap_err().kind,TypedInspectErrorKind::ResultBudgetExceeded{requested_bytes,..} if requested_bytes==n)
+        );
+        for l in [
+            TypedInspectLimits {
+                max_edid_bytes: 1,
+                ..limits
+            },
+            TypedInspectLimits {
+                max_subrecords: p.len() - 1,
+                ..limits
+            },
+            TypedInspectLimits {
+                max_body_bytes: b.len() as u64 - 1,
+                ..limits
+            },
+        ] {
+            assert!(run(l).is_err());
+        }
     }
 }

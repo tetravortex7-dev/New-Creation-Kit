@@ -86,6 +86,7 @@ pub enum TypedRecordKind {
     MsttV131(crate::MsttV131Fields),
     MsttLegacy(crate::MsttFields),
     ScolV131(crate::ScolV131Fields),
+    ScolLegacy(crate::ScolFields),
     GrasV131(crate::GrasV131Fields),
     FurnV131(crate::FurnV131Fields),
     FurnLegacy(crate::FurnLegacyFields),

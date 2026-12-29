@@ -722,7 +722,7 @@ fn diff_by<T: Copy>(
     }
 }
 
-fn diff_value<T: Eq + Copy>(left: Option<T>, right: Option<T>) -> TypedFieldDifference {
+pub(super) fn diff_value<T: Eq + Copy>(left: Option<T>, right: Option<T>) -> TypedFieldDifference {
     diff_by(left, right, |a, b| a == b)
 }
 

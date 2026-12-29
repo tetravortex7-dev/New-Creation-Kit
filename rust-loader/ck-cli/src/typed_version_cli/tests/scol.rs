@@ -78,3 +78,100 @@ fn scol_cli_checks_both_sides_flags_diff() {
     .unwrap();
     assert!(v.iter().any(|s| s.contains("tag=DATA index=5 ")));
 }
+
+#[test]
+fn scol_legacy_cli_distinguishes_missing_model() {
+    let base = [sub(b"EDID", b"Old\0"), sub(b"OBND", &[0; 12])].concat();
+    let patch = [
+        base.clone(),
+        sub(b"MODL", &[&[0xff; 32][..], &[0]].concat()),
+    ]
+    .concat();
+    let mut doc = Document::new(DocumentConfig::default());
+    doc.open(
+        OpenRequest::new(vec![
+            PluginInput::from_memory(
+                "Base.esm",
+                [
+                    tes4(1, 1, &[]),
+                    group(b"SCOL", &[record(b"SCOL", 0x810, 0, 126, &patch)]),
+                ]
+                .concat(),
+                false,
+            ),
+            PluginInput::from_memory(
+                "Patch.esp",
+                [
+                    tes4(0, 1, &[b"Base.esm\0"]),
+                    group(b"SCOL", &[record(b"SCOL", 0x810, 0, 71, &base)]),
+                ]
+                .concat(),
+                true,
+            ),
+        ]),
+        CancelControl::none(),
+    )
+    .unwrap();
+    let w = crate::typed_inspect_cli::dispatch(&doc, &tokens(&["inspect-typed", "Base.esm:810"]))
+        .unwrap()
+        .unwrap();
+    assert!(w
+        .iter()
+        .any(|s| s.ends_with("modl_present=false pair_count=0")));
+    assert!(!w.iter().any(|s| s.contains("tag=MODL")));
+    let p = dispatch(
+        &doc,
+        &tokens(&["inspect-typed-version", "Base.esm:810", "0"]),
+    )
+    .unwrap()
+    .unwrap();
+    assert!(p
+        .iter()
+        .any(|s| s.ends_with("modl_present=true pair_count=0")));
+    assert!(p
+        .iter()
+        .any(|s| s.contains("tag=MODL") && s.ends_with(&format!("raw_hex={}00", "FF".repeat(32)))));
+    for (a, b, d) in [
+        ("0", "1", "removed_on_right"),
+        ("1", "0", "added_on_right"),
+        ("1", "1", "both_absent"),
+    ] {
+        let c = dispatch(
+            &doc,
+            &tokens(&["compare-typed-versions", "Base.esm:810", a, b]),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(c.iter().any(
+            |s| s.contains("kind=scol_legacy ") && s.contains(&format!("modl={d} pairs=same "))
+        ));
+    }
+    assert!(!doc.is_dirty());
+}
+
+#[test]
+fn scol_unlisted_cli_reports_observed_versions() {
+    let mut doc = Document::new(DocumentConfig::default());
+    doc.open(
+        OpenRequest::new(vec![PluginInput::from_memory(
+            "Base.esm",
+            [
+                tes4(1, 1, &[]),
+                group(b"SCOL", &[record(b"SCOL", 0x810, 0, 125, &[])]),
+            ]
+            .concat(),
+            false,
+        )]),
+        CancelControl::none(),
+    )
+    .unwrap();
+    for lines in [
+        crate::typed_inspect_cli::dispatch(&doc, &tokens(&["inspect-typed", "Base.esm:810"])),
+        dispatch(
+            &doc,
+            &tokens(&["inspect-typed-version", "Base.esm:810", "0"]),
+        ),
+    ] {
+        assert!(lines.unwrap().unwrap().iter().any(|s|s.ends_with("kind=unsupported_version type=SCOL version=125 supported_versions=71,126,131 reason=scol_internal_version_not_observed")));
+    }
+}

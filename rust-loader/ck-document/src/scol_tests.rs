@@ -244,8 +244,8 @@ fn scol_comparison_independent_fields_flags_opaque_provenance_and_shared_budget(
             internal_version: 121,
             supported_version: 131,
             supported_versions,
-            reason: "typed_inspection_verified_only_for_internal_version_131",
-        }) if supported_versions == [131]
+            reason: "scol_internal_version_not_observed",
+        }) if supported_versions == [71,126,131]
     ));
     let pair = [v(0), v(1)];
     let cmp = doc.compare_typed_versions(&rev, &sel, pair).unwrap();
@@ -405,9 +405,9 @@ fn scol_read_only_rejects_edit_and_gates_legacy_winner() {
                 internal_version: 121,
                 supported_version: 131,
                 supported_versions,
-                reason: "typed_inspection_verified_only_for_internal_version_131",
+                reason: "scol_internal_version_not_observed",
             }
-        ) if supported_versions == [131]
+        ) if supported_versions == [71,126,131]
     ));
     assert_eq!(
         (
@@ -653,3 +653,129 @@ fn scol_malformed_override_identifies_the_physical_field_on_either_side() {
     doc.check_revision(&rev).unwrap();
 }
 mod installed;
+
+#[test]
+fn scol_legacy_cross_version_comparison_and_budget() {
+    use TypedFieldDifference::*;
+    let model = [&[1; 32][..], &[0]].concat();
+    let make = |v, id| {
+        let mut b = [
+            sub(b"EDID", b"E\0"),
+            sub(b"OBND", &[0; 12]),
+            sub(b"FULL", &[v as u8]),
+        ]
+        .concat();
+        if v != 71 {
+            b.extend(sub(b"MODL", &model));
+        }
+        if v == 131 {
+            b.extend(sub(b"ONAM", &[1; 4]));
+            b.extend(sub(b"DATA", &[2; 28]));
+        }
+        record_ver(b"SCOL", id, 0, v, &b)
+    };
+    let cases = [(71, 126), (71, 131), (126, 131), (71, 71), (126, 126)];
+    let records = |patch| {
+        cases
+            .iter()
+            .enumerate()
+            .map(|(i, &(a, b))| make(if patch { b } else { a }, 0x810 + i as u32))
+            .collect::<Vec<_>>()
+    };
+    let doc = open_doc(vec![
+        PluginInput::from_memory(
+            "Base.esm",
+            [tes4(1, 5, &[]), group(b"SCOL", &records(false))].concat(),
+            false,
+        ),
+        PluginInput::from_memory(
+            "Patch.esp",
+            [tes4(0, 5, &[b"Base.esm\0"]), group(b"SCOL", &records(true))].concat(),
+            true,
+        ),
+    ]);
+    let rev = doc.revision();
+    let v = VersionSelector::Index;
+    for (i, (l, r)) in cases.into_iter().enumerate() {
+        let sel = doc
+            .resolve_selection_by_key(&rev, "Base.esm", 0x810 + i as u32)
+            .unwrap();
+        let win = doc.inspect_typed_form(&rev, sel.handle()).unwrap();
+        if r != 131 {
+            let TypedInspectionPayload::ScolLegacy { fields, .. } = &win.payload else {
+                panic!()
+            };
+            assert_eq!(fields.modl().is_some(), r == 126);
+            doc.inspect_typed_form_with_budget(&rev, sel.handle(), win.result_bytes)
+                .unwrap();
+            assert!(matches!(
+                doc.inspect_typed_form_with_budget(&rev, sel.handle(), win.result_bytes - 1),
+                Err(Error::ResultBudgetExceeded { .. })
+            ));
+        }
+        let base = doc.inspect_typed_version(&rev, &sel, v(0)).unwrap();
+        assert!(!base.version.provenance.is_winner);
+        assert_eq!(base.version.provenance.internal_version, l);
+        doc.inspect_typed_version_with_budget(&rev, &sel, v(0), base.result_bytes)
+            .unwrap();
+        assert!(matches!(
+            doc.inspect_typed_version_with_budget(&rev, &sel, v(0), base.result_bytes - 1),
+            Err(Error::ResultBudgetExceeded { .. })
+        ));
+        for (pair, a, b) in [([v(0), v(1)], l, r), ([v(1), v(0)], r, l)] {
+            let cmp = doc.compare_typed_versions(&rev, &sel, pair).unwrap();
+            let TypedVersionCompareOutcome::ScolLegacy(d) = &cmp.outcome else {
+                panic!()
+            };
+            assert_eq!(
+                d.fields.modl,
+                match (a, b) {
+                    (71, 71) => BothAbsent,
+                    (71, _) => AddedOnRight,
+                    (_, 71) => RemovedOnRight,
+                    _ => Same,
+                }
+            );
+            assert_eq!(d.fields.pairs, if r == 131 { DifferentValue } else { Same });
+            assert_eq!((d.fields.edid, d.fields.obnd), (Same, Same));
+            assert_eq!(d.any_known_field_different, l != r);
+            assert_eq!(cmp.metadata_differences.internal_version, l != r);
+            assert!(
+                cmp.read_only && !d.opaque_fields_compared && !cmp.full_record_equality_claimed
+            );
+            let exact = size_of::<TypedVersionComparison>()
+                + size_of::<ScolVersionDiff>()
+                + cmp
+                    .sides
+                    .iter()
+                    .map(|side| match &side.payload {
+                        TypedVersionPayload::ScolLegacy {
+                            fields,
+                            opaque_fields,
+                            ..
+                        } => {
+                            fields.allocated_bytes()
+                                + opaque_fields.capacity() * size_of::<TypedOpaqueField>()
+                        }
+                        TypedVersionPayload::ScolV131 {
+                            fields,
+                            opaque_fields,
+                            ..
+                        } => {
+                            fields.allocated_bytes()
+                                + opaque_fields.capacity() * size_of::<TypedOpaqueField>()
+                        }
+                        _ => panic!(),
+                    })
+                    .sum::<usize>();
+            assert_eq!(cmp.result_bytes, exact);
+            doc.compare_typed_versions_with_budget(&rev, &sel, pair, exact)
+                .unwrap();
+            assert!(
+                matches!(doc.compare_typed_versions_with_budget(&rev,&sel,pair,exact-1),Err(Error::ResultBudgetExceeded{requested_bytes,..}) if requested_bytes==exact)
+            );
+        }
+    }
+    assert!(!doc.is_dirty());
+    doc.check_revision(&rev).unwrap();
+}

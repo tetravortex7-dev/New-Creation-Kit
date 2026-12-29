@@ -29,7 +29,10 @@ pub use model_data::{
     GrasRaw, GrasV131Fields, ModelFields, MsttFields, MsttRaw, MsttV131Fields, FOURCC_GRAS,
     FOURCC_MSTT, MSTT_SUPPORTED_INTERNAL_VERSIONS,
 };
-pub use scol::{ScolPair, ScolRaw, ScolV131Fields, FOURCC_ONAM, FOURCC_SCOL};
+pub use scol::{
+    ScolFields, ScolPair, ScolRaw, ScolV131Fields, FOURCC_ONAM, FOURCC_SCOL,
+    SCOL_SUPPORTED_INTERNAL_VERSIONS,
+};
 mod furn;
 pub use furn::{
     furn_wbdt_width, FurnLegacyFields, FurnLegacyWbdt, FurnRaw, FurnV131Fields, FOURCC_FURN,

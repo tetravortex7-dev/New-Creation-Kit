@@ -10,6 +10,7 @@ use ck_decode::DecodedRecordView;
 use ck_format::FourCc;
 use std::mem::size_of;
 
+pub const SCOL_SUPPORTED_INTERNAL_VERSIONS: [u16; 3] = [71, 126, 131];
 pub const FOURCC_SCOL: FourCc = FourCc(*b"SCOL");
 pub const FOURCC_ONAM: FourCc = FourCc(*b"ONAM");
 pub type ScolRaw<T> = crate::model_data::ModelRaw<T>;
@@ -24,21 +25,43 @@ pub struct ScolPair {
 struct Inner {
     edid: TypedEditorId,
     obnd: ScolRaw<[u8; 12]>,
-    modl: ScolRaw<Vec<u8>>,
+    modl: Option<ScolRaw<Vec<u8>>>,
     pairs: Vec<ScolPair>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ScolV131Fields(Box<[Inner; 1]>);
+pub struct ScolV131Fields(ScolFields);
 impl ScolV131Fields {
+    pub fn as_fields(&self) -> &ScolFields {
+        &self.0
+    }
+    pub fn edid(&self) -> &TypedEditorId {
+        self.0.edid()
+    }
+    pub fn obnd(&self) -> &ScolRaw<[u8; 12]> {
+        self.0.obnd()
+    }
+    pub fn modl(&self) -> &ScolRaw<Vec<u8>> {
+        self.0.modl().expect("validated v131 MODL")
+    }
+    pub fn pairs(&self) -> &[ScolPair] {
+        self.0.pairs()
+    }
+    pub fn allocated_bytes(&self) -> usize {
+        self.0.allocated_bytes()
+    }
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScolFields(Box<[Inner; 1]>);
+impl ScolFields {
     pub fn edid(&self) -> &TypedEditorId {
         &self.0[0].edid
     }
     pub fn obnd(&self) -> &ScolRaw<[u8; 12]> {
         &self.0[0].obnd
     }
-    pub fn modl(&self) -> &ScolRaw<Vec<u8>> {
-        &self.0[0].modl
+    pub fn modl(&self) -> Option<&ScolRaw<Vec<u8>>> {
+        self.0[0].modl.as_ref()
     }
     pub fn pairs(&self) -> &[ScolPair] {
         &self.0[0].pairs
@@ -46,7 +69,7 @@ impl ScolV131Fields {
     pub fn allocated_bytes(&self) -> usize {
         size_of::<Inner>()
             + self.edid().allocated_bytes()
-            + self.modl().raw.capacity()
+            + self.modl().map_or(0, |m| m.raw.capacity())
             + self.0[0].pairs.capacity() * size_of::<ScolPair>()
             + self
                 .pairs()
@@ -64,7 +87,12 @@ pub(crate) struct ScolAccumulator<'a> {
     pairs: usize,
     bytes: usize,
 }
-fn layout(tag: FourCc, at: Option<(usize, u64)>, reason: &'static str) -> TypedInspectError {
+fn layout(
+    version: u16,
+    tag: FourCc,
+    at: Option<(usize, u64)>,
+    reason: &'static str,
+) -> TypedInspectError {
     TypedInspectError::new(
         TypedInspectErrorKind::UnsupportedScolLayout {
             tag,
@@ -72,12 +100,13 @@ fn layout(tag: FourCc, at: Option<(usize, u64)>, reason: &'static str) -> TypedI
             offset: at.map(|p| p.1),
             reason,
         },
-        format!("SCOL v131 {tag} {at:?}: {reason}"),
+        format!("SCOL v{version} {tag} {at:?}: {reason}"),
     )
 }
 impl<'a> ScolAccumulator<'a> {
     pub(crate) fn push(
         &mut self,
+        version: u16,
         f: TypedFieldFraming,
         h: u64,
         d: u64,
@@ -86,9 +115,15 @@ impl<'a> ScolAccumulator<'a> {
         let tag = f.tag;
         let subrecord_index = f.subrecord_index;
         let at = Some((subrecord_index, h));
-        let bad = |why| layout(tag, at, why);
+        let bad = |why| layout(version, tag, at, why);
         if f.extended_size {
             return Err(bad("extended_size_not_supported"));
+        }
+        if version != 131 && matches!(tag, FOURCC_ONAM | FOURCC_DATA) {
+            return Err(bad("legacy_pairs_not_supported"));
+        }
+        if version == 71 && tag == FOURCC_MODL {
+            return Err(bad("unexpected_modl"));
         }
         if self.pending.is_some() && tag != FOURCC_DATA {
             return Err(bad("expected_data"));
@@ -130,6 +165,9 @@ impl<'a> ScolAccumulator<'a> {
                     "invalid_modl_termination"
                 }));
             }
+            if version == 126 && i == 2 && b.len() != 33 {
+                return Err(width(33));
+            }
             self.single[i] = Some((f, b));
         } else if tag == FOURCC_ONAM {
             if self.single[2].is_none() {
@@ -163,37 +201,39 @@ impl<'a> ScolAccumulator<'a> {
         count: usize,
         total_opaque_fields: usize,
     ) -> Result<TypedRecordInspectOutput, TypedInspectError> {
+        let version = view.header().internal_version;
         if self.pending.is_some() {
-            return Err(layout(FOURCC_ONAM, self.pending, "expected_data"));
+            return Err(layout(version, FOURCC_ONAM, self.pending, "expected_data"));
         }
         let get = |i: usize| {
-            self.single[i].ok_or_else(|| layout(SINGLE[i], None, "missing_required_field"))
+            self.single[i].ok_or_else(|| layout(version, SINGLE[i], None, "missing_required_field"))
         };
         let (ef, e) = get(0)?;
         let (of, o) = get(1)?;
-        let (mf, m) = get(2)?;
+        let model = if version == 71 { None } else { Some(get(2)?) };
         if e.len() > limits.max_edid_bytes {
             return Err(edid_budget_error(e.len(), limits.max_edid_bytes));
         }
-        let mut budget = Budget {
-            limit: limits.max_result_bytes,
-            used: size_of::<Inner>()
-                + e.len()
-                + m.len()
-                + self.bytes
-                + self.pairs * size_of::<ScolPair>()
-                + count * size_of::<TypedOpaqueField>(),
-        };
-        check_result_budget(budget.used, budget.limit)?;
+        let mut budget = Budget::precharge(
+            limits.max_result_bytes,
+            e.len(),
+            model.map_or(0, |(_, m)| m.len()),
+            self.bytes,
+            self.pairs,
+            count,
+        )?;
         let edid = decode_edid(ef, e, limits.max_edid_bytes)?;
         budget.extra(edid.allocated_bytes() - e.len())?;
         let obnd = ScolRaw {
             framing: of,
             raw: o.try_into().unwrap(),
         };
-        let modl = ScolRaw {
-            framing: mf,
-            raw: budget.copy(m)?,
+        let modl = match model {
+            Some((framing, b)) => Some(ScolRaw {
+                framing,
+                raw: budget.copy(b)?,
+            }),
+            None => None,
         };
         let mut opaque_fields = budget.reserve(count)?;
         opaque_fields.extend(pending.into_iter().take(count).flatten());
@@ -239,14 +279,18 @@ impl<'a> ScolAccumulator<'a> {
             modl,
             pairs,
         });
-        let fields = ScolV131Fields(inner.into_boxed_slice().try_into().unwrap());
+        let fields = ScolFields(inner.into_boxed_slice().try_into().unwrap());
         Ok(TypedRecordInspectOutput {
             record_type: FOURCC_SCOL,
             internal_version: view.header().internal_version,
             is_compressed: false,
             decoded_body_bytes: view.body().len() as u64,
             total_subrecords,
-            fields: TypedRecordKind::ScolV131(fields),
+            fields: if version == 131 {
+                TypedRecordKind::ScolV131(ScolV131Fields(fields))
+            } else {
+                TypedRecordKind::ScolLegacy(fields)
+            },
             opaque_fields,
             total_opaque_fields,
             opaque_fields_truncated: total_opaque_fields > count,
@@ -258,8 +302,29 @@ struct Budget {
     limit: usize,
 }
 impl Budget {
+    fn precharge(
+        limit: usize,
+        edid: usize,
+        model: usize,
+        data: usize,
+        pairs: usize,
+        opaque: usize,
+    ) -> Result<Self, TypedInspectError> {
+        let used = size_of::<Inner>()
+            .checked_add(edid)
+            .and_then(|n| n.checked_add(model))
+            .and_then(|n| n.checked_add(data))
+            .and_then(|n| n.checked_add(pairs.checked_mul(size_of::<ScolPair>())?))
+            .and_then(|n| n.checked_add(opaque.checked_mul(size_of::<TypedOpaqueField>())?))
+            .ok_or_else(|| result_budget_error(usize::MAX, limit))?;
+        check_result_budget(used, limit)?;
+        Ok(Self { used, limit })
+    }
     fn extra(&mut self, n: usize) -> Result<(), TypedInspectError> {
-        self.used = self.used.saturating_add(n);
+        self.used = self
+            .used
+            .checked_add(n)
+            .ok_or_else(|| result_budget_error(usize::MAX, self.limit))?;
         check_result_budget(self.used, self.limit)
     }
     fn reserve<T>(&mut self, n: usize) -> Result<Vec<T>, TypedInspectError> {
@@ -273,5 +338,29 @@ impl Budget {
         let mut v = self.reserve(b.len())?;
         v.extend_from_slice(b);
         Ok(v)
+    }
+}
+
+#[test]
+fn scol_checked_precharge_limits() {
+    let max = usize::MAX;
+    let available = max - size_of::<Inner>();
+    let mut exact = Budget::precharge(max, available, 0, 0, 0, 0).unwrap();
+    assert_eq!(exact.used, max);
+    assert!(exact.extra(1).is_err());
+    for limit in [0, 12345, max] {
+        for (e, m, d, p, o) in [
+            (max, 0, 0, 0, 0),
+            (available, 1, 0, 0, 0),
+            (available, 0, 1, 0, 0),
+            (available, 0, 0, 1, 0),
+            (available, 0, 0, 0, 1),
+            (0, 0, 0, max / size_of::<ScolPair>() + 1, 0),
+            (0, 0, 0, 0, max / size_of::<TypedOpaqueField>() + 1),
+        ] {
+            assert!(
+                matches!(Budget::precharge(limit,e,m,d,p,o).err().unwrap().kind,TypedInspectErrorKind::ResultBudgetExceeded{requested_bytes:usize::MAX,budget_bytes} if budget_bytes==limit)
+            );
+        }
     }
 }

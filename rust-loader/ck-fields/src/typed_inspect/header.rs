@@ -95,8 +95,12 @@ pub(super) fn check_supported_header(header: RecordHeader) -> Result<(), TypedIn
     }
     if header.record_type == crate::FOURCC_SCOL
         && !matches!(
-            header.flags,
-            0 | 0x400 | 0x10 | 0x4000000 | 0x8000000 | 0x8000010 | 0x2000000
+            (header.internal_version, header.flags),
+            (71 | 126, 0)
+                | (
+                    131,
+                    0 | 0x400 | 0x10 | 0x4000000 | 0x8000000 | 0x8000010 | 0x2000000
+                )
         )
     {
         let reason = if header.is_compressed() {
@@ -111,7 +115,10 @@ pub(super) fn check_supported_header(header: RecordHeader) -> Result<(), TypedIn
                 offset: None,
                 reason,
             },
-            format!("SCOL v131 flags {:#010x}: {reason}", header.flags),
+            format!(
+                "SCOL v{} flags {:#010x}: {reason}",
+                header.internal_version, header.flags
+            ),
         ));
     }
     if header.record_type == FOURCC_GRAS && header.flags != 0 {

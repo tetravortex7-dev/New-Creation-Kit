@@ -241,6 +241,27 @@ fn append_version_payload(
                 &prefix,
                 *decoded_body_bytes,
                 *total_subrecords,
+                fields.as_fields(),
+                *total_opaque_fields,
+                *opaque_fields_truncated,
+            );
+            for opaque in opaque_fields {
+                lines.push(format_opaque(&prefix, opaque));
+            }
+        }
+        TypedVersionPayload::ScolLegacy {
+            decoded_body_bytes,
+            total_subrecords,
+            fields,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
+        } => {
+            crate::typed_version_cli::append_scol(
+                lines,
+                &prefix,
+                *decoded_body_bytes,
+                *total_subrecords,
                 fields,
                 *total_opaque_fields,
                 *opaque_fields_truncated,
@@ -696,6 +717,7 @@ fn append_version_payload(
                     || record_type.0 == *b"CONT"
                     || record_type.0 == *b"FURN"
                     || record_type.0 == *b"MSTT"
+                    || record_type.0 == *b"SCOL"
                 {
                     lines.push(format!(
                         "cmd=typed_version_unavailable {prefix}kind=unsupported_version type={record_type} version={internal_version} supported_versions={} reason={reason}",

@@ -107,6 +107,14 @@ pub enum TypedVersionPayload {
         total_opaque_fields: usize,
         opaque_fields_truncated: bool,
     },
+    ScolLegacy {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: ck_fields::ScolFields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
     GrasV131 {
         decoded_body_bytes: u64,
         total_subrecords: usize,
@@ -419,6 +427,7 @@ pub enum TypedVersionCompareOutcome {
     MsttV131(Box<MsttVersionDiff>),
     MsttLegacy(Box<MsttVersionDiff>),
     ScolV131(Box<ScolVersionDiff>),
+    ScolLegacy(Box<ScolVersionDiff>),
     GrasV131(Box<GrasVersionDiff>),
     FurnV131(Box<FurnVersionDiff>),
     FurnLegacy(Box<FurnVersionDiff>),

@@ -650,18 +650,24 @@ pub(crate) fn append_scol(
     prefix: &str,
     decoded: u64,
     total: usize,
-    fields: &ck_fields::ScolV131Fields,
+    fields: &ck_fields::ScolFields,
     opaque: usize,
     truncated: bool,
 ) {
     lines.push(format!("cmd=typed_meta {prefix}decoded_bytes={decoded} total_subrecords={total} opaque_fields={opaque} opaque_truncated={truncated}"));
-    lines.push(format!("cmd=typed_scol {prefix}edid_present=true obnd_present=true modl_present=true pair_count={}",fields.pairs().len()));
+    lines.push(format!(
+        "cmd=typed_scol {prefix}edid_present=true obnd_present=true modl_present={} pair_count={}",
+        fields.modl().is_some(),
+        fields.pairs().len()
+    ));
     lines.push(format_edid(prefix, fields.edid()));
     let mut push = |frame: ck_document::TypedFieldFraming, b: &[u8]| {
         lines.push(format_raw_hex(prefix, frame.tag, frame, b))
     };
     push(fields.obnd().framing, fields.obnd().raw_bytes());
-    push(fields.modl().framing, fields.modl().raw_bytes());
+    if let Some(m) = fields.modl() {
+        push(m.framing, m.raw_bytes());
+    }
     for pair in fields.pairs() {
         push(pair.onam.framing, pair.onam.raw_bytes());
         push(pair.data.framing, pair.data.raw_bytes());
