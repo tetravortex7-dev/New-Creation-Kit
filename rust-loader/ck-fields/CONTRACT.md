@@ -103,3 +103,7 @@ Eligible FLOR v131 records require zero header flags and no compression. Require
 ### GRAS v131
 
 Accept only uncompressed GRAS v131 with zero flags. Require one ordinary EDID at index zero followed in relative order by one ordinary OBND (12 bytes), MODL and DATA (32 bytes). EDID and MODL each require a single final NUL and no internal NUL. Preserve valid opaque framing including MODT and unknown extended fields. Return `TypedRecordKind::GrasV131(GrasV131Fields)` with source framing and exact bytes. Charge the box, retained string capacities and opaque summaries within the existing limits. See [layout errors and recovery](../../API_ERRORS.md#gras-v131).
+
+### MSTT v131
+
+Accept only uncompressed MSTT v131 with one of the [observed complete flag values](../../reverse.md#mstt-v131). Require one ordinary EDID at index zero followed in relative order by one ordinary OBND (12 bytes), MODL and DATA (1 byte). EDID and MODL each require a single final NUL and no internal NUL. Preserve valid opaque framing including MODT and unknown extended fields. Return `TypedRecordKind::MsttV131(MsttV131Fields)` with source framing and exact bytes. Charge the box, retained string capacities and opaque summaries within the existing limits. See [layout errors and recovery](../../API_ERRORS.md#mstt-v131).

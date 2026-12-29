@@ -9,56 +9,62 @@ use crate::{
 use ck_format::{FourCc, RecordHeader};
 use std::mem::size_of;
 
+pub const FOURCC_MSTT: FourCc = FourCc(*b"MSTT");
+pub type MsttRaw<T> = ModelRaw<T>;
+pub type GrasRaw<T> = ModelRaw<T>;
+pub type MsttV131Fields = ModelFields<1>;
+pub type GrasV131Fields = ModelFields<32>;
+
 pub const FOURCC_GRAS: FourCc = FourCc(*b"GRAS");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GrasRaw<T> {
+pub struct ModelRaw<T> {
     pub framing: TypedFieldFraming,
     raw: T,
 }
-impl<T: AsRef<[u8]>> GrasRaw<T> {
+impl<T: AsRef<[u8]>> ModelRaw<T> {
     pub fn raw_bytes(&self) -> &[u8] {
         self.raw.as_ref()
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct GrasInner {
+struct ModelInner<const N: usize> {
     edid: TypedEditorId,
-    obnd: GrasRaw<[u8; 12]>,
-    modl: GrasRaw<Vec<u8>>,
-    data: GrasRaw<[u8; 32]>,
+    obnd: ModelRaw<[u8; 12]>,
+    modl: ModelRaw<Vec<u8>>,
+    data: ModelRaw<[u8; N]>,
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GrasV131Fields(Box<[GrasInner; 1]>);
-impl GrasV131Fields {
+pub struct ModelFields<const N: usize>(Box<[ModelInner<N>; 1]>);
+impl<const N: usize> ModelFields<N> {
     pub fn edid(&self) -> &TypedEditorId {
         &self.0[0].edid
     }
-    pub fn obnd(&self) -> &GrasRaw<[u8; 12]> {
+    pub fn obnd(&self) -> &ModelRaw<[u8; 12]> {
         &self.0[0].obnd
     }
-    pub fn modl(&self) -> &GrasRaw<Vec<u8>> {
+    pub fn modl(&self) -> &ModelRaw<Vec<u8>> {
         &self.0[0].modl
     }
-    pub fn data(&self) -> &GrasRaw<[u8; 32]> {
+    pub fn data(&self) -> &ModelRaw<[u8; N]> {
         &self.0[0].data
     }
     pub fn allocated_bytes(&self) -> usize {
-        size_of::<GrasInner>() + self.edid().allocated_bytes() + self.modl().raw.capacity()
+        size_of::<ModelInner<N>>() + self.edid().allocated_bytes() + self.modl().raw.capacity()
     }
 }
 
 type Source<'a> = (TypedFieldFraming, &'a [u8]);
 #[derive(Default)]
-pub(crate) struct GrasAccumulator<'a> {
+pub(crate) struct ModelAccumulator<'a> {
     selected: [Option<Source<'a>>; 4],
 }
 const TAGS: [FourCc; 4] = [FOURCC_EDID, FOURCC_OBND, FOURCC_MODL, FOURCC_DATA];
-impl<'a> GrasAccumulator<'a> {
+impl<'a> ModelAccumulator<'a> {
     pub(crate) fn push(
         &mut self,
-        version: u16,
+        kind: FourCc,
         framing: TypedFieldFraming,
         header_offset: u64,
         data_offset: u64,
@@ -71,13 +77,22 @@ impl<'a> GrasAccumulator<'a> {
         let index = framing.subrecord_index;
         let layout = |reason| {
             TypedInspectError::new(
-                TypedInspectErrorKind::UnsupportedGrasLayout {
-                    tag,
-                    subrecord_index: Some(index),
-                    offset: Some(header_offset),
-                    reason,
+                if kind == FOURCC_MSTT {
+                    TypedInspectErrorKind::UnsupportedMsttLayout {
+                        tag,
+                        subrecord_index: Some(index),
+                        offset: Some(header_offset),
+                        reason,
+                    }
+                } else {
+                    TypedInspectErrorKind::UnsupportedGrasLayout {
+                        tag,
+                        subrecord_index: Some(index),
+                        offset: Some(header_offset),
+                        reason,
+                    }
                 },
-                format!("GRAS v{version} {tag} at subrecord index {index}: {reason}"),
+                format!("{kind} v131 {tag} at subrecord index {index}: {reason}"),
             )
         };
         if framing.extended_size {
@@ -90,13 +105,19 @@ impl<'a> GrasAccumulator<'a> {
                     subrecord_index: index,
                     offset: header_offset,
                 },
-                format!("duplicate {tag} subrecord in GRAS"),
+                format!("duplicate {tag} subrecord in {kind}"),
             ));
         }
         if (i == 0 && index != 0) || self.selected[i + 1..].iter().any(Option::is_some) {
             return Err(layout("unexpected_subrecord_order"));
         }
-        if let Some(width) = [None, Some(12usize), None, Some(32)][i] {
+        if let Some(width) = [
+            None,
+            Some(12usize),
+            None,
+            Some(if kind == FOURCC_MSTT { 1 } else { 32 }),
+        ][i]
+        {
             if raw.len() != width {
                 return Err(TypedInspectError::new(
                     TypedInspectErrorKind::WrongFieldWidth {
@@ -107,7 +128,7 @@ impl<'a> GrasAccumulator<'a> {
                         offset: data_offset,
                     },
                     format!(
-                        "{tag} width {} does not match {width}-byte GRAS framing",
+                        "{tag} width {} does not match {width}-byte {kind} framing",
                         raw.len()
                     ),
                 ));
@@ -124,8 +145,9 @@ impl<'a> GrasAccumulator<'a> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn finish(
+    pub(crate) fn finish<const N: usize>(
         self,
+        wrap: fn(ModelFields<N>) -> TypedRecordKind,
         opaque_pending: [Option<TypedOpaqueField>; MAX_TYPED_OPAQUE_FIELDS],
         opaque_count: usize,
         total_opaque_fields: usize,
@@ -137,16 +159,26 @@ impl<'a> GrasAccumulator<'a> {
         limits: TypedInspectLimits,
     ) -> Result<TypedRecordInspectOutput, TypedInspectError> {
         let ver = header.internal_version;
+        let kind = header.record_type;
 
         let missing = |tag| {
             TypedInspectError::new(
-                TypedInspectErrorKind::UnsupportedGrasLayout {
-                    tag,
-                    subrecord_index: None,
-                    offset: None,
-                    reason: "missing_required_field",
+                if kind == FOURCC_MSTT {
+                    TypedInspectErrorKind::UnsupportedMsttLayout {
+                        tag,
+                        subrecord_index: None,
+                        offset: None,
+                        reason: "missing_required_field",
+                    }
+                } else {
+                    TypedInspectErrorKind::UnsupportedGrasLayout {
+                        tag,
+                        subrecord_index: None,
+                        offset: None,
+                        reason: "missing_required_field",
+                    }
                 },
-                format!("GRAS v{ver} missing required {tag} subrecord"),
+                format!("{kind} v{ver} missing required {tag} subrecord"),
             )
         };
         let [edid, obnd, modl, data] = self.selected;
@@ -158,7 +190,7 @@ impl<'a> GrasAccumulator<'a> {
             return Err(edid_budget_error(eb.len(), limits.max_edid_bytes));
         }
         let budget = limits.max_result_bytes;
-        let fixed = size_of::<GrasInner>();
+        let fixed = size_of::<ModelInner<N>>();
         let opaque = opaque_count * size_of::<TypedOpaqueField>();
         let mlen = mb.len();
         let minimum = fixed + opaque + eb.len() + mlen;
@@ -172,7 +204,7 @@ impl<'a> GrasAccumulator<'a> {
             raw.try_reserve_exact(mb.len()).map_err(|_| reserve_err())?;
             check_result_budget(base + raw.capacity(), budget)?;
             raw.extend_from_slice(mb);
-            GrasRaw { framing: mf, raw }
+            ModelRaw { framing: mf, raw }
         };
         let strings = edid.allocated_bytes() + modl.raw.capacity();
         let mut opaque_fields = Vec::new();
@@ -185,13 +217,13 @@ impl<'a> GrasAccumulator<'a> {
         let mut owned = Vec::new();
         owned.try_reserve_exact(1).map_err(|_| reserve_err())?;
         check_result_budget(retained + fixed * owned.capacity(), budget)?;
-        owned.push(GrasInner {
+        owned.push(ModelInner {
             edid,
             obnd,
             modl,
             data,
         });
-        let fields = TypedRecordKind::GrasV131(GrasV131Fields(
+        let fields = wrap(ModelFields(
             owned
                 .into_boxed_slice()
                 .try_into()
@@ -211,9 +243,9 @@ impl<'a> GrasAccumulator<'a> {
     }
 }
 
-fn fixed_field<const N: usize>((framing, b): Source<'_>) -> GrasRaw<[u8; N]> {
-    GrasRaw {
+fn fixed_field<const N: usize>((framing, b): Source<'_>) -> ModelRaw<[u8; N]> {
+    ModelRaw {
         framing,
-        raw: b.try_into().expect("validated GRAS width"),
+        raw: b.try_into().expect("validated field width"),
     }
 }

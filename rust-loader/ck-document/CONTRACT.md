@@ -231,3 +231,7 @@ Eligible FLOR v131 records require zero header flags and no compression. Require
 ### Read-only GRAS v131
 
 Winner and physical inspection expose `GrasV131` only after normal availability checks. Preserve tombstone status. Other versions are unavailable. Eligible v131 records with compression, nonzero flags or invalid layouts fail with [typed diagnostics](../../API_ERRORS.md#gras-v131). Compare EDID, OBND, MODL and DATA bytes including terminators independently of offsets. `GrasV131(Box<GrasVersionDiff>)` reports known fields only. Charge both sides, opaque summaries and the boxed diff to the shared result budget. MODT stays opaque. No GRAS edits or inferred semantics.
+
+### Read-only MSTT v131
+
+Winner and physical inspection expose `MsttV131` only after normal availability checks. Preserve tombstone status. Other versions are unavailable. Eligible v131 records with compression, unobserved flag combinations or invalid layouts fail with [typed diagnostics](../../API_ERRORS.md#mstt-v131). Compare EDID, OBND, MODL and DATA bytes including terminators independently of offsets. `MsttV131(Box<MsttVersionDiff>)` reports known fields only. Charge both sides, opaque summaries and the boxed diff to the shared result budget. MODT stays opaque. No MSTT edits or inferred semantics.

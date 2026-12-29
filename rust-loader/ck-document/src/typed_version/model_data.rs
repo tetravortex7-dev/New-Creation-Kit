@@ -1,4 +1,7 @@
-use super::TypedFieldDifference;
+use super::{TypedFieldDifference, TypedVersionCompareOutcome};
+pub type MsttFieldDiffs = GrasFieldDiffs;
+pub type MsttVersionDiff = GrasVersionDiff;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GrasFieldDiffs {
     pub edid: TypedFieldDifference,
@@ -32,22 +35,43 @@ pub(super) fn compare(
     left: &TypedVersionPayload,
     right: &TypedVersionPayload,
     budget: &mut ResultBudget,
-) -> Result<Option<Box<GrasVersionDiff>>, Error> {
-    let (
-        TypedVersionPayload::GrasV131 {
-            fields: l,
-            total_opaque_fields: lo,
-            ..
-        },
-        TypedVersionPayload::GrasV131 {
-            fields: r,
-            total_opaque_fields: ro,
-            ..
-        },
-    ) = (left, right)
-    else {
-        return Ok(None);
-    };
+) -> Result<Option<TypedVersionCompareOutcome>, Error> {
+    use TypedVersionPayload::{GrasV131, MsttV131};
+    Ok(Some(match (left, right) {
+        (
+            GrasV131 {
+                fields: l,
+                total_opaque_fields: lo,
+                ..
+            },
+            GrasV131 {
+                fields: r,
+                total_opaque_fields: ro,
+                ..
+            },
+        ) => TypedVersionCompareOutcome::GrasV131(compare_fields(l, r, *lo, *ro, budget)?),
+        (
+            MsttV131 {
+                fields: l,
+                total_opaque_fields: lo,
+                ..
+            },
+            MsttV131 {
+                fields: r,
+                total_opaque_fields: ro,
+                ..
+            },
+        ) => TypedVersionCompareOutcome::MsttV131(compare_fields(l, r, *lo, *ro, budget)?),
+        _ => return Ok(None),
+    }))
+}
+fn compare_fields<const N: usize>(
+    l: &ck_fields::ModelFields<N>,
+    r: &ck_fields::ModelFields<N>,
+    lo: usize,
+    ro: usize,
+    budget: &mut ResultBudget,
+) -> Result<Box<GrasVersionDiff>, Error> {
     budget.charge(size_of::<GrasVersionDiff>())?;
     let raw = |a: &[u8], b: &[u8]| {
         if a == b {
@@ -62,11 +86,11 @@ pub(super) fn compare(
         modl: raw(l.modl().raw_bytes(), r.modl().raw_bytes()),
         data: raw(l.data().raw_bytes(), r.data().raw_bytes()),
     };
-    Ok(Some(Box::new(GrasVersionDiff {
+    Ok(Box::new(GrasVersionDiff {
         fields,
         any_known_field_different: fields.any_known_field_different(),
-        left_opaque_fields: *lo,
-        right_opaque_fields: *ro,
+        left_opaque_fields: lo,
+        right_opaque_fields: ro,
         opaque_fields_compared: false,
-    })))
+    }))
 }

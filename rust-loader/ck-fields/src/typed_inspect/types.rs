@@ -83,6 +83,7 @@ pub struct KywdV131Fields {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedRecordKind {
     FlorV131(crate::FlorV131Fields),
+    MsttV131(crate::MsttV131Fields),
     GrasV131(crate::GrasV131Fields),
     FurnV131(crate::FurnV131Fields),
     FurnLegacy(crate::FurnLegacyFields),
@@ -125,6 +126,12 @@ pub struct TypedRecordInspectOutput {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedInspectErrorKind {
     UnsupportedFlorLayout {
+        tag: FourCc,
+        subrecord_index: Option<usize>,
+        offset: Option<u64>,
+        reason: &'static str,
+    },
+    UnsupportedMsttLayout {
         tag: FourCc,
         subrecord_index: Option<usize>,
         offset: Option<u64>,

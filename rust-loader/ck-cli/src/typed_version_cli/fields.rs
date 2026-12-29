@@ -216,18 +216,19 @@ pub(crate) fn append_flor(
     }
 }
 
-pub(crate) fn append_gras(
+pub(crate) fn append_model_data<const N: usize>(
+    command: &str,
     lines: &mut Vec<String>,
     prefix: &str,
     decoded: u64,
     total: usize,
-    fields: &ck_document::GrasV131Fields,
+    fields: &ck_fields::ModelFields<N>,
     opaque: usize,
     truncated: bool,
 ) {
     lines.push(format!("cmd=typed_meta {prefix}decoded_bytes={decoded} total_subrecords={total} opaque_fields={opaque} opaque_truncated={truncated}"));
     lines.push(format!(
-        "cmd=typed_gras {prefix}edid_present=true obnd_present=true modl_present=true data_present=true"
+        "cmd={command} {prefix}edid_present=true obnd_present=true modl_present=true data_present=true"
     ));
     lines.push(format_edid(prefix, fields.edid()));
     for (frame, raw) in [

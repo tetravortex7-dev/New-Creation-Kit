@@ -23,8 +23,10 @@ pub use clas::{
 };
 mod flor;
 pub use flor::{FlorRaw, FlorV131Fields, FOURCC_FLOR, FOURCC_PFIG};
-mod gras;
-pub use gras::{GrasRaw, GrasV131Fields, FOURCC_GRAS};
+mod model_data;
+pub use model_data::{
+    GrasRaw, GrasV131Fields, ModelFields, MsttRaw, MsttV131Fields, FOURCC_GRAS, FOURCC_MSTT,
+};
 mod furn;
 pub use furn::{
     furn_wbdt_width, FurnLegacyFields, FurnLegacyWbdt, FurnRaw, FurnV131Fields, FOURCC_FURN,
@@ -87,6 +89,8 @@ mod furn_tests;
 mod gras_tests;
 #[cfg(test)]
 mod misc_tests;
+#[cfg(test)]
+mod mstt_tests;
 #[cfg(test)]
 mod npc_tests;
 #[cfg(test)]

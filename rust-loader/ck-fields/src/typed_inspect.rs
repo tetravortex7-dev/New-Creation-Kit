@@ -18,7 +18,7 @@ use crate::{cont::ContAccumulator, FOURCC_CONT};
 use crate::{door::DoorAccumulator, FOURCC_DOOR};
 use crate::{flor::FlorAccumulator, FOURCC_FLOR};
 use crate::{furn::FurnAccumulator, FOURCC_FURN};
-use crate::{gras::GrasAccumulator, FOURCC_GRAS};
+use crate::{model_data::ModelAccumulator, FOURCC_GRAS, FOURCC_MSTT};
 use crate::{stat::StatAccumulator, FOURCC_STAT};
 use crate::{
     RaceData, RaceV131Fields, FALLOUT4_INTERNAL_VERSION, FOURCC_CLAS, FOURCC_EDID, FOURCC_MISC,
@@ -63,6 +63,7 @@ pub const fn is_supported_typed_record_type(record_type: FourCc) -> bool {
             | FOURCC_MISC
             | FOURCC_FLOR
             | FOURCC_GRAS
+            | FOURCC_MSTT
             | FOURCC_FURN
             | FOURCC_CONT
             | FOURCC_ACTI
@@ -246,7 +247,7 @@ fn inspect_view(
     let mut clas = ClasAccumulator::default();
     let mut npc = NpcAccumulator::default();
     let mut flor = FlorAccumulator::default();
-    let mut gras = GrasAccumulator::default();
+    let mut model_data = ModelAccumulator::default();
     let mut furn = FurnAccumulator::default();
     let mut cont = ContAccumulator::default();
     let mut acti = ActiAccumulator::default();
@@ -334,8 +335,8 @@ fn inspect_view(
                 sub.data_span.offset,
                 raw_bytes,
             )?),
-            FOURCC_GRAS => Some(gras.push(
-                header.internal_version,
+            FOURCC_GRAS | FOURCC_MSTT => Some(model_data.push(
+                record_type,
                 framing,
                 sub.header_span.offset,
                 sub.data_span.offset,
@@ -517,8 +518,23 @@ fn inspect_view(
             limits,
         );
     }
+    if record_type == FOURCC_MSTT {
+        return model_data.finish(
+            TypedRecordKind::MsttV131,
+            opaque_pending,
+            opaque_count,
+            total_opaque_fields,
+            opaque_fields_truncated,
+            header,
+            is_compressed,
+            body.len() as u64,
+            total_subrecords,
+            limits,
+        );
+    }
     if record_type == FOURCC_GRAS {
-        return gras.finish(
+        return model_data.finish(
+            TypedRecordKind::GrasV131,
             opaque_pending,
             opaque_count,
             total_opaque_fields,

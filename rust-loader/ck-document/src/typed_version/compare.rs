@@ -7,11 +7,8 @@ pub(super) fn compare_with_budget(
     budget: &mut ResultBudget,
 ) -> Result<(TypedVersionCompareCoverage, TypedVersionCompareOutcome), Error> {
     if scope != Scope::Blocked {
-        if let Some(diff) = super::gras::compare(&left.payload, &right.payload, budget)? {
-            return Ok((
-                TypedVersionCompareCoverage::KnownFieldsOnly,
-                TypedVersionCompareOutcome::GrasV131(diff),
-            ));
+        if let Some(outcome) = super::model_data::compare(&left.payload, &right.payload, budget)? {
+            return Ok((TypedVersionCompareCoverage::KnownFieldsOnly, outcome));
         }
         if let (
             TypedVersionPayload::FlorV131 {

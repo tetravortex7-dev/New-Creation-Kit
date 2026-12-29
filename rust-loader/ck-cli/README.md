@@ -232,3 +232,7 @@ After opening the base, run `inspect-typed Fallout4.esm:1F24B5`, `inspect-typed-
 ### Inspect GRAS v131
 
 After opening Fallout4.esm, run `inspect-typed Fallout4.esm:23AD22`, `inspect-typed-version Fallout4.esm:23AD22 0` and `compare-typed-versions Fallout4.esm:23AD22 0 0`. The `typed_gras` summary precedes EDID, OBND, MODL and DATA. The last three fields include uppercase raw hex. `kind=gras_v131` compares only those four fields, including string terminators. MODT remains opaque. Only uncompressed v131 with zero flags is supported. See [errors and recovery](../../API_ERRORS.md#gras-v131). No GRAS edits.
+
+### Inspect MSTT v131
+
+After opening Fallout4.esm, run `inspect-typed Fallout4.esm:249FE1`, `inspect-typed-version Fallout4.esm:249FE1 0` and `compare-typed-versions Fallout4.esm:249FE1 0 0`. The `typed_mstt` summary precedes EDID, OBND, MODL and DATA. The last three fields include uppercase raw hex. `kind=mstt_v131` compares only those four fields, including string terminators. MODT remains opaque. Only uncompressed v131 with one of the [observed complete flag values](../../reverse.md#mstt-v131) is supported. See [errors and recovery](../../API_ERRORS.md#mstt-v131). No MSTT edits.

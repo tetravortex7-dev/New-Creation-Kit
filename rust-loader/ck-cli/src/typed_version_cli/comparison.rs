@@ -53,8 +53,12 @@ pub(super) fn format_typed_version_comparison(cmp: &TypedVersionComparison) -> V
                 format_field_diff(fields.snam)
             ));
         }
-        TypedVersionCompareOutcome::GrasV131(diff) => {
-            let kind = "gras_v131";
+        TypedVersionCompareOutcome::GrasV131(diff) | TypedVersionCompareOutcome::MsttV131(diff) => {
+            let kind = if matches!(cmp.outcome, TypedVersionCompareOutcome::MsttV131(_)) {
+                "mstt_v131"
+            } else {
+                "gras_v131"
+            };
             let ck_document::GrasVersionDiff {
                 fields,
                 any_known_field_different,
