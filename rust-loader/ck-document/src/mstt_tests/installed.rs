@@ -211,7 +211,7 @@ fn mstt_raw_masters_preserve_slot_order_and_stop_at_tes4_end() {
     assert_eq!(raw_masters(&file), ["Z.esm", "A.esm"]);
 }
 
-fn session(root: &Path, slots: &[usize], scan: &mut Scan) {
+fn session(root: &Path, slots: &[usize], scan: &mut Scan) -> usize {
     let inputs = slots
         .iter()
         .map(|&i| PluginInput::from_file(root.join(ESM[i]), false).unwrap())
@@ -221,7 +221,7 @@ fn session(root: &Path, slots: &[usize], scan: &mut Scan) {
     ));
     doc.open(OpenRequest::new(inputs), CancelControl::none())
         .unwrap();
-    verify_session(&doc, slots, scan);
+    verify_session(&doc, slots, scan)
 }
 
 #[test]
@@ -267,14 +267,18 @@ fn mstt_independent_scan_matches_memory_catalog_and_override() {
         false,
     );
     let mut scan = Scan::default();
-    verify_session(&open_doc(vec![base()]), &[0], &mut scan);
-    verify_session(&open_doc(vec![base(), patch]), &[0, 3], &mut scan);
+    assert_eq!(verify_session(&open_doc(vec![base()]), &[0], &mut scan), 1);
+    assert_eq!(
+        verify_session(&open_doc(vec![base(), patch]), &[0, 3], &mut scan),
+        3
+    );
     assert_eq!(scan.legacy, BTreeMap::from([(130, 1)]));
     assert_eq!(scan.flags, BTreeMap::from([(0, 1), (0x300, 2)]));
     assert_eq!(scan.available, 3);
     assert_eq!(scan.supported, [1, 0, 0, 2, 0, 0, 0, 0]);
 }
-fn verify_session(doc: &Document, slots: &[usize], scan: &mut Scan) {
+fn verify_session(doc: &Document, slots: &[usize], scan: &mut Scan) -> usize {
+    let mut session_available = 0;
     let rev = doc.revision();
     let pinned = &doc.state.as_ref().unwrap().pinned;
     let links: Vec<_> = pinned
@@ -317,6 +321,8 @@ fn verify_session(doc: &Document, slots: &[usize], scan: &mut Scan) {
                     .inspect_typed_version(&rev, &sel, VersionSelector::Index(idx))
                     .unwrap();
                 assert!(info.read_only && info.result_bytes <= MAX_RESULT_ALLOCATION_BYTES);
+                assert_eq!(info.scope, row.scope);
+                assert_ne!(row.scope, Scope::Blocked);
                 let p = &info.version.provenance;
                 let src = pinned
                     .iter()
@@ -400,6 +406,7 @@ fn verify_session(doc: &Document, slots: &[usize], scan: &mut Scan) {
                         matches!(payload, TypedVersionPayload::MsttV131 { .. }),
                         "{p:?}"
                     );
+                    session_available += 1;
                     if !repeated {
                         scan.available += 1;
                     }
@@ -498,6 +505,7 @@ fn verify_session(doc: &Document, slots: &[usize], scan: &mut Scan) {
     }
     assert!(!doc.is_dirty());
     doc.check_revision(&rev).unwrap();
+    session_available
 }
 
 #[test]
@@ -505,8 +513,12 @@ fn verify_session(doc: &Document, slots: &[usize], scan: &mut Scan) {
 fn installed_mstt_catalog_read_only() {
     let root = std::path::PathBuf::from(std::env::var_os("CK_CLI_DATA").unwrap());
     let mut scan = Scan::default();
-    for slots in [&[0][..], &[0, 1, 2, 3, 4, 5, 6], &[0, 7]] {
-        session(&root, slots, &mut scan);
+    for (slots, expected) in [
+        (&[0][..], 764),
+        (&[0, 1, 2, 3, 4, 5, 6], 909),
+        (&[0, 7], 974),
+    ] {
+        assert_eq!(session(&root, slots, &mut scan), expected);
     }
 
     assert_eq!(scan.supported, [764, 22, 0, 53, 0, 1, 69, 210]);
@@ -549,7 +561,7 @@ fn installed_mstt_catalog_read_only() {
     );
     assert_eq!(scan.legacy.values().sum::<usize>(), 197);
     assert_eq!(scan.flags.values().sum::<usize>(), 1119);
-    assert!(scan.available > 0);
+    assert_eq!(scan.available, 1119);
     println!(
         "MSTT v131 available={} unavailable={}",
         scan.available,
