@@ -16,6 +16,7 @@ An issue is the live coordination record. To claim a task, open or comment on an
 
 | ID | Status | Scope | Claim |
 |---|---|---|---|
+| NCK-46 | 🟡 In progress | GRAS v131 read-only inspection/comparison (block 22) | Maintainer; [Issue #6](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/6), branch `feat/nck-gras-v131`. |
 
 ## Ready for contributors
 
@@ -107,6 +108,17 @@ Physical oracles (raw FormID, body size/subrecord count; selected data offsets a
 - SimSettlements `0100A707`, 462/18: EDID 6/32, OBND 44/12 `a3ff6ffff8ff6b007c007200`, MODL 92/41, PNAM 406/4 `cc4c3300`, FNAM 430/2 `0000`, PFIG 438/4 `0e401c00`, SNAM 448/4 `4c2c2200`.
 
 Acceptance: independent raw framing plus MAST namespace mapping across all 83 installed physical records, selected field equality and exact signed/byte widths, winner/physical raw comparison with no resolved semantics, preserve inactive/blocked/deleted/ignored/tombstone states, strict unsupported version/compression/malformed selected fields/cardinality/order/NUL/XXXX rejection, exact and one-byte-short budgets and unchanged shared type sizes/previous tests, explicit edit prohibition. Use public API and CLI test entry points. No changes outside the bounded FLOR selected field scope.
+
+### NCK-46: independently observed GRAS evidence
+
+All eight installed ESM SHA-256 hashes matched the preceding verified stage. 107 physical GRAS records, all v131, zero flags and uncompressed; counts in order Fallout4, DLCRobot, DLCworkshop01, DLCCoast, DLCworkshop02, DLCworkshop03, DLCNukaWorld, SimSettlements: 82, 0, 0, 10, 0, 0, 15, 0. All observed bodies have EDID, OBND, MODL, MODT, DATA in that exact order. Select four normal singleton fields EDID first, OBND12, MODL, DATA32. EDID and MODL end with exactly one NUL, no embedded NUL. Body 189-226 bytes, EDID15-32, MODL31-52; observed lengths are not arbitrary limits. MODT (68 or 80 bytes) and all unselected fields remain opaque; preserve valid unknown framing. No editing or inferred semantics.
+
+Physical oracles (raw FormID, body size, data offsets/widths):
+- Fallout4 `0023AD22`, body193: EDID6/17, OBND29/12 `eeffe7fffdff200012000800`, MODL47/34, DATA161/32 `0200373f4000803e07000000000000429a99993e8fc2753c0000204107000000`.
+- DLCCoast `0100D821`, body226: EDID6/32, OBND44/12 `f0fff1ffffff10000f000900`, MODL62/52, DATA194/32 `0a003c3f0000803e00000000000000420000803ecdcc4c3d0000204105000000`.
+- DLCNukaWorld `0100B8FE`, body196: EDID6/23, OBND35/12 `ddfff5fffdff340021001e00`, MODL53/31, DATA164/32 `03001e0000000000000000000000a0419a99993e9a99193e0000c84207000000`.
+
+Acceptance: independent installed raw physical traversal and MAST mapping of all 107 records, selected-field and provenance equality, winner and physical raw comparison without inferred semantics, preserve availability states and strict budget/type sizes, reject unsupported versions, compression, nonzero flags, malformed selected widths/order/cardinality/NUL/XXXX, one-byte-short budgets and mutation. Preserve prior tests and exact API diagnostics for existing types. No original asset mutation or redistribution.
 
 ## Done
 
