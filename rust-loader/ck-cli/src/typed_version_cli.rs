@@ -184,6 +184,14 @@ fn append_version_payload(
             opaque_fields,
             total_opaque_fields,
             opaque_fields_truncated,
+        }
+        | TypedVersionPayload::ContLegacy {
+            decoded_body_bytes,
+            total_subrecords,
+            fields,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
         } => {
             crate::typed_version_cli::append_cont(
                 lines,
@@ -414,7 +422,7 @@ fn append_version_payload(
             total_opaque_fields,
             opaque_fields_truncated,
         } => {
-            crate::typed_inspect_cli::append_dobj(
+            crate::typed_version_cli::append_dobj(
                 lines,
                 &prefix,
                 *decoded_body_bytes,
@@ -549,6 +557,7 @@ fn append_version_payload(
                     || record_type.0 == *b"STAT"
                     || record_type.0 == *b"DOOR"
                     || record_type.0 == *b"ACTI"
+                    || record_type.0 == *b"CONT"
                 {
                     lines.push(format!(
                         "cmd=typed_version_unavailable {prefix}kind=unsupported_version type={record_type} version={internal_version} supported_versions={} reason={reason}",
@@ -566,8 +575,9 @@ fn append_version_payload(
 
 mod fields;
 pub(crate) use fields::{
-    append_acti, append_avif, append_clas, append_cont, append_door, append_fact, append_misc,
-    append_npc, append_race, append_stat, append_stat_legacy, format_supported_versions,
+    append_acti, append_avif, append_clas, append_cont, append_dobj, append_door, append_fact,
+    append_misc, append_npc, append_race, append_stat, append_stat_legacy,
+    format_supported_versions,
 };
 use fields::{
     format_compare_coverage, format_coverage, format_edid, format_field_diff, format_fltv,

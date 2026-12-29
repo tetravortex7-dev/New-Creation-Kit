@@ -136,6 +136,14 @@ pub enum TypedInspectionPayload {
         total_opaque_fields: usize,
         opaque_fields_truncated: bool,
     },
+    ContLegacy {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: ck_fields::ContFields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
     ActiV131 {
         decoded_body_bytes: u64,
         total_subrecords: usize,

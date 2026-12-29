@@ -11,6 +11,7 @@ use std::mem::size_of;
 
 pub const FOURCC_CONT: FourCc = FourCc(*b"CONT");
 pub const FOURCC_QNAM: FourCc = FourCc(*b"QNAM");
+pub const CONT_SUPPORTED_INTERNAL_VERSIONS: [u16; 6] = [121, 127, 128, 129, 130, 131];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContRaw<T> {
@@ -34,6 +35,7 @@ struct ContInner {
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContV131Fields(Box<[ContInner; 1]>);
+pub type ContFields = ContV131Fields;
 impl ContV131Fields {
     pub fn edid(&self) -> &TypedEditorId {
         &self.0[0].edid
@@ -95,6 +97,9 @@ impl<'a> ContAccumulator<'a> {
                 format!("CONT v{version} {tag} at subrecord index {index}: {reason}"),
             )
         };
+        if version != crate::FALLOUT4_INTERNAL_VERSION && matches!(i, 4 | 5) {
+            return Err(layout("legacy_snam_qnam_not_supported"));
+        }
         if framing.extended_size {
             return Err(layout("extended_size_not_supported"));
         }
@@ -235,7 +240,11 @@ impl<'a> ContAccumulator<'a> {
             is_compressed,
             decoded_body_bytes,
             total_subrecords,
-            fields: TypedRecordKind::ContV131(fields),
+            fields: if ver == crate::FALLOUT4_INTERNAL_VERSION {
+                TypedRecordKind::ContV131(fields)
+            } else {
+                TypedRecordKind::ContLegacy(fields)
+            },
             opaque_fields,
             total_opaque_fields,
             opaque_fields_truncated,

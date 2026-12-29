@@ -7,18 +7,8 @@ pub(super) fn compare_with_budget(
     budget: &mut ResultBudget,
 ) -> Result<(TypedVersionCompareCoverage, TypedVersionCompareOutcome), Error> {
     if scope != Scope::Blocked {
-        if let (
-            TypedVersionPayload::ContV131 {
-                fields: lf,
-                total_opaque_fields: lo,
-                ..
-            },
-            TypedVersionPayload::ContV131 {
-                fields: rf,
-                total_opaque_fields: ro,
-                ..
-            },
-        ) = (&left.payload, &right.payload)
+        if let (Some((lf, lo)), Some((rf, ro))) =
+            (cont_parts(&left.payload), cont_parts(&right.payload))
         {
             budget.charge(size_of::<ContVersionDiff>())?;
             let fields = ContFieldDiffs {
@@ -38,11 +28,17 @@ pub(super) fn compare_with_budget(
             let diff = Box::new(ContVersionDiff {
                 any_known_field_different: fields.any_known_field_different(),
                 fields,
-                left_opaque_fields: *lo,
-                right_opaque_fields: *ro,
+                left_opaque_fields: lo,
+                right_opaque_fields: ro,
                 opaque_fields_compared: false,
             });
-            let outcome = TypedVersionCompareOutcome::ContV131(diff);
+            let outcome = if matches!(left.payload, TypedVersionPayload::ContV131 { .. })
+                && matches!(right.payload, TypedVersionPayload::ContV131 { .. })
+            {
+                TypedVersionCompareOutcome::ContV131(diff)
+            } else {
+                TypedVersionCompareOutcome::ContLegacy(diff)
+            };
             return Ok((TypedVersionCompareCoverage::KnownFieldsOnly, outcome));
         }
         if let (Some((lf, lo)), Some((rf, ro))) =
@@ -85,6 +81,22 @@ pub(super) fn compare_with_budget(
         }
     }
     Ok(compare_sides(scope, left, right))
+}
+
+fn cont_parts(p: &TypedVersionPayload) -> Option<(&ck_fields::ContFields, usize)> {
+    match p {
+        TypedVersionPayload::ContV131 {
+            fields,
+            total_opaque_fields,
+            ..
+        }
+        | TypedVersionPayload::ContLegacy {
+            fields,
+            total_opaque_fields,
+            ..
+        } => Some((fields, *total_opaque_fields)),
+        _ => None,
+    }
 }
 
 fn acti_parts(p: &TypedVersionPayload) -> Option<(&ck_fields::ActiFields, usize)> {

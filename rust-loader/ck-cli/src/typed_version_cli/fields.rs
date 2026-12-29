@@ -174,7 +174,7 @@ pub(crate) fn append_cont(
     prefix: &str,
     decoded: u64,
     total: usize,
-    fields: &ck_document::ContV131Fields,
+    fields: &ck_document::ContFields,
     opaque: usize,
     truncated: bool,
 ) {
@@ -482,5 +482,38 @@ pub(super) fn format_field_diff(diff: TypedFieldDifference) -> &'static str {
         TypedFieldDifference::DifferentValue => "different_value",
         TypedFieldDifference::AddedOnRight => "added_on_right",
         TypedFieldDifference::RemovedOnRight => "removed_on_right",
+    }
+}
+
+pub(crate) fn append_dobj(
+    lines: &mut Vec<String>,
+    prefix: &str,
+    decoded: u64,
+    total: usize,
+    fields: &ck_document::DobjV131Fields,
+    opaque: usize,
+    truncated: bool,
+) {
+    use std::fmt::Write;
+    lines.push(format!("cmd=typed_meta {prefix}decoded_bytes={decoded} total_subrecords={total} opaque_fields={opaque} opaque_truncated={truncated}"));
+    lines.push(format!(
+        "cmd=typed_dobj {prefix}dnam_present={}",
+        fields.dnam.is_some()
+    ));
+    if let Some(dnam) = &fields.dnam {
+        let f = dnam.framing;
+        let (space, offset) = format_offset(f.offset);
+        let mut line = format!("cmd=typed_field {prefix}tag=DNAM index={} space={space} offset={offset} len={} extended={} count={} entries=", f.subrecord_index, f.data_len, f.extended_size, dnam.entries.len());
+        line.reserve(18 * dnam.entries.len());
+        for (i, entry) in dnam.entries.iter().enumerate() {
+            if i != 0 {
+                line.push(',');
+            }
+            for byte in entry.code {
+                write!(line, "{byte:02X}").unwrap();
+            }
+            write!(line, ":{:08X}", entry.raw_u32).unwrap();
+        }
+        lines.push(line);
     }
 }

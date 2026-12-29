@@ -102,7 +102,10 @@ fn check_supported_header(header: RecordHeader) -> Result<(), TypedInspectError>
                 offset: None,
                 reason: "compressed_cont_not_supported",
             },
-            "CONT v131 compressed record not supported",
+            format!(
+                "CONT v{} compressed record not supported",
+                header.internal_version
+            ),
         ));
     }
     Ok(())

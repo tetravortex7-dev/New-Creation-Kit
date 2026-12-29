@@ -22,7 +22,9 @@ pub use clas::{
     FOURCC_CLAS, FOURCC_DESC, FOURCC_FULL, FOURCC_PRPS,
 };
 mod cont;
-pub use cont::{ContRaw, ContV131Fields, FOURCC_CONT, FOURCC_QNAM};
+pub use cont::{
+    ContFields, ContRaw, ContV131Fields, CONT_SUPPORTED_INTERNAL_VERSIONS, FOURCC_CONT, FOURCC_QNAM,
+};
 mod acti;
 pub use acti::{
     ActiFields, ActiRaw, ActiV131Fields, ACTI_SUPPORTED_INTERNAL_VERSIONS, FOURCC_ACTI, FOURCC_VNAM,

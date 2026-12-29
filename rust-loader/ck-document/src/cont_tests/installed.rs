@@ -20,6 +20,7 @@ struct Scan {
     shapes: [usize; 2],
     legacy_versions: BTreeMap<u16, usize>,
     seen_oracles: HashSet<(usize, u32)>,
+    legacy_oracles: HashSet<u32>,
 }
 fn rel(p: &TypedVersionProvenance, frame: TypedFieldFraming) -> (u64, u64) {
     let TypedFieldOffset::SourceFile(off) = frame.offset else {
@@ -120,10 +121,34 @@ fn oracle(
         );
     }
 }
+fn legacy_oracle(p: &TypedVersionProvenance, f: &ContFields, total: usize, scan: &mut Scan) {
+    let (ver, b, n, e, ob, m, dt) = match p.raw_form_id {
+        0x0000000E => (121, 110, 7, 8, 20, (38, 19), 85),
+        0x00181DE6 => (127, 185, 9, 24, 36, (54, 42), 180),
+        0x0022B4A3 => (128, 174, 8, 27, 39, (57, 42), 169),
+        0x001338A5 => (129, 276, 16, 17, 29, (47, 42), 271),
+        0x001A45A9 => (130, 195, 10, 20, 32, (50, 42), 190),
+        _ => return,
+    };
+    assert!(scan.legacy_oracles.insert(p.raw_form_id));
+    assert_eq!((p.internal_version, p.payload_len, total), (ver, b, n));
+    assert_eq!(p.flags.raw, 0);
+    assert_eq!(rel(p, f.edid().framing), (6, e));
+    assert_eq!(
+        (rel(p, f.obnd().framing), hex(f.obnd().raw_bytes())),
+        ((ob, 12), "000000000000000000000000".into())
+    );
+    assert_eq!(rel(p, f.modl().framing), m);
+    assert_eq!(
+        (rel(p, f.data().framing), hex(f.data().raw_bytes())),
+        ((dt, 5), "0200000000".into())
+    );
+    assert!(f.snam().is_none() && f.qnam().is_none());
+}
 fn verify_raw(
     raw: &[u8],
     p: &TypedVersionProvenance,
-    f: &ContV131Fields,
+    f: &ContFields,
     total: usize,
     opaque: usize,
 ) -> usize {
@@ -141,6 +166,7 @@ fn verify_raw(
         u16::from_le_bytes(raw[h + 20..h + 22].try_into().unwrap()),
         p.internal_version
     );
+    let legacy = p.internal_version != 131;
     let start = h + 24;
     let body = &raw[start..start + p.payload_len as usize];
     let parts = [
@@ -188,12 +214,15 @@ fn verify_raw(
             match i {
                 0 => {
                     assert_eq!(n, 0);
-                    assert!((9..=49).contains(&len));
+                    assert!((if legacy { 8..=33 } else { 9..=49 }).contains(&len));
                 }
                 1 => assert_eq!(len, 12),
-                2 => assert!((22..=82).contains(&len)),
+                2 => assert!((if legacy { 19..=42 } else { 22..=82 }).contains(&len)),
                 3 => assert_eq!(len, 5),
-                4 | 5 => assert_eq!(len, 4),
+                4 | 5 => {
+                    assert!(!legacy);
+                    assert_eq!(len, 4);
+                }
                 _ => unreachable!(),
             }
             if i == 0 || i == 2 {
@@ -207,6 +236,9 @@ fn verify_raw(
     assert_eq!(seen, parts.map(|p| p.is_some()));
     assert_eq!(opaque + seen.iter().filter(|v| **v).count(), n);
     assert_eq!(seen[4], seen[5]);
+    if legacy {
+        assert!(!seen[4] && !seen[5]);
+    }
     usize::from(seen[4])
 }
 fn raw_masters(raw: &[u8]) -> Vec<String> {
@@ -331,34 +363,32 @@ fn session(root: &Path, slots: &[usize], scan: &mut Scan) {
                     p.is_compressed,
                     flags & ck_format::RECORD_FLAG_COMPRESSED != 0
                 );
-                if p.internal_version != 131 {
-                    assert_eq!(slot, 0);
-                    assert!(
-                        matches!(info.version.payload,TypedVersionPayload::Unavailable(TypedVersionUnavailable::UnsupportedInternalVersion{internal_version,supported_versions,..}) if internal_version==p.internal_version && supported_versions==[131])
-                    );
-                    if !repeated {
-                        scan.legacy[slot] += 1;
-                        *scan.legacy_versions.entry(p.internal_version).or_default() += 1;
-                    }
-                    continue;
-                }
                 assert!(!p.is_compressed);
-                let TypedVersionPayload::ContV131 {
+                let legacy = p.internal_version != 131;
+                let (TypedVersionPayload::ContV131 {
                     fields,
                     decoded_body_bytes,
                     total_subrecords,
                     opaque_fields,
                     total_opaque_fields,
                     opaque_fields_truncated,
-                } = &info.version.payload
+                }
+                | TypedVersionPayload::ContLegacy {
+                    fields,
+                    decoded_body_bytes,
+                    total_subrecords,
+                    opaque_fields,
+                    total_opaque_fields,
+                    opaque_fields_truncated,
+                }) = &info.version.payload
                 else {
                     panic!("{p:?}")
                 };
-                assert_eq!(*decoded_body_bytes, p.payload_len);
-                assert!(
-                    (130..=8187).contains(decoded_body_bytes)
-                        && (5..=579).contains(total_subrecords)
+                assert_eq!(
+                    legacy,
+                    matches!(info.version.payload, TypedVersionPayload::ContLegacy { .. })
                 );
+                assert_eq!(*decoded_body_bytes, p.payload_len);
                 assert_eq!(
                     opaque_fields.len(),
                     (*total_opaque_fields).min(MAX_TYPED_OPAQUE_FIELDS)
@@ -368,10 +398,28 @@ fn session(root: &Path, slots: &[usize], scan: &mut Scan) {
                     *total_opaque_fields > opaque_fields.len()
                 );
                 let mask = verify_raw(raw, p, fields, *total_subrecords, *total_opaque_fields);
-                if !repeated {
-                    scan.supported[slot] += 1;
-                    scan.shapes[mask] += 1;
-                    oracle(slot, p, fields, *total_subrecords, scan);
+                if legacy {
+                    assert_eq!(slot, 0);
+                    assert_eq!(flags, 0);
+                    assert!(
+                        (110..=307).contains(decoded_body_bytes)
+                            && (5..=18).contains(total_subrecords)
+                    );
+                    if !repeated {
+                        scan.legacy[slot] += 1;
+                        *scan.legacy_versions.entry(p.internal_version).or_default() += 1;
+                        legacy_oracle(p, fields, *total_subrecords, scan);
+                    }
+                } else {
+                    assert!(
+                        (130..=8187).contains(decoded_body_bytes)
+                            && (5..=579).contains(total_subrecords)
+                    );
+                    if !repeated {
+                        scan.supported[slot] += 1;
+                        scan.shapes[mask] += 1;
+                        oracle(slot, p, fields, *total_subrecords, scan);
+                    }
                 }
                 if p.is_winner {
                     let w = doc.inspect_typed_form(&rev, row.handle).unwrap();
@@ -379,7 +427,7 @@ fn session(root: &Path, slots: &[usize], scan: &mut Scan) {
                     assert_eq!(w.winner_flags.unwrap().raw, flags);
                     assert_eq!(w.winner_header_offset, Some(p.header_offset));
                     assert!(
-                        matches!(w.payload,TypedInspectionPayload::ContV131{fields:f,..} if f==*fields)
+                        matches!((legacy, w.payload), (false, TypedInspectionPayload::ContV131 { fields: f, .. }) | (true, TypedInspectionPayload::ContLegacy { fields: f, .. }) if f == *fields)
                     );
                 }
             }
@@ -411,6 +459,7 @@ fn installed_cont_catalog_read_only() {
     );
     assert_eq!(scan.shapes, [328, 373]);
     assert_eq!(scan.seen_oracles.len(), 5);
+    assert_eq!(scan.legacy_oracles.len(), 5);
     assert_eq!(scan.physical.iter().map(HashSet::len).sum::<usize>(), 725);
     for rows in &scan.physical {
         assert_eq!(
