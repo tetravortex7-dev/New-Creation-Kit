@@ -227,3 +227,7 @@ Winning and indexed physical contributions check the physical header version aga
 ### Read-only FLOR v131
 
 Eligible FLOR v131 records require zero header flags and no compression. Require ordinary (non-`XXXX`) singletons in relative order `EDID` (index 0), `OBND` (12 bytes), `MODL`, `PNAM` (4), `FNAM` (2), `PFIG` (4), `SNAM` (4). Both `EDID` and `MODL` end in exactly one NUL with no interior NUL. UTF-8 is optional. `FULL`, `MODT` and all other unselected fields remain opaque, including repeated and extended subrecords with valid framing. Winner and indexed reads preserve existing availability rules. `FlorV131(Box<FlorVersionDiff>)` compares raw bytes only. Both sides and the boxed diff share the result budget. No editing or link resolution. [Error contract](../../API_ERRORS.md#flor-v131).
+
+### Read-only GRAS v131
+
+Winner and physical inspection expose `GrasV131` only after normal availability checks. Preserve tombstone status. Other versions are unavailable. Eligible v131 records with compression, nonzero flags or invalid layouts fail with [typed diagnostics](../../API_ERRORS.md#gras-v131). Compare EDID, OBND, MODL and DATA bytes including terminators independently of offsets. `GrasV131(Box<GrasVersionDiff>)` reports known fields only. Charge both sides, opaque summaries and the boxed diff to the shared result budget. MODT stays opaque. No GRAS edits or inferred semantics.

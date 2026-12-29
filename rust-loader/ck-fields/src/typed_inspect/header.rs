@@ -72,5 +72,21 @@ pub(super) fn check_supported_header(header: RecordHeader) -> Result<(), TypedIn
             format!("FLOR v131 flags {:#010x}: {reason}", header.flags),
         ));
     }
+    if header.record_type == FOURCC_GRAS && header.flags != 0 {
+        let reason = if header.is_compressed() {
+            "compressed_gras_not_supported"
+        } else {
+            "unobserved_gras_flags"
+        };
+        return Err(TypedInspectError::new(
+            TypedInspectErrorKind::UnsupportedGrasLayout {
+                tag: FOURCC_GRAS,
+                subrecord_index: None,
+                offset: None,
+                reason,
+            },
+            format!("GRAS v131 flags {:#010x}: {reason}", header.flags),
+        ));
+    }
     Ok(())
 }

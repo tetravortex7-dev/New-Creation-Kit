@@ -779,6 +779,8 @@ mod cont;
 
 #[path = "gmst_cli/flor.rs"]
 mod flor;
+#[path = "gmst_cli/gras.rs"]
+mod gras;
 
 #[path = "gmst_cli/furn.rs"]
 mod furn;

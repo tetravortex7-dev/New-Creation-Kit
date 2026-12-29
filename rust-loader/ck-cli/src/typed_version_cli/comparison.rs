@@ -53,6 +53,23 @@ pub(super) fn format_typed_version_comparison(cmp: &TypedVersionComparison) -> V
                 format_field_diff(fields.snam)
             ));
         }
+        TypedVersionCompareOutcome::GrasV131(diff) => {
+            let kind = "gras_v131";
+            let ck_document::GrasVersionDiff {
+                fields,
+                any_known_field_different,
+                left_opaque_fields,
+                right_opaque_fields,
+                opaque_fields_compared,
+            } = diff.as_ref();
+            lines.push(format!(
+                "cmd=typed_version_diff kind={kind} any_known_field_different={any_known_field_different} edid={} obnd={} modl={} data={} left_opaque_fields={left_opaque_fields} right_opaque_fields={right_opaque_fields} opaque_fields_compared={opaque_fields_compared}",
+                format_field_diff(fields.edid),
+                format_field_diff(fields.obnd),
+                format_field_diff(fields.modl),
+                format_field_diff(fields.data),
+            ));
+        }
         TypedVersionCompareOutcome::FurnV131(diff)
         | TypedVersionCompareOutcome::FurnLegacy(diff) => {
             let kind = if matches!(cmp.outcome, TypedVersionCompareOutcome::FurnV131(_)) {

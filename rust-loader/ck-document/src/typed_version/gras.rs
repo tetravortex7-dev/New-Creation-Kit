@@ -1,0 +1,72 @@
+use super::TypedFieldDifference;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GrasFieldDiffs {
+    pub edid: TypedFieldDifference,
+    pub obnd: TypedFieldDifference,
+    pub modl: TypedFieldDifference,
+    pub data: TypedFieldDifference,
+}
+
+impl GrasFieldDiffs {
+    pub const fn any_known_field_different(self) -> bool {
+        self.edid.is_different()
+            || self.obnd.is_different()
+            || self.modl.is_different()
+            || self.data.is_different()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GrasVersionDiff {
+    pub fields: GrasFieldDiffs,
+    pub any_known_field_different: bool,
+    pub left_opaque_fields: usize,
+    pub right_opaque_fields: usize,
+    pub opaque_fields_compared: bool,
+}
+
+use super::{Error, ResultBudget, TypedVersionPayload};
+use std::mem::size_of;
+
+pub(super) fn compare(
+    left: &TypedVersionPayload,
+    right: &TypedVersionPayload,
+    budget: &mut ResultBudget,
+) -> Result<Option<Box<GrasVersionDiff>>, Error> {
+    let (
+        TypedVersionPayload::GrasV131 {
+            fields: l,
+            total_opaque_fields: lo,
+            ..
+        },
+        TypedVersionPayload::GrasV131 {
+            fields: r,
+            total_opaque_fields: ro,
+            ..
+        },
+    ) = (left, right)
+    else {
+        return Ok(None);
+    };
+    budget.charge(size_of::<GrasVersionDiff>())?;
+    let raw = |a: &[u8], b: &[u8]| {
+        if a == b {
+            TypedFieldDifference::Same
+        } else {
+            TypedFieldDifference::DifferentValue
+        }
+    };
+    let fields = GrasFieldDiffs {
+        edid: raw(l.edid().raw_bytes(), r.edid().raw_bytes()),
+        obnd: raw(l.obnd().raw_bytes(), r.obnd().raw_bytes()),
+        modl: raw(l.modl().raw_bytes(), r.modl().raw_bytes()),
+        data: raw(l.data().raw_bytes(), r.data().raw_bytes()),
+    };
+    Ok(Some(Box::new(GrasVersionDiff {
+        fields,
+        any_known_field_different: fields.any_known_field_different(),
+        left_opaque_fields: *lo,
+        right_opaque_fields: *ro,
+        opaque_fields_compared: false,
+    })))
+}

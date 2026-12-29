@@ -99,3 +99,7 @@ Accept only ordinary, uncompressed physical versions in `FURN_SUPPORTED_INTERNAL
 ### FLOR v131
 
 Eligible FLOR v131 records require zero header flags and no compression. Require ordinary (non-`XXXX`) singletons in relative order `EDID` (index 0), `OBND` (12 bytes), `MODL`, `PNAM` (4), `FNAM` (2), `PFIG` (4), `SNAM` (4). Both `EDID` and `MODL` end in exactly one NUL with no interior NUL. UTF-8 is optional. `FULL`, `MODT` and all other unselected fields remain opaque, including repeated and extended subrecords with valid framing. `TypedRecordKind::FlorV131` owns boxed storage and charges both string capacities. [Error contract](../../API_ERRORS.md#flor-v131).
+
+### GRAS v131
+
+Accept only uncompressed GRAS v131 with zero flags. Require one ordinary EDID at index zero followed in relative order by one ordinary OBND (12 bytes), MODL and DATA (32 bytes). EDID and MODL each require a single final NUL and no internal NUL. Preserve valid opaque framing including MODT and unknown extended fields. Return `TypedRecordKind::GrasV131(GrasV131Fields)` with source framing and exact bytes. Charge the box, retained string capacities and opaque summaries within the existing limits. See [layout errors and recovery](../../API_ERRORS.md#gras-v131).

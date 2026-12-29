@@ -228,3 +228,7 @@ After opening the reference base (and optionally `DLCRobot.esm`), use `inspect-t
 ### Inspect FLOR v131
 
 After opening the base, run `inspect-typed Fallout4.esm:1F24B5`, `inspect-typed-version Fallout4.esm:1F24B5 0` or `compare-typed-versions Fallout4.esm:1F24B5 0 0`. `typed_flor` and `kind=flor_v131` cover EDID, OBND, MODL, PNAM, FNAM, PFIG and SNAM bytes only. FULL and MODT remain opaque. [Limits and diagnostics](../../API_ERRORS.md#flor-v131).
+
+### Inspect GRAS v131
+
+After opening Fallout4.esm, run `inspect-typed Fallout4.esm:23AD22`, `inspect-typed-version Fallout4.esm:23AD22 0` and `compare-typed-versions Fallout4.esm:23AD22 0 0`. The `typed_gras` summary precedes EDID, OBND, MODL and DATA. The last three fields include uppercase raw hex. `kind=gras_v131` compares only those four fields, including string terminators. MODT remains opaque. Only uncompressed v131 with zero flags is supported. See [errors and recovery](../../API_ERRORS.md#gras-v131). No GRAS edits.
