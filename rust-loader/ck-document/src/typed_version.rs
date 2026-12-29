@@ -259,6 +259,14 @@ fn inspect_version_side(
             total_opaque_fields: output.total_opaque_fields,
             opaque_fields_truncated: output.opaque_fields_truncated,
         },
+        TypedRecordKind::FurnLegacy(fields) => TypedVersionPayload::FurnLegacy {
+            decoded_body_bytes: output.decoded_body_bytes,
+            total_subrecords: output.total_subrecords,
+            fields,
+            opaque_fields: output.opaque_fields,
+            total_opaque_fields: output.total_opaque_fields,
+            opaque_fields_truncated: output.opaque_fields_truncated,
+        },
         TypedRecordKind::ContV131(fields) => TypedVersionPayload::ContV131 {
             decoded_body_bytes: output.decoded_body_bytes,
             total_subrecords: output.total_subrecords,

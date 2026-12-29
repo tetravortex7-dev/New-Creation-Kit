@@ -21,6 +21,7 @@ struct Scan {
     zero_flags_v131: usize,
     legacy_versions: BTreeMap<u16, usize>,
     seen_oracles: HashSet<(usize, u32)>,
+    legacy_oracles: HashSet<u32>,
 }
 
 fn rel(p: &TypedVersionProvenance, frame: TypedFieldFraming) -> (u64, u64) {
@@ -173,12 +174,121 @@ fn oracle(
     );
 }
 
-fn verify_raw(
+fn legacy_oracle(p: &TypedVersionProvenance, f: &FurnLegacyFields, total: usize, scan: &mut Scan) {
+    let (ver, fl, b, n, e, ob, oh, m, pn, ph, fn_off, fh, mn, mh, wb, wl, wh) = match p.raw_form_id
+    {
+        0x0004944E => (
+            74u16,
+            0u32,
+            229u64,
+            12usize,
+            24u64,
+            36u64,
+            "000000000000000000000000",
+            (54u64, 31u64),
+            129u64,
+            "00000000",
+            139u64,
+            "0000",
+            147u64,
+            "01000040",
+            157u64,
+            2u64,
+            "00ff",
+        ),
+        0x000FFC0D => (
+            99,
+            0x2000_0000,
+            204,
+            12,
+            11,
+            23,
+            "000000000000000000000000",
+            (41, 31),
+            120,
+            "00000000",
+            130,
+            "0000",
+            138,
+            "01000040",
+            148,
+            1,
+            "00",
+        ),
+        0x001D33E2 => (
+            125,
+            0x2010,
+            241,
+            12,
+            32,
+            44,
+            "000000000000000000000000",
+            (62, 31),
+            149,
+            "00000000",
+            159,
+            "0200",
+            167,
+            "01000040",
+            177,
+            1,
+            "00",
+        ),
+        0x00225B70 => (
+            130,
+            0x1000_2010,
+            287,
+            12,
+            19,
+            31,
+            "ecfff7ff00000f0009002400",
+            (49, 25),
+            190,
+            "00000000",
+            200,
+            "0000",
+            208,
+            "01000048",
+            218,
+            1,
+            "00",
+        ),
+        _ => return,
+    };
+    assert!(scan.legacy_oracles.insert(p.raw_form_id));
+    assert_eq!(
+        (p.internal_version, p.flags.raw, p.payload_len, total),
+        (ver, fl, b, n)
+    );
+    assert_eq!(rel(p, f.edid().framing), (6, e));
+    assert_eq!(
+        (rel(p, f.obnd().framing), hex(f.obnd().raw_bytes())),
+        ((ob, 12), oh.into())
+    );
+    assert_eq!(rel(p, f.modl().framing), m);
+    assert_eq!(
+        (rel(p, f.pnam().framing), hex(f.pnam().raw_bytes())),
+        ((pn, 4), ph.into())
+    );
+    assert_eq!(
+        (rel(p, f.fnam().framing), hex(f.fnam().raw_bytes())),
+        ((fn_off, 2), fh.into())
+    );
+    assert_eq!(
+        (rel(p, f.mnam().framing), hex(f.mnam().raw_bytes())),
+        ((mn, 4), mh.into())
+    );
+    assert_eq!(
+        (rel(p, f.wbdt().framing()), hex(f.wbdt().raw_bytes())),
+        ((wb, wl), wh.into())
+    );
+}
+
+fn verify_raw_body(
     raw: &[u8],
     p: &TypedVersionProvenance,
-    f: &FurnV131Fields,
-    total: usize,
-    opaque: usize,
+    parts: Option<[(TypedFieldFraming, &[u8]); 7]>,
+    counts: Option<(usize, usize)>,
 ) {
     let h = p.header_offset as usize;
     assert_eq!(&raw[h..h + 4], b"FURN");
@@ -192,19 +302,12 @@ fn verify_raw(
     );
     assert_eq!(
         u16::from_le_bytes(raw[h + 20..h + 22].try_into().unwrap()),
-        131
+        p.internal_version
     );
+    let legacy = p.internal_version != 131;
+    let wbdt_len = if p.internal_version == 74 { 2 } else { 1 };
     let start = h + 24;
     let body = &raw[start..start + p.payload_len as usize];
-    let parts = [
-        (f.edid().framing, f.edid().raw_bytes()),
-        (f.obnd().framing, f.obnd().raw_bytes()),
-        (f.modl().framing, f.modl().raw_bytes()),
-        (f.pnam().framing, f.pnam().raw_bytes()),
-        (f.fnam().framing, f.fnam().raw_bytes()),
-        (f.mnam().framing, f.mnam().raw_bytes()),
-        (f.wbdt().framing, f.wbdt().raw_bytes()),
-    ];
     let mut o = 0;
     let mut n = 0;
     let mut seen = [false; 7];
@@ -224,44 +327,54 @@ fn verify_raw(
             assert!(!extended && !seen[i] && last.is_none_or(|prior| prior < i));
             last = Some(i);
             seen[i] = true;
-            let (frame, b) = parts[i];
-            assert_eq!(
-                (
-                    frame.tag.0,
-                    frame.subrecord_index,
-                    frame.extended_size,
-                    frame.data_len
-                ),
-                (*TAGS[i], n, false, len as u64)
-            );
-            assert_eq!(
-                frame.offset,
-                TypedFieldOffset::SourceFile((start + payload) as u64)
-            );
-            assert_eq!(b, bytes);
+            if let Some(parts) = parts {
+                let (frame, b) = parts[i];
+                assert_eq!(
+                    (
+                        frame.tag.0,
+                        frame.subrecord_index,
+                        frame.extended_size,
+                        frame.data_len
+                    ),
+                    (*TAGS[i], n, false, len as u64)
+                );
+                assert_eq!(
+                    frame.offset,
+                    TypedFieldOffset::SourceFile((start + payload) as u64)
+                );
+                assert_eq!(b, bytes);
+            }
             match i {
                 0 => {
                     assert_eq!(n, 0);
-                    assert!((7..=59).contains(&len));
+                    if !legacy {
+                        assert!((7..=59).contains(&len));
+                    }
                 }
                 1 => assert_eq!(len, 12),
-                2 => assert!((20..=89).contains(&len)),
+                2 => {
+                    if !legacy {
+                        assert!((20..=89).contains(&len));
+                    }
+                }
                 3 => assert_eq!(len, 4),
                 4 => assert_eq!(len, 2),
                 5 => assert_eq!(len, 4),
-                6 => assert_eq!(len, 1),
+                6 => assert_eq!(len, wbdt_len),
                 _ => unreachable!(),
             }
             if i == 0 || i == 2 {
-                assert!(matches!(b.split_last(), Some((&0, head)) if !head.contains(&0)));
+                assert!(matches!(bytes.split_last(), Some((&0, head)) if !head.contains(&0)));
             }
         }
         o = payload + len;
         n += 1;
     }
-    assert_eq!(n, total);
     assert!(seen.into_iter().all(|v| v));
-    assert_eq!(opaque + 7, n);
+    if let Some((total, opaque)) = counts {
+        assert_eq!(n, total);
+        assert_eq!(opaque + 7, n);
+    }
 }
 
 fn raw_masters(raw: &[u8]) -> Vec<String> {
@@ -398,49 +511,100 @@ fn session(root: &Path, slots: &[usize], scan: &mut Scan) {
                 );
                 if p.internal_version != 131 {
                     assert_eq!(slot, 0);
-                    if p.flags.ignored {
+                    assert!(!p.is_compressed);
+                    assert!(FURN_SUPPORTED_INTERNAL_VERSIONS.contains(&p.internal_version));
+                    if info.scope == Scope::Blocked {
+                        assert!(matches!(
+                            info.version.payload,
+                            TypedVersionPayload::Unavailable(
+                                TypedVersionUnavailable::Blocked { .. }
+                            )
+                        ));
+                        verify_raw_body(raw, p, None, None);
+                    } else if p.flags.ignored {
                         assert!(matches!(
                             info.version.payload,
                             TypedVersionPayload::Unavailable(
                                 TypedVersionUnavailable::IgnoredVersion { .. }
                             )
                         ));
+                        verify_raw_body(raw, p, None, None);
+                        if info.scope == Scope::Inactive {
+                            let w = doc.inspect_typed_form(&rev, row.handle).unwrap();
+                            assert!(matches!(
+                                w.payload,
+                                TypedInspectionPayload::Unavailable(
+                                    TypedInspectionUnavailable::Inactive { winner, .. }
+                                ) if winner == info.winner
+                            ));
+                        }
                     } else if p.flags.deleted || p.is_tombstone {
                         assert!(matches!(
                             info.version.payload,
                             TypedVersionPayload::Unavailable(
-                                TypedVersionUnavailable::DeletedVersion { .. }
-                            )
+                                TypedVersionUnavailable::DeletedVersion { is_tombstone, .. }
+                            ) if is_tombstone == p.is_tombstone
                         ));
+                        verify_raw_body(raw, p, None, None);
+                        if p.is_tombstone {
+                            let w = doc.inspect_typed_form(&rev, row.handle).unwrap();
+                            assert!(matches!(
+                                w.payload,
+                                TypedInspectionPayload::Unavailable(
+                                    TypedInspectionUnavailable::Inactive { winner, .. }
+                                ) if winner == info.winner
+                            ));
+                        }
                     } else {
-                        assert!(matches!(
-                            info.version.payload,
-                            TypedVersionPayload::Unavailable(
-                                TypedVersionUnavailable::UnsupportedInternalVersion {
-                                    record_type: FOURCC_FURN,
-                                    internal_version,
-                                    supported_version: 131,
-                                    supported_versions: [131],
-                                    reason: "typed_inspection_verified_only_for_internal_version_131",
-                                }
-                            ) if internal_version == p.internal_version
-                        ));
+                        let TypedVersionPayload::FurnLegacy {
+                            fields,
+                            decoded_body_bytes,
+                            total_subrecords,
+                            opaque_fields,
+                            total_opaque_fields,
+                            opaque_fields_truncated,
+                        } = &info.version.payload
+                        else {
+                            panic!("{p:?}")
+                        };
+                        assert_eq!(*decoded_body_bytes, p.payload_len);
+                        assert_eq!(
+                            opaque_fields.len(),
+                            (*total_opaque_fields).min(MAX_TYPED_OPAQUE_FIELDS)
+                        );
+                        assert_eq!(
+                            *opaque_fields_truncated,
+                            *total_opaque_fields > opaque_fields.len()
+                        );
+                        assert_eq!(
+                            p.internal_version == 74,
+                            matches!(fields.wbdt(), FurnLegacyWbdt::Bytes2(_))
+                        );
+                        verify_raw_body(
+                            raw,
+                            p,
+                            Some([
+                                (fields.edid().framing, fields.edid().raw_bytes()),
+                                (fields.obnd().framing, fields.obnd().raw_bytes()),
+                                (fields.modl().framing, fields.modl().raw_bytes()),
+                                (fields.pnam().framing, fields.pnam().raw_bytes()),
+                                (fields.fnam().framing, fields.fnam().raw_bytes()),
+                                (fields.mnam().framing, fields.mnam().raw_bytes()),
+                                (fields.wbdt().framing(), fields.wbdt().raw_bytes()),
+                            ]),
+                            Some((*total_subrecords, *total_opaque_fields)),
+                        );
+                        if !repeated {
+                            legacy_oracle(p, fields, *total_subrecords, scan);
+                        }
                         if p.is_winner {
                             let w = doc.inspect_typed_form(&rev, row.handle).unwrap();
                             assert!(w.read_only && w.result_bytes <= MAX_RESULT_ALLOCATION_BYTES);
                             assert_eq!(w.winner_flags.unwrap().raw, flags);
-                            assert!(matches!(
-                                w.payload,
-                                TypedInspectionPayload::Unavailable(
-                                    TypedInspectionUnavailable::UnsupportedInternalVersion {
-                                        record_type: FOURCC_FURN,
-                                        internal_version,
-                                        supported_version: 131,
-                                        supported_versions: [131],
-                                        reason: "typed_inspection_verified_only_for_internal_version_131",
-                                    }
-                                ) if internal_version == p.internal_version
-                            ));
+                            assert_eq!(w.winner_header_offset, Some(p.header_offset));
+                            assert!(
+                                matches!(w.payload, TypedInspectionPayload::FurnLegacy { fields: f, .. } if f == *fields)
+                            );
                         }
                     }
                     if !repeated {
@@ -474,7 +638,20 @@ fn session(root: &Path, slots: &[usize], scan: &mut Scan) {
                     *opaque_fields_truncated,
                     *total_opaque_fields > opaque_fields.len()
                 );
-                verify_raw(raw, p, fields, *total_subrecords, *total_opaque_fields);
+                verify_raw_body(
+                    raw,
+                    p,
+                    Some([
+                        (fields.edid().framing, fields.edid().raw_bytes()),
+                        (fields.obnd().framing, fields.obnd().raw_bytes()),
+                        (fields.modl().framing, fields.modl().raw_bytes()),
+                        (fields.pnam().framing, fields.pnam().raw_bytes()),
+                        (fields.fnam().framing, fields.fnam().raw_bytes()),
+                        (fields.mnam().framing, fields.mnam().raw_bytes()),
+                        (fields.wbdt().framing, fields.wbdt().raw_bytes()),
+                    ]),
+                    Some((*total_subrecords, *total_opaque_fields)),
+                );
                 if !repeated {
                     scan.supported[slot] += 1;
                     if flags == 0 {
@@ -509,10 +686,29 @@ fn session(root: &Path, slots: &[usize], scan: &mut Scan) {
                     .sides
                     .iter()
                     .all(|s| matches!(s.payload, TypedVersionPayload::FurnV131 { .. }));
-                if both_v131 {
+                let both_furn = cmp.sides.iter().all(|s| {
+                    matches!(
+                        s.payload,
+                        TypedVersionPayload::FurnV131 { .. }
+                            | TypedVersionPayload::FurnLegacy { .. }
+                    )
+                });
+                if cmp.scope == Scope::Blocked {
+                    assert!(matches!(
+                        cmp.outcome,
+                        TypedVersionCompareOutcome::Unavailable(
+                            TypedVersionCompareUnavailable::Blocked { .. }
+                        )
+                    ));
+                } else if both_v131 {
                     assert!(matches!(
                         cmp.outcome,
                         TypedVersionCompareOutcome::FurnV131(ref d) if !d.opaque_fields_compared
+                    ));
+                } else if both_furn {
+                    assert!(matches!(
+                        cmp.outcome,
+                        TypedVersionCompareOutcome::FurnLegacy(ref d) if !d.opaque_fields_compared
                     ));
                 } else {
                     assert!(matches!(
@@ -575,6 +771,7 @@ fn installed_furn_catalog_read_only() {
         ])
     );
     assert_eq!(scan.seen_oracles.len(), 6);
+    assert_eq!(scan.legacy_oracles.len(), 4);
     assert_eq!(scan.physical.iter().map(HashSet::len).sum::<usize>(), 1271);
     for rows in &scan.physical {
         assert_eq!(

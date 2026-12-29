@@ -169,6 +169,27 @@ pub(crate) fn append_stat_legacy(
     );
 }
 
+#[allow(clippy::too_many_arguments)]
+fn append_furn_common(
+    lines: &mut Vec<String>,
+    prefix: &str,
+    decoded: u64,
+    total: usize,
+    edid: &TypedEditorId,
+    raw_fields: [(ck_document::TypedFieldFraming, &[u8]); 6],
+    opaque: usize,
+    truncated: bool,
+) {
+    lines.push(format!("cmd=typed_meta {prefix}decoded_bytes={decoded} total_subrecords={total} opaque_fields={opaque} opaque_truncated={truncated}"));
+    lines.push(format!(
+        "cmd=typed_furn {prefix}edid_present=true obnd_present=true modl_present=true pnam_present=true fnam_present=true mnam_present=true wbdt_present=true"
+    ));
+    lines.push(format_edid(prefix, edid));
+    for (frame, raw) in raw_fields {
+        lines.push(format_raw_hex(prefix, frame.tag, frame, raw));
+    }
+}
+
 pub(crate) fn append_furn(
     lines: &mut Vec<String>,
     prefix: &str,
@@ -178,21 +199,51 @@ pub(crate) fn append_furn(
     opaque: usize,
     truncated: bool,
 ) {
-    lines.push(format!("cmd=typed_meta {prefix}decoded_bytes={decoded} total_subrecords={total} opaque_fields={opaque} opaque_truncated={truncated}"));
-    lines.push(format!(
-        "cmd=typed_furn {prefix}edid_present=true obnd_present=true modl_present=true pnam_present=true fnam_present=true mnam_present=true wbdt_present=true"
-    ));
-    lines.push(format_edid(prefix, fields.edid()));
-    for (frame, raw) in [
-        (fields.obnd().framing, fields.obnd().raw_bytes()),
-        (fields.modl().framing, fields.modl().raw_bytes()),
-        (fields.pnam().framing, fields.pnam().raw_bytes()),
-        (fields.fnam().framing, fields.fnam().raw_bytes()),
-        (fields.mnam().framing, fields.mnam().raw_bytes()),
-        (fields.wbdt().framing, fields.wbdt().raw_bytes()),
-    ] {
-        lines.push(format_raw_hex(prefix, frame.tag, frame, raw));
-    }
+    append_furn_common(
+        lines,
+        prefix,
+        decoded,
+        total,
+        fields.edid(),
+        [
+            (fields.obnd().framing, fields.obnd().raw_bytes()),
+            (fields.modl().framing, fields.modl().raw_bytes()),
+            (fields.pnam().framing, fields.pnam().raw_bytes()),
+            (fields.fnam().framing, fields.fnam().raw_bytes()),
+            (fields.mnam().framing, fields.mnam().raw_bytes()),
+            (fields.wbdt().framing, fields.wbdt().raw_bytes()),
+        ],
+        opaque,
+        truncated,
+    );
+}
+
+pub(crate) fn append_furn_legacy(
+    lines: &mut Vec<String>,
+    prefix: &str,
+    decoded: u64,
+    total: usize,
+    fields: &ck_document::FurnLegacyFields,
+    opaque: usize,
+    truncated: bool,
+) {
+    append_furn_common(
+        lines,
+        prefix,
+        decoded,
+        total,
+        fields.edid(),
+        [
+            (fields.obnd().framing, fields.obnd().raw_bytes()),
+            (fields.modl().framing, fields.modl().raw_bytes()),
+            (fields.pnam().framing, fields.pnam().raw_bytes()),
+            (fields.fnam().framing, fields.fnam().raw_bytes()),
+            (fields.mnam().framing, fields.mnam().raw_bytes()),
+            (fields.wbdt().framing(), fields.wbdt().raw_bytes()),
+        ],
+        opaque,
+        truncated,
+    );
 }
 
 pub(crate) fn append_cont(

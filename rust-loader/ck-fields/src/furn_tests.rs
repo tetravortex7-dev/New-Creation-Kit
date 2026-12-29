@@ -63,44 +63,82 @@ fn inspect(b: Vec<u8>) -> Result<TypedRecordInspectOutput, TypedInspectErrorKind
 
 #[test]
 fn furn_version_compression_and_flags_gate_before_payload() {
-    assert_eq!(supported_internal_versions(FOURCC_FURN), &[131]);
+    assert_eq!(
+        supported_internal_versions(FOURCC_FURN),
+        &FURN_SUPPORTED_INTERNAL_VERSIONS
+    );
+    assert_eq!(
+        FURN_SUPPORTED_INTERNAL_VERSIONS,
+        [
+            74, 99, 101, 103, 105, 106, 109, 111, 112, 116, 118, 119, 120, 122, 123, 124, 125, 126,
+            127, 128, 129, 130, 131,
+        ]
+    );
+    assert_eq!(FURN_WBDT2_INTERNAL_VERSIONS, [74]);
+    assert_eq!(
+        FURN_WBDT1_LEGACY_INTERNAL_VERSIONS,
+        [
+            99, 101, 103, 105, 106, 109, 111, 112, 116, 118, 119, 120, 122, 123, 124, 125, 126,
+            127, 128, 129, 130,
+        ]
+    );
     for v in 0..=u16::MAX {
+        let supported = FURN_SUPPORTED_INTERNAL_VERSIONS.contains(&v);
         assert_eq!(
             unsupported_version_reason(FOURCC_FURN, v).is_none(),
-            v == 131
+            supported
         );
+        if !supported {
+            assert_eq!(
+                unsupported_version_reason(FOURCC_FURN, v),
+                Some("furn_internal_version_not_observed")
+            );
+            assert_eq!(furn_wbdt_width(v), None);
+        } else if v == 74 {
+            assert_eq!(furn_wbdt_width(v), Some(2));
+        } else {
+            assert_eq!(furn_wbdt_width(v), Some(1));
+        }
     }
     for v in [
-        0, 74, 99, 101, 103, 105, 106, 109, 111, 112, 116, 118, 119, 120, 122, 123, 124, 125, 126,
-        127, 128, 129, 130, 132, 65535,
+        0, 73, 75, 98, 100, 102, 104, 107, 108, 110, 113, 114, 115, 117, 121, 132, 65535,
     ] {
+        let err = inspect_furn(
+            build_record(1, RECORD_FLAG_COMPRESSED, v, &[]),
+            Default::default(),
+        )
+        .unwrap_err();
         assert!(matches!(
-            inspect_furn(build_record(1, RECORD_FLAG_COMPRESSED, v, &[]), Default::default())
-                .unwrap_err()
-                .kind,
+            err.kind,
             TypedInspectErrorKind::UnsupportedInternalVersion {
                 record_type: FOURCC_FURN,
                 internal_version,
                 supported_version: 131,
                 supported_versions,
-            } if internal_version == v && supported_versions == [131]
+            } if internal_version == v && supported_versions == FURN_SUPPORTED_INTERNAL_VERSIONS
         ));
+        assert!(err.detail.contains("furn_internal_version_not_observed"));
     }
-    let err = inspect_furn(
-        build_record(1, RECORD_FLAG_COMPRESSED | 0x2010, 131, &[]),
-        Default::default(),
-    )
-    .unwrap_err();
-    assert_eq!(
-        err.kind,
-        TypedInspectErrorKind::UnsupportedFurnLayout {
-            tag: FOURCC_FURN,
-            subrecord_index: None,
-            offset: None,
-            reason: "compressed_furn_not_supported",
-        }
-    );
-    assert_eq!(err.detail, "FURN v131 compressed record not supported");
+    for v in [74u16, 99, 125, 130, 131] {
+        let err = inspect_furn(
+            build_record(1, RECORD_FLAG_COMPRESSED | 0x2010, v, &[]),
+            Default::default(),
+        )
+        .unwrap_err();
+        assert_eq!(
+            err.kind,
+            TypedInspectErrorKind::UnsupportedFurnLayout {
+                tag: FOURCC_FURN,
+                subrecord_index: None,
+                offset: None,
+                reason: "compressed_furn_not_supported",
+            }
+        );
+        assert_eq!(
+            err.detail,
+            format!("FURN v{v} compressed record not supported")
+        );
+    }
 
     let valid: Vec<u8> = TAGS
         .iter()
@@ -345,4 +383,237 @@ fn furn_scan_limit_counts_opaque_records_after_summary_truncation() {
         inspect(body).unwrap_err(),
         TypedInspectErrorKind::SubrecordCountLimitExceeded { limit: 8192 }
     );
+}
+
+#[test]
+fn furn_legacy_decodes_all_observed_versions_with_version_gated_wbdt() {
+    let mut legacy_versions = Vec::new();
+    legacy_versions.extend_from_slice(&FURN_WBDT2_INTERNAL_VERSIONS);
+    legacy_versions.extend_from_slice(&FURN_WBDT1_LEGACY_INTERNAL_VERSIONS);
+    assert_eq!(legacy_versions.len(), 22);
+    for (idx, ver) in legacy_versions.into_iter().enumerate() {
+        let wbdt: &[u8] = if ver == 74 { &[0x00, 0xFF] } else { &[0x08] };
+        let mut bytes = BYTES;
+        bytes[6] = wbdt;
+        let body: Vec<u8> = TAGS
+            .iter()
+            .zip(bytes)
+            .flat_map(|(t, b)| sub(t, b))
+            .collect();
+        let flags = [0u32, 0x2010, 0x1000_2010, 0x2000_0000][idx % 4];
+        let out = inspect_furn(build_record(1, flags, ver, &body), Default::default()).unwrap();
+        assert_eq!(out.record_type, FOURCC_FURN);
+        assert_eq!(out.internal_version, ver);
+        assert!(!out.is_compressed);
+        assert_eq!(out.decoded_body_bytes, body.len() as u64);
+        assert_eq!(out.total_subrecords, 7);
+        let TypedRecordKind::FurnLegacy(f) = out.fields else {
+            panic!("expected FurnLegacy for v{ver}")
+        };
+        assert_eq!(f.edid().raw_bytes(), BYTES[0]);
+        assert_eq!(f.obnd().raw_bytes(), BYTES[1]);
+        assert_eq!(f.modl().raw_bytes(), BYTES[2]);
+        assert_eq!(f.pnam().raw_bytes(), BYTES[3]);
+        assert_eq!(f.fnam().raw_bytes(), BYTES[4]);
+        assert_eq!(f.mnam().raw_bytes(), BYTES[5]);
+        assert_eq!(f.wbdt().raw_bytes(), wbdt);
+        assert_eq!(f.wbdt().len(), wbdt.len());
+        assert!(!f.wbdt().is_empty());
+        assert_eq!(f.wbdt().framing().data_len, wbdt.len() as u64);
+        if ver == 74 {
+            assert!(matches!(f.wbdt(), FurnLegacyWbdt::Bytes2(_)));
+        } else {
+            assert!(matches!(f.wbdt(), FurnLegacyWbdt::Bytes1(_)));
+        }
+    }
+}
+
+#[test]
+fn furn_legacy_negatives_width_missing_duplicate_order_xxxx_and_nul() {
+    for ver in [74u16, 99, 125, 130] {
+        let mut raw = BYTES;
+        raw[6] = if ver == 74 { &[0x00, 0xFF] } else { &[0x00] };
+        let parts: Vec<_> = TAGS.iter().zip(raw).map(|(t, b)| sub(t, b)).collect();
+        let run = |b: Vec<u8>| {
+            inspect_furn(build_record(1, 0, ver, &b), Default::default()).map_err(|e| e.kind)
+        };
+        assert!(run(parts.concat()).is_ok());
+        for i in 0..7 {
+            let mut v = parts.clone();
+            v.remove(i);
+            assert_eq!(
+                run(v.concat()).unwrap_err(),
+                TypedInspectErrorKind::UnsupportedFurnLayout {
+                    tag: ck_format::FourCc(*TAGS[i]),
+                    subrecord_index: None,
+                    offset: None,
+                    reason: "missing_required_field",
+                }
+            );
+            let mut v = parts.clone();
+            v.insert(i, parts[i].clone());
+            assert!(matches!(
+                run(v.concat()),
+                Err(TypedInspectErrorKind::DuplicateField { tag, .. }) if tag.0 == *TAGS[i]
+            ));
+            let mut v = parts.clone();
+            v[i] = xxxx_sub(TAGS[i], raw[i]);
+            assert!(matches!(
+                run(v.concat()),
+                Err(TypedInspectErrorKind::UnsupportedFurnLayout {
+                    tag,
+                    reason: "extended_size_not_supported",
+                    ..
+                }) if tag.0 == *TAGS[i]
+            ));
+            if i < 6 {
+                let mut v = parts.clone();
+                v.swap(i, i + 1);
+                assert!(matches!(
+                    run(v.concat()),
+                    Err(TypedInspectErrorKind::UnsupportedFurnLayout {
+                        reason: "unexpected_subrecord_order",
+                        ..
+                    })
+                ));
+            }
+            if i == 0 || i == 2 {
+                for bad in [b"".as_slice(), b"missing", b"A\0B\0", b"A\0\0"] {
+                    let mut v = parts.clone();
+                    v[i] = sub(TAGS[i], bad);
+                    assert!(matches!(
+                        run(v.concat()),
+                        Err(TypedInspectErrorKind::UnsupportedFurnLayout {
+                            tag,
+                            reason,
+                            ..
+                        }) if tag.0 == *TAGS[i]
+                            && reason == if i == 0 {
+                                "invalid_edid_termination"
+                            } else {
+                                "invalid_modl_termination"
+                            }
+                    ));
+                }
+            } else {
+                let expected_w = raw[i].len();
+                for bad_w in [expected_w - 1, expected_w + 1] {
+                    let mut v = parts.clone();
+                    v[i] = sub(TAGS[i], &vec![0; bad_w]);
+                    assert!(matches!(
+                        run(v.concat()),
+                        Err(TypedInspectErrorKind::WrongFieldWidth {
+                            tag,
+                            expected,
+                            actual,
+                            ..
+                        }) if tag.0 == *TAGS[i]
+                            && expected == expected_w as u64
+                            && actual == bad_w as u64
+                    ));
+                }
+            }
+        }
+        let mut v = parts.clone();
+        v.insert(0, sub(b"VMAD", &[1, 2, 3, 4]));
+        assert!(matches!(
+            run(v.concat()),
+            Err(TypedInspectErrorKind::UnsupportedFurnLayout {
+                tag: FOURCC_EDID,
+                subrecord_index: Some(1),
+                reason: "unexpected_subrecord_order",
+                ..
+            })
+        ));
+        let mut body = parts.concat();
+        body.pop();
+        assert!(matches!(
+            run(body),
+            Err(TypedInspectErrorKind::MalformedSubrecordFraming { .. })
+        ));
+    }
+    let mut v74_bad_wbdt = BYTES;
+    v74_bad_wbdt[6] = &[0x00];
+    let body_1: Vec<u8> = TAGS
+        .iter()
+        .zip(v74_bad_wbdt)
+        .flat_map(|(t, b)| sub(t, b))
+        .collect();
+    assert!(matches!(
+        inspect_furn(build_record(1, 0, 74, &body_1), Default::default())
+            .unwrap_err()
+            .kind,
+        TypedInspectErrorKind::WrongFieldWidth {
+            tag: FOURCC_WBDT,
+            expected: 2,
+            actual: 1,
+            ..
+        }
+    ));
+    let mut v131_bad_wbdt = BYTES;
+    v131_bad_wbdt[6] = &[0x00, 0xFF];
+    let body_2: Vec<u8> = TAGS
+        .iter()
+        .zip(v131_bad_wbdt)
+        .flat_map(|(t, b)| sub(t, b))
+        .collect();
+    for ver in [99u16, 130, 131] {
+        assert!(matches!(
+            inspect_furn(build_record(1, 0, ver, &body_2), Default::default())
+                .unwrap_err()
+                .kind,
+            TypedInspectErrorKind::WrongFieldWidth {
+                tag: FOURCC_WBDT,
+                expected: 1,
+                actual: 2,
+                ..
+            }
+        ));
+    }
+}
+
+#[test]
+fn furn_legacy_opaque_and_one_byte_short_budgets() {
+    for ver in [74u16, 129] {
+        let mut raw = BYTES;
+        raw[6] = if ver == 74 { &[0x00, 0xFF] } else { &[0x00] };
+        let mut parts: Vec<_> = TAGS.iter().zip(raw).map(|(t, b)| sub(t, b)).collect();
+        parts.insert(1, sub(b"VMAD", &[1, 2, 3, 4]));
+        parts.insert(4, xxxx_sub(b"SNAM", &[0xAA; 16]));
+        parts.push(sub(b"FNPR", &[0xBB; 4]));
+        let rec = build_record(1, 0x2010, ver, &parts.concat());
+        let mut limits = TypedInspectLimits::default();
+        limits.max_opaque_fields = 2;
+        let out = inspect_furn(rec.clone(), limits).unwrap();
+        let TypedRecordKind::FurnLegacy(f) = out.fields else {
+            panic!()
+        };
+        assert_eq!(
+            (
+                out.total_subrecords,
+                out.total_opaque_fields,
+                out.opaque_fields.len(),
+                out.opaque_fields_truncated
+            ),
+            (10, 3, 2, true)
+        );
+        let cap = f.allocated_bytes()
+            + out.opaque_fields.capacity() * std::mem::size_of::<TypedOpaqueField>();
+        limits.max_result_bytes = cap;
+        assert!(inspect_furn(rec.clone(), limits).is_ok());
+        limits.max_result_bytes = cap - 1;
+        assert!(matches!(
+            inspect_furn(rec.clone(), limits).unwrap_err().kind,
+            TypedInspectErrorKind::ResultBudgetExceeded { .. }
+        ));
+        limits.max_result_bytes = cap;
+        limits.max_edid_bytes = 1;
+        assert!(matches!(
+            inspect_furn(rec, limits).unwrap_err().kind,
+            TypedInspectErrorKind::EdidBudgetExceeded {
+                requested_bytes: 2,
+                budget_bytes: 1,
+            }
+        ));
+    }
 }

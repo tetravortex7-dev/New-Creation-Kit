@@ -5,9 +5,9 @@ use crate::typed_inspector::TypedInspectionCoverage;
 use crate::types::DocumentRevision;
 use ck_fields::{
     ActiV131Fields, AvifV131Fields, ClasV131Fields, ContV131Fields, DobjV131Fields, DoorFields,
-    FactV131Fields, FurnV131Fields, GlobV131Fields, GmstV131Fields, KywdV131Fields, MiscFields,
-    MiscV131Fields, NpcFields, NpcV131Fields, RaceV131Fields, StatLegacyFields, StatV131Fields,
-    TypedOpaqueField,
+    FactV131Fields, FurnLegacyFields, FurnV131Fields, GlobV131Fields, GmstV131Fields,
+    KywdV131Fields, MiscFields, MiscV131Fields, NpcFields, NpcV131Fields, RaceV131Fields,
+    StatLegacyFields, StatV131Fields, TypedOpaqueField,
 };
 use ck_format::FourCc;
 use ck_keys::FormNamespaceClass;
@@ -69,6 +69,14 @@ pub enum TypedVersionPayload {
         decoded_body_bytes: u64,
         total_subrecords: usize,
         fields: FurnV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
+    FurnLegacy {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: FurnLegacyFields,
         opaque_fields: Vec<TypedOpaqueField>,
         total_opaque_fields: usize,
         opaque_fields_truncated: bool,
@@ -615,6 +623,7 @@ pub struct ActiVersionDiff {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedVersionCompareOutcome {
     FurnV131(Box<FurnVersionDiff>),
+    FurnLegacy(Box<FurnVersionDiff>),
     ContV131(Box<ContVersionDiff>),
     ContLegacy(Box<ContVersionDiff>),
     ActiV131(Box<ActiVersionDiff>),

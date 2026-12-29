@@ -7,40 +7,34 @@ pub(super) fn compare_with_budget(
     budget: &mut ResultBudget,
 ) -> Result<(TypedVersionCompareCoverage, TypedVersionCompareOutcome), Error> {
     if scope != Scope::Blocked {
-        if let (
-            TypedVersionPayload::FurnV131 {
-                fields: lf,
-                total_opaque_fields: lo,
-                ..
-            },
-            TypedVersionPayload::FurnV131 {
-                fields: rf,
-                total_opaque_fields: ro,
-                ..
-            },
-        ) = (&left.payload, &right.payload)
+        if let (Some((le, lf, lo)), Some((re, rf, ro))) =
+            (furn_parts(&left.payload), furn_parts(&right.payload))
         {
             budget.charge(size_of::<FurnVersionDiff>())?;
             let fields = FurnFieldDiffs {
-                edid: diff_edid(Some(lf.edid()), Some(rf.edid())),
-                obnd: diff_value(Some(lf.obnd().raw_bytes()), Some(rf.obnd().raw_bytes())),
-                modl: diff_value(Some(lf.modl().raw_bytes()), Some(rf.modl().raw_bytes())),
-                pnam: diff_value(Some(lf.pnam().raw_bytes()), Some(rf.pnam().raw_bytes())),
-                fnam: diff_value(Some(lf.fnam().raw_bytes()), Some(rf.fnam().raw_bytes())),
-                mnam: diff_value(Some(lf.mnam().raw_bytes()), Some(rf.mnam().raw_bytes())),
-                wbdt: diff_value(Some(lf.wbdt().raw_bytes()), Some(rf.wbdt().raw_bytes())),
+                edid: diff_edid(Some(le), Some(re)),
+                obnd: diff_value(Some(lf[0]), Some(rf[0])),
+                modl: diff_value(Some(lf[1]), Some(rf[1])),
+                pnam: diff_value(Some(lf[2]), Some(rf[2])),
+                fnam: diff_value(Some(lf[3]), Some(rf[3])),
+                mnam: diff_value(Some(lf[4]), Some(rf[4])),
+                wbdt: diff_value(Some(lf[5]), Some(rf[5])),
             };
             let diff = Box::new(FurnVersionDiff {
                 any_known_field_different: fields.any_known_field_different(),
                 fields,
-                left_opaque_fields: *lo,
-                right_opaque_fields: *ro,
+                left_opaque_fields: lo,
+                right_opaque_fields: ro,
                 opaque_fields_compared: false,
             });
-            return Ok((
-                TypedVersionCompareCoverage::KnownFieldsOnly,
-                TypedVersionCompareOutcome::FurnV131(diff),
-            ));
+            let outcome = if matches!(left.payload, TypedVersionPayload::FurnV131 { .. })
+                && matches!(right.payload, TypedVersionPayload::FurnV131 { .. })
+            {
+                TypedVersionCompareOutcome::FurnV131(diff)
+            } else {
+                TypedVersionCompareOutcome::FurnLegacy(diff)
+            };
+            return Ok((TypedVersionCompareCoverage::KnownFieldsOnly, outcome));
         }
         if let (Some((lf, lo)), Some((rf, ro))) =
             (cont_parts(&left.payload), cont_parts(&right.payload))
@@ -116,6 +110,44 @@ pub(super) fn compare_with_budget(
         }
     }
     Ok(compare_sides(scope, left, right))
+}
+
+fn furn_parts(p: &TypedVersionPayload) -> Option<(&TypedEditorId, [&[u8]; 6], usize)> {
+    match p {
+        TypedVersionPayload::FurnV131 {
+            fields,
+            total_opaque_fields,
+            ..
+        } => Some((
+            fields.edid(),
+            [
+                fields.obnd().raw_bytes(),
+                fields.modl().raw_bytes(),
+                fields.pnam().raw_bytes(),
+                fields.fnam().raw_bytes(),
+                fields.mnam().raw_bytes(),
+                fields.wbdt().raw_bytes(),
+            ],
+            *total_opaque_fields,
+        )),
+        TypedVersionPayload::FurnLegacy {
+            fields,
+            total_opaque_fields,
+            ..
+        } => Some((
+            fields.edid(),
+            [
+                fields.obnd().raw_bytes(),
+                fields.modl().raw_bytes(),
+                fields.pnam().raw_bytes(),
+                fields.fnam().raw_bytes(),
+                fields.mnam().raw_bytes(),
+                fields.wbdt().raw_bytes(),
+            ],
+            *total_opaque_fields,
+        )),
+        _ => None,
+    }
 }
 
 fn cont_parts(p: &TypedVersionPayload) -> Option<(&ck_fields::ContFields, usize)> {

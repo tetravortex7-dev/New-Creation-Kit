@@ -83,6 +83,7 @@ pub struct KywdV131Fields {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedRecordKind {
     FurnV131(crate::FurnV131Fields),
+    FurnLegacy(crate::FurnLegacyFields),
     ContV131(crate::ContV131Fields),
     ContLegacy(crate::ContFields),
     ActiV131(crate::ActiV131Fields),

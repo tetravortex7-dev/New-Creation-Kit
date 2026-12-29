@@ -22,7 +22,12 @@ pub use clas::{
     FOURCC_CLAS, FOURCC_DESC, FOURCC_FULL, FOURCC_PRPS,
 };
 mod furn;
-pub use furn::{FurnRaw, FurnV131Fields, FOURCC_FURN, FOURCC_MNAM, FOURCC_WBDT};
+pub use furn::{
+    furn_wbdt_width, FurnLegacyFields, FurnLegacyWbdt, FurnRaw, FurnV131Fields, FOURCC_FURN,
+    FOURCC_MNAM, FOURCC_WBDT, FURN_SUPPORTED_INTERNAL_VERSIONS,
+    FURN_WBDT1_LEGACY_INTERNAL_VERSIONS, FURN_WBDT2_BYTES, FURN_WBDT2_INTERNAL_VERSIONS,
+    FURN_WBDT_BYTES,
+};
 mod cont;
 pub use cont::{
     ContFields, ContRaw, ContV131Fields, CONT_SUPPORTED_INTERNAL_VERSIONS, FOURCC_CONT, FOURCC_QNAM,

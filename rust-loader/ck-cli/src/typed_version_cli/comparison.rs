@@ -33,7 +33,13 @@ pub(super) fn format_typed_version_comparison(cmp: &TypedVersionComparison) -> V
     ];
 
     match &cmp.outcome {
-        TypedVersionCompareOutcome::FurnV131(diff) => {
+        TypedVersionCompareOutcome::FurnV131(diff)
+        | TypedVersionCompareOutcome::FurnLegacy(diff) => {
+            let kind = if matches!(cmp.outcome, TypedVersionCompareOutcome::FurnV131(_)) {
+                "furn_v131"
+            } else {
+                "furn_legacy"
+            };
             let ck_document::FurnVersionDiff {
                 fields,
                 any_known_field_different,
@@ -42,7 +48,7 @@ pub(super) fn format_typed_version_comparison(cmp: &TypedVersionComparison) -> V
                 opaque_fields_compared,
             } = diff.as_ref();
             lines.push(format!(
-                "cmd=typed_version_diff kind=furn_v131 any_known_field_different={any_known_field_different} edid={} obnd={} modl={} pnam={} fnam={} mnam={} wbdt={} left_opaque_fields={left_opaque_fields} right_opaque_fields={right_opaque_fields} opaque_fields_compared={opaque_fields_compared}",
+                "cmd=typed_version_diff kind={kind} any_known_field_different={any_known_field_different} edid={} obnd={} modl={} pnam={} fnam={} mnam={} wbdt={} left_opaque_fields={left_opaque_fields} right_opaque_fields={right_opaque_fields} opaque_fields_compared={opaque_fields_compared}",
                 format_field_diff(fields.edid),
                 format_field_diff(fields.obnd),
                 format_field_diff(fields.modl),

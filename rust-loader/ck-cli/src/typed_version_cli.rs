@@ -198,6 +198,27 @@ fn append_version_payload(
                 lines.push(format_opaque(&prefix, opaque));
             }
         }
+        TypedVersionPayload::FurnLegacy {
+            decoded_body_bytes,
+            total_subrecords,
+            fields,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
+        } => {
+            crate::typed_version_cli::append_furn_legacy(
+                lines,
+                &prefix,
+                *decoded_body_bytes,
+                *total_subrecords,
+                fields,
+                *total_opaque_fields,
+                *opaque_fields_truncated,
+            );
+            for opaque in opaque_fields {
+                lines.push(format_opaque(&prefix, opaque));
+            }
+        }
         TypedVersionPayload::ContV131 {
             decoded_body_bytes,
             total_subrecords,
@@ -579,6 +600,7 @@ fn append_version_payload(
                     || record_type.0 == *b"DOOR"
                     || record_type.0 == *b"ACTI"
                     || record_type.0 == *b"CONT"
+                    || record_type.0 == *b"FURN"
                 {
                     lines.push(format!(
                         "cmd=typed_version_unavailable {prefix}kind=unsupported_version type={record_type} version={internal_version} supported_versions={} reason={reason}",
@@ -597,8 +619,8 @@ fn append_version_payload(
 mod fields;
 pub(crate) use fields::{
     append_acti, append_avif, append_clas, append_cont, append_dobj, append_door, append_fact,
-    append_furn, append_misc, append_npc, append_race, append_stat, append_stat_legacy,
-    format_supported_versions,
+    append_furn, append_furn_legacy, append_misc, append_npc, append_race, append_stat,
+    append_stat_legacy, format_supported_versions,
 };
 use fields::{
     format_compare_coverage, format_coverage, format_edid, format_field_diff, format_fltv,

@@ -48,7 +48,7 @@ fn furn_comparison_independent_fields_flags_opaque_provenance_and_shared_budget(
             &body(r, &[2; 32]),
         ));
     }
-    base.push(record_ver(b"FURN", 0x830, 0, 129, &[]));
+    base.push(record_ver(b"FURN", 0x830, 0, 121, &[]));
     patch.push(record_ver(b"FURN", 0x830, 0x12010, 131, &body(RAW, &[])));
     base.push(record_ver(
         b"FURN",
@@ -200,11 +200,11 @@ fn furn_comparison_independent_fields_flags_opaque_provenance_and_shared_budget(
             .payload,
         TypedVersionPayload::Unavailable(TypedVersionUnavailable::UnsupportedInternalVersion {
             record_type: FOURCC_FURN,
-            internal_version: 129,
+            internal_version: 121,
             supported_version: 131,
-            supported_versions: [131],
-            reason: "typed_inspection_verified_only_for_internal_version_131",
-        })
+            supported_versions,
+            reason: "furn_internal_version_not_observed",
+        }) if supported_versions == FURN_SUPPORTED_INTERNAL_VERSIONS
     ));
     let pair = [v(0), v(1)];
     let cmp = doc.compare_typed_versions(&rev, &sel, pair).unwrap();
@@ -283,12 +283,13 @@ fn furn_comparison_independent_fields_flags_opaque_provenance_and_shared_budget(
 #[test]
 fn furn_read_only_rejects_edit_and_gates_legacy_winner() {
     let buf = [
-        tes4(0, 2, &[]),
+        tes4(0, 3, &[]),
         group(
             b"FURN",
             &[
                 record_ver(b"FURN", 0x801, 0x2010, 131, &body(RAW, &[])),
-                record_ver(b"FURN", 0x802, 0, 130, &[]),
+                record_ver(b"FURN", 0x802, 0, 121, &[]),
+                record_ver(b"FURN", 0x803, 0x1000_2010, 130, &body(RAW, &[])),
             ],
         ),
     ]
@@ -310,19 +311,34 @@ fn furn_read_only_rejects_edit_and_gates_legacy_winner() {
         }),
         Err(Error::Edit(ck_edit::Error::IncompleteSchema))
     ));
-    let legacy = doc.find_form("Own.esp", 0x802).unwrap();
-    let legacy_win = doc.inspect_typed_form(&rev, legacy).unwrap();
+    let unlisted = doc.find_form("Own.esp", 0x802).unwrap();
+    let unlisted_win = doc.inspect_typed_form(&rev, unlisted).unwrap();
     assert!(matches!(
-        legacy_win.payload,
+        unlisted_win.payload,
         TypedInspectionPayload::Unavailable(
             TypedInspectionUnavailable::UnsupportedInternalVersion {
                 record_type: FOURCC_FURN,
-                internal_version: 130,
+                internal_version: 121,
                 supported_version: 131,
-                supported_versions: [131],
-                reason: "typed_inspection_verified_only_for_internal_version_131",
+                supported_versions,
+                reason: "furn_internal_version_not_observed",
             }
-        )
+        ) if supported_versions == FURN_SUPPORTED_INTERNAL_VERSIONS
+    ));
+    let legacy = doc.find_form("Own.esp", 0x803).unwrap();
+    let legacy_win = doc.inspect_typed_form(&rev, legacy).unwrap();
+    assert!(matches!(
+        legacy_win.payload,
+        TypedInspectionPayload::FurnLegacy { .. }
+    ));
+    assert_eq!(legacy_win.winner_flags.unwrap().raw, 0x1000_2010);
+    assert!(matches!(
+        doc.execute(Command::SetGlobFltv {
+            revision: rev.clone(),
+            form: legacy,
+            bits: 1
+        }),
+        Err(Error::Edit(ck_edit::Error::IncompleteSchema))
     ));
     assert_eq!(
         (
@@ -337,3 +353,4 @@ fn furn_read_only_rejects_edit_and_gates_legacy_winner() {
 }
 
 mod installed;
+mod legacy;
