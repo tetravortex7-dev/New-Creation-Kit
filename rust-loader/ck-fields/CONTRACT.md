@@ -87,3 +87,7 @@ Only a `SchemaCoverage::Complete` record with zero opaque fields and zero `Unres
 1. **Callback-driven zero-`Vec` field visitor (`visit_record_fields`)**: Avoid collecting `Vec<FieldEntryView<'a>>` when Modules 09/12 only project `EDID` and FormID references (trade-off: `MissingRequiredField` is only known at end of record).
 2. **Pre-indexed `FourCc` dispatch table inside `RecordSchema`**: Replace linear rule scan with sorted binary search or compact tag index once schemas with 30–80 rules (`NPC_`, `CELL`) are proven.
 3. **Reusable `Vec<FieldEntryView>` scratch across `StreamProcessor` callbacks**: Amortize entry-vector allocation across ~1.55M records in the §10 integrated review with `ck-store` (09).
+
+### CONT v131
+
+Accept only ordinary, uncompressed v131. EDID must be first. Require singleton EDID, OBND (12), MODL and DATA (5), followed optionally by both SNAM and QNAM (4 each), in that relative order. EDID/MODL have exactly one terminal NUL; other intervening tags are opaque. No selected extended-size fields. The observed lengths in the fixture ledger are not acceptance limits. `ContV131Fields` keeps charged ownership and raw physical framing; no edit or inventory semantics.

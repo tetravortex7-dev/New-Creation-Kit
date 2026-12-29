@@ -169,6 +169,32 @@ pub(crate) fn append_stat_legacy(
     );
 }
 
+pub(crate) fn append_cont(
+    lines: &mut Vec<String>,
+    prefix: &str,
+    decoded: u64,
+    total: usize,
+    fields: &ck_document::ContV131Fields,
+    opaque: usize,
+    truncated: bool,
+) {
+    lines.push(format!("cmd=typed_meta {prefix}decoded_bytes={decoded} total_subrecords={total} opaque_fields={opaque} opaque_truncated={truncated}"));
+    lines.push(format!("cmd=typed_cont {prefix}edid_present=true obnd_present=true modl_present=true data_present=true snam_present={} qnam_present={}",fields.snam().is_some(),fields.qnam().is_some()));
+    lines.push(format_edid(prefix, fields.edid()));
+    for (frame, raw) in [
+        Some((fields.obnd().framing, fields.obnd().raw_bytes())),
+        Some((fields.modl().framing, fields.modl().raw_bytes())),
+        Some((fields.data().framing, fields.data().raw_bytes())),
+        fields.snam().map(|v| (v.framing, v.raw_bytes())),
+        fields.qnam().map(|v| (v.framing, v.raw_bytes())),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        lines.push(format_raw_hex(prefix, frame.tag, frame, raw));
+    }
+}
+
 pub(crate) fn append_acti(
     lines: &mut Vec<String>,
     prefix: &str,

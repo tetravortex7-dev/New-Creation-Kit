@@ -3,9 +3,9 @@ use crate::inspector::{RecordFlagsDetail, UsageEvidenceStatus};
 use crate::read_model::{FormTypeSummary, SharedName};
 use crate::types::DocumentRevision;
 use ck_fields::{
-    ActiV131Fields, AvifV131Fields, ClasV131Fields, DobjV131Fields, DoorFields, FactV131Fields,
-    GlobV131Fields, GmstV131Fields, KywdV131Fields, MiscFields, MiscV131Fields, NpcFields,
-    NpcV131Fields, RaceV131Fields, StatLegacyFields, StatV131Fields, TypedInspectError,
+    ActiV131Fields, AvifV131Fields, ClasV131Fields, ContV131Fields, DobjV131Fields, DoorFields,
+    FactV131Fields, GlobV131Fields, GmstV131Fields, KywdV131Fields, MiscFields, MiscV131Fields,
+    NpcFields, NpcV131Fields, RaceV131Fields, StatLegacyFields, StatV131Fields, TypedInspectError,
     TypedInspectErrorKind, TypedOpaqueField,
 };
 use ck_format::FourCc;
@@ -15,6 +15,12 @@ use ck_validate::Scope;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedRecordErrorKind {
+    UnsupportedContLayout {
+        tag: FourCc,
+        subrecord_index: Option<usize>,
+        offset: Option<u64>,
+        reason: &'static str,
+    },
     UnsupportedActiLayout {
         tag: FourCc,
         subrecord_index: Option<usize>,
@@ -122,6 +128,14 @@ pub enum TypedInspectionUnavailable {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedInspectionPayload {
+    ContV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: ContV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
     ActiV131 {
         decoded_body_bytes: u64,
         total_subrecords: usize,
@@ -332,6 +346,17 @@ pub(super) fn map_typed_inspect_error(
         },
         other => {
             let kind = match other {
+                TypedInspectErrorKind::UnsupportedContLayout {
+                    tag,
+                    subrecord_index,
+                    offset,
+                    reason,
+                } => TypedRecordErrorKind::UnsupportedContLayout {
+                    tag,
+                    subrecord_index,
+                    offset,
+                    reason,
+                },
                 TypedInspectErrorKind::UnsupportedActiLayout {
                     tag,
                     subrecord_index,

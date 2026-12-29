@@ -14,6 +14,7 @@ use crate::clas::ClasAccumulator;
 use crate::misc::MiscAccumulator;
 use crate::npc::NpcAccumulator;
 use crate::{acti::ActiAccumulator, FOURCC_ACTI};
+use crate::{cont::ContAccumulator, FOURCC_CONT};
 use crate::{door::DoorAccumulator, FOURCC_DOOR};
 use crate::{stat::StatAccumulator, FOURCC_STAT};
 use crate::{
@@ -57,6 +58,7 @@ pub const fn is_supported_typed_record_type(record_type: FourCc) -> bool {
             | FOURCC_CLAS
             | FOURCC_NPC
             | FOURCC_MISC
+            | FOURCC_CONT
             | FOURCC_ACTI
             | FOURCC_DOOR
             | FOURCC_STAT
@@ -90,6 +92,17 @@ fn check_supported_header(header: RecordHeader) -> Result<(), TypedInspectError>
                 "record type {} internal version {} is not supported ({})",
                 header.record_type, header.internal_version, reason
             ),
+        ));
+    }
+    if header.record_type == FOURCC_CONT && header.is_compressed() {
+        return Err(TypedInspectError::new(
+            TypedInspectErrorKind::UnsupportedContLayout {
+                tag: FOURCC_CONT,
+                subrecord_index: None,
+                offset: None,
+                reason: "compressed_cont_not_supported",
+            },
+            "CONT v131 compressed record not supported",
         ));
     }
     Ok(())
@@ -267,6 +280,7 @@ fn inspect_view(
     let mut total_subrecords: usize = 0;
     let mut clas = ClasAccumulator::default();
     let mut npc = NpcAccumulator::default();
+    let mut cont = ContAccumulator::default();
     let mut acti = ActiAccumulator::default();
     let mut door = DoorAccumulator::default();
     let mut stat = StatAccumulator::default();
@@ -339,6 +353,13 @@ fn inspect_view(
                 raw_bytes,
             )?),
             FOURCC_MISC => Some(misc.push(
+                header.internal_version,
+                framing,
+                sub.header_span.offset,
+                sub.data_span.offset,
+                raw_bytes,
+            )?),
+            FOURCC_CONT => Some(cont.push(
                 header.internal_version,
                 framing,
                 sub.header_span.offset,
@@ -494,6 +515,20 @@ fn inspect_view(
             limits,
         );
     }
+    if record_type == FOURCC_CONT {
+        return cont.finish(
+            opaque_pending,
+            opaque_count,
+            total_opaque_fields,
+            opaque_fields_truncated,
+            header,
+            is_compressed,
+            body.len() as u64,
+            total_subrecords,
+            limits,
+        );
+    }
+
     if record_type == FOURCC_ACTI {
         return acti.finish(
             opaque_pending,

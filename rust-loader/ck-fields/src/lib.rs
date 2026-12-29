@@ -21,6 +21,8 @@ pub use clas::{
     ClasData, ClasPrps, ClasV131Fields, CLAS_DATA_BYTES, CLAS_PRPS_LEN_56, CLAS_PRPS_LEN_64,
     FOURCC_CLAS, FOURCC_DESC, FOURCC_FULL, FOURCC_PRPS,
 };
+mod cont;
+pub use cont::{ContRaw, ContV131Fields, FOURCC_CONT, FOURCC_QNAM};
 mod acti;
 pub use acti::{
     ActiFields, ActiRaw, ActiV131Fields, ACTI_SUPPORTED_INTERNAL_VERSIONS, FOURCC_ACTI, FOURCC_VNAM,
@@ -60,6 +62,8 @@ pub mod types;
 mod acti_tests;
 #[cfg(test)]
 mod clas_tests;
+#[cfg(test)]
+mod cont_tests;
 #[cfg(test)]
 mod door_tests;
 #[cfg(test)]

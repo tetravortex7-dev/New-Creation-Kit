@@ -215,3 +215,7 @@ With `CK_CLI_DATA` set, run `cargo test --offline --locked --manifest-path rust-
 ## Batch slot copies
 
 `Command::BatchCopyListSlots` / `Document::batch_copy_list_slots` copies current slots simultaneously, not by sequential chaining. A bounded pair list is moved between applied and redo histories; total retained pair payload is limited separately from grouped undo payload. See the [external API](../../API.md#draft-mutations) for exact inputs, charges, outputs and no-op behavior.
+
+### Read-only CONT
+
+Winning and indexed physical contributions use the same bounded CONT v131 fields. Non-v131 contributions are unavailable; eligible compressed v131 records are malformed under this contract. `ContV131(Box<ContVersionDiff>)` charges its owned result against the same budget as both sides and compares only EDID, OBND, MODL, DATA, SNAM and QNAM. It does not compare inventory, claim full equality, or change draft state. See [API](../../API.md) and [error contract](../../API_ERRORS.md).

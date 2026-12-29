@@ -773,3 +773,6 @@ mod door;
 
 #[path = "gmst_cli/acti.rs"]
 mod acti;
+
+#[path = "gmst_cli/cont.rs"]
+mod cont;

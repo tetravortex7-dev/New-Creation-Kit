@@ -216,3 +216,7 @@ See `../ck-document/CONTRACT.md` for full API contracts, unsupported boundaries,
 ## Batch slot copies
 
 `batch-copy-slots <gen>:<seq> <ns>:<hex> <dest>:<source> ...`: 1..=256 distinct destinations; simultaneous copies of current slots. See the [external API](../../API.md#draft-mutations) for output and limits.
+
+### Inspect a CONT contribution
+
+After opening the reference base, use `inspect-typed Fallout4.esm:247E89` for the winning fields, `inspect-typed-version Fallout4.esm:247E89 0` for provenance and physical offsets, and `compare-typed-versions Fallout4.esm:247E89 0 0` for a known-fields-only self-comparison. Output includes `typed_cont` and `kind=cont_v131`. These reads neither expose container inventory nor add an edit command.
