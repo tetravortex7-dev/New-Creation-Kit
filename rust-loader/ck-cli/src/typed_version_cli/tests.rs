@@ -319,3 +319,88 @@ fn cli_document_script_scenario_runs_typed_version_commands() {
     let _ = fs::remove_dir_all(&dir);
     result.unwrap();
 }
+
+#[test]
+fn stat_cli_lines_bind_presence_and_side() {
+    let base = [sub(b"OBND", &[1; 12]), sub(b"DNAM", &[2; 16])].concat();
+    let patch = [
+        sub(b"EDID", b"A\0"),
+        sub(b"OBND", &[1; 12]),
+        sub(b"MODL", b"\xff\0"),
+        sub(b"DNAM", &[3; 16]),
+    ]
+    .concat();
+    let mut doc = Document::new(DocumentConfig::default());
+    doc.open(
+        OpenRequest::new(vec![
+            PluginInput::from_memory(
+                "Base.esm",
+                [
+                    tes4(1, 1, &[]),
+                    group(b"STAT", &[record(b"STAT", 0x810, 0, 131, &base)]),
+                ]
+                .concat(),
+                false,
+            ),
+            PluginInput::from_memory(
+                "Patch.esp",
+                [
+                    tes4(0, 1, &[b"Base.esm\0"]),
+                    group(b"STAT", &[record(b"STAT", 0x810, 0, 131, &patch)]),
+                ]
+                .concat(),
+                true,
+            ),
+        ]),
+        CancelControl::none(),
+    )
+    .unwrap();
+    let winner =
+        crate::typed_inspect_cli::dispatch(&doc, &tokens(&["inspect-typed", "Base.esm:810"]))
+            .unwrap()
+            .unwrap();
+    let version = dispatch(
+        &doc,
+        &tokens(&["inspect-typed-version", "Base.esm:810", "0"]),
+    )
+    .unwrap()
+    .unwrap();
+    let cmp = dispatch(
+        &doc,
+        &tokens(&["compare-typed-versions", "Base.esm:810", "0", "1"]),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        winner[2],
+        "cmd=typed_stat edid_present=true obnd_present=true modl_present=true dnam_present=true"
+    );
+    assert_eq!(
+        version[2],
+        "cmd=typed_stat edid_present=false obnd_present=true modl_present=false dnam_present=true"
+    );
+    assert_eq!(version.len(), 5);
+    assert_eq!(winner.len(), 7);
+    assert_eq!(
+        winner[5],
+        "cmd=typed_field tag=MODL index=2 space=file offset=151 len=2 extended=false raw_hex=FF00"
+    );
+    assert_eq!(cmp[2],"cmd=typed_version_diff kind=stat_v131 any_known_field_different=true edid=added_on_right obnd=same modl=added_on_right dnam=different_value left_opaque_fields=0 right_opaque_fields=0 opaque_fields_compared=false");
+    assert!(cmp[0]
+        .ends_with("read_only=true full_record_equality_claimed=false coverage=known_fields_only"));
+    for (label, plugin, expected) in [
+        ("left", "base.esm", version),
+        ("right", "patch.esp", winner),
+    ] {
+        let actual: Vec<_> = cmp
+            .iter()
+            .filter(|s| s.contains(&format!(" side={label} ")))
+            .collect();
+        assert!(actual[0].starts_with(&format!("cmd=typed_version_side side={label} ")));
+        assert!(actual[0].contains(&format!(" plugin={plugin} ")));
+        assert_eq!(actual.len(), expected.len());
+        for (a, e) in actual[1..].iter().zip(&expected[1..]) {
+            assert_eq!(**a, e.replacen(' ', &format!(" side={label} "), 1));
+        }
+    }
+}

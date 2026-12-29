@@ -6,7 +6,7 @@ use crate::types::DocumentRevision;
 use ck_fields::{
     AvifV131Fields, ClasV131Fields, DobjV131Fields, FactV131Fields, GlobV131Fields, GmstV131Fields,
     KywdV131Fields, MiscFields, MiscV131Fields, NpcFields, NpcV131Fields, RaceV131Fields,
-    TypedOpaqueField,
+    StatV131Fields, TypedOpaqueField,
 };
 use ck_format::FourCc;
 use ck_keys::FormNamespaceClass;
@@ -64,6 +64,14 @@ pub enum TypedVersionUnavailable {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedVersionPayload {
+    StatV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: StatV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
     MiscV131 {
         decoded_body_bytes: u64,
         total_subrecords: usize,
@@ -241,6 +249,23 @@ impl GlobV131FieldDiffs {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StatV131FieldDiffs {
+    pub edid: TypedFieldDifference,
+    pub obnd: TypedFieldDifference,
+    pub modl: TypedFieldDifference,
+    pub dnam: TypedFieldDifference,
+}
+
+impl StatV131FieldDiffs {
+    pub const fn any_known_field_different(self) -> bool {
+        self.edid.is_different()
+            || self.obnd.is_different()
+            || self.modl.is_different()
+            || self.dnam.is_different()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MiscFieldDiffs {
     pub edid: TypedFieldDifference,
     pub obnd: TypedFieldDifference,
@@ -407,6 +432,13 @@ pub enum TypedVersionCompareUnavailable {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedVersionCompareOutcome {
+    StatV131 {
+        fields: StatV131FieldDiffs,
+        any_known_field_different: bool,
+        left_opaque_fields: usize,
+        right_opaque_fields: usize,
+        opaque_fields_compared: bool,
+    },
     MiscV131 {
         fields: MiscV131FieldDiffs,
         any_known_field_different: bool,

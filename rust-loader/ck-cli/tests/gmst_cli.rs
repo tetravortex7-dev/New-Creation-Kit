@@ -10,6 +10,8 @@ mod misc;
 mod npc;
 #[path = "gmst_cli/race.rs"]
 mod race;
+#[path = "gmst_cli/stat.rs"]
+mod stat;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -91,6 +93,15 @@ fn plugin(patch: bool) -> Vec<u8> {
         group(b"GMST", &records),
     ]
     .concat()
+}
+
+fn line<'a>(out: &'a str, start: &str) -> &'a str {
+    let mut lines = out.lines().filter(|l| l.starts_with(start));
+    let value = lines
+        .next()
+        .unwrap_or_else(|| panic!("missing {start} in {out}"));
+    assert!(lines.next().is_none(), "duplicate {start}");
+    value
 }
 
 fn run(dir: &ScratchDir, profile: &str, script: &str, expected: &[&str]) -> String {

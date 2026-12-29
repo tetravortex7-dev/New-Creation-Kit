@@ -133,6 +133,21 @@ fn format_typed_version_comparison(cmp: &TypedVersionComparison) -> Vec<String> 
     ];
 
     match &cmp.outcome {
+        TypedVersionCompareOutcome::StatV131 {
+            fields,
+            any_known_field_different,
+            left_opaque_fields,
+            right_opaque_fields,
+            opaque_fields_compared,
+        } => {
+            lines.push(format!(
+                "cmd=typed_version_diff kind=stat_v131 any_known_field_different={any_known_field_different} edid={} obnd={} modl={} dnam={} left_opaque_fields={left_opaque_fields} right_opaque_fields={right_opaque_fields} opaque_fields_compared={opaque_fields_compared}",
+                format_field_diff(fields.edid),
+                format_field_diff(fields.obnd),
+                format_field_diff(fields.modl),
+                format_field_diff(fields.dnam)
+            ));
+        }
         TypedVersionCompareOutcome::MiscV131 {
             fields,
             any_known_field_different,
@@ -382,6 +397,27 @@ fn append_version_payload(
 ) {
     let prefix = side.map_or_else(String::new, |s| format!("side={s} "));
     match payload {
+        TypedVersionPayload::StatV131 {
+            decoded_body_bytes,
+            total_subrecords,
+            fields,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
+        } => {
+            crate::typed_version_cli::append_stat(
+                lines,
+                &prefix,
+                *decoded_body_bytes,
+                *total_subrecords,
+                fields,
+                *total_opaque_fields,
+                *opaque_fields_truncated,
+            );
+            for opaque in opaque_fields {
+                lines.push(format_opaque(&prefix, opaque));
+            }
+        }
         TypedVersionPayload::MiscV131 {
             decoded_body_bytes,
             total_subrecords,
@@ -687,7 +723,7 @@ fn append_version_payload(
 
 mod fields;
 pub(crate) use fields::{
-    append_avif, append_clas, append_fact, append_misc, append_npc, append_race,
+    append_avif, append_clas, append_fact, append_misc, append_npc, append_race, append_stat,
     format_supported_versions,
 };
 use fields::{

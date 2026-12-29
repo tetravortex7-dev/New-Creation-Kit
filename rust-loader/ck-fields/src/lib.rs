@@ -21,6 +21,11 @@ pub use clas::{
     ClasData, ClasPrps, ClasV131Fields, CLAS_DATA_BYTES, CLAS_PRPS_LEN_56, CLAS_PRPS_LEN_64,
     FOURCC_CLAS, FOURCC_DESC, FOURCC_FULL, FOURCC_PRPS,
 };
+mod stat;
+pub use stat::{
+    StatDnam, StatModl, StatObnd, StatRawBytes, StatV131Fields, FOURCC_MODL, FOURCC_STAT,
+    STAT_DNAM_BYTES, STAT_OBND_BYTES,
+};
 mod misc;
 pub use misc::{
     MiscData, MiscFields, MiscObnd, MiscRawBytes, MiscV131Fields, FOURCC_MISC, MISC_DATA_BYTES,
@@ -48,6 +53,8 @@ mod misc_tests;
 mod npc_tests;
 #[cfg(test)]
 mod race_tests;
+#[cfg(test)]
+mod stat_tests;
 #[cfg(test)]
 mod typed_inspect_tests;
 

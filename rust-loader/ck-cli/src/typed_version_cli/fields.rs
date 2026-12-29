@@ -86,6 +86,41 @@ pub(crate) fn format_supported_versions(versions: &[u16]) -> String {
     out
 }
 
+pub(crate) fn append_stat(
+    lines: &mut Vec<String>,
+    prefix: &str,
+    decoded: u64,
+    total: usize,
+    fields: &ck_document::StatV131Fields,
+    opaque: usize,
+    truncated: bool,
+) {
+    lines.push(format!("cmd=typed_meta {prefix}decoded_bytes={decoded} total_subrecords={total} opaque_fields={opaque} opaque_truncated={truncated}"));
+    lines.push(format!(
+        "cmd=typed_stat {prefix}edid_present={} obnd_present=true modl_present={} dnam_present=true",
+        fields.edid().is_some(),
+        fields.modl().is_some()
+    ));
+    if let Some(e) = fields.edid() {
+        lines.push(format_edid(prefix, e));
+    }
+    lines.push(format_raw_hex(
+        prefix,
+        "OBND",
+        fields.obnd().framing,
+        fields.obnd().raw_bytes(),
+    ));
+    if let Some(m) = fields.modl() {
+        lines.push(format_raw_hex(prefix, "MODL", m.framing, m.raw_bytes()));
+    }
+    lines.push(format_raw_hex(
+        prefix,
+        "DNAM",
+        fields.dnam().framing,
+        fields.dnam().raw_bytes(),
+    ));
+}
+
 pub(crate) fn append_misc(
     lines: &mut Vec<String>,
     prefix: &str,

@@ -15,6 +15,38 @@ pub(crate) fn compare_sides(
     }
     match (&left.payload, &right.payload) {
         (
+            TypedVersionPayload::StatV131 {
+                fields: l,
+                total_opaque_fields: lo,
+                ..
+            },
+            TypedVersionPayload::StatV131 {
+                fields: r,
+                total_opaque_fields: ro,
+                ..
+            },
+        ) => {
+            let fields = StatV131FieldDiffs {
+                edid: diff_edid(l.edid(), r.edid()),
+                obnd: diff_value(Some(l.obnd().raw_bytes()), Some(r.obnd().raw_bytes())),
+                modl: diff_value(
+                    l.modl().map(|m| m.raw_bytes()),
+                    r.modl().map(|m| m.raw_bytes()),
+                ),
+                dnam: diff_value(Some(l.dnam().raw_bytes()), Some(r.dnam().raw_bytes())),
+            };
+            (
+                TypedVersionCompareCoverage::KnownFieldsOnly,
+                TypedVersionCompareOutcome::StatV131 {
+                    any_known_field_different: fields.any_known_field_different(),
+                    fields,
+                    left_opaque_fields: *lo,
+                    right_opaque_fields: *ro,
+                    opaque_fields_compared: false,
+                },
+            )
+        }
+        (
             TypedVersionPayload::MiscV131 {
                 fields: lf,
                 total_opaque_fields: lo,

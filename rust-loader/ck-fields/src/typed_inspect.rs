@@ -13,6 +13,7 @@ use ck_io::MemorySource;
 use crate::clas::ClasAccumulator;
 use crate::misc::MiscAccumulator;
 use crate::npc::NpcAccumulator;
+use crate::{stat::StatAccumulator, FOURCC_STAT};
 use crate::{
     RaceData, RaceV131Fields, FALLOUT4_INTERNAL_VERSION, FOURCC_CLAS, FOURCC_EDID, FOURCC_MISC,
     FOURCC_NPC, FOURCC_RACE,
@@ -54,6 +55,7 @@ pub const fn is_supported_typed_record_type(record_type: FourCc) -> bool {
             | FOURCC_CLAS
             | FOURCC_NPC
             | FOURCC_MISC
+            | FOURCC_STAT
     )
 }
 
@@ -65,7 +67,7 @@ fn check_supported_header(header: RecordHeader) -> Result<(), TypedInspectError>
                 internal_version: header.internal_version,
             },
             format!(
-                "record type {} is not supported by typed GLOB/KYWD/GMST/DOBJ/AVIF/FACT/RACE/CLAS/NPC_/MISC v{} inspector",
+                "record type {} is not supported by typed GLOB/KYWD/GMST/DOBJ/AVIF/FACT/RACE/CLAS/NPC_/MISC/STAT v{} inspector",
                 header.record_type, FALLOUT4_INTERNAL_VERSION
             ),
         ));
@@ -261,6 +263,7 @@ fn inspect_view(
     let mut total_subrecords: usize = 0;
     let mut clas = ClasAccumulator::default();
     let mut npc = NpcAccumulator::default();
+    let mut stat = StatAccumulator::default();
     let mut misc = MiscAccumulator::default();
     let mut edid_source: Option<(TypedFieldFraming, &[u8])> = None;
     let mut data_source = None;
@@ -321,32 +324,31 @@ fn inspect_view(
             )?;
             continue;
         }
-        if record_type == FOURCC_NPC {
-            if !npc.push(
+        let selected = match record_type {
+            FOURCC_NPC => Some(npc.push(
                 header.internal_version,
                 framing,
                 sub.header_span.offset,
                 sub.data_span.offset,
                 raw_bytes,
-            )? {
-                total_opaque_fields += 1;
-                if opaque_count < limits.max_opaque_fields.min(MAX_TYPED_OPAQUE_FIELDS) {
-                    opaque_pending[opaque_count] = Some(TypedOpaqueField { framing });
-                    opaque_count += 1;
-                } else {
-                    opaque_fields_truncated = true;
-                }
-            }
-            continue;
-        }
-        if record_type == FOURCC_MISC {
-            if !misc.push(
+            )?),
+            FOURCC_MISC => Some(misc.push(
                 header.internal_version,
                 framing,
                 sub.header_span.offset,
                 sub.data_span.offset,
                 raw_bytes,
-            )? {
+            )?),
+            FOURCC_STAT => Some(stat.push(
+                framing,
+                sub.header_span.offset,
+                sub.data_span.offset,
+                raw_bytes,
+            )?),
+            _ => None,
+        };
+        if let Some(selected) = selected {
+            if !selected {
                 total_opaque_fields += 1;
                 if opaque_count < limits.max_opaque_fields.min(MAX_TYPED_OPAQUE_FIELDS) {
                     opaque_pending[opaque_count] = Some(TypedOpaqueField { framing });
@@ -471,6 +473,20 @@ fn inspect_view(
             limits,
         );
     }
+    if record_type == FOURCC_STAT {
+        return stat.finish(
+            opaque_pending,
+            opaque_count,
+            total_opaque_fields,
+            opaque_fields_truncated,
+            header,
+            is_compressed,
+            body.len() as u64,
+            total_subrecords,
+            limits,
+        );
+    }
+
     if record_type == FOURCC_MISC {
         return misc.finish(
             opaque_pending,

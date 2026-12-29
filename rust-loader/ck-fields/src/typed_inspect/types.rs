@@ -4,8 +4,8 @@ use ck_format::FourCc;
 
 use crate::{
     ClasV131Fields, MiscFields, MiscV131Fields, NpcFields, NpcV131Fields, RaceV131Fields,
-    TypedEditorId, TypedFloatBits, TypedOpaqueField, TypedRawU32, MAX_TYPED_BODY_BYTES,
-    MAX_TYPED_EDID_BYTES, MAX_TYPED_OPAQUE_FIELDS, MAX_TYPED_SUBRECORDS,
+    StatV131Fields, TypedEditorId, TypedFloatBits, TypedOpaqueField, TypedRawU32,
+    MAX_TYPED_BODY_BYTES, MAX_TYPED_EDID_BYTES, MAX_TYPED_OPAQUE_FIELDS, MAX_TYPED_SUBRECORDS,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,6 +82,7 @@ pub struct KywdV131Fields {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedRecordKind {
+    StatV131(StatV131Fields),
     MiscV131(MiscV131Fields),
     MiscLegacy(MiscFields),
     NpcV131(NpcV131Fields),
@@ -112,6 +113,12 @@ pub struct TypedRecordInspectOutput {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedInspectErrorKind {
+    UnsupportedStatLayout {
+        tag: FourCc,
+        subrecord_index: Option<usize>,
+        offset: Option<u64>,
+        reason: &'static str,
+    },
     UnsupportedMiscLayout {
         tag: FourCc,
         subrecord_index: Option<usize>,

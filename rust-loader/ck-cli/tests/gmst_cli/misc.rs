@@ -18,7 +18,7 @@ fn xxxx_sub(tag: &[u8; 4], data: &[u8]) -> Vec<u8> {
     .concat()
 }
 
-fn zlib_deflate_payload(body: &[u8]) -> Vec<u8> {
+pub(super) fn zlib_deflate_payload(body: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(body.len() + 16);
     out.extend_from_slice(&(body.len() as u32).to_le_bytes());
     out.extend_from_slice(&[0x78, 0x01]);
@@ -278,6 +278,43 @@ status",
             "dirty=false changes=0",
         ],
     );
+
+    for (n, expected) in [
+        (7, "WrongFieldWidth"),
+        (8, "DuplicateField"),
+        (9, "extended_size_not_supported"),
+        (10, "missing_required_field"),
+        (11, "unexpected_subrecord_order"),
+        (12, "MalformedSubrecordFraming"),
+        (13, "ResultBudgetExceeded"),
+        (17, "NotActiveOwnDefinition"),
+        (25, "extended_size_not_supported"),
+    ] {
+        assert!(
+            line(&out, &format!("line={n} expect_err=ok ")).contains(expected),
+            "{out}"
+        );
+    }
+    for (n, seed, index) in [(2, 2, 8), (3, 1, 6)] {
+        for (tag, idx, bytes) in [
+            ("OBND", 2, sample_bytes::<12>(seed).to_vec()),
+            ("DATA", index, sample_bytes::<8>(seed + 1).to_vec()),
+        ] {
+            let hex = bytes.iter().map(|b| format!("{b:02X}")).collect::<String>();
+            let field = line(&out, &format!("line={n} cmd=typed_field tag={tag} "));
+            assert!(field.contains(&format!(" index={idx} space=file ")));
+            assert!(field.ends_with(&format!(
+                " len={} extended=false raw_hex={hex}",
+                bytes.len()
+            )));
+        }
+    }
+    assert!(
+        line(&out, "line=14 cmd=typed_meta ").ends_with("opaque_fields=263 opaque_truncated=true")
+    );
+    assert!(line(&out, "line=15 cmd=inspect-typed ").contains(" compressed=true "));
+    assert!(line(&out, "line=22 cmd=inspect-typed ").contains(" internal_version=130 "));
+    assert!(line(&out, "line=26 cmd=status ").contains("dirty=false changes=0"));
     assert_eq!(out.matches("cmd=typed_misc ").count(), 15, "{out}");
     assert_eq!(
         out.lines()
@@ -391,6 +428,32 @@ fn installed_misc_read_only() {
         ],
     );
 
+    for (n, tag, hex) in [
+        (6, "DATA", "E803000000000000"),
+        (9, "DATA", "060000000000803F"),
+        (12, "DATA", "0000000000000000"),
+        (6, "OBND", "FAFFF9FF0000060007000100"),
+        (12, "OBND", "FAFFF9FF0000060007000100"),
+    ] {
+        assert!(line(&out, &format!("line={n} cmd=typed_field tag={tag} "))
+            .ends_with(&format!(" raw_hex={hex}")));
+    }
+    for (n, plugin, version, len) in [
+        (7, "fallout4.esm", 131, 267),
+        (10, "fallout4.esm", 130, 220),
+        (13, "simsettlements.esm", 131, 303274),
+    ] {
+        let header = line(&out, &format!("line={n} cmd=inspect-typed-version "));
+        for token in [
+            format!(" plugin={plugin} "),
+            format!(" internal_version={version} "),
+            format!(" payload_len={len} "),
+        ] {
+            assert!(header.contains(&token));
+        }
+    }
+    assert!(line(&out, "line=15 expect_err=ok ").contains("NoActiveFile"));
+    assert!(line(&out, "line=20 cmd=status ").contains("dirty=false changes=0"));
     let find_catalog_form = |line_prefix: &str| {
         out.lines()
             .find(|l| l.starts_with(line_prefix) && l.contains("cmd=catalog_row "))
