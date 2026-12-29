@@ -21,6 +21,11 @@ pub use clas::{
     ClasData, ClasPrps, ClasV131Fields, CLAS_DATA_BYTES, CLAS_PRPS_LEN_56, CLAS_PRPS_LEN_64,
     FOURCC_CLAS, FOURCC_DESC, FOURCC_FULL, FOURCC_PRPS,
 };
+mod door;
+pub use door::{
+    DoorFields, DoorRaw, DOOR_SUPPORTED_INTERNAL_VERSIONS, FOURCC_ANAM, FOURCC_DOOR, FOURCC_FNAM,
+    FOURCC_SNAM,
+};
 mod stat;
 pub use stat::{
     stat_dnam_width, StatDnam, StatDnam8, StatLegacyDnam, StatLegacyFields, StatModl, StatObnd,
@@ -49,6 +54,8 @@ pub mod types;
 
 #[cfg(test)]
 mod clas_tests;
+#[cfg(test)]
+mod door_tests;
 #[cfg(test)]
 mod misc_tests;
 #[cfg(test)]

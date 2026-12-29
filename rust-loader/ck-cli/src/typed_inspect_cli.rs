@@ -134,6 +134,35 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
                 lines.push(format_opaque(opaque));
             }
         }
+        TypedInspectionPayload::DoorV131 {
+            decoded_body_bytes,
+            total_subrecords,
+            fields,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
+        }
+        | TypedInspectionPayload::DoorLegacy {
+            decoded_body_bytes,
+            total_subrecords,
+            fields,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
+        } => {
+            crate::typed_version_cli::append_door(
+                &mut lines,
+                "",
+                *decoded_body_bytes,
+                *total_subrecords,
+                fields,
+                *total_opaque_fields,
+                *opaque_fields_truncated,
+            );
+            for opaque in opaque_fields {
+                lines.push(format_opaque(opaque));
+            }
+        }
         TypedInspectionPayload::MiscV131 {
             decoded_body_bytes,
             total_subrecords,
@@ -418,6 +447,7 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
                 if record_type.0 == *b"NPC_"
                     || record_type.0 == *b"MISC"
                     || record_type.0 == *b"STAT"
+                    || record_type.0 == *b"DOOR"
                 {
                     lines.push(format!(
                         "cmd=typed_unavailable kind=unsupported_version type={record_type} version={internal_version} supported_versions={} reason={reason}",

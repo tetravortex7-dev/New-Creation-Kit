@@ -600,3 +600,5 @@ fn stat_legacy_cli_outputs_widths_diffs_and_unsupported_versions() {
         "cmd=typed_unavailable kind=unsupported_version type=NPC_ version=128 supported_versions=127,129,130,131 reason=typed_inspection_verified_only_for_npc_internal_versions_127_129_130_131"
     );
 }
+
+mod door;

@@ -4,9 +4,9 @@ use crate::selection::FormSelection;
 use crate::typed_inspector::TypedInspectionCoverage;
 use crate::types::DocumentRevision;
 use ck_fields::{
-    AvifV131Fields, ClasV131Fields, DobjV131Fields, FactV131Fields, GlobV131Fields, GmstV131Fields,
-    KywdV131Fields, MiscFields, MiscV131Fields, NpcFields, NpcV131Fields, RaceV131Fields,
-    StatLegacyFields, StatV131Fields, TypedOpaqueField,
+    AvifV131Fields, ClasV131Fields, DobjV131Fields, DoorFields, FactV131Fields, GlobV131Fields,
+    GmstV131Fields, KywdV131Fields, MiscFields, MiscV131Fields, NpcFields, NpcV131Fields,
+    RaceV131Fields, StatLegacyFields, StatV131Fields, TypedOpaqueField,
 };
 use ck_format::FourCc;
 use ck_keys::FormNamespaceClass;
@@ -64,6 +64,22 @@ pub enum TypedVersionUnavailable {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedVersionPayload {
+    DoorV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: DoorFields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
+    DoorLegacy {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: DoorFields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
     StatV131 {
         decoded_body_bytes: u64,
         total_subrecords: usize,
@@ -257,6 +273,27 @@ impl GlobV131FieldDiffs {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DoorFieldDiffs {
+    pub edid: TypedFieldDifference,
+    pub obnd: TypedFieldDifference,
+    pub modl: TypedFieldDifference,
+    pub snam: TypedFieldDifference,
+    pub anam: TypedFieldDifference,
+    pub fnam: TypedFieldDifference,
+}
+
+impl DoorFieldDiffs {
+    pub const fn any_known_field_different(self) -> bool {
+        self.edid.is_different()
+            || self.obnd.is_different()
+            || self.modl.is_different()
+            || self.snam.is_different()
+            || self.anam.is_different()
+            || self.fnam.is_different()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StatFieldDiffs {
     pub edid: TypedFieldDifference,
     pub obnd: TypedFieldDifference,
@@ -442,6 +479,20 @@ pub enum TypedVersionCompareUnavailable {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedVersionCompareOutcome {
+    DoorV131 {
+        fields: DoorFieldDiffs,
+        any_known_field_different: bool,
+        left_opaque_fields: usize,
+        right_opaque_fields: usize,
+        opaque_fields_compared: bool,
+    },
+    DoorLegacy {
+        fields: DoorFieldDiffs,
+        any_known_field_different: bool,
+        left_opaque_fields: usize,
+        right_opaque_fields: usize,
+        opaque_fields_compared: bool,
+    },
     StatV131 {
         fields: StatV131FieldDiffs,
         any_known_field_different: bool,

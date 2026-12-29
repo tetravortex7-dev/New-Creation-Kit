@@ -13,6 +13,48 @@ pub(crate) fn compare_sides(
             }),
         );
     }
+    if let (Some((lf, lo)), Some((rf, ro))) = (
+        door_compare_parts(&left.payload),
+        door_compare_parts(&right.payload),
+    ) {
+        let fields = DoorFieldDiffs {
+            edid: diff_edid(Some(lf.edid()), Some(rf.edid())),
+            obnd: diff_value(Some(lf.obnd().raw_bytes()), Some(rf.obnd().raw_bytes())),
+            modl: diff_value(
+                lf.modl().map(|v| v.raw_bytes()),
+                rf.modl().map(|v| v.raw_bytes()),
+            ),
+            snam: diff_value(
+                lf.snam().map(|v| v.raw_bytes()),
+                rf.snam().map(|v| v.raw_bytes()),
+            ),
+            anam: diff_value(
+                lf.anam().map(|v| v.raw_bytes()),
+                rf.anam().map(|v| v.raw_bytes()),
+            ),
+            fnam: diff_value(Some(lf.fnam().raw_bytes()), Some(rf.fnam().raw_bytes())),
+        };
+        let outcome = if left.provenance.internal_version == FALLOUT4_INTERNAL_VERSION
+            && right.provenance.internal_version == FALLOUT4_INTERNAL_VERSION
+        {
+            TypedVersionCompareOutcome::DoorV131 {
+                any_known_field_different: fields.any_known_field_different(),
+                fields,
+                left_opaque_fields: lo,
+                right_opaque_fields: ro,
+                opaque_fields_compared: false,
+            }
+        } else {
+            TypedVersionCompareOutcome::DoorLegacy {
+                any_known_field_different: fields.any_known_field_different(),
+                fields,
+                left_opaque_fields: lo,
+                right_opaque_fields: ro,
+                opaque_fields_compared: false,
+            }
+        };
+        return (TypedVersionCompareCoverage::KnownFieldsOnly, outcome);
+    }
     if let (Some(l), Some(r)) = (
         stat_compare_parts(&left.payload),
         stat_compare_parts(&right.payload),
@@ -461,6 +503,22 @@ fn diff_by<T: Copy>(
 
 fn diff_value<T: Eq + Copy>(left: Option<T>, right: Option<T>) -> TypedFieldDifference {
     diff_by(left, right, |a, b| a == b)
+}
+
+fn door_compare_parts(payload: &TypedVersionPayload) -> Option<(&ck_fields::DoorFields, usize)> {
+    match payload {
+        TypedVersionPayload::DoorLegacy {
+            fields,
+            total_opaque_fields,
+            ..
+        }
+        | TypedVersionPayload::DoorV131 {
+            fields,
+            total_opaque_fields,
+            ..
+        } => Some((fields, *total_opaque_fields)),
+        _ => None,
+    }
 }
 
 fn stat_compare_parts(

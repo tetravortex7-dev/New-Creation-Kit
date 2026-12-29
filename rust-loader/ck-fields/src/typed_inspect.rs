@@ -13,6 +13,7 @@ use ck_io::MemorySource;
 use crate::clas::ClasAccumulator;
 use crate::misc::MiscAccumulator;
 use crate::npc::NpcAccumulator;
+use crate::{door::DoorAccumulator, FOURCC_DOOR};
 use crate::{stat::StatAccumulator, FOURCC_STAT};
 use crate::{
     RaceData, RaceV131Fields, FALLOUT4_INTERNAL_VERSION, FOURCC_CLAS, FOURCC_EDID, FOURCC_MISC,
@@ -55,6 +56,7 @@ pub const fn is_supported_typed_record_type(record_type: FourCc) -> bool {
             | FOURCC_CLAS
             | FOURCC_NPC
             | FOURCC_MISC
+            | FOURCC_DOOR
             | FOURCC_STAT
     )
 }
@@ -67,7 +69,7 @@ fn check_supported_header(header: RecordHeader) -> Result<(), TypedInspectError>
                 internal_version: header.internal_version,
             },
             format!(
-                "record type {} is not supported by typed GLOB/KYWD/GMST/DOBJ/AVIF/FACT/RACE/CLAS/NPC_/MISC/STAT v{} inspector",
+                "record type {} is not supported by typed GLOB/KYWD/GMST/DOBJ/AVIF/FACT/RACE/CLAS/NPC_/MISC/STAT/DOOR v{} inspector",
                 header.record_type, FALLOUT4_INTERNAL_VERSION
             ),
         ));
@@ -263,6 +265,7 @@ fn inspect_view(
     let mut total_subrecords: usize = 0;
     let mut clas = ClasAccumulator::default();
     let mut npc = NpcAccumulator::default();
+    let mut door = DoorAccumulator::default();
     let mut stat = StatAccumulator::default();
     let mut misc = MiscAccumulator::default();
     let mut edid_source: Option<(TypedFieldFraming, &[u8])> = None;
@@ -333,6 +336,13 @@ fn inspect_view(
                 raw_bytes,
             )?),
             FOURCC_MISC => Some(misc.push(
+                header.internal_version,
+                framing,
+                sub.header_span.offset,
+                sub.data_span.offset,
+                raw_bytes,
+            )?),
+            FOURCC_DOOR => Some(door.push(
                 header.internal_version,
                 framing,
                 sub.header_span.offset,
@@ -474,6 +484,20 @@ fn inspect_view(
             limits,
         );
     }
+    if record_type == FOURCC_DOOR {
+        return door.finish(
+            opaque_pending,
+            opaque_count,
+            total_opaque_fields,
+            opaque_fields_truncated,
+            header,
+            is_compressed,
+            body.len() as u64,
+            total_subrecords,
+            limits,
+        );
+    }
+
     if record_type == FOURCC_STAT {
         return stat.finish(
             opaque_pending,

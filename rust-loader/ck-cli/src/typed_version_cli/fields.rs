@@ -57,7 +57,7 @@ pub(super) fn format_opaque(prefix: &str, opaque: &TypedOpaqueField) -> String {
 
 fn format_raw_hex(
     prefix: &str,
-    tag: &str,
+    tag: impl std::fmt::Display,
     framing: ck_document::TypedFieldFraming,
     bytes: &[u8],
 ) -> String {
@@ -167,6 +167,32 @@ pub(crate) fn append_stat_legacy(
         opaque,
         truncated,
     );
+}
+
+pub(crate) fn append_door(
+    lines: &mut Vec<String>,
+    prefix: &str,
+    decoded: u64,
+    total: usize,
+    fields: &ck_document::DoorFields,
+    opaque: usize,
+    truncated: bool,
+) {
+    lines.push(format!("cmd=typed_meta {prefix}decoded_bytes={decoded} total_subrecords={total} opaque_fields={opaque} opaque_truncated={truncated}"));
+    lines.push(format!("cmd=typed_door {prefix}edid_present=true obnd_present=true modl_present={} snam_present={} anam_present={} fnam_present=true",fields.modl().is_some(),fields.snam().is_some(),fields.anam().is_some()));
+    lines.push(format_edid(prefix, fields.edid()));
+    for (frame, raw) in [
+        Some((fields.obnd().framing, fields.obnd().raw_bytes())),
+        fields.modl().map(|v| (v.framing, v.raw_bytes())),
+        fields.snam().map(|v| (v.framing, v.raw_bytes())),
+        fields.anam().map(|v| (v.framing, v.raw_bytes())),
+        Some((fields.fnam().framing, fields.fnam().raw_bytes())),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        lines.push(format_raw_hex(prefix, frame.tag, frame, raw));
+    }
 }
 
 pub(crate) fn append_misc(

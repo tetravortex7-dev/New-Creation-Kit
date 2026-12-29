@@ -299,6 +299,7 @@ fn stat_legacy_inspection_cross_width_compare_and_required_only_diffs() {
                 modl: Same,
                 dnam: DifferentValue,
             },
+            true,
             (1, 3),
         ),
         (
@@ -313,6 +314,7 @@ fn stat_legacy_inspection_cross_width_compare_and_required_only_diffs() {
                 modl: BothAbsent,
                 dnam: DifferentValue,
             },
+            true,
             (0, 0),
         ),
         (
@@ -327,6 +329,7 @@ fn stat_legacy_inspection_cross_width_compare_and_required_only_diffs() {
                 modl: Same,
                 dnam: DifferentValue,
             },
+            true,
             (2, 0),
         ),
         (
@@ -341,6 +344,7 @@ fn stat_legacy_inspection_cross_width_compare_and_required_only_diffs() {
                 modl: BothAbsent,
                 dnam: Same,
             },
+            false,
             (1, 4),
         ),
         (
@@ -355,6 +359,7 @@ fn stat_legacy_inspection_cross_width_compare_and_required_only_diffs() {
                 modl: BothAbsent,
                 dnam: Same,
             },
+            false,
             (1, 1),
         ),
         (
@@ -369,6 +374,7 @@ fn stat_legacy_inspection_cross_width_compare_and_required_only_diffs() {
                 modl: Same,
                 dnam: Same,
             },
+            false,
             (1, 5),
         ),
         (
@@ -383,6 +389,7 @@ fn stat_legacy_inspection_cross_width_compare_and_required_only_diffs() {
                 modl: Same,
                 dnam: Same,
             },
+            false,
             (2, 0),
         ),
         (
@@ -397,6 +404,7 @@ fn stat_legacy_inspection_cross_width_compare_and_required_only_diffs() {
                 modl: Same,
                 dnam: Same,
             },
+            true,
             (0, 0),
         ),
         (
@@ -411,6 +419,7 @@ fn stat_legacy_inspection_cross_width_compare_and_required_only_diffs() {
                 modl: BothAbsent,
                 dnam: DifferentValue,
             },
+            true,
             (0, 0),
         ),
         (
@@ -425,6 +434,7 @@ fn stat_legacy_inspection_cross_width_compare_and_required_only_diffs() {
                 modl: BothAbsent,
                 dnam: DifferentValue,
             },
+            true,
             (0, 0),
         ),
         (
@@ -439,10 +449,21 @@ fn stat_legacy_inspection_cross_width_compare_and_required_only_diffs() {
                 modl: RemovedOnRight,
                 dnam: Same,
             },
+            true,
             (0, 0),
         ),
     ];
-    for (id, (li, ri), (lv, rv), ver_changed, same_handle, expected_fields, (lo, ro)) in cases {
+    for (
+        id,
+        (li, ri),
+        (lv, rv),
+        ver_changed,
+        same_handle,
+        expected_fields,
+        expected_any,
+        (lo, ro),
+    ) in cases
+    {
         let key = sel(id);
         let pair = [v(li), v(ri)];
         let cmp = doc.compare_typed_versions(&rev, &key, pair).unwrap();
@@ -468,10 +489,7 @@ fn stat_legacy_inspection_cross_width_compare_and_required_only_diffs() {
             panic!("expected StatLegacy for 0x{id:X}")
         };
         assert_eq!(fields, expected_fields);
-        assert_eq!(
-            any_known_field_different,
-            expected_fields.any_known_field_different()
-        );
+        assert_eq!(any_known_field_different, expected_any);
         assert_eq!((left_opaque_fields, right_opaque_fields), (lo, ro));
 
         let mut exact = size_of::<TypedVersionComparison>();

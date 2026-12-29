@@ -3,9 +3,10 @@ use crate::inspector::{RecordFlagsDetail, UsageEvidenceStatus};
 use crate::read_model::{FormTypeSummary, SharedName};
 use crate::types::DocumentRevision;
 use ck_fields::{
-    AvifV131Fields, ClasV131Fields, DobjV131Fields, FactV131Fields, GlobV131Fields, GmstV131Fields,
-    KywdV131Fields, MiscFields, MiscV131Fields, NpcFields, NpcV131Fields, RaceV131Fields,
-    StatLegacyFields, StatV131Fields, TypedInspectError, TypedInspectErrorKind, TypedOpaqueField,
+    AvifV131Fields, ClasV131Fields, DobjV131Fields, DoorFields, FactV131Fields, GlobV131Fields,
+    GmstV131Fields, KywdV131Fields, MiscFields, MiscV131Fields, NpcFields, NpcV131Fields,
+    RaceV131Fields, StatLegacyFields, StatV131Fields, TypedInspectError, TypedInspectErrorKind,
+    TypedOpaqueField,
 };
 use ck_format::FourCc;
 use ck_keys::FormNamespaceClass;
@@ -14,6 +15,12 @@ use ck_validate::Scope;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedRecordErrorKind {
+    UnsupportedDoorLayout {
+        tag: FourCc,
+        subrecord_index: Option<usize>,
+        offset: Option<u64>,
+        reason: &'static str,
+    },
     UnsupportedStatLayout {
         tag: FourCc,
         subrecord_index: Option<usize>,
@@ -109,6 +116,22 @@ pub enum TypedInspectionUnavailable {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedInspectionPayload {
+    DoorV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: DoorFields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
+    DoorLegacy {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: DoorFields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
     StatV131 {
         decoded_body_bytes: u64,
         total_subrecords: usize,
@@ -287,6 +310,17 @@ pub(super) fn map_typed_inspect_error(
         },
         other => {
             let kind = match other {
+                TypedInspectErrorKind::UnsupportedDoorLayout {
+                    tag,
+                    subrecord_index,
+                    offset,
+                    reason,
+                } => TypedRecordErrorKind::UnsupportedDoorLayout {
+                    tag,
+                    subrecord_index,
+                    offset,
+                    reason,
+                },
                 TypedInspectErrorKind::UnsupportedStatLayout {
                     tag,
                     subrecord_index,

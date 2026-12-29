@@ -795,3 +795,6 @@ compare-typed-versions DLCRobot.esm:26B8 0 0"#,
         assert_eq!(out.matches(marker).count(), 4, "{out}");
     }
 }
+
+#[path = "gmst_cli/door.rs"]
+mod door;
