@@ -197,10 +197,10 @@ pub use typed_inspector::{
     TypedInspectionUnavailable, TypedRecordError, TypedRecordErrorKind,
 };
 pub use typed_version::{
-    ActiFieldDiffs, AvifV131FieldDiffs, ClasV131FieldDiffs, DoorFieldDiffs, FactFieldDiffs,
-    FactV131FieldDiffs, GlobV131FieldDiffs, GmstV131FieldDiffs, KywdV131FieldDiffs, MiscFieldDiffs,
-    MiscV131FieldDiffs, NpcFieldDiffs, NpcV131FieldDiffs, RaceV131FieldDiffs, StatFieldDiffs,
-    StatV131FieldDiffs, TypedFieldDifference, TypedVersionCompareCoverage,
+    ActiFieldDiffs, ActiVersionDiff, AvifV131FieldDiffs, ClasV131FieldDiffs, DoorFieldDiffs,
+    FactFieldDiffs, FactV131FieldDiffs, GlobV131FieldDiffs, GmstV131FieldDiffs, KywdV131FieldDiffs,
+    MiscFieldDiffs, MiscV131FieldDiffs, NpcFieldDiffs, NpcV131FieldDiffs, RaceV131FieldDiffs,
+    StatFieldDiffs, StatV131FieldDiffs, TypedFieldDifference, TypedVersionCompareCoverage,
     TypedVersionCompareOutcome, TypedVersionCompareUnavailable, TypedVersionComparison,
     TypedVersionInspector, TypedVersionMetadataDiffs, TypedVersionPayload, TypedVersionProvenance,
     TypedVersionSide, TypedVersionUnavailable,

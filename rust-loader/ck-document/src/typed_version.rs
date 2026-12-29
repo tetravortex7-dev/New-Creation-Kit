@@ -19,10 +19,10 @@ use std::mem::size_of;
 
 mod types;
 pub use types::{
-    ActiFieldDiffs, AvifV131FieldDiffs, ClasV131FieldDiffs, DoorFieldDiffs, FactFieldDiffs,
-    FactV131FieldDiffs, GlobV131FieldDiffs, GmstV131FieldDiffs, KywdV131FieldDiffs, MiscFieldDiffs,
-    MiscV131FieldDiffs, NpcFieldDiffs, NpcV131FieldDiffs, RaceV131FieldDiffs, StatFieldDiffs,
-    StatV131FieldDiffs, TypedFieldDifference, TypedVersionCompareCoverage,
+    ActiFieldDiffs, ActiVersionDiff, AvifV131FieldDiffs, ClasV131FieldDiffs, DoorFieldDiffs,
+    FactFieldDiffs, FactV131FieldDiffs, GlobV131FieldDiffs, GmstV131FieldDiffs, KywdV131FieldDiffs,
+    MiscFieldDiffs, MiscV131FieldDiffs, NpcFieldDiffs, NpcV131FieldDiffs, RaceV131FieldDiffs,
+    StatFieldDiffs, StatV131FieldDiffs, TypedFieldDifference, TypedVersionCompareCoverage,
     TypedVersionCompareOutcome, TypedVersionCompareUnavailable, TypedVersionComparison,
     TypedVersionInspector, TypedVersionMetadataDiffs, TypedVersionPayload, TypedVersionProvenance,
     TypedVersionSide, TypedVersionUnavailable,
@@ -127,7 +127,7 @@ impl Document {
         let right =
             inspect_version_side(state, form, right_ver, right_idx, budget_limit, &mut budget)?;
         let metadata_differences = build_metadata_diffs(&left.provenance, &right.provenance);
-        let (coverage, outcome) = compare_sides(form.scope, &left, &right);
+        let (coverage, outcome) = compare_with_budget(form.scope, &left, &right, &mut budget)?;
         let defining_plugin = entry
             .defining_plugin_idx
             .map(|idx| shared_plugin_name(&state.plugin_names, idx));
@@ -460,4 +460,6 @@ fn build_metadata_diffs(
 }
 
 mod compare;
+#[cfg(test)]
 pub(crate) use compare::compare_sides;
+use compare::compare_with_budget;

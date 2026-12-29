@@ -117,13 +117,16 @@ fn acti_comparison_independent_fields_absences_opaque_provenance_and_shared_resu
                     && cmp.metadata_differences.compression
                     && !cmp.metadata_differences.internal_version
             );
-            let TypedVersionCompareOutcome::ActiV131 {
+            let TypedVersionCompareOutcome::ActiV131(diff) = &cmp.outcome else {
+                panic!()
+            };
+            let ActiVersionDiff {
                 fields,
                 any_known_field_different,
                 left_opaque_fields: 1,
                 right_opaque_fields: 1,
                 opaque_fields_compared: false,
-            } = cmp.outcome
+            } = **diff
             else {
                 panic!()
             };
@@ -159,7 +162,7 @@ fn acti_comparison_independent_fields_absences_opaque_provenance_and_shared_resu
                 ],
                 d
             );
-            let mut exact = size_of::<TypedVersionComparison>();
+            let mut exact = size_of::<TypedVersionComparison>() + size_of::<ActiVersionDiff>();
             for side in &cmp.sides {
                 let TypedVersionPayload::ActiV131 {
                     fields,
@@ -177,7 +180,7 @@ fn acti_comparison_independent_fields_absences_opaque_provenance_and_shared_resu
                 .unwrap();
             assert!(matches!(
                 doc.compare_typed_versions_with_budget(&rev, &sel, pair, exact - 1),
-                Err(Error::ResultBudgetExceeded { .. })
+                Err(Error::ResultBudgetExceeded { requested_bytes, budget_bytes }) if requested_bytes == exact && budget_bytes == exact-1
             ));
         }
     }
@@ -195,16 +198,34 @@ fn acti_comparison_independent_fields_absences_opaque_provenance_and_shared_resu
             ..
         })
     ));
+    let pair = [v(0), v(1)];
+    let cmp = doc.compare_typed_versions(&rev, &sel, pair).unwrap();
     assert!(matches!(
-        doc.compare_typed_versions(&rev, &sel, [v(0), v(1)])
-            .unwrap()
-            .outcome,
+        cmp.outcome,
         TypedVersionCompareOutcome::Unavailable(TypedVersionCompareUnavailable::SideUnavailable {
             left_available: false,
             right_available: true,
             ..
         })
     ));
+    let TypedVersionPayload::ActiV131 {
+        fields,
+        opaque_fields,
+        ..
+    } = &cmp.sides[1].payload
+    else {
+        panic!()
+    };
+    let exact = size_of::<TypedVersionComparison>()
+        + fields.allocated_bytes()
+        + opaque_fields.capacity() * size_of::<TypedOpaqueField>();
+    assert_eq!(cmp.result_bytes, exact);
+    assert_eq!(
+        doc.compare_typed_versions_with_budget(&rev, &sel, pair, exact)
+            .unwrap()
+            .result_bytes,
+        exact
+    );
     assert!(!doc.is_dirty());
     doc.check_revision(&rev).unwrap();
 }

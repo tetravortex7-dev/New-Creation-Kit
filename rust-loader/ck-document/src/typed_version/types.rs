@@ -509,14 +509,17 @@ pub enum TypedVersionCompareUnavailable {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActiVersionDiff {
+    pub fields: ActiFieldDiffs,
+    pub any_known_field_different: bool,
+    pub left_opaque_fields: usize,
+    pub right_opaque_fields: usize,
+    pub opaque_fields_compared: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedVersionCompareOutcome {
-    ActiV131 {
-        fields: ActiFieldDiffs,
-        any_known_field_different: bool,
-        left_opaque_fields: usize,
-        right_opaque_fields: usize,
-        opaque_fields_compared: bool,
-    },
+    ActiV131(Box<ActiVersionDiff>),
     DoorV131 {
         fields: DoorFieldDiffs,
         any_known_field_different: bool,
