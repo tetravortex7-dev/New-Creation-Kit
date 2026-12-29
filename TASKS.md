@@ -16,12 +16,12 @@ An issue is the live coordination record. To claim a task, open or comment on an
 
 | ID | Status | Scope | Claim |
 |---|---|---|---|
+| NCK-43 / NCK-R01 | 🟡 In progress | FURN observed v131 read-only inspection/comparison (block 22), based on independent physical evidence | Maintainer; [Issue #3](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/3), branch `feat/nck-furn-inspection`. |
 
 ## Ready for contributors
 
 | ID | Status | Scope | What a good PR or evidence report should deliver |
 |---|---|---|---|
-| NCK-R01 | 🟢 Ready | FURN schema evidence (block 22) | Independently count actual FURN versions, prove selected raw field widths/order/optional cases, establish negative cases and physical oracles. Do not infer undocumented semantics. |
 | NCK-R02 | 🟢 Ready | LVLI/LVLN schema evidence (block 19) | Document observed version/field patterns and bounded raw item/actor lists, repeated entries and malformed boundaries. Do not redistribute ESMs or implement unresolved semantics. |
 | NCK-R03 | 🟢 Ready | BOOK/MESG evidence (block 21) | Identify observed versions and string-reference layouts, distinguish localized IDs from inline text, document widths and test fixtures without copying game text. |
 | NCK-R04 | 🟢 Ready | Object Window behavior (block 07) | Record original CK behavior for filtering, sort, duplicate names, absent EDID and selection; provide reusable synthetic tests/specification. |
@@ -65,6 +65,22 @@ One physical oracle per version (body-relative data offsets, raw FormID):
 - v130 001A45A9 body195/10: EDID 6/20, OBND 32/12 all zero, MODL 50/42, DATA 190 `0200000000`.
 
 Acceptance: physical version checked before decoding; exact whitelist only, forbid legacy SNAM/QNAM for this observed scope; compare known field presence/raw bytes across v131 and legacy without whole-record equality. Preserve v131 diagnostics, existing tests, shared result and input bounds; extend 725-record installed provenance and CLI checks, add independent negatives and cross-version tests.
+
+### NCK-43: independently observed FURN evidence
+
+Eight installed ESM files were read locally, without changes or redistribution: 1271 physical FURN records, 1083 v131 and 188 legacy (base only). v131 counts in order Fallout4, DLCRobot, DLCworkshop01, DLCCoast, DLCworkshop02, DLCworkshop03, DLCNukaWorld, SimSettlements: 410, 11, 29, 32, 3, 54, 56, 488. Legacy counts by version: 74:1, 99:1, 101:1, 103:1, 105:1, 106:7, 109:6, 111:5, 112:6, 116:1, 118:28, 119:2, 120:3, 122:1, 123:1, 124:4, 125:7, 126:32, 127:7, 128:8, 129:59, 130:6. No legacy support in this slice. All v131 records uncompressed, with varied flags (64 zero); preserve observed raw flags rather than require zero.
+
+Every v131 record had all seven selected normal non-XXXX, singleton fields in relative order EDID (first), OBND12, MODL, PNAM4, FNAM2, MNAM4, WBDT1. EDID and MODL terminate with exactly one NUL, no embedded NUL. Observed sizes EDID 7–59, MODL 20–89; body 201–2499 bytes, 10–27 subrecords. Sizes of strings are observations, not arbitrary decoder limits. Other records/subrecords remain opaque, including variable SNAM, markers, property/keyword lists, inventory, localized FULL and repeated FNPR/CNTO/destruction fields. No inferred semantics or edit path. No observed extended-layout records in v131; enforce selected normal framing, exact raw widths/order/cardinality, reject unsupported versions/compression and malformed framing, retain unrelated opaque valid subrecords.
+
+Six physical oracles, raw FormID, flags, body size/subrecord count; data offsets within body, EDID/MODL lengths and fixed selected bytes:
+- DLCNukaWorld 01037B80 flags 0x2000 body201/11: EDID6/21 OBND33 `000000000000000000000000` MODL51/31 PNAM142 `00000000` FNAM152 `0000` MNAM160 `01000040` WBDT170 `00`.
+- Fallout4 0018863A flags 0x2000 body2499/19: EDID6/18 OBND826 `9affe4fedcff6600ce004202` MODL864/59 PNAM1287 `00000000` FNAM1307 `0000` MNAM1315 `01000040` WBDT1325 `00`.
+- Fallout4 0024A33A flags 0x2010 body1664/21: EDID6/32 OBND1340 `cfff93ff0000320059005300` MODL1378/73 PNAM1555 `00000000` FNAM1565 `0200` MNAM1573 `01000040` WBDT1583 `00`.
+- DLCRobot 0100C579 flags 0x2002000 body661/22: EDID6/31 OBND236 `d8ffe1ff000028000e008a00` MODL264/61 PNAM389 `00000000` FNAM409 `0200` MNAM455 `03000040` WBDT465 `08`.
+- DLCNukaWorld 01055A2E flags 0x2010 body426/12: EDID6/29 OBND41 `cbffb7ffd2ff320024000400` MODL59/50 PNAM321 `00000000` FNAM331 `0000` MNAM339 `01000080` WBDT349 `00`.
+- SimSettlements 010032AB flags 0x12010 body668/18: EDID6/36 OBND48 `29ffd6fe1effd900db002201` MODL106/48 PNAM296 `00000000` FNAM327 `0000` MNAM335 `01000040` WBDT345 `00`.
+
+Independently parsed MAST: Fallout4 none; all other seven files have only Fallout4.esm. Require local installed E2E physical count, histogram, raw selected offsets/bytes, flags and namespace provenance, supported winner/physical inspection and known-field raw comparison (not whole-record equality). Keep older 188 unavailable, no mutation. Preserve existing public budgets, enum sizes and old tests. Synthetic negatives cover missing/duplicate/out-of-order/extended selected fields, width/NUL/framing/unsupported version/compression and one-byte-short budgets.
 
 ## Done
 
