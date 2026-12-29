@@ -50,6 +50,7 @@ The accepted source baseline is [`e4c864d`](https://github.com/tetravortex7-dev/
 | 40 | ACTI 27 observed legacy versions, seven fields and cross-version comparison | `37a7fc1` |
 | 41 | CONT v131 six selected fields, physical inspection/comparison | `dec692c` |
 | 42 | CONT five observed legacy versions, four selected fields and cross-version comparison | `e4c864d` |
+| 43 | FURN v131 seven selected fields, read-only physical inspection and comparison | `579cdf9` |
 
 Stages 01–20 established the loaders, command/history foundation and earlier typed operations described above. These paths are already implemented within their documented bounds; read [API.md](API.md), [API_ERRORS.md](API_ERRORS.md) and the applicable crate contract before extending them.
 
