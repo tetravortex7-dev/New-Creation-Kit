@@ -70,99 +70,104 @@ const TAGS: [&[u8; 4]; 7] = [
 const BYTES: [&[u8]; 7] = [
     b"X\0", &[1; 12], b"\xff\0", &[2; 4], &[3; 4], &[4; 4], &[5; 2],
 ];
-fn inspect(body: &[u8]) -> Result<TypedRecordInspectOutput, TypedInspectError> {
-    inspect_acti(build_record(0x810, 0, 131, body), Default::default())
-}
 #[test]
 fn acti_physical_header_gate_precedes_decompression() {
-    assert_eq!(supported_internal_versions(FOURCC_ACTI), &[131]);
+    let expected = [
+        54, 55, 63, 76, 77, 78, 81, 86, 99, 100, 105, 106, 109, 110, 111, 112, 116, 118, 119, 120,
+        122, 124, 126, 127, 128, 129, 130, 131,
+    ];
+    assert_eq!(supported_internal_versions(FOURCC_ACTI), &expected);
     for v in 0..=u16::MAX {
         assert_eq!(
             unsupported_version_reason(FOURCC_ACTI, v).is_none(),
-            v == 131
+            expected.contains(&v)
         );
     }
-    for v in [0, 115, 126, 130, 132, u16::MAX] {
+    for v in [0, 53, 56, 80, 101, 115, 121, 123, 125, 132, u16::MAX] {
         assert!(
-            matches!(inspect_acti(build_record(1,RECORD_FLAG_COMPRESSED,v,&[]),Default::default()).unwrap_err().kind, TypedInspectErrorKind::UnsupportedInternalVersion{record_type:FOURCC_ACTI,internal_version,supported_versions:[131],..} if internal_version==v)
+            matches!(inspect_acti(build_record(1,RECORD_FLAG_COMPRESSED,v,&[]),Default::default()).unwrap_err().kind, TypedInspectErrorKind::UnsupportedInternalVersion{record_type:FOURCC_ACTI,internal_version,supported_versions,..} if internal_version==v && supported_versions==expected)
         );
     }
 }
 #[test]
 fn acti_invalid_individual_tags_width_order_cardinality_termination_and_extended() {
-    for opt in [4, 5] {
-        let indices = [0, 1, 2, 3, opt, 6];
-        let full = || indices.map(|i| sub(TAGS[i], BYTES[i])).to_vec();
-        for (n, i) in indices.into_iter().enumerate() {
-            let tag = TAGS[i];
-            let mut p = full();
-            p.insert(n + 1, sub(tag, BYTES[i]));
-            assert!(
-                matches!(inspect(&p.concat()).unwrap_err().kind,TypedInspectErrorKind::DuplicateField{tag:t,subrecord_index,..} if t.0==*tag && subrecord_index==n+1)
-            );
-            let mut p = full();
-            p[n] = xxxx_sub(tag, BYTES[i]);
-            assert!(
-                matches!(inspect(&p.concat()).unwrap_err().kind,TypedInspectErrorKind::UnsupportedActiLayout{tag:t,reason:"extended_size_not_supported",subrecord_index:Some(ix),..} if t.0==*tag && ix==n)
-            );
-            if matches!(i, 0 | 2) {
-                for bad in [&[][..], b"ab", b"a\0b\0"] {
-                    let mut p = full();
-                    p[n] = sub(tag, bad);
-                    assert!(
-                        matches!(inspect(&p.concat()).unwrap_err().kind,TypedInspectErrorKind::UnsupportedActiLayout{tag:t,reason,..} if t.0==*tag && reason==if i==0 {"invalid_edid_termination"}else{"invalid_modl_termination"})
-                    );
-                }
-            } else {
-                for len in [BYTES[i].len() - 1, BYTES[i].len() + 1] {
-                    let mut p = full();
-                    p[n] = sub(tag, &vec![0; len]);
-                    assert!(
-                        matches!(inspect(&p.concat()).unwrap_err().kind,TypedInspectErrorKind::WrongFieldWidth{tag:t,expected,actual,..} if t.0==*tag && actual==len as u64 && expected==BYTES[i].len() as u64)
-                    );
-                }
-            }
-            if n < 5 {
+    for version in [54, 126, 130, 131] {
+        let inspect =
+            |body: &[u8]| inspect_acti(build_record(0x810, 0, version, body), Default::default());
+        for opt in [4, 5] {
+            let indices = [0, 1, 2, 3, opt, 6];
+            let full = || indices.map(|i| sub(TAGS[i], BYTES[i])).to_vec();
+            for (n, i) in indices.into_iter().enumerate() {
+                let tag = TAGS[i];
                 let mut p = full();
-                p.swap(n, n + 1);
-                assert!(matches!(
-                    inspect(&p.concat()).unwrap_err().kind,
-                    TypedInspectErrorKind::UnsupportedActiLayout {
-                        reason: "unexpected_subrecord_order",
-                        ..
-                    }
-                ));
-            }
-            if matches!(i, 1 | 3 | 6) {
-                let mut p = full();
-                p.remove(n);
+                p.insert(n + 1, sub(tag, BYTES[i]));
                 assert!(
-                    matches!(inspect(&p.concat()).unwrap_err().kind,TypedInspectErrorKind::UnsupportedActiLayout{tag:t,subrecord_index:None,offset:None,reason:"missing_required_field"} if t.0==*tag)
+                    matches!(inspect(&p.concat()).unwrap_err().kind,TypedInspectErrorKind::DuplicateField{tag:t,subrecord_index,..} if t.0==*tag && subrecord_index==n+1)
                 );
+                let mut p = full();
+                p[n] = xxxx_sub(tag, BYTES[i]);
+                assert!(
+                    matches!(inspect(&p.concat()).unwrap_err().kind,TypedInspectErrorKind::UnsupportedActiLayout{tag:t,reason:"extended_size_not_supported",subrecord_index:Some(ix),..} if t.0==*tag && ix==n)
+                );
+                if matches!(i, 0 | 2) {
+                    for bad in [&[][..], b"ab", b"a\0b\0"] {
+                        let mut p = full();
+                        p[n] = sub(tag, bad);
+                        assert!(
+                            matches!(inspect(&p.concat()).unwrap_err().kind,TypedInspectErrorKind::UnsupportedActiLayout{tag:t,reason,..} if t.0==*tag && reason==if i==0 {"invalid_edid_termination"}else{"invalid_modl_termination"})
+                        );
+                    }
+                } else {
+                    for len in [BYTES[i].len() - 1, BYTES[i].len() + 1] {
+                        let mut p = full();
+                        p[n] = sub(tag, &vec![0; len]);
+                        assert!(
+                            matches!(inspect(&p.concat()).unwrap_err().kind,TypedInspectErrorKind::WrongFieldWidth{tag:t,expected,actual,..} if t.0==*tag && actual==len as u64 && expected==BYTES[i].len() as u64)
+                        );
+                    }
+                }
+                if n < 5 {
+                    let mut p = full();
+                    p.swap(n, n + 1);
+                    assert!(matches!(
+                        inspect(&p.concat()).unwrap_err().kind,
+                        TypedInspectErrorKind::UnsupportedActiLayout {
+                            reason: "unexpected_subrecord_order",
+                            ..
+                        }
+                    ));
+                }
+                if matches!(i, 1 | 3 | 6) || (version != 131 && i == 0) {
+                    let mut p = full();
+                    p.remove(n);
+                    assert!(
+                        matches!(inspect(&p.concat()).unwrap_err().kind,TypedInspectErrorKind::UnsupportedActiLayout{tag:t,subrecord_index:None,offset:None,reason:"missing_required_field"} if t.0==*tag)
+                    );
+                }
             }
+            let mut p = full();
+            p.insert(5, sub(TAGS[9 - opt], BYTES[9 - opt]));
+            assert!(matches!(
+                inspect(&p.concat()).unwrap_err().kind,
+                TypedInspectErrorKind::UnsupportedActiLayout {
+                    reason: "unobserved_snam_vnam_combination",
+                    ..
+                }
+            ));
+            let mut p = full();
+            p.insert(0, sub(b"FULL", b""));
+            assert!(matches!(
+                inspect(&p.concat()).unwrap_err().kind,
+                TypedInspectErrorKind::UnsupportedActiLayout {
+                    tag: FOURCC_EDID,
+                    reason: "unexpected_subrecord_order",
+                    ..
+                }
+            ));
+            let mut b = full().concat();
+            b.pop();
+            assert!(inspect(&b).is_err());
         }
-        let mut p = full();
-        p.insert(5, sub(TAGS[9 - opt], BYTES[9 - opt]));
-        assert!(matches!(
-            inspect(&p.concat()).unwrap_err().kind,
-            TypedInspectErrorKind::UnsupportedActiLayout {
-                reason: "unobserved_snam_vnam_combination",
-                ..
-            }
-        ));
-        let mut p = full();
-        p.insert(0, sub(b"FULL", b""));
-        assert!(matches!(
-            inspect(&p.concat()).unwrap_err().kind,
-            TypedInspectErrorKind::UnsupportedActiLayout {
-                tag: FOURCC_EDID,
-                reason: "unexpected_subrecord_order",
-                ..
-            }
-        ));
-        let mut b = full().concat();
-        b.pop();
-        assert!(inspect(&b).is_err());
     }
 }
 #[test]
@@ -309,5 +314,47 @@ fn acti_budgets_body_count_edid_and_long_normal_model() {
                 2
             )
         ));
+    }
+}
+
+#[test]
+fn acti_legacy_physical_gate_and_required_edid_four_shapes_exact_budget() {
+    for &v in &ACTI_SUPPORTED_INTERNAL_VERSIONS[..27] {
+        for optional in [vec![], vec![2], vec![2, 4], vec![2, 5], vec![4], vec![5]] {
+            let p: Vec<u8> = (0..7)
+                .filter(|i| matches!(i, 0 | 1 | 3 | 6) || optional.contains(i))
+                .flat_map(|i| sub(TAGS[i], BYTES[i]))
+                .collect();
+            let rec = build_record(1, 0, v, &p);
+            let out = inspect_acti(rec.clone(), Default::default());
+            if matches!(optional.as_slice(), [4] | [5]) {
+                assert!(matches!(
+                    out.unwrap_err().kind,
+                    TypedInspectErrorKind::UnsupportedActiLayout {
+                        reason: "legacy_snam_vnam_without_modl",
+                        ..
+                    }
+                ));
+                continue;
+            }
+            let out = out.unwrap();
+            assert_eq!(out.internal_version, v);
+            let TypedRecordKind::ActiLegacy(f) = out.fields else {
+                panic!()
+            };
+            assert_eq!(f.edid().unwrap().raw_bytes(), BYTES[0]);
+            let exact = f.allocated_bytes();
+            inspect_acti(
+                rec.clone(),
+                TypedInspectLimits {
+                    max_result_bytes: exact,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            assert!(
+                matches!(inspect_acti(rec,TypedInspectLimits{max_result_bytes:exact-1,..Default::default()}).unwrap_err().kind,TypedInspectErrorKind::ResultBudgetExceeded{requested_bytes,budget_bytes} if requested_bytes==exact && budget_bytes==exact-1)
+            );
+        }
     }
 }

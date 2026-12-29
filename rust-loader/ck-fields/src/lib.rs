@@ -22,7 +22,9 @@ pub use clas::{
     FOURCC_CLAS, FOURCC_DESC, FOURCC_FULL, FOURCC_PRPS,
 };
 mod acti;
-pub use acti::{ActiRaw, ActiV131Fields, FOURCC_ACTI, FOURCC_VNAM};
+pub use acti::{
+    ActiFields, ActiRaw, ActiV131Fields, ACTI_SUPPORTED_INTERNAL_VERSIONS, FOURCC_ACTI, FOURCC_VNAM,
+};
 mod door;
 pub use door::{
     DoorFields, DoorRaw, DOOR_SUPPORTED_INTERNAL_VERSIONS, FOURCC_ANAM, FOURCC_DOOR, FOURCC_FNAM,

@@ -184,6 +184,14 @@ fn append_version_payload(
             opaque_fields,
             total_opaque_fields,
             opaque_fields_truncated,
+        }
+        | TypedVersionPayload::ActiLegacy {
+            decoded_body_bytes,
+            total_subrecords,
+            fields,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
         } => {
             crate::typed_version_cli::append_acti(
                 lines,
@@ -519,6 +527,7 @@ fn append_version_payload(
                     || record_type.0 == *b"MISC"
                     || record_type.0 == *b"STAT"
                     || record_type.0 == *b"DOOR"
+                    || record_type.0 == *b"ACTI"
                 {
                     lines.push(format!(
                         "cmd=typed_version_unavailable {prefix}kind=unsupported_version type={record_type} version={internal_version} supported_versions={} reason={reason}",

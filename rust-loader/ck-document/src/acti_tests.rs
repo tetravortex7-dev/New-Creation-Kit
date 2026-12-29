@@ -61,7 +61,7 @@ fn acti_comparison_independent_fields_absences_opaque_provenance_and_shared_resu
             &crate::npc_tests::zlib_deflate_payload(&body(r, &[2])),
         ));
     }
-    base.push(record_ver(b"ACTI", 0x830, 0, 130, &[]));
+    base.push(record_ver(b"ACTI", 0x830, 0, 125, &[]));
     patch.push(record_ver(b"ACTI", 0x830, 0, 131, &body(RAW, &[])));
     let doc = open_doc(vec![
         PluginInput::from_memory(
@@ -193,10 +193,10 @@ fn acti_comparison_independent_fields_absences_opaque_provenance_and_shared_resu
             .version
             .payload,
         TypedVersionPayload::Unavailable(TypedVersionUnavailable::UnsupportedInternalVersion {
-            internal_version: 130,
-            supported_versions: [131],
+            internal_version: 125,
+            supported_versions,
             ..
-        })
+        }) if supported_versions == ACTI_SUPPORTED_INTERNAL_VERSIONS
     ));
     let pair = [v(0), v(1)];
     let cmp = doc.compare_typed_versions(&rev, &sel, pair).unwrap();
@@ -238,23 +238,27 @@ fn acti_and_door_valid_active_own_edits_rejected_without_state_change() {
     ]
     .concat();
     let src = [
-        tes4(0, 2, &[]),
+        tes4(0, 3, &[]),
         group(
             b"ACTI",
-            &[record_ver(b"ACTI", 0x801, 0, 131, &body(RAW, &[]))],
+            &[
+                record_ver(b"ACTI", 0x801, 0, 131, &body(RAW, &[])),
+                record_ver(b"ACTI", 0x803, 0, 126, &body(RAW, &[])),
+            ],
         ),
         group(b"DOOR", &[record_ver(b"DOOR", 0x802, 0, 131, &door)]),
     ]
     .concat();
     let mut doc = open_doc(vec![PluginInput::from_memory("Own.esp", src, true)]);
     let rev = doc.revision();
-    for id in [0x801, 0x802] {
+    for id in [0x801, 0x802, 0x803] {
         let form = doc.find_form("Own.esp", id).unwrap();
         let info = doc.inspect_typed_form(&rev, form).unwrap();
         assert!(matches!(
             (id, info.payload),
             (0x801, TypedInspectionPayload::ActiV131 { .. })
                 | (0x802, TypedInspectionPayload::DoorV131 { .. })
+                | (0x803, TypedInspectionPayload::ActiLegacy { .. })
         ));
         assert!(matches!(
             doc.execute(Command::SetGlobFltv {
@@ -277,3 +281,132 @@ fn acti_and_door_valid_active_own_edits_rejected_without_state_change() {
     }
 }
 mod installed;
+
+#[test]
+fn acti_legacy_compare_both_directions_and_exact_shared_charge() {
+    let mut alt = RAW;
+    alt[0] = None;
+    alt[1] = Some(&[7; 12]);
+    alt[2] = None;
+    alt[3] = Some(&[8; 4]);
+    alt[4] = None;
+    alt[5] = Some(&[9; 4]);
+    alt[6] = Some(&[10; 2]);
+    let inputs = [
+        (54, "Base.esm", RAW),
+        (130, "Older.esp", RAW),
+        (131, "Newer.esp", alt),
+    ];
+    let doc = open_doc(
+        inputs
+            .into_iter()
+            .enumerate()
+            .map(|(i, (ver, name, parts))| {
+                PluginInput::from_memory(
+                    name,
+                    [
+                        tes4(
+                            u32::from(i == 0),
+                            1,
+                            if i == 0 { &[] } else { &[b"Base.esm\0"] },
+                        ),
+                        group(
+                            b"ACTI",
+                            &[record_ver(b"ACTI", 0x810, 0, ver, &body(parts, &[i as u8]))],
+                        ),
+                    ]
+                    .concat(),
+                    i == 2,
+                )
+            })
+            .collect(),
+    );
+    let rev = doc.revision();
+    let sel = doc
+        .resolve_selection_by_key(&rev, "Base.esm", 0x810)
+        .unwrap();
+    use TypedFieldDifference::*;
+    for (li, ri) in [(0, 0), (0, 1), (1, 0), (0, 2), (2, 0)] {
+        let pair = [VersionSelector::Index(li), VersionSelector::Index(ri)];
+        let cmp = doc.compare_typed_versions(&rev, &sel, pair).unwrap();
+        assert!(cmp.read_only && !cmp.full_record_equality_claimed);
+        assert_eq!(cmp.coverage, TypedVersionCompareCoverage::KnownFieldsOnly);
+        assert_eq!(cmp.metadata_differences.internal_version, li != ri);
+        let TypedVersionCompareOutcome::ActiLegacy(d) = &cmp.outcome else {
+            panic!()
+        };
+        let mut exact = size_of::<TypedVersionComparison>() + size_of::<ActiVersionDiff>();
+        for (side, idx) in cmp.sides.iter().zip([li, ri]) {
+            assert_eq!(side.provenance.internal_version, inputs[idx].0);
+            let (fields, opaque) = match (&side.payload, idx) {
+                (
+                    TypedVersionPayload::ActiLegacy {
+                        fields,
+                        opaque_fields,
+                        ..
+                    },
+                    0 | 1,
+                )
+                | (
+                    TypedVersionPayload::ActiV131 {
+                        fields,
+                        opaque_fields,
+                        ..
+                    },
+                    2,
+                ) => (fields, opaque_fields),
+                _ => panic!(),
+            };
+            exact += fields.allocated_bytes() + opaque.capacity() * size_of::<TypedOpaqueField>();
+        }
+        let f = &d.fields;
+        let cross = li == 2 || ri == 2;
+        assert_eq!(d.any_known_field_different, cross);
+        assert_eq!(
+            (
+                d.left_opaque_fields,
+                d.right_opaque_fields,
+                d.opaque_fields_compared
+            ),
+            (1, 1, false)
+        );
+        let gone = if li == 2 {
+            AddedOnRight
+        } else {
+            RemovedOnRight
+        };
+        let new = if li == 2 {
+            RemovedOnRight
+        } else {
+            AddedOnRight
+        };
+        assert_eq!(
+            [f.edid, f.obnd, f.modl, f.pnam, f.snam, f.vnam, f.fnam],
+            if cross {
+                [
+                    gone,
+                    DifferentValue,
+                    gone,
+                    DifferentValue,
+                    gone,
+                    new,
+                    DifferentValue,
+                ]
+            } else {
+                [Same, Same, Same, Same, Same, BothAbsent, Same]
+            }
+        );
+        assert_eq!(cmp.result_bytes, exact);
+        assert_eq!(
+            doc.compare_typed_versions_with_budget(&rev, &sel, pair, exact)
+                .unwrap()
+                .result_bytes,
+            exact
+        );
+        assert!(
+            matches!(doc.compare_typed_versions_with_budget(&rev,&sel,pair,exact-1),Err(Error::ResultBudgetExceeded{requested_bytes,budget_bytes})if requested_bytes==exact&&budget_bytes==exact-1)
+        );
+    }
+    assert!(!doc.is_dirty());
+    doc.check_revision(&rev).unwrap();
+}

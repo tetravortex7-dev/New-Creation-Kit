@@ -7,18 +7,8 @@ pub(super) fn compare_with_budget(
     budget: &mut ResultBudget,
 ) -> Result<(TypedVersionCompareCoverage, TypedVersionCompareOutcome), Error> {
     if scope != Scope::Blocked {
-        if let (
-            TypedVersionPayload::ActiV131 {
-                fields: lf,
-                total_opaque_fields: lo,
-                ..
-            },
-            TypedVersionPayload::ActiV131 {
-                fields: rf,
-                total_opaque_fields: ro,
-                ..
-            },
-        ) = (&left.payload, &right.payload)
+        if let (Some((lf, lo)), Some((rf, ro))) =
+            (acti_parts(&left.payload), acti_parts(&right.payload))
         {
             budget.charge(size_of::<ActiVersionDiff>())?;
             let fields = ActiFieldDiffs {
@@ -39,19 +29,40 @@ pub(super) fn compare_with_budget(
                 ),
                 fnam: diff_value(Some(lf.fnam().raw_bytes()), Some(rf.fnam().raw_bytes())),
             };
-            return Ok((
-                TypedVersionCompareCoverage::KnownFieldsOnly,
-                TypedVersionCompareOutcome::ActiV131(Box::new(ActiVersionDiff {
-                    any_known_field_different: fields.any_known_field_different(),
-                    fields,
-                    left_opaque_fields: *lo,
-                    right_opaque_fields: *ro,
-                    opaque_fields_compared: false,
-                })),
-            ));
+            let diff = Box::new(ActiVersionDiff {
+                any_known_field_different: fields.any_known_field_different(),
+                fields,
+                left_opaque_fields: lo,
+                right_opaque_fields: ro,
+                opaque_fields_compared: false,
+            });
+            let outcome = if matches!(left.payload, TypedVersionPayload::ActiV131 { .. })
+                && matches!(right.payload, TypedVersionPayload::ActiV131 { .. })
+            {
+                TypedVersionCompareOutcome::ActiV131(diff)
+            } else {
+                TypedVersionCompareOutcome::ActiLegacy(diff)
+            };
+            return Ok((TypedVersionCompareCoverage::KnownFieldsOnly, outcome));
         }
     }
     Ok(compare_sides(scope, left, right))
+}
+
+fn acti_parts(p: &TypedVersionPayload) -> Option<(&ck_fields::ActiFields, usize)> {
+    match p {
+        TypedVersionPayload::ActiV131 {
+            fields,
+            total_opaque_fields,
+            ..
+        }
+        | TypedVersionPayload::ActiLegacy {
+            fields,
+            total_opaque_fields,
+            ..
+        } => Some((fields, *total_opaque_fields)),
+        _ => None,
+    }
 }
 
 pub(crate) fn compare_sides(

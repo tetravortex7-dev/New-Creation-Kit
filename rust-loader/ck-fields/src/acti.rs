@@ -12,6 +12,11 @@ use std::mem::size_of;
 pub const FOURCC_ACTI: FourCc = FourCc(*b"ACTI");
 pub const FOURCC_VNAM: FourCc = FourCc(*b"VNAM");
 
+pub const ACTI_SUPPORTED_INTERNAL_VERSIONS: [u16; 28] = [
+    54, 55, 63, 76, 77, 78, 81, 86, 99, 100, 105, 106, 109, 110, 111, 112, 116, 118, 119, 120, 122,
+    124, 126, 127, 128, 129, 130, 131,
+];
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActiRaw<T> {
     pub framing: TypedFieldFraming,
@@ -35,6 +40,7 @@ struct ActiInner {
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActiV131Fields(Box<[ActiInner; 1]>);
+pub type ActiFields = ActiV131Fields;
 impl ActiV131Fields {
     pub fn edid(&self) -> Option<&TypedEditorId> {
         self.0[0].edid.as_ref()
@@ -118,6 +124,12 @@ impl<'a> ActiAccumulator<'a> {
         if (i == 4 && self.selected[5].is_some()) || (i == 5 && self.selected[4].is_some()) {
             return Err(layout("unobserved_snam_vnam_combination"));
         }
+        if version != crate::FALLOUT4_INTERNAL_VERSION
+            && matches!(i, 4 | 5)
+            && self.selected[2].is_none()
+        {
+            return Err(layout("legacy_snam_vnam_without_modl"));
+        }
         if (i == 0 && index != 0) || self.selected[i + 1..].iter().any(Option::is_some) {
             return Err(layout("unexpected_subrecord_order"));
         }
@@ -183,6 +195,9 @@ impl<'a> ActiAccumulator<'a> {
             )
         };
         let [edid, obnd, modl, pnam, snam, vnam, fnam] = self.selected;
+        if ver != crate::FALLOUT4_INTERNAL_VERSION && edid.is_none() {
+            return Err(missing(FOURCC_EDID));
+        }
         let elen = edid.map_or(0, |(_, b)| b.len());
         let pnam = fixed_field(pnam.ok_or_else(|| missing(FOURCC_PNAM))?);
         let obnd = fixed_field(obnd.ok_or_else(|| missing(FOURCC_OBND))?);
@@ -244,7 +259,11 @@ impl<'a> ActiAccumulator<'a> {
             is_compressed,
             decoded_body_bytes,
             total_subrecords,
-            fields: TypedRecordKind::ActiV131(fields),
+            fields: if ver == crate::FALLOUT4_INTERNAL_VERSION {
+                TypedRecordKind::ActiV131(fields)
+            } else {
+                TypedRecordKind::ActiLegacy(fields)
+            },
             opaque_fields,
             total_opaque_fields,
             opaque_fields_truncated,
