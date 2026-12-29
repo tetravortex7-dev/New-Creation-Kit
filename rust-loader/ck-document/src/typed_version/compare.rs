@@ -7,6 +7,42 @@ pub(super) fn compare_with_budget(
     budget: &mut ResultBudget,
 ) -> Result<(TypedVersionCompareCoverage, TypedVersionCompareOutcome), Error> {
     if scope != Scope::Blocked {
+        if let (
+            TypedVersionPayload::FlorV131 {
+                fields: lf,
+                total_opaque_fields: lo,
+                ..
+            },
+            TypedVersionPayload::FlorV131 {
+                fields: rf,
+                total_opaque_fields: ro,
+                ..
+            },
+        ) = (&left.payload, &right.payload)
+        {
+            budget.charge(size_of::<FlorVersionDiff>())?;
+            let fields = FlorFieldDiffs {
+                edid: diff_edid(Some(lf.edid()), Some(rf.edid())),
+                obnd: diff_value(Some(lf.obnd().raw_bytes()), Some(rf.obnd().raw_bytes())),
+                modl: diff_value(Some(lf.modl().raw_bytes()), Some(rf.modl().raw_bytes())),
+                pnam: diff_value(Some(lf.pnam().raw_bytes()), Some(rf.pnam().raw_bytes())),
+                fnam: diff_value(Some(lf.fnam().raw_bytes()), Some(rf.fnam().raw_bytes())),
+                pfig: diff_value(Some(lf.pfig().raw_bytes()), Some(rf.pfig().raw_bytes())),
+                snam: diff_value(Some(lf.snam().raw_bytes()), Some(rf.snam().raw_bytes())),
+            };
+            let diff = Box::new(FlorVersionDiff {
+                any_known_field_different: fields.any_known_field_different(),
+                fields,
+                left_opaque_fields: *lo,
+                right_opaque_fields: *ro,
+                opaque_fields_compared: false,
+            });
+            return Ok((
+                TypedVersionCompareCoverage::KnownFieldsOnly,
+                TypedVersionCompareOutcome::FlorV131(diff),
+            ));
+        }
+
         if let (Some((le, lf, lo)), Some((re, rf, ro))) =
             (furn_parts(&left.payload), furn_parts(&right.payload))
         {

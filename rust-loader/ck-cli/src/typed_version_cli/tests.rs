@@ -607,4 +607,5 @@ mod acti;
 
 mod cont;
 
+mod flor;
 mod furn;

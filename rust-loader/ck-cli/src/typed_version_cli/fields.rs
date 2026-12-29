@@ -190,6 +190,32 @@ fn append_furn_common(
     }
 }
 
+pub(crate) fn append_flor(
+    lines: &mut Vec<String>,
+    prefix: &str,
+    decoded: u64,
+    total: usize,
+    fields: &ck_document::FlorV131Fields,
+    opaque: usize,
+    truncated: bool,
+) {
+    lines.push(format!("cmd=typed_meta {prefix}decoded_bytes={decoded} total_subrecords={total} opaque_fields={opaque} opaque_truncated={truncated}"));
+    lines.push(format!(
+        "cmd=typed_flor {prefix}edid_present=true obnd_present=true modl_present=true pnam_present=true fnam_present=true pfig_present=true snam_present=true"
+    ));
+    lines.push(format_edid(prefix, fields.edid()));
+    for (frame, raw) in [
+        (fields.obnd().framing, fields.obnd().raw_bytes()),
+        (fields.modl().framing, fields.modl().raw_bytes()),
+        (fields.pnam().framing, fields.pnam().raw_bytes()),
+        (fields.fnam().framing, fields.fnam().raw_bytes()),
+        (fields.pfig().framing, fields.pfig().raw_bytes()),
+        (fields.snam().framing, fields.snam().raw_bytes()),
+    ] {
+        lines.push(format_raw_hex(prefix, frame.tag, frame, raw));
+    }
+}
+
 pub(crate) fn append_furn(
     lines: &mut Vec<String>,
     prefix: &str,

@@ -16,6 +16,7 @@ use crate::npc::NpcAccumulator;
 use crate::{acti::ActiAccumulator, FOURCC_ACTI};
 use crate::{cont::ContAccumulator, FOURCC_CONT};
 use crate::{door::DoorAccumulator, FOURCC_DOOR};
+use crate::{flor::FlorAccumulator, FOURCC_FLOR};
 use crate::{furn::FurnAccumulator, FOURCC_FURN};
 use crate::{stat::StatAccumulator, FOURCC_STAT};
 use crate::{
@@ -59,6 +60,7 @@ pub const fn is_supported_typed_record_type(record_type: FourCc) -> bool {
             | FOURCC_CLAS
             | FOURCC_NPC
             | FOURCC_MISC
+            | FOURCC_FLOR
             | FOURCC_FURN
             | FOURCC_CONT
             | FOURCC_ACTI
@@ -67,66 +69,8 @@ pub const fn is_supported_typed_record_type(record_type: FourCc) -> bool {
     )
 }
 
-fn check_supported_header(header: RecordHeader) -> Result<(), TypedInspectError> {
-    if !is_supported_typed_record_type(header.record_type) {
-        return Err(TypedInspectError::new(
-            TypedInspectErrorKind::UnsupportedRecordType {
-                record_type: header.record_type,
-                internal_version: header.internal_version,
-            },
-            format!(
-                "record type {} is not supported by typed GLOB/KYWD/GMST/DOBJ/AVIF/FACT/RACE/CLAS/NPC_/MISC/STAT/DOOR/ACTI/CONT/FURN v{} inspector",
-                header.record_type, FALLOUT4_INTERNAL_VERSION
-            ),
-        ));
-    }
-    if let Some(reason) =
-        crate::unsupported_version_reason(header.record_type, header.internal_version)
-    {
-        return Err(TypedInspectError::new(
-            TypedInspectErrorKind::UnsupportedInternalVersion {
-                record_type: header.record_type,
-                internal_version: header.internal_version,
-                supported_version: FALLOUT4_INTERNAL_VERSION,
-                supported_versions: crate::supported_internal_versions(header.record_type),
-            },
-            format!(
-                "record type {} internal version {} is not supported ({})",
-                header.record_type, header.internal_version, reason
-            ),
-        ));
-    }
-    if header.record_type == FOURCC_CONT && header.is_compressed() {
-        return Err(TypedInspectError::new(
-            TypedInspectErrorKind::UnsupportedContLayout {
-                tag: FOURCC_CONT,
-                subrecord_index: None,
-                offset: None,
-                reason: "compressed_cont_not_supported",
-            },
-            format!(
-                "CONT v{} compressed record not supported",
-                header.internal_version
-            ),
-        ));
-    }
-    if header.record_type == FOURCC_FURN && header.is_compressed() {
-        return Err(TypedInspectError::new(
-            TypedInspectErrorKind::UnsupportedFurnLayout {
-                tag: FOURCC_FURN,
-                subrecord_index: None,
-                offset: None,
-                reason: "compressed_furn_not_supported",
-            },
-            format!(
-                "FURN v{} compressed record not supported",
-                header.internal_version
-            ),
-        ));
-    }
-    Ok(())
-}
-
+mod header;
+use header::check_supported_header;
 #[allow(clippy::too_many_arguments)]
 pub fn inspect_typed_record_from_memory_source(
     source: &MemorySource,
@@ -299,6 +243,7 @@ fn inspect_view(
     let mut total_subrecords: usize = 0;
     let mut clas = ClasAccumulator::default();
     let mut npc = NpcAccumulator::default();
+    let mut flor = FlorAccumulator::default();
     let mut furn = FurnAccumulator::default();
     let mut cont = ContAccumulator::default();
     let mut acti = ActiAccumulator::default();
@@ -373,6 +318,13 @@ fn inspect_view(
                 raw_bytes,
             )?),
             FOURCC_MISC => Some(misc.push(
+                header.internal_version,
+                framing,
+                sub.header_span.offset,
+                sub.data_span.offset,
+                raw_bytes,
+            )?),
+            FOURCC_FLOR => Some(flor.push(
                 header.internal_version,
                 framing,
                 sub.header_span.offset,
@@ -531,6 +483,19 @@ fn inspect_view(
     }
     if record_type == FOURCC_NPC {
         return npc.finish(
+            opaque_pending,
+            opaque_count,
+            total_opaque_fields,
+            opaque_fields_truncated,
+            header,
+            is_compressed,
+            body.len() as u64,
+            total_subrecords,
+            limits,
+        );
+    }
+    if record_type == FOURCC_FLOR {
+        return flor.finish(
             opaque_pending,
             opaque_count,
             total_opaque_fields,

@@ -21,6 +21,8 @@ pub use clas::{
     ClasData, ClasPrps, ClasV131Fields, CLAS_DATA_BYTES, CLAS_PRPS_LEN_56, CLAS_PRPS_LEN_64,
     FOURCC_CLAS, FOURCC_DESC, FOURCC_FULL, FOURCC_PRPS,
 };
+mod flor;
+pub use flor::{FlorRaw, FlorV131Fields, FOURCC_FLOR, FOURCC_PFIG};
 mod furn;
 pub use furn::{
     furn_wbdt_width, FurnLegacyFields, FurnLegacyWbdt, FurnRaw, FurnV131Fields, FOURCC_FURN,
@@ -75,6 +77,8 @@ mod clas_tests;
 mod cont_tests;
 #[cfg(test)]
 mod door_tests;
+#[cfg(test)]
+mod flor_tests;
 #[cfg(test)]
 mod furn_tests;
 #[cfg(test)]
