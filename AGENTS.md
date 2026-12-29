@@ -11,3 +11,9 @@
 
 - For typed FACT reads, keep the observed versions and field widths, omissions and duplicates in `reverse.md`. Check the physical header of each contribution before decoding and retain its provenance. Do not infer support across gaps in the version list.
 - When a typed result enum grows, check the public raw GMST DATA budget boundary and document any shift without increasing the limits.
+
+## Integration and Git publication
+
+- Implement each module on a separate branch created from the verified, up-to-date local `main` synchronized with `origin/main`.
+- After the module passes the appropriate tests, real E2E checks, and independent review, merge it into `main` and immediately push `main` to the existing private `origin`. Verify that local `main` and remote `origin/main` resolve to the accepted commit. Do not treat a local-only commit as completed or start the next module before this verification.
+- Do not merge or push an unverified module; correct any failed checks in its feature branch before acceptance.
