@@ -86,6 +86,34 @@ pub(crate) fn format_supported_versions(versions: &[u16]) -> String {
     out
 }
 
+pub(crate) fn append_misc(
+    lines: &mut Vec<String>,
+    prefix: &str,
+    decoded: u64,
+    total: usize,
+    fields: &ck_document::MiscFields,
+    opaque: usize,
+    truncated: bool,
+) {
+    lines.push(format!("cmd=typed_meta {prefix}decoded_bytes={decoded} total_subrecords={total} opaque_fields={opaque} opaque_truncated={truncated}"));
+    lines.push(format!(
+        "cmd=typed_misc {prefix}edid_present=true obnd_present=true data_present=true"
+    ));
+    lines.push(format_edid(prefix, fields.edid()));
+    lines.push(format_raw_hex(
+        prefix,
+        "OBND",
+        fields.obnd().framing,
+        fields.obnd().raw_bytes(),
+    ));
+    lines.push(format_raw_hex(
+        prefix,
+        "DATA",
+        fields.data().framing,
+        fields.data().raw_bytes(),
+    ));
+}
+
 pub(crate) fn append_npc(
     lines: &mut Vec<String>,
     prefix: &str,

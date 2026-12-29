@@ -15,6 +15,54 @@ pub(crate) fn compare_sides(
     }
     match (&left.payload, &right.payload) {
         (
+            TypedVersionPayload::MiscV131 {
+                fields: lf,
+                total_opaque_fields: lo,
+                ..
+            }
+            | TypedVersionPayload::MiscLegacy {
+                fields: lf,
+                total_opaque_fields: lo,
+                ..
+            },
+            TypedVersionPayload::MiscV131 {
+                fields: rf,
+                total_opaque_fields: ro,
+                ..
+            }
+            | TypedVersionPayload::MiscLegacy {
+                fields: rf,
+                total_opaque_fields: ro,
+                ..
+            },
+        ) => {
+            let fields = MiscFieldDiffs {
+                edid: diff_edid(Some(lf.edid()), Some(rf.edid())),
+                obnd: diff_value(Some(lf.obnd().raw_bytes()), Some(rf.obnd().raw_bytes())),
+                data: diff_value(Some(lf.data().raw_bytes()), Some(rf.data().raw_bytes())),
+            };
+            let outcome = if left.provenance.internal_version == FALLOUT4_INTERNAL_VERSION
+                && right.provenance.internal_version == FALLOUT4_INTERNAL_VERSION
+            {
+                TypedVersionCompareOutcome::MiscV131 {
+                    any_known_field_different: fields.any_known_field_different(),
+                    fields,
+                    left_opaque_fields: *lo,
+                    right_opaque_fields: *ro,
+                    opaque_fields_compared: false,
+                }
+            } else {
+                TypedVersionCompareOutcome::MiscLegacy {
+                    any_known_field_different: fields.any_known_field_different(),
+                    fields,
+                    left_opaque_fields: *lo,
+                    right_opaque_fields: *ro,
+                    opaque_fields_compared: false,
+                }
+            };
+            (TypedVersionCompareCoverage::KnownFieldsOnly, outcome)
+        }
+        (
             TypedVersionPayload::NpcV131 {
                 fields: lf,
                 total_opaque_fields: lo,

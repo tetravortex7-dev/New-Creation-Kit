@@ -5,7 +5,8 @@ use crate::typed_inspector::TypedInspectionCoverage;
 use crate::types::DocumentRevision;
 use ck_fields::{
     AvifV131Fields, ClasV131Fields, DobjV131Fields, FactV131Fields, GlobV131Fields, GmstV131Fields,
-    KywdV131Fields, NpcFields, NpcV131Fields, RaceV131Fields, TypedOpaqueField,
+    KywdV131Fields, MiscFields, MiscV131Fields, NpcFields, NpcV131Fields, RaceV131Fields,
+    TypedOpaqueField,
 };
 use ck_format::FourCc;
 use ck_keys::FormNamespaceClass;
@@ -63,6 +64,22 @@ pub enum TypedVersionUnavailable {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedVersionPayload {
+    MiscV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: MiscV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
+    MiscLegacy {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: MiscFields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
     NpcV131 {
         decoded_body_bytes: u64,
         total_subrecords: usize,
@@ -224,6 +241,21 @@ impl GlobV131FieldDiffs {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MiscFieldDiffs {
+    pub edid: TypedFieldDifference,
+    pub obnd: TypedFieldDifference,
+    pub data: TypedFieldDifference,
+}
+
+pub type MiscV131FieldDiffs = MiscFieldDiffs;
+
+impl MiscFieldDiffs {
+    pub const fn any_known_field_different(self) -> bool {
+        self.edid.is_different() || self.obnd.is_different() || self.data.is_different()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NpcFieldDiffs {
     pub edid: TypedFieldDifference,
     pub obnd: TypedFieldDifference,
@@ -375,6 +407,20 @@ pub enum TypedVersionCompareUnavailable {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedVersionCompareOutcome {
+    MiscV131 {
+        fields: MiscV131FieldDiffs,
+        any_known_field_different: bool,
+        left_opaque_fields: usize,
+        right_opaque_fields: usize,
+        opaque_fields_compared: bool,
+    },
+    MiscLegacy {
+        fields: MiscFieldDiffs,
+        any_known_field_different: bool,
+        left_opaque_fields: usize,
+        right_opaque_fields: usize,
+        opaque_fields_compared: bool,
+    },
     NpcV131 {
         fields: NpcV131FieldDiffs,
         any_known_field_different: bool,

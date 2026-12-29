@@ -4,6 +4,8 @@ mod avif_edit;
 mod clas;
 #[path = "gmst_cli/fact.rs"]
 mod fact;
+#[path = "gmst_cli/misc.rs"]
+mod misc;
 #[path = "gmst_cli/npc.rs"]
 mod npc;
 #[path = "gmst_cli/race.rs"]

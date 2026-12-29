@@ -21,6 +21,11 @@ pub use clas::{
     ClasData, ClasPrps, ClasV131Fields, CLAS_DATA_BYTES, CLAS_PRPS_LEN_56, CLAS_PRPS_LEN_64,
     FOURCC_CLAS, FOURCC_DESC, FOURCC_FULL, FOURCC_PRPS,
 };
+mod misc;
+pub use misc::{
+    MiscData, MiscFields, MiscObnd, MiscRawBytes, MiscV131Fields, FOURCC_MISC, MISC_DATA_BYTES,
+    MISC_OBND_BYTES, MISC_SUPPORTED_INTERNAL_VERSIONS,
+};
 mod npc;
 pub use npc::{
     NpcAcbs, NpcAidt, NpcData, NpcDnam, NpcFields, NpcObnd, NpcRawBytes, NpcV131Fields,
@@ -37,6 +42,8 @@ pub mod types;
 
 #[cfg(test)]
 mod clas_tests;
+#[cfg(test)]
+mod misc_tests;
 #[cfg(test)]
 mod npc_tests;
 #[cfg(test)]

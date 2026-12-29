@@ -1,0 +1,361 @@
+use crate::command::Error;
+use crate::inspector::{RecordFlagsDetail, UsageEvidenceStatus};
+use crate::read_model::{FormTypeSummary, SharedName};
+use crate::types::DocumentRevision;
+use ck_fields::{
+    AvifV131Fields, ClasV131Fields, DobjV131Fields, FactV131Fields, GlobV131Fields, GmstV131Fields,
+    KywdV131Fields, MiscFields, MiscV131Fields, NpcFields, NpcV131Fields, RaceV131Fields,
+    TypedInspectError, TypedInspectErrorKind, TypedOpaqueField,
+};
+use ck_format::FourCc;
+use ck_keys::FormNamespaceClass;
+use ck_store::{FormHandle, VersionHandle, VersionParseState, VersionRecord, WinnerOutcome};
+use ck_validate::Scope;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TypedRecordErrorKind {
+    UnsupportedMiscLayout {
+        tag: FourCc,
+        subrecord_index: Option<usize>,
+        offset: Option<u64>,
+        reason: &'static str,
+    },
+    UnsupportedNpcLayout {
+        tag: FourCc,
+        subrecord_index: Option<usize>,
+        offset: Option<u64>,
+        reason: &'static str,
+    },
+    UnsupportedClasLayout {
+        tag: FourCc,
+        subrecord_index: Option<usize>,
+        offset: Option<u64>,
+        reason: &'static str,
+    },
+    UnsupportedFactLayout {
+        internal_version: u16,
+        tag: FourCc,
+        missing: bool,
+    },
+    SourceBindingMismatch,
+    DecodeFailed {
+        offset: u64,
+    },
+    MalformedSubrecordFraming {
+        offset: u64,
+    },
+    DuplicateField {
+        tag: FourCc,
+        subrecord_index: usize,
+        offset: u64,
+    },
+    WrongFieldWidth {
+        tag: FourCc,
+        subrecord_index: usize,
+        expected: u64,
+        actual: u64,
+        offset: u64,
+    },
+    SubrecordCountLimitExceeded {
+        limit: usize,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypedRecordError {
+    pub record_type: FourCc,
+    pub internal_version: u16,
+    pub plugin: SharedName,
+    pub record_seq: u64,
+    pub header_offset: u64,
+    pub kind: TypedRecordErrorKind,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TypedInspectionCoverage {
+    PartialObservedFraming,
+    Unavailable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TypedInspectionUnavailable {
+    Inactive {
+        winner: WinnerOutcome,
+        reason: &'static str,
+    },
+    Blocked {
+        reason: &'static str,
+    },
+    UnsupportedRecordType {
+        record_type: FourCc,
+        internal_version: u16,
+        reason: &'static str,
+    },
+    UnsupportedInternalVersion {
+        record_type: FourCc,
+        internal_version: u16,
+        supported_version: u16,
+        supported_versions: &'static [u16],
+        reason: &'static str,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TypedInspectionPayload {
+    MiscV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: MiscV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
+    MiscLegacy {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: MiscFields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
+    NpcV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: NpcV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
+    NpcLegacy {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: NpcFields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
+    ClasV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: ClasV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
+    RaceV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: RaceV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
+    DobjV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: DobjV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
+    GmstV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: GmstV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
+    GlobV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: GlobV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
+    FactV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: FactV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
+    FactLegacy {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: ck_fields::FactFields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
+    AvifV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: AvifV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
+    KywdV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: KywdV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
+    Unavailable(TypedInspectionUnavailable),
+}
+
+#[derive(Debug, Clone)]
+pub struct TypedFormInspector {
+    pub revision: DocumentRevision,
+    pub canonical_row: usize,
+    pub handle: FormHandle,
+    pub namespace: SharedName,
+    pub namespace_class: FormNamespaceClass,
+    pub local_id: u32,
+    pub defining_plugin: Option<SharedName>,
+    pub form_type: FormTypeSummary,
+    pub scope: Scope,
+    pub usage: UsageEvidenceStatus,
+    pub winner: WinnerOutcome,
+    pub winner_version: Option<VersionHandle>,
+    pub winner_source_plugin: Option<SharedName>,
+    pub winner_plugin_index: Option<usize>,
+    pub winner_plugin_localized: Option<bool>,
+    pub winner_raw_form_id: Option<u32>,
+    pub winner_record_type: Option<FourCc>,
+    pub winner_internal_version: Option<u16>,
+    pub winner_flags: Option<RecordFlagsDetail>,
+    pub winner_parse_state: Option<VersionParseState>,
+    pub winner_is_compressed: Option<bool>,
+    pub winner_record_seq: Option<u64>,
+    pub winner_header_offset: Option<u64>,
+    pub winner_payload_len: Option<u64>,
+    pub total_versions: usize,
+    pub read_only: bool,
+    pub coverage: TypedInspectionCoverage,
+    pub payload: TypedInspectionPayload,
+    pub result_bytes: usize,
+}
+
+pub(super) fn map_typed_inspect_error(
+    err: TypedInspectError,
+    ver: &VersionRecord,
+    plugin: SharedName,
+) -> Error {
+    match err.kind {
+        TypedInspectErrorKind::BodyBudgetExceeded {
+            requested_bytes,
+            budget_bytes,
+        } => Error::ResultBudgetExceeded {
+            requested_bytes: usize::try_from(requested_bytes).unwrap_or(usize::MAX),
+            budget_bytes: usize::try_from(budget_bytes).unwrap_or(usize::MAX),
+        },
+        TypedInspectErrorKind::EdidBudgetExceeded {
+            requested_bytes,
+            budget_bytes,
+        } => Error::ResultBudgetExceeded {
+            requested_bytes,
+            budget_bytes,
+        },
+        other => {
+            let kind = match other {
+                TypedInspectErrorKind::UnsupportedMiscLayout {
+                    tag,
+                    subrecord_index,
+                    offset,
+                    reason,
+                } => TypedRecordErrorKind::UnsupportedMiscLayout {
+                    tag,
+                    subrecord_index,
+                    offset,
+                    reason,
+                },
+                TypedInspectErrorKind::UnsupportedNpcLayout {
+                    tag,
+                    subrecord_index,
+                    offset,
+                    reason,
+                } => TypedRecordErrorKind::UnsupportedNpcLayout {
+                    tag,
+                    subrecord_index,
+                    offset,
+                    reason,
+                },
+                TypedInspectErrorKind::UnsupportedClasLayout {
+                    tag,
+                    subrecord_index,
+                    offset,
+                    reason,
+                } => TypedRecordErrorKind::UnsupportedClasLayout {
+                    tag,
+                    subrecord_index,
+                    offset,
+                    reason,
+                },
+                TypedInspectErrorKind::UnsupportedFactLayout {
+                    internal_version,
+                    tag,
+                    missing,
+                } => TypedRecordErrorKind::UnsupportedFactLayout {
+                    internal_version,
+                    tag,
+                    missing,
+                },
+                TypedInspectErrorKind::SourceMismatch
+                | TypedInspectErrorKind::UnsupportedRecordType { .. }
+                | TypedInspectErrorKind::UnsupportedInternalVersion { .. } => {
+                    TypedRecordErrorKind::SourceBindingMismatch
+                }
+                TypedInspectErrorKind::DecodeFailed { offset } => {
+                    TypedRecordErrorKind::DecodeFailed { offset }
+                }
+                TypedInspectErrorKind::MalformedSubrecordFraming { offset } => {
+                    TypedRecordErrorKind::MalformedSubrecordFraming { offset }
+                }
+                TypedInspectErrorKind::DuplicateField {
+                    tag,
+                    subrecord_index,
+                    offset,
+                } => TypedRecordErrorKind::DuplicateField {
+                    tag,
+                    subrecord_index,
+                    offset,
+                },
+                TypedInspectErrorKind::WrongFieldWidth {
+                    tag,
+                    subrecord_index,
+                    expected,
+                    actual,
+                    offset,
+                } => TypedRecordErrorKind::WrongFieldWidth {
+                    tag,
+                    subrecord_index,
+                    expected,
+                    actual,
+                    offset,
+                },
+                TypedInspectErrorKind::SubrecordCountLimitExceeded { limit } => {
+                    TypedRecordErrorKind::SubrecordCountLimitExceeded { limit }
+                }
+                TypedInspectErrorKind::BodyBudgetExceeded { .. }
+                | TypedInspectErrorKind::EdidBudgetExceeded { .. }
+                | TypedInspectErrorKind::ResultBudgetExceeded { .. } => unreachable!(),
+            };
+            Error::MalformedRecord(TypedRecordError {
+                record_type: ver.record_type(),
+                internal_version: ver.raw_header.internal_version,
+                plugin,
+                record_seq: ver.record_seq,
+                header_offset: ver.header_span.offset,
+                kind,
+                detail: err.detail,
+            })
+        }
+    }
+}

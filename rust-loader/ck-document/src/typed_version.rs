@@ -20,11 +20,11 @@ use std::mem::size_of;
 mod types;
 pub use types::{
     AvifV131FieldDiffs, ClasV131FieldDiffs, FactFieldDiffs, FactV131FieldDiffs, GlobV131FieldDiffs,
-    GmstV131FieldDiffs, KywdV131FieldDiffs, NpcFieldDiffs, NpcV131FieldDiffs, RaceV131FieldDiffs,
-    TypedFieldDifference, TypedVersionCompareCoverage, TypedVersionCompareOutcome,
-    TypedVersionCompareUnavailable, TypedVersionComparison, TypedVersionInspector,
-    TypedVersionMetadataDiffs, TypedVersionPayload, TypedVersionProvenance, TypedVersionSide,
-    TypedVersionUnavailable,
+    GmstV131FieldDiffs, KywdV131FieldDiffs, MiscFieldDiffs, MiscV131FieldDiffs, NpcFieldDiffs,
+    NpcV131FieldDiffs, RaceV131FieldDiffs, TypedFieldDifference, TypedVersionCompareCoverage,
+    TypedVersionCompareOutcome, TypedVersionCompareUnavailable, TypedVersionComparison,
+    TypedVersionInspector, TypedVersionMetadataDiffs, TypedVersionPayload, TypedVersionProvenance,
+    TypedVersionSide, TypedVersionUnavailable,
 };
 
 impl Document {
@@ -249,6 +249,22 @@ fn inspect_version_side(
         "pinned immutable source missing for version plugin",
     )?;
     let payload = match output.fields {
+        TypedRecordKind::MiscV131(fields) => TypedVersionPayload::MiscV131 {
+            decoded_body_bytes: output.decoded_body_bytes,
+            total_subrecords: output.total_subrecords,
+            fields,
+            opaque_fields: output.opaque_fields,
+            total_opaque_fields: output.total_opaque_fields,
+            opaque_fields_truncated: output.opaque_fields_truncated,
+        },
+        TypedRecordKind::MiscLegacy(fields) => TypedVersionPayload::MiscLegacy {
+            decoded_body_bytes: output.decoded_body_bytes,
+            total_subrecords: output.total_subrecords,
+            fields,
+            opaque_fields: output.opaque_fields,
+            total_opaque_fields: output.total_opaque_fields,
+            opaque_fields_truncated: output.opaque_fields_truncated,
+        },
         TypedRecordKind::NpcV131(fields) => TypedVersionPayload::NpcV131 {
             decoded_body_bytes: output.decoded_body_bytes,
             total_subrecords: output.total_subrecords,
