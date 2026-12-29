@@ -447,7 +447,10 @@ fn verify_session(doc: &Document, slots: &[usize], scan: &mut Scan) {
             .iter()
             .position(|x| x.eq_ignore_ascii_case(&file.name))
             .unwrap();
-        assert_eq!(physical_identities(file.source.as_slice()), scan.physical[slot]);
+        assert_eq!(
+            physical_identities(file.source.as_slice()),
+            scan.physical[slot]
+        );
     }
     assert!(!doc.is_dirty());
     doc.check_revision(&rev).unwrap();
