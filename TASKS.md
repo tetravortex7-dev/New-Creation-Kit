@@ -16,6 +16,7 @@ An issue is the live coordination record. To claim a task, open or comment on an
 
 | ID | Status | Scope | Claim |
 |---|---|---|---|
+| NCK-45 | 🟡 In progress | FLOR v131 read-only inspection/comparison (block 22) | Maintainer; [Issue #5](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/5), branch `feat/nck-flor-v131`. |
 
 ## Ready for contributors
 
@@ -94,6 +95,19 @@ Four independent raw oracles (body size/subrecord count, flags, selected data of
 - v130 00225B70 body287/12 flags0x10002010: EDID6/19 OBND31 `ecfff7ff00000f0009002400` MODL49/25 PNAM190 `00000000` FNAM200 `0000` MNAM208 `01000048` WBDT218 `00`.
 
 Acceptance: compare all seven known raw fields across supported physical versions, respect version-gated WBDT width (including cross-width differences), never widen allowed legacy versions; preserve historical v131 behavior, typed budgets and enum sizes. Real installed E2E compares all 1271 physical FURN records via independent raw framing/namespace and verifies applicable selected fields, legacy histogram, unavailable statuses and all four oracles. Add synthetic negatives for width, malformed layout, unsupported versions, compression, NUL/order/cardinality/XXXX, availability, one-byte-short shared budgets and cross-version compare. No file mutation or game data distribution.
+
+### NCK-45: independently observed FLOR evidence
+
+All eight installed ESM SHA-256 hashes matched the preceding verified stage. 83 physical FLOR records, all v131, flags zero, uncompressed; counts Fallout4 53, DLCRobot 0, DLCworkshop01 0, DLCCoast 8, DLCworkshop02 0, DLCworkshop03 1, DLCNukaWorld 2, SimSettlements 19. All 83 have seven selected normal singleton fields in exact relative order EDID first, OBND12, MODL, PNAM4, FNAM2, PFIG4, SNAM4. Both EDID and MODL have exactly one terminal NUL and no embedded NUL. Body sizes 230–672 bytes, 11–23 subrecords. FULL is mixed raw 4-byte localized/inline layouts; leave it opaque along with MODT and all unselected fields. No EXE patch, source mutation, edit path, guessed semantics or game asset redistribution.
+
+Physical oracles (raw FormID, body size/subrecord count; selected data offsets and widths; unambiguous raw fixed-width values):
+- Fallout4 `001F24B5`, 427/18: EDID 6/23, OBND 35/12 `90ffa6fffcff610067001700`, MODL 73/37, PNAM 375/4 `cc4c3300`, FNAM 395/2 `0000`, PFIG 403/4 `b6241f00`, SNAM 413/4 `0c3d2200`.
+- DLCCoast `0104DCB5`, 255/11: EDID 6/22, OBND 34/12 `e5fff2ffdbff09000e000200`, MODL 62/49, PNAM 203/4 `cc4c3300`, FNAM 223/2 `0000`, PFIG 231/4 `73e70401`, SNAM 241/4 `23a52300`.
+- DLCworkshop03 `01004BD2`, 316/13: EDID 6/17, OBND 95/12 `e8fff1ff000018000f002300`, MODL 123/47, PNAM 264/4 `cc4c3300`, FNAM 284/2 `0000`, PFIG 292/4 `d34b0001`, SNAM 302/4 `c8240001`.
+- DLCNukaWorld `0101CD25`, 251/11: EDID 6/20, OBND 32/12 `c6ffb9fff2ff3b003d005700`, MODL 60/47, PNAM 199/4 `cc4c3300`, FNAM 219/2 `0000`, PFIG 227/4 `24cd0101`, SNAM 237/4 `093d2200`.
+- SimSettlements `0100A707`, 462/18: EDID 6/32, OBND 44/12 `a3ff6ffff8ff6b007c007200`, MODL 92/41, PNAM 406/4 `cc4c3300`, FNAM 430/2 `0000`, PFIG 438/4 `0e401c00`, SNAM 448/4 `4c2c2200`.
+
+Acceptance: independent raw framing plus MAST namespace mapping across all 83 installed physical records, selected field equality and exact signed/byte widths, winner/physical raw comparison with no resolved semantics, preserve inactive/blocked/deleted/ignored/tombstone states, strict unsupported version/compression/malformed selected fields/cardinality/order/NUL/XXXX rejection, exact and one-byte-short budgets and unchanged shared type sizes/previous tests, explicit edit prohibition. Use public API and CLI test entry points. No changes outside the bounded FLOR selected field scope.
 
 ## Done
 
