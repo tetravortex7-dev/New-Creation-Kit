@@ -16,6 +16,7 @@ An issue is the live coordination record. To claim a task, open or comment on an
 
 | ID | Status | Scope | Claim |
 |---|---|---|---|
+| NCK-50 | 🟡 In progress | SCOL observed legacy v71/v126 read-only inspection and comparison (block 22) | Maintainer; [Issue #10](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/10), branch `feat/nck-scol-legacy`. |
 
 ## Ready for contributors
 
@@ -183,6 +184,21 @@ Seven fixed v131 oracles (plugin; physical sequence / header offset / raw FormID
 - DLCworkshop03: 803/0x539cb/0x100207e/0/356/e0ffebff0000220025007d00/2/84.
 - DLCNukaWorld: 3687/0x18985d/0x1056dbd/0/498/f4fe00ffe8ff0c0100037701/1/56.
 - SimSettlements: 17891/0x103e56b/0x1002674/0/197/85ff6bffe6ff9400b800d100/2/56.
+
+### NCK-50: independently observed SCOL legacy evidence
+
+Independent raw traversal of SHA-matched installed Fallout4.esm found 2617 base SCOL records: 2608 v131 and nine legacy, eight v126 and one v71. All nine legacy records have flags zero, no compression or XXXX, ordinary fixed singleton EDID first (single terminal NUL), OBND12 all zero. v126 requires MODL33 (single terminal NUL), has no ONAM/DATA pair, body100-143; MODT16 and optional FLTR remain opaque. v71 has only EDID33 and OBND12, body57, no MODL or pairs. Preserve actual missing MODL, never synthesize empty bytes. Other versions remain unsupported. All nine physical raw oracles: form ID / version / record sequence / header offset / body size / EDID offset and length / OBND offset / MODL offset (if present):
+- 000537C1 /126/37993/0xe7aebd/143/6,13/25/43
+- 00115795 /126/38335/0xf05864/100/6,15/27/45
+- 000854A0 /71/38688/0xf46568/57/6,33/45/absent
+- 0006B7C9 /126/39243/0xf93a66/107/6,11/23/41
+- 0006B7C7 /126/39244/0xf93ae9/107/6,11/23/41
+- 0006B1C1 /126/39245/0xf93b6c/111/6,15/27/45
+- 0006B19B /126/39246/0xf93bf3/111/6,15/27/45
+- 0006AB16 /126/39248/0xf93f64/107/6,11/23/41
+- 0006953F /126/39250/0xf942fe/111/6,15/27/45
+
+Acceptance: exact v71/v126 allowlist with legacy flags zero; v131 contract and diagnostics unchanged; absent MODL in v71 must differ from present MODL in raw comparison, no pairs in either legacy version. Reject compression, unknown versions, malformed selected fields, wrong cardinality, width, order, NUL or XXXX; preserve opaque fields. Harden SCOL initial allocation estimate with checked arithmetic, including custom limits, without budget or public type growth. Independent installed E2E must validate all 5955 physical contributions, expected 5951 canonical keys, four overrides, zero blocked if confirmed by independent namespace scan, and exact prior pairs; sessions expected 2617/3509/5059, verify actual. No editing or inferred semantics, preserve old tests and real source hashes.
 
 ## Done
 
