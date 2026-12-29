@@ -2,7 +2,7 @@
 
 New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creation Kit workflow. The goal is a responsive editor, parallel processing where measurements justify it, lower memory use, and a shared command/API layer for both a Rust GUI and Model Context Protocol (MCP) clients. The GUI, its visual design, a complete editing workflow and MCP are planned, not implemented. No finalized UI design exists.
 
-The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 49 numbered engineering stages are individual implementation slices, not 49 of 54 complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
+The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 50 numbered engineering stages are individual implementation slices, not 50 of 54 complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
 
 ## Where the project is today
 
@@ -14,7 +14,7 @@ The detailed evidence and all 213 observed menu positions are in [the functional
 
 ## Accepted implementation inventory (do not reimplement)
 
-The accepted source baseline is [`22e85a9`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/22e85a9f814dc719cdd1d2add75df499ba642454) (stage 49, 498 Debug + 498 Release + 62 installed E2E checks passed; 29 source/copied/evidence file hashes unchanged; independent GO). This inventory describes implemented capabilities, not full completion of the corresponding CK blocks.
+The accepted source baseline is [`9adccbc`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/9adccbcfbc2cb7e605823735aca74dcffb0039d8) (stage 50, 504 Debug + 504 Release + 62 installed E2E checks passed; 29 source/copied/evidence file hashes unchanged; independent GO, implementation `418a490` plus test and documentation corrections). This inventory describes implemented capabilities, not full completion of the corresponding CK blocks.
 
 | Area | Existing implementation |
 |---|---|
@@ -57,6 +57,7 @@ The accepted source baseline is [`22e85a9`](https://github.com/tetravortex7-dev/
 | 47 | MSTT v131 four selected raw fields, read-only physical inspection and comparison | `b267684` |
 | 48 | MSTT observed legacy: four selected raw fields, read-only physical inspection and cross-version comparison | `edc4d8b` |
 | 49 | SCOL v131 EDID/OBND/MODL and ordered raw ONAM/DATA pairs, read-only physical inspection and comparison | `22e85a9` |
+| 50 | SCOL observed v71/v126: pairless raw inspection and cross-version comparison, v71 absent MODL | `9adccbc` |
 
 Stages 01–20 established the loaders, command/history foundation and earlier typed operations described above. These paths are already implemented within their documented bounds; read [API.md](API.md), [API_ERRORS.md](API_ERRORS.md) and the applicable crate contract before extending them.
 
@@ -155,7 +156,7 @@ The [portability map](PORTABILITY.md) identifies confirmed Windows-specific file
 - Stage 47 MSTT v131 selected raw read-only inspection is Done (`b267684`, final test correction `3c1d6e7`, 1026 checks passed); 1119 current physical records available within four selected fields, 197 legacy unsupported, no editing or inferred semantics: [Issue #7](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/7), [independently observed evidence](TASKS.md#nck-47-independently-observed-mstt-evidence).
 - Stage 48 MSTT observed legacy selected raw read-only inspection is Done (`6d4c6d4`, final corrections `edc4d8b`, 1036 checks passed); all 1316 physical records available (1119 v131, 197 legacy), four fields, no edit or semantic inference: [Issue #8](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/8), [independently observed evidence](TASKS.md#nck-48-independently-observed-mstt-legacy-evidence).
 - Stage 49 SCOL v131 selected raw static collection read-only inspection is Done (`22e85a9`, 1058 checks passed); 5946 physical contributions, 5942 available unique keys, 0 blocked, 70674 ordered raw pairs and four overrides; nine legacy unsupported, no editing or inferred semantics: [Issue #9](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/9), [independently observed evidence](TASKS.md#nck-49-independently-observed-scol-v131-evidence).
-- Stage 50 SCOL observed legacy v71/v126 read-only inspection is In progress: [Issue #10](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/10), [independently observed evidence](TASKS.md#nck-50-independently-observed-scol-legacy-evidence).
+- Stage 50 SCOL observed legacy v71/v126 read-only inspection is Done (`418a490`, final corrections `9adccbc`, 1070 checks passed); all 5955 physical contributions and 5951 unique available keys, four overrides, zero blocked; pairless legacy with v71 MODL absent, no edit or semantic inference: [Issue #10](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/10), [independently observed evidence](TASKS.md#nck-50-independently-observed-scol-legacy-evidence).
 - The [task queue](TASKS.md) and GitHub Issues track individual Ready, In progress and Done work items. Do not treat a block as unassigned if a contributor has already claimed a matching scope.
 
 ## How to contribute
