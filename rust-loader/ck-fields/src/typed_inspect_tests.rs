@@ -181,7 +181,8 @@ fn negative_wrong_version_type_duplicates_widths_truncation_and_budgets() {
         TypedInspectErrorKind::UnsupportedInternalVersion {
             record_type,
             internal_version: 130,
-            supported_version: 131
+            supported_version: 131,
+            supported_versions: &[131],
         } if record_type == FOURCC_GLOB
     ));
 
@@ -742,8 +743,10 @@ fn fact_legacy_allowlist_and_layout() {
         inspect(124, b"broken").unwrap_err().kind,
         TypedInspectErrorKind::UnsupportedInternalVersion {
             internal_version: 124,
+            supported_version: 131,
+            supported_versions,
             ..
-        }
+        } if supported_versions.len() == 56 && supported_versions.contains(&40) && supported_versions.contains(&131) && !supported_versions.contains(&124)
     ));
     assert!(matches!(
         inspect(129, &core.repeat(2)).unwrap_err().kind,

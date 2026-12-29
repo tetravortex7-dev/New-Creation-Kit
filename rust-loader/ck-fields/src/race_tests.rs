@@ -162,6 +162,7 @@ fn race_rejects_unproven_versions_duplicates_and_wrong_widths() {
                 record_type: FOURCC_RACE,
                 internal_version: ver,
                 supported_version: 131,
+                supported_versions: &[131],
             }
         );
     }

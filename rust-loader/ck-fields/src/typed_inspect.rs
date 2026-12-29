@@ -161,6 +161,7 @@ pub enum TypedInspectErrorKind {
         record_type: FourCc,
         internal_version: u16,
         supported_version: u16,
+        supported_versions: &'static [u16],
     },
     SourceMismatch,
     BodyBudgetExceeded {
@@ -259,6 +260,7 @@ fn check_supported_header(header: RecordHeader) -> Result<(), TypedInspectError>
                 record_type: header.record_type,
                 internal_version: header.internal_version,
                 supported_version: FALLOUT4_INTERNAL_VERSION,
+                supported_versions: crate::supported_internal_versions(header.record_type),
             },
             format!(
                 "record type {} internal version {} is not supported ({})",
@@ -502,6 +504,7 @@ fn inspect_view(
         }
         if record_type == FOURCC_NPC {
             if !npc.push(
+                header.internal_version,
                 framing,
                 sub.header_span.offset,
                 sub.data_span.offset,

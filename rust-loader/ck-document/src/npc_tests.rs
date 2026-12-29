@@ -463,7 +463,7 @@ fn npc_legacy_versions_malformed_incompatible_and_body_cap() {
     for (id, ver) in [(0x800u32, 126u16), (0x802, 132)] {
         let info = doc.inspect_typed_by_key(&rev, "Base.esm", id).unwrap();
         assert!(
-            matches!(info.payload, TypedInspectionPayload::Unavailable(TypedInspectionUnavailable::UnsupportedInternalVersion { record_type, internal_version, supported_versions, reason, .. }) if record_type.0 == *b"NPC_" && internal_version == ver && supported_versions == [127, 129, 130, 131] && reason == "typed_inspection_verified_only_for_npc_internal_versions_127_129_130_131")
+            matches!(info.payload, TypedInspectionPayload::Unavailable(TypedInspectionUnavailable::UnsupportedInternalVersion { record_type, internal_version, supported_version: 131, supported_versions, reason }) if record_type.0 == *b"NPC_" && internal_version == ver && supported_versions == [127, 129, 130, 131] && reason == "typed_inspection_verified_only_for_npc_internal_versions_127_129_130_131")
         );
     }
     let sel_128 = doc
@@ -473,7 +473,7 @@ fn npc_legacy_versions_malformed_incompatible_and_body_cap() {
         .inspect_typed_version(&rev, &sel_128, VersionSelector::Index(0))
         .unwrap();
     assert!(
-        matches!(v0.version.payload, TypedVersionPayload::Unavailable(TypedVersionUnavailable::UnsupportedInternalVersion { record_type, internal_version: 128, supported_versions, reason, .. }) if record_type.0 == *b"NPC_" && supported_versions == [127, 129, 130, 131] && reason == "typed_inspection_verified_only_for_npc_internal_versions_127_129_130_131")
+        matches!(v0.version.payload, TypedVersionPayload::Unavailable(TypedVersionUnavailable::UnsupportedInternalVersion { record_type, internal_version: 128, supported_version: 131, supported_versions, reason }) if record_type.0 == *b"NPC_" && supported_versions == [127, 129, 130, 131] && reason == "typed_inspection_verified_only_for_npc_internal_versions_127_129_130_131")
     );
     let cmp_128 = doc
         .compare_typed_versions(
@@ -508,7 +508,7 @@ fn npc_legacy_versions_malformed_incompatible_and_body_cap() {
         matches!(doc.inspect_typed_by_key(&rev, "Base.esm", 0x806), Err(Error::MalformedRecord(TypedRecordError { kind: TypedRecordErrorKind::WrongFieldWidth { tag, expected: 0, actual: 1, .. }, .. })) if tag.0 == *b"DATA")
     );
     assert!(
-        matches!(doc.inspect_typed_by_key(&rev, "Base.esm", 0x807), Err(Error::MalformedRecord(TypedRecordError { kind: TypedRecordErrorKind::UnsupportedNpcLayout { tag, subrecord_index: Some(1), offset: Some(_), reason: "extended_size_not_supported" }, .. })) if tag.0 == *b"OBND")
+        matches!(doc.inspect_typed_by_key(&rev, "Base.esm", 0x807), Err(Error::MalformedRecord(TypedRecordError { internal_version: 131, kind: TypedRecordErrorKind::UnsupportedNpcLayout { tag, subrecord_index: Some(1), offset: Some(_), reason: "extended_size_not_supported" }, detail, .. })) if tag.0 == *b"OBND" && detail == "NPC_ v131 does not support XXXX extended size on selected OBND subrecord")
     );
     assert!(
         matches!(doc.inspect_typed_by_key(&rev, "Base.esm", 0x808), Err(Error::MalformedRecord(TypedRecordError { kind: TypedRecordErrorKind::UnsupportedNpcLayout { tag, subrecord_index: None, offset: None, reason: "missing_required_field" }, .. })) if tag.0 == *b"DNAM")

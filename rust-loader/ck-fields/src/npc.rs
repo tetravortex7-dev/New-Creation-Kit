@@ -132,6 +132,7 @@ pub(crate) struct NpcAccumulator<'a> {
 impl<'a> NpcAccumulator<'a> {
     pub(crate) fn push(
         &mut self,
+        internal_version: u16,
         framing: TypedFieldFraming,
         header_offset: u64,
         data_offset: u64,
@@ -153,7 +154,7 @@ impl<'a> NpcAccumulator<'a> {
                     reason: "extended_size_not_supported",
                 },
                 format!(
-                    "NPC_ does not support XXXX extended size on selected {} subrecord",
+                    "NPC_ v{internal_version} does not support XXXX extended size on selected {} subrecord",
                     framing.tag
                 ),
             ));

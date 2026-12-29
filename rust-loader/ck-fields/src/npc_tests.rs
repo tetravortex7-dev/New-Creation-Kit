@@ -212,6 +212,7 @@ fn npc_rejects_versions_malformed_duplicates_widths_extended_missing_and_order()
                 record_type: FOURCC_NPC,
                 internal_version: ver,
                 supported_version: 131,
+                supported_versions: &[127, 129, 130, 131],
             }
         );
         assert!(err
@@ -308,6 +309,10 @@ fn npc_rejects_versions_malformed_duplicates_widths_extended_missing_and_order()
                 offset: Some(RECORD_HEADER_SIZE + 10),
                 reason: "extended_size_not_supported",
             }
+        );
+        assert_eq!(
+            err.detail,
+            format!("NPC_ v131 does not support XXXX extended size on selected {tag} subrecord")
         );
     }
 
@@ -572,18 +577,22 @@ fn npc_legacy_versions_127_129_130_allowlist_and_fail_closed() {
         ));
 
         let bad_ext = xxxx_sub(b"EDID", b"Ext\0");
+        let ext_err = inspect_npc(
+            build_record(0x824, 0, ver, &bad_ext),
+            TypedInspectLimits::default(),
+        )
+        .unwrap_err();
         assert!(matches!(
-            inspect_npc(
-                build_record(0x824, 0, ver, &bad_ext),
-                TypedInspectLimits::default(),
-            )
-            .unwrap_err()
-            .kind,
+            ext_err.kind,
             TypedInspectErrorKind::UnsupportedNpcLayout {
                 reason: "extended_size_not_supported",
                 ..
             }
         ));
+        assert_eq!(
+            ext_err.detail,
+            format!("NPC_ v{ver} does not support XXXX extended size on selected EDID subrecord")
+        );
 
         let bad_missing = [
             sub(b"EDID", b"M\0"),

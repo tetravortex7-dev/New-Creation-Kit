@@ -266,8 +266,9 @@ fn npc_legacy_127_129_130_inspection_cross_version_compare_and_fail_closed() {
                 reason: "extended_size_not_supported",
                 ..
             },
+            detail,
             ..
-        }))
+        })) if detail == "NPC_ v129 does not support XXXX extended size on selected OBND subrecord"
     ));
     assert!(
         matches!(doc.inspect_typed_by_key(&rev, "Base.esm", 0x828), Err(Error::ResultBudgetExceeded { requested_bytes, budget_bytes }) if requested_bytes as u64 == MAX_TYPED_BODY_BYTES + 1 && budget_bytes as u64 == MAX_TYPED_BODY_BYTES)

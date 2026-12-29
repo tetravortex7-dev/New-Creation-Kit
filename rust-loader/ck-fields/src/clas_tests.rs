@@ -187,6 +187,7 @@ fn clas_rejects_versions_duplicates_widths_extended_missing_order_and_unknown() 
                 record_type: FOURCC_CLAS,
                 internal_version: ver,
                 supported_version: 131,
+                supported_versions: &[131],
             }
         );
     }

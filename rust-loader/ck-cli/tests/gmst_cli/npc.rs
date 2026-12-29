@@ -148,17 +148,24 @@ fn npc_cli() {
         } else {
             comp.clone()
         };
-        let bad_dup = if patch {
-            zlib_deflate_payload(&[sub(b"EDID", b"D\0"), sub(b"EDID", b"D\0")].concat())
-        } else {
-            comp.clone()
-        };
         let obnd = sample_bytes::<12>(1);
         let acbs = sample_bytes::<20>(2);
         let aidt = sample_bytes::<24>(3);
         let dnam = sample_bytes::<8>(4);
         let bad_ext =
             zlib_deflate_payload(&[sub(b"EDID", b"X\0"), xxxx_sub(b"OBND", &obnd)].concat());
+        let bad_dup_or_ext_legacy = if patch {
+            record(
+                b"NPC_",
+                0x813,
+                compressed_flag,
+                &zlib_deflate_payload(&[sub(b"EDID", b"D\0"), sub(b"EDID", b"D\0")].concat()),
+            )
+        } else {
+            let mut r = record(b"NPC_", 0x813, compressed_flag, &bad_ext);
+            r[20] = 129;
+            r
+        };
         let bad_missing = zlib_deflate_payload(
             &[
                 sub(b"EDID", b"M\0"),
@@ -189,7 +196,7 @@ fn npc_cli() {
             record(b"NPC_", 0x810, compressed_flag, &comp),
             old,
             record(b"NPC_", 0x812, compressed_flag, &bad_width),
-            record(b"NPC_", 0x813, compressed_flag, &bad_dup),
+            bad_dup_or_ext_legacy,
             record(b"NPC_", 0x814, compressed_flag, &same_six_comp),
             leg_same,
             leg_127,
@@ -250,6 +257,7 @@ next
 inspect-typed Base.esm:81E
 compare-typed-versions Base.esm:81D 0 1
 compare-typed-versions Base.esm:81E 0 1
+expect_err inspect-typed-version Base.esm:813 0
 status",
         &[
             "line=2 cmd=typed_npc edid_present=true obnd_present=true acbs_present=true aidt_present=true data_present=true dnam_present=true",
@@ -272,7 +280,9 @@ status",
             "kind=side_unavailable left_available=false right_available=true",
             "WrongFieldWidth",
             "DuplicateField",
+            "line=9 expect_err=ok error=MalformedRecord type=NPC_ internal_version=131 ",
             "extended_size_not_supported",
+            "detail=\"NPC_ v131 does not support XXXX extended size on selected OBND subrecord\"",
             "missing_required_field",
             "unexpected_subrecord_order",
             "MalformedSubrecordFraming",
@@ -294,6 +304,8 @@ status",
             "line=23 cmd=typed_version_diff kind=npc_legacy any_known_field_different=false edid=same obnd=same acbs=same aidt=same data=same dnam=same left_opaque_fields=6 right_opaque_fields=9 opaque_fields_compared=false",
             "line=24 cmd=typed_version_meta_diff same_version=false plugin_changed=true type_changed=false internal_version_changed=true",
             "line=24 cmd=typed_version_diff kind=npc_legacy any_known_field_different=true edid=different_value obnd=different_value acbs=different_value aidt=different_value data=same dnam=different_value",
+            "line=25 expect_err=ok error=MalformedRecord type=NPC_ internal_version=129 ",
+            "detail=\"NPC_ v129 does not support XXXX extended size on selected OBND subrecord\"",
             "dirty=false changes=0",
         ],
     );
