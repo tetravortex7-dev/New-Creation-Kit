@@ -24,10 +24,10 @@ pub use types::{
     FlorVersionDiff, FurnFieldDiffs, FurnVersionDiff, GlobV131FieldDiffs, GmstV131FieldDiffs,
     GrasFieldDiffs, GrasVersionDiff, KywdV131FieldDiffs, MiscFieldDiffs, MiscV131FieldDiffs,
     MsttFieldDiffs, MsttVersionDiff, NpcFieldDiffs, NpcV131FieldDiffs, RaceV131FieldDiffs,
-    StatFieldDiffs, StatV131FieldDiffs, TypedFieldDifference, TypedVersionCompareCoverage,
-    TypedVersionCompareOutcome, TypedVersionCompareUnavailable, TypedVersionComparison,
-    TypedVersionInspector, TypedVersionMetadataDiffs, TypedVersionPayload, TypedVersionProvenance,
-    TypedVersionSide, TypedVersionUnavailable,
+    ScolFieldDiffs, ScolVersionDiff, StatFieldDiffs, StatV131FieldDiffs, TypedFieldDifference,
+    TypedVersionCompareCoverage, TypedVersionCompareOutcome, TypedVersionCompareUnavailable,
+    TypedVersionComparison, TypedVersionInspector, TypedVersionMetadataDiffs, TypedVersionPayload,
+    TypedVersionProvenance, TypedVersionSide, TypedVersionUnavailable,
 };
 
 impl Document {
@@ -269,6 +269,14 @@ fn inspect_version_side(
             opaque_fields_truncated: output.opaque_fields_truncated,
         },
         TypedRecordKind::MsttLegacy(fields) => TypedVersionPayload::MsttLegacy {
+            decoded_body_bytes: output.decoded_body_bytes,
+            total_subrecords: output.total_subrecords,
+            fields,
+            opaque_fields: output.opaque_fields,
+            total_opaque_fields: output.total_opaque_fields,
+            opaque_fields_truncated: output.opaque_fields_truncated,
+        },
+        TypedRecordKind::ScolV131(fields) => TypedVersionPayload::ScolV131 {
             decoded_body_bytes: output.decoded_body_bytes,
             total_subrecords: output.total_subrecords,
             fields,

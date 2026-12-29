@@ -56,7 +56,7 @@ pub(crate) const fn is_observed_mstt_flags(internal_version: u16, flags: u32) ->
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModelRaw<T> {
     pub framing: TypedFieldFraming,
-    raw: T,
+    pub(crate) raw: T,
 }
 impl<T: AsRef<[u8]>> ModelRaw<T> {
     pub fn raw_bytes(&self) -> &[u8] {

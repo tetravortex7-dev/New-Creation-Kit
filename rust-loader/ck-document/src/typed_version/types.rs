@@ -5,7 +5,7 @@ pub use super::diffs::{
     RaceV131FieldDiffs, StatFieldDiffs, StatV131FieldDiffs,
 };
 pub use super::flor::{FlorFieldDiffs, FlorVersionDiff};
-pub use super::model_data::{GrasFieldDiffs, GrasVersionDiff};
+pub use super::model_data::{GrasFieldDiffs, GrasVersionDiff, ScolFieldDiffs, ScolVersionDiff};
 pub use super::model_data::{MsttFieldDiffs, MsttVersionDiff};
 use crate::inspector::{RecordFlagsDetail, UsageEvidenceStatus};
 use crate::read_model::{FormTypeSummary, SharedName};
@@ -16,8 +16,8 @@ use ck_fields::{
     ActiV131Fields, AvifV131Fields, ClasV131Fields, ContV131Fields, DobjV131Fields, DoorFields,
     FactV131Fields, FlorV131Fields, FurnLegacyFields, FurnV131Fields, GlobV131Fields,
     GmstV131Fields, GrasV131Fields, KywdV131Fields, MiscFields, MiscV131Fields, MsttFields,
-    MsttV131Fields, NpcFields, NpcV131Fields, RaceV131Fields, StatLegacyFields, StatV131Fields,
-    TypedOpaqueField,
+    MsttV131Fields, NpcFields, NpcV131Fields, RaceV131Fields, ScolV131Fields, StatLegacyFields,
+    StatV131Fields, TypedOpaqueField,
 };
 use ck_format::FourCc;
 use ck_keys::FormNamespaceClass;
@@ -95,6 +95,14 @@ pub enum TypedVersionPayload {
         decoded_body_bytes: u64,
         total_subrecords: usize,
         fields: MsttFields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
+    ScolV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: ScolV131Fields,
         opaque_fields: Vec<TypedOpaqueField>,
         total_opaque_fields: usize,
         opaque_fields_truncated: bool,
@@ -410,6 +418,7 @@ pub enum TypedVersionCompareOutcome {
     FlorV131(Box<FlorVersionDiff>),
     MsttV131(Box<MsttVersionDiff>),
     MsttLegacy(Box<MsttVersionDiff>),
+    ScolV131(Box<ScolVersionDiff>),
     GrasV131(Box<GrasVersionDiff>),
     FurnV131(Box<FurnVersionDiff>),
     FurnLegacy(Box<FurnVersionDiff>),

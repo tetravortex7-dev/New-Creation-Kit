@@ -3,6 +3,32 @@ pub type MsttFieldDiffs = GrasFieldDiffs;
 pub type MsttVersionDiff = GrasVersionDiff;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScolFieldDiffs {
+    pub edid: TypedFieldDifference,
+    pub obnd: TypedFieldDifference,
+    pub modl: TypedFieldDifference,
+    pub pairs: TypedFieldDifference,
+}
+
+impl ScolFieldDiffs {
+    pub const fn any_known_field_different(self) -> bool {
+        self.edid.is_different()
+            || self.obnd.is_different()
+            || self.modl.is_different()
+            || self.pairs.is_different()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScolVersionDiff {
+    pub fields: ScolFieldDiffs,
+    pub any_known_field_different: bool,
+    pub left_opaque_fields: usize,
+    pub right_opaque_fields: usize,
+    pub opaque_fields_compared: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GrasFieldDiffs {
     pub edid: TypedFieldDifference,
     pub obnd: TypedFieldDifference,
@@ -38,6 +64,18 @@ pub(super) fn compare(
 ) -> Result<Option<TypedVersionCompareOutcome>, Error> {
     use TypedVersionPayload::{GrasV131, MsttLegacy, MsttV131};
     Ok(Some(match (left, right) {
+        (
+            TypedVersionPayload::ScolV131 {
+                fields: l,
+                total_opaque_fields: lo,
+                ..
+            },
+            TypedVersionPayload::ScolV131 {
+                fields: r,
+                total_opaque_fields: ro,
+                ..
+            },
+        ) => TypedVersionCompareOutcome::ScolV131(compare_scol(l, r, *lo, *ro, budget)?),
         (
             GrasV131 {
                 fields: l,
@@ -115,4 +153,46 @@ fn compare_fields<const N: usize>(
         right_opaque_fields: ro,
         opaque_fields_compared: false,
     }))
+}
+
+fn compare_scol(
+    l: &ck_fields::ScolV131Fields,
+    r: &ck_fields::ScolV131Fields,
+    lo: usize,
+    ro: usize,
+    budget: &mut ResultBudget,
+) -> Result<Box<ScolVersionDiff>, Error> {
+    budget.charge(size_of::<ScolVersionDiff>())?;
+    let raw = |a: &[u8], b: &[u8]| {
+        if a == b {
+            TypedFieldDifference::Same
+        } else {
+            TypedFieldDifference::DifferentValue
+        }
+    };
+    let fields = ScolFieldDiffs {
+        edid: raw(l.edid().raw_bytes(), r.edid().raw_bytes()),
+        obnd: raw(l.obnd().raw_bytes(), r.obnd().raw_bytes()),
+        modl: raw(l.modl().raw_bytes(), r.modl().raw_bytes()),
+        pairs: if l
+            .pairs()
+            .iter()
+            .map(pair_bytes)
+            .eq(r.pairs().iter().map(pair_bytes))
+        {
+            TypedFieldDifference::Same
+        } else {
+            TypedFieldDifference::DifferentValue
+        },
+    };
+    Ok(Box::new(ScolVersionDiff {
+        fields,
+        any_known_field_different: fields.any_known_field_different(),
+        left_opaque_fields: lo,
+        right_opaque_fields: ro,
+        opaque_fields_compared: false,
+    }))
+}
+fn pair_bytes(p: &ck_fields::ScolPair) -> (&[u8], &[u8]) {
+    (p.onam.raw_bytes(), p.data.raw_bytes())
 }

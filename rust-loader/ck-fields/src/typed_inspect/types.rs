@@ -85,6 +85,7 @@ pub enum TypedRecordKind {
     FlorV131(crate::FlorV131Fields),
     MsttV131(crate::MsttV131Fields),
     MsttLegacy(crate::MsttFields),
+    ScolV131(crate::ScolV131Fields),
     GrasV131(crate::GrasV131Fields),
     FurnV131(crate::FurnV131Fields),
     FurnLegacy(crate::FurnLegacyFields),
@@ -133,6 +134,12 @@ pub enum TypedInspectErrorKind {
         reason: &'static str,
     },
     UnsupportedMsttLayout {
+        tag: FourCc,
+        subrecord_index: Option<usize>,
+        offset: Option<u64>,
+        reason: &'static str,
+    },
+    UnsupportedScolLayout {
         tag: FourCc,
         subrecord_index: Option<usize>,
         offset: Option<u64>,

@@ -6,8 +6,8 @@ use ck_fields::{
     ActiV131Fields, AvifV131Fields, ClasV131Fields, ContV131Fields, DobjV131Fields, DoorFields,
     FactV131Fields, FlorV131Fields, FurnLegacyFields, FurnV131Fields, GlobV131Fields,
     GmstV131Fields, GrasV131Fields, KywdV131Fields, MiscFields, MiscV131Fields, MsttFields,
-    MsttV131Fields, NpcFields, NpcV131Fields, RaceV131Fields, StatLegacyFields, StatV131Fields,
-    TypedInspectError, TypedInspectErrorKind, TypedOpaqueField,
+    MsttV131Fields, NpcFields, NpcV131Fields, RaceV131Fields, ScolV131Fields, StatLegacyFields,
+    StatV131Fields, TypedInspectError, TypedInspectErrorKind, TypedOpaqueField,
 };
 use ck_format::FourCc;
 use ck_keys::FormNamespaceClass;
@@ -23,6 +23,12 @@ pub enum TypedRecordErrorKind {
         reason: &'static str,
     },
     UnsupportedMsttLayout {
+        tag: FourCc,
+        subrecord_index: Option<usize>,
+        offset: Option<u64>,
+        reason: &'static str,
+    },
+    UnsupportedScolLayout {
         tag: FourCc,
         subrecord_index: Option<usize>,
         offset: Option<u64>,
@@ -173,6 +179,14 @@ pub enum TypedInspectionPayload {
         decoded_body_bytes: u64,
         total_subrecords: usize,
         fields: MsttFields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
+    ScolV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: ScolV131Fields,
         opaque_fields: Vec<TypedOpaqueField>,
         total_opaque_fields: usize,
         opaque_fields_truncated: bool,
@@ -444,6 +458,17 @@ pub(super) fn map_typed_inspect_error(
                     offset,
                     reason,
                 } => TypedRecordErrorKind::UnsupportedMsttLayout {
+                    tag,
+                    subrecord_index,
+                    offset,
+                    reason,
+                },
+                TypedInspectErrorKind::UnsupportedScolLayout {
+                    tag,
+                    subrecord_index,
+                    offset,
+                    reason,
+                } => TypedRecordErrorKind::UnsupportedScolLayout {
                     tag,
                     subrecord_index,
                     offset,

@@ -53,6 +53,22 @@ pub(super) fn format_typed_version_comparison(cmp: &TypedVersionComparison) -> V
                 format_field_diff(fields.snam)
             ));
         }
+        TypedVersionCompareOutcome::ScolV131(diff)=>{
+            let ck_document::ScolVersionDiff {
+                fields,
+                any_known_field_different,
+                left_opaque_fields,
+                right_opaque_fields,
+                opaque_fields_compared,
+            } = diff.as_ref();
+            lines.push(format!(
+                "cmd=typed_version_diff kind=scol_v131 any_known_field_different={any_known_field_different} edid={} obnd={} modl={} pairs={} left_opaque_fields={left_opaque_fields} right_opaque_fields={right_opaque_fields} opaque_fields_compared={opaque_fields_compared}",
+                format_field_diff(fields.edid),
+                format_field_diff(fields.obnd),
+                format_field_diff(fields.modl),
+                format_field_diff(fields.pairs),
+            ));
+        }
         TypedVersionCompareOutcome::GrasV131(diff)
         | TypedVersionCompareOutcome::MsttV131(diff)
         | TypedVersionCompareOutcome::MsttLegacy(diff) => {

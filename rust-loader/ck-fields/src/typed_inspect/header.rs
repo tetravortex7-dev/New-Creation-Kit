@@ -7,7 +7,7 @@ pub(super) fn check_supported_header(header: RecordHeader) -> Result<(), TypedIn
                 internal_version: header.internal_version,
             },
             format!(
-                "record type {} is not supported by typed GLOB/KYWD/GMST/DOBJ/AVIF/FACT/RACE/CLAS/NPC_/MISC/STAT/DOOR/ACTI/CONT/FURN/FLOR/GRAS/MSTT v{} inspector",
+                "record type {} is not supported by typed GLOB/KYWD/GMST/DOBJ/AVIF/FACT/RACE/CLAS/NPC_/MISC/STAT/DOOR/ACTI/CONT/FURN/FLOR/GRAS/MSTT/SCOL v{} inspector",
                 header.record_type, FALLOUT4_INTERNAL_VERSION
             ),
         ));
@@ -91,6 +91,27 @@ pub(super) fn check_supported_header(header: RecordHeader) -> Result<(), TypedIn
                 "MSTT v{} flags {:#010x}: {reason}",
                 header.internal_version, header.flags
             ),
+        ));
+    }
+    if header.record_type == crate::FOURCC_SCOL
+        && !matches!(
+            header.flags,
+            0 | 0x400 | 0x10 | 0x4000000 | 0x8000000 | 0x8000010 | 0x2000000
+        )
+    {
+        let reason = if header.is_compressed() {
+            "compressed_scol_not_supported"
+        } else {
+            "unobserved_scol_flags"
+        };
+        return Err(TypedInspectError::new(
+            TypedInspectErrorKind::UnsupportedScolLayout {
+                tag: crate::FOURCC_SCOL,
+                subrecord_index: None,
+                offset: None,
+                reason,
+            },
+            format!("SCOL v131 flags {:#010x}: {reason}", header.flags),
         ));
     }
     if header.record_type == FOURCC_GRAS && header.flags != 0 {

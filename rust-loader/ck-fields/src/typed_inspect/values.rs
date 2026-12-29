@@ -169,3 +169,27 @@ pub(crate) fn decode_u32_le_exact(
         raw_bytes[3],
     ]))
 }
+
+pub(crate) fn result_budget_error(
+    requested_bytes: usize,
+    budget_bytes: usize,
+) -> TypedInspectError {
+    TypedInspectError::new(
+        TypedInspectErrorKind::ResultBudgetExceeded {
+            requested_bytes,
+            budget_bytes,
+        },
+        format!("typed result requires {requested_bytes} dynamic bytes; {budget_bytes} available"),
+    )
+}
+
+pub(crate) fn check_result_budget(
+    requested: usize,
+    budget: usize,
+) -> Result<(), TypedInspectError> {
+    if requested > budget {
+        Err(result_budget_error(requested, budget))
+    } else {
+        Ok(())
+    }
+}

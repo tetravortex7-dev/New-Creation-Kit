@@ -63,6 +63,7 @@ pub const fn is_supported_typed_record_type(record_type: FourCc) -> bool {
             | FOURCC_MISC
             | FOURCC_FLOR
             | FOURCC_GRAS
+            | crate::FOURCC_SCOL
             | FOURCC_MSTT
             | FOURCC_FURN
             | FOURCC_CONT
@@ -248,6 +249,7 @@ fn inspect_view(
     let mut npc = NpcAccumulator::default();
     let mut flor = FlorAccumulator::default();
     let mut model_data = ModelAccumulator::default();
+    let mut scol = crate::scol::ScolAccumulator::default();
     let mut furn = FurnAccumulator::default();
     let mut cont = ContAccumulator::default();
     let mut acti = ActiAccumulator::default();
@@ -330,6 +332,12 @@ fn inspect_view(
             )?),
             FOURCC_FLOR => Some(flor.push(
                 header.internal_version,
+                framing,
+                sub.header_span.offset,
+                sub.data_span.offset,
+                raw_bytes,
+            )?),
+            crate::FOURCC_SCOL => Some(scol.push(
                 framing,
                 sub.header_span.offset,
                 sub.data_span.offset,
@@ -536,6 +544,16 @@ fn inspect_view(
             body.len() as u64,
             total_subrecords,
             limits,
+        );
+    }
+    if record_type == crate::FOURCC_SCOL {
+        return scol.finish(
+            view,
+            limits,
+            total_subrecords,
+            opaque_pending,
+            opaque_count,
+            total_opaque_fields,
         );
     }
     if record_type == FOURCC_GRAS {
@@ -763,30 +781,7 @@ fn subrecord_limit(limit: usize) -> TypedInspectError {
     )
 }
 
-pub(crate) fn result_budget_error(
-    requested_bytes: usize,
-    budget_bytes: usize,
-) -> TypedInspectError {
-    TypedInspectError::new(
-        TypedInspectErrorKind::ResultBudgetExceeded {
-            requested_bytes,
-            budget_bytes,
-        },
-        format!("typed result requires {requested_bytes} dynamic bytes; {budget_bytes} available"),
-    )
-}
-
-pub(crate) fn check_result_budget(
-    requested: usize,
-    budget: usize,
-) -> Result<(), TypedInspectError> {
-    if requested > budget {
-        Err(result_budget_error(requested, budget))
-    } else {
-        Ok(())
-    }
-}
-
+pub(crate) use values::{check_result_budget, result_budget_error};
 mod values;
 pub(crate) use values::{decode_edid, decode_u32_le_exact, edid_budget_error};
 pub use values::{TypedEditorId, TypedFloatBits, TypedOpaqueField, TypedRawU32};

@@ -257,6 +257,14 @@ fn decode_winner_typed_payload(
             total_opaque_fields: output.total_opaque_fields,
             opaque_fields_truncated: output.opaque_fields_truncated,
         },
+        TypedRecordKind::ScolV131(fields) => TypedInspectionPayload::ScolV131 {
+            decoded_body_bytes: output.decoded_body_bytes,
+            total_subrecords: output.total_subrecords,
+            fields,
+            opaque_fields: output.opaque_fields,
+            total_opaque_fields: output.total_opaque_fields,
+            opaque_fields_truncated: output.opaque_fields_truncated,
+        },
         TypedRecordKind::GrasV131(fields) => TypedInspectionPayload::GrasV131 {
             decoded_body_bytes: output.decoded_body_bytes,
             total_subrecords: output.total_subrecords,
@@ -556,6 +564,7 @@ pub(crate) fn decode_version_typed_output(
     let field_bytes = match &output.fields {
         TypedRecordKind::FlorV131(f) => f.allocated_bytes(),
         TypedRecordKind::MsttV131(f) | TypedRecordKind::MsttLegacy(f) => f.allocated_bytes(),
+        TypedRecordKind::ScolV131(f) => f.allocated_bytes(),
         TypedRecordKind::GrasV131(f) => f.allocated_bytes(),
         TypedRecordKind::FurnV131(f) => f.allocated_bytes(),
         TypedRecordKind::FurnLegacy(f) => f.allocated_bytes(),
