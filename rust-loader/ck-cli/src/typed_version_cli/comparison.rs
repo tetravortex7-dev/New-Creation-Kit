@@ -33,7 +33,8 @@ pub(super) fn format_typed_version_comparison(cmp: &TypedVersionComparison) -> V
     ];
 
     match &cmp.outcome {
- TypedVersionCompareOutcome::FlorV131(diff)=>{let kind="flor_v131";
+        TypedVersionCompareOutcome::FlorV131(diff) => {
+            let kind = "flor_v131";
             let ck_document::FlorVersionDiff {
                 fields,
                 any_known_field_different,
