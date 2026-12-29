@@ -1,5 +1,7 @@
 #[path = "gmst_cli/avif_edit.rs"]
 mod avif_edit;
+#[path = "gmst_cli/clas.rs"]
+mod clas;
 #[path = "gmst_cli/fact.rs"]
 mod fact;
 #[path = "gmst_cli/race.rs"]

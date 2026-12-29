@@ -1,5 +1,7 @@
 use crate::catalog_tests::{group, record, sub, tes4};
-use crate::typed_inspector_regression_tests::zlib_stored_payload;
+use crate::typed_inspector_regression_tests::{
+    zlib_fixed_deflate_prefix_and_zeros, zlib_stored_payload,
+};
 use crate::typed_inspector_tests::{open_doc, record_ver};
 use crate::*;
 use std::mem::size_of;
@@ -450,6 +452,9 @@ fn race_body_cap_regression_non_race_unchanged_and_document_malformed() {
     let over_2m = xxxx_sub(b"ATKD", &vec![0u8; MAX_TYPED_RACE_BODY_BYTES as usize - 15]);
     assert_eq!(over_2m.len() as u64, MAX_TYPED_RACE_BODY_BYTES + 1);
     let over_2m_comp = zlib_stored_large(&over_2m);
+    let short_comp_declared_over_2m =
+        zlib_fixed_deflate_prefix_and_zeros(&over_2m[..16], over_2m.len() - 16);
+    assert!(((short_comp_declared_over_2m.len() - 4) as u64) < MAX_TYPED_RACE_BODY_BYTES);
     let non_race_over_1m = xxxx_sub(b"XNAM", &vec![0u8; MAX_TYPED_BODY_BYTES as usize - 15]);
     assert_eq!(non_race_over_1m.len() as u64, MAX_TYPED_BODY_BYTES + 1);
 
@@ -465,7 +470,7 @@ fn race_body_cap_regression_non_race_unchanged_and_document_malformed() {
     let bad_unam_5 = sub(b"UNAM", &[0; 5]);
 
     let bytes = [
-        tes4(ck_format::FILE_FLAG_ESM, 15, &[]),
+        tes4(ck_format::FILE_FLAG_ESM, 16, &[]),
         group(
             b"RACE",
             &[
@@ -477,6 +482,12 @@ fn race_body_cap_regression_non_race_unchanged_and_document_malformed() {
                     0x903,
                     ck_format::RECORD_FLAG_COMPRESSED,
                     &over_2m_comp,
+                ),
+                record(
+                    b"RACE",
+                    0x904,
+                    ck_format::RECORD_FLAG_COMPRESSED,
+                    &short_comp_declared_over_2m,
                 ),
                 record(b"RACE", 0x910, 0, &dup_data),
                 record(b"RACE", 0x911, 0, &dup_bod2),
@@ -562,6 +573,7 @@ fn race_body_cap_regression_non_race_unchanged_and_document_malformed() {
     for (id, expected_req) in [
         (0x902u32, MAX_TYPED_RACE_BODY_BYTES + 1),
         (0x903, (over_2m_comp.len() - 4) as u64),
+        (0x904, MAX_TYPED_RACE_BODY_BYTES + 1),
     ] {
         let sel = doc.resolve_selection_by_key(&rev, "Cap.esm", id).unwrap();
         fn expected_err<T>(res: Result<T, Error>, expected_req: u64) -> bool {

@@ -305,4 +305,20 @@ fn race_streaming_subrecord_cap_and_result_budget() {
             budget_bytes: MAX_TYPED_RACE_BODY_BYTES,
         }
     );
+
+    let short_compressed_over = compress_body(&over_body);
+    let stream_len = (short_compressed_over.len() - 4) as u64;
+    assert!(stream_len < MAX_TYPED_RACE_BODY_BYTES);
+    let err = inspect_race(
+        build_record(0x809, RECORD_FLAG_COMPRESSED, 131, &short_compressed_over),
+        body_limits,
+    )
+    .unwrap_err();
+    assert_eq!(
+        err.kind,
+        TypedInspectErrorKind::BodyBudgetExceeded {
+            requested_bytes: MAX_TYPED_RACE_BODY_BYTES + 1,
+            budget_bytes: MAX_TYPED_RACE_BODY_BYTES,
+        }
+    );
 }

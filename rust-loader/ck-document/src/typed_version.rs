@@ -10,9 +10,9 @@ use crate::typed_inspector::{decode_version_typed_output, TypedInspectionCoverag
 use crate::types::DocumentRevision;
 use crate::version_compare::VersionSelector;
 use ck_fields::{
-    is_supported_typed_record_type, AvifV131Fields, DobjV131Fields, FactV131Fields, GlobV131Fields,
-    GmstV131Fields, KywdV131Fields, RaceV131Fields, TypedEditorId, TypedOpaqueField,
-    TypedRecordKind, FALLOUT4_INTERNAL_VERSION,
+    is_supported_typed_record_type, AvifV131Fields, ClasV131Fields, DobjV131Fields, FactV131Fields,
+    GlobV131Fields, GmstV131Fields, KywdV131Fields, RaceV131Fields, TypedEditorId,
+    TypedOpaqueField, TypedRecordKind, FALLOUT4_INTERNAL_VERSION,
 };
 use ck_format::FourCc;
 use ck_keys::FormNamespaceClass;
@@ -74,6 +74,14 @@ pub enum TypedVersionUnavailable {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedVersionPayload {
+    ClasV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: ClasV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
     RaceV131 {
         decoded_body_bytes: u64,
         total_subrecords: usize,
@@ -211,6 +219,25 @@ impl GlobV131FieldDiffs {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClasV131FieldDiffs {
+    pub edid: TypedFieldDifference,
+    pub full: TypedFieldDifference,
+    pub desc: TypedFieldDifference,
+    pub prps: TypedFieldDifference,
+    pub data: TypedFieldDifference,
+}
+
+impl ClasV131FieldDiffs {
+    pub const fn any_known_field_different(self) -> bool {
+        self.edid.is_different()
+            || self.full.is_different()
+            || self.desc.is_different()
+            || self.prps.is_different()
+            || self.data.is_different()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RaceV131FieldDiffs {
     pub edid: TypedFieldDifference,
     pub data: TypedFieldDifference,
@@ -320,6 +347,13 @@ pub enum TypedVersionCompareUnavailable {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedVersionCompareOutcome {
+    ClasV131 {
+        fields: ClasV131FieldDiffs,
+        any_known_field_different: bool,
+        left_opaque_fields: usize,
+        right_opaque_fields: usize,
+        opaque_fields_compared: bool,
+    },
     RaceV131 {
         fields: RaceV131FieldDiffs,
         any_known_field_different: bool,
@@ -620,6 +654,14 @@ fn inspect_version_side(
         "pinned immutable source missing for version plugin",
     )?;
     let payload = match output.fields {
+        TypedRecordKind::ClasV131(fields) => TypedVersionPayload::ClasV131 {
+            decoded_body_bytes: output.decoded_body_bytes,
+            total_subrecords: output.total_subrecords,
+            fields,
+            opaque_fields: output.opaque_fields,
+            total_opaque_fields: output.total_opaque_fields,
+            opaque_fields_truncated: output.opaque_fields_truncated,
+        },
         TypedRecordKind::RaceV131(fields) => TypedVersionPayload::RaceV131 {
             decoded_body_bytes: output.decoded_body_bytes,
             total_subrecords: output.total_subrecords,

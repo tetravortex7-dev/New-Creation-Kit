@@ -16,6 +16,11 @@ pub mod schema;
 pub use gmst::{GmstData, GmstV131Fields};
 mod fact;
 pub use fact::{same_fact_layout, unsupported_version_reason};
+mod clas;
+pub use clas::{
+    ClasData, ClasPrps, ClasV131Fields, CLAS_DATA_BYTES, CLAS_PRPS_LEN_56, CLAS_PRPS_LEN_64,
+    FOURCC_CLAS, FOURCC_DESC, FOURCC_FULL, FOURCC_PRPS,
+};
 mod race;
 pub use race::{
     RaceData, RaceV131Fields, FOURCC_BOD2, FOURCC_PNAM, FOURCC_RACE, FOURCC_UNAM,
@@ -24,6 +29,8 @@ pub use race::{
 pub mod typed_inspect;
 pub mod types;
 
+#[cfg(test)]
+mod clas_tests;
 #[cfg(test)]
 mod race_tests;
 #[cfg(test)]

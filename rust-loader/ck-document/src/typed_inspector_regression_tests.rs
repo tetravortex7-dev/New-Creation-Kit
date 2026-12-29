@@ -357,3 +357,68 @@ fn typed_remaining_budget_checks_edid_and_opaque_before_return() {
           TypedRecordErrorKind::SubrecordCountLimitExceeded { limit } if limit == MAX_TYPED_SUBRECORDS))
     );
 }
+
+pub(crate) fn zlib_fixed_deflate_prefix_and_zeros(prefix: &[u8], zero_count: usize) -> Vec<u8> {
+    let total_len = prefix.len() + zero_count;
+    let mut out = Vec::with_capacity(64 + zero_count / 150);
+    out.extend_from_slice(&(total_len as u32).to_le_bytes());
+    out.extend_from_slice(&[0x78, 0x01]);
+    let mut cur = 0u8;
+    let mut nbits = 0u8;
+    let mut push_bit = |bit: u8, buf: &mut Vec<u8>| {
+        cur |= (bit & 1) << nbits;
+        nbits += 1;
+        if nbits == 8 {
+            buf.push(cur);
+            cur = 0;
+            nbits = 0;
+        }
+    };
+    let push_msb =
+        |code: u16, width: u8, push: &mut dyn FnMut(u8, &mut Vec<u8>), buf: &mut Vec<u8>| {
+            for shift in (0..width).rev() {
+                push(((code >> shift) & 1) as u8, buf);
+            }
+        };
+    let push_lit = |b: u8, push: &mut dyn FnMut(u8, &mut Vec<u8>), buf: &mut Vec<u8>| {
+        if b <= 143 {
+            push_msb(48 + u16::from(b), 8, push, buf);
+        } else {
+            push_msb(400 + u16::from(b - 144), 9, push, buf);
+        }
+    };
+    push_bit(1, &mut out);
+    push_bit(1, &mut out);
+    push_bit(0, &mut out);
+    for &b in prefix {
+        push_lit(b, &mut push_bit, &mut out);
+    }
+    if zero_count > 0 {
+        push_lit(0, &mut push_bit, &mut out);
+        let mut rem = zero_count - 1;
+        while rem >= 258 {
+            push_msb(197, 8, &mut push_bit, &mut out);
+            push_msb(0, 5, &mut push_bit, &mut out);
+            rem -= 258;
+        }
+        for _ in 0..rem {
+            push_lit(0, &mut push_bit, &mut out);
+        }
+    }
+    push_msb(0, 7, &mut push_bit, &mut out);
+    if nbits > 0 {
+        out.push(cur);
+    }
+    let mut s1 = 1u32;
+    let mut s2 = 0u32;
+    for &b in prefix {
+        s1 = (s1 + u32::from(b)) % 65_521;
+        s2 = (s2 + s1) % 65_521;
+    }
+    for _ in 0..zero_count {
+        s2 = (s2 + s1) % 65_521;
+    }
+    let adler = (s2 << 16) | s1;
+    out.extend_from_slice(&adler.to_be_bytes());
+    out
+}

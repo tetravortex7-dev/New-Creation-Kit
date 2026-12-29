@@ -11,7 +11,11 @@ use ck_format::{
 };
 use ck_io::MemorySource;
 
-use crate::{RaceData, RaceV131Fields, FALLOUT4_INTERNAL_VERSION, FOURCC_EDID, FOURCC_RACE};
+use crate::clas::ClasAccumulator;
+use crate::{
+    ClasV131Fields, RaceData, RaceV131Fields, FALLOUT4_INTERNAL_VERSION, FOURCC_CLAS, FOURCC_EDID,
+    FOURCC_RACE,
+};
 
 pub const FOURCC_FACT: FourCc = FourCc(*b"FACT");
 pub const FOURCC_AVIF: FourCc = FourCc(*b"AVIF");
@@ -103,6 +107,7 @@ pub struct KywdV131Fields {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedRecordKind {
+    ClasV131(ClasV131Fields),
     RaceV131(RaceV131Fields),
     FactV131(FactV131Fields),
     FactLegacy(FactFields),
@@ -128,6 +133,12 @@ pub struct TypedRecordInspectOutput {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedInspectErrorKind {
+    UnsupportedClasLayout {
+        tag: FourCc,
+        subrecord_index: Option<usize>,
+        offset: Option<u64>,
+        reason: &'static str,
+    },
     UnsupportedFactLayout {
         internal_version: u16,
         tag: FourCc,
@@ -213,6 +224,7 @@ pub const fn is_supported_typed_record_type(record_type: FourCc) -> bool {
             | FOURCC_AVIF
             | FOURCC_FACT
             | FOURCC_RACE
+            | FOURCC_CLAS
     )
 }
 
@@ -224,7 +236,7 @@ fn check_supported_header(header: RecordHeader) -> Result<(), TypedInspectError>
                 internal_version: header.internal_version,
             },
             format!(
-                "record type {} is not supported by typed GLOB/KYWD/GMST/DOBJ/AVIF/FACT/RACE v{} inspector",
+                "record type {} is not supported by typed GLOB/KYWD/GMST/DOBJ/AVIF/FACT/RACE/CLAS v{} inspector",
                 header.record_type, FALLOUT4_INTERNAL_VERSION
             ),
         ));
@@ -417,6 +429,7 @@ fn inspect_view(
     let record_type = header.record_type;
 
     let mut total_subrecords: usize = 0;
+    let mut clas = ClasAccumulator::default();
     let mut edid_source: Option<(TypedFieldFraming, &[u8])> = None;
     let mut data_source = None;
     let mut fltv: Option<TypedFloatBits> = None;
@@ -466,6 +479,16 @@ fn inspect_view(
             data_len: sub.data_span.len,
             extended_size: matches!(sub.size_kind, SubrecordSizeKind::Extended { .. }),
         };
+
+        if record_type == FOURCC_CLAS {
+            clas.push(
+                framing,
+                sub.header_span.offset,
+                sub.data_span.offset,
+                raw_bytes,
+            )?;
+            continue;
+        }
 
         if sub.tag == FOURCC_EDID && record_type != FOURCC_DOBJ {
             if edid_source.is_some() {
@@ -551,6 +574,21 @@ fn inspect_view(
                 opaque_fields_truncated = true;
             }
         }
+    }
+
+    if record_type == FOURCC_CLAS {
+        let fields = clas.finish(limits)?;
+        return Ok(TypedRecordInspectOutput {
+            record_type,
+            internal_version: header.internal_version,
+            is_compressed,
+            decoded_body_bytes: body.len() as u64,
+            total_subrecords,
+            fields: TypedRecordKind::ClasV131(fields),
+            opaque_fields: Vec::new(),
+            total_opaque_fields: 0,
+            opaque_fields_truncated: false,
+        });
     }
 
     if record_type == FOURCC_FACT && header.internal_version != FALLOUT4_INTERNAL_VERSION {
@@ -706,7 +744,7 @@ pub(crate) fn check_result_budget(
 }
 
 mod values;
-use values::{decode_edid, decode_u32_le_exact, edid_budget_error};
+pub(crate) use values::{decode_edid, decode_u32_le_exact, edid_budget_error};
 pub use values::{TypedEditorId, TypedFloatBits, TypedOpaqueField, TypedRawU32};
 mod decode_error;
 use decode_error::map_decode_error;

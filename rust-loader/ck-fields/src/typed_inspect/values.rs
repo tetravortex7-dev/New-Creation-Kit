@@ -80,7 +80,7 @@ impl TypedFloatBits {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TypedRawU32 {
     pub framing: TypedFieldFraming,
-    pub(super) raw_u32: u32,
+    pub(crate) raw_u32: u32,
 }
 
 impl TypedRawU32 {
@@ -101,7 +101,7 @@ pub struct TypedOpaqueField {
     pub framing: TypedFieldFraming,
 }
 
-pub(super) fn edid_budget_error(requested_bytes: usize, budget_bytes: usize) -> TypedInspectError {
+pub(crate) fn edid_budget_error(requested_bytes: usize, budget_bytes: usize) -> TypedInspectError {
     TypedInspectError::new(
         TypedInspectErrorKind::EdidBudgetExceeded {
             requested_bytes,
@@ -111,7 +111,7 @@ pub(super) fn edid_budget_error(requested_bytes: usize, budget_bytes: usize) -> 
     )
 }
 
-pub(super) fn decode_edid(
+pub(crate) fn decode_edid(
     framing: TypedFieldFraming,
     raw_bytes: &[u8],
     max_edid_bytes: usize,
@@ -142,7 +142,7 @@ pub(super) fn decode_edid(
     })
 }
 
-pub(super) fn decode_u32_le_exact(
+pub(crate) fn decode_u32_le_exact(
     framing: TypedFieldFraming,
     raw_bytes: &[u8],
     data_offset: u64,

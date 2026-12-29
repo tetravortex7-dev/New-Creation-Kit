@@ -11,8 +11,8 @@ use crate::selection::{
 };
 use crate::types::DocumentRevision;
 use ck_fields::{
-    inspect_typed_record_in_plugin, is_supported_typed_record_type, AvifV131Fields, DobjV131Fields,
-    FactV131Fields, GlobV131Fields, GmstV131Fields, KywdV131Fields, RaceV131Fields,
+    inspect_typed_record_in_plugin, is_supported_typed_record_type, AvifV131Fields, ClasV131Fields,
+    DobjV131Fields, FactV131Fields, GlobV131Fields, GmstV131Fields, KywdV131Fields, RaceV131Fields,
     TypedInspectError, TypedInspectErrorKind, TypedInspectLimits, TypedOpaqueField,
     TypedRecordInspectOutput, TypedRecordKind, FALLOUT4_INTERNAL_VERSION, FOURCC_RACE,
     MAX_TYPED_BODY_BYTES, MAX_TYPED_EDID_BYTES, MAX_TYPED_OPAQUE_FIELDS, MAX_TYPED_RACE_BODY_BYTES,
@@ -30,6 +30,12 @@ pub(crate) const UNSUPPORTED_TYPE_REASON: &str =
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedRecordErrorKind {
+    UnsupportedClasLayout {
+        tag: FourCc,
+        subrecord_index: Option<usize>,
+        offset: Option<u64>,
+        reason: &'static str,
+    },
     UnsupportedFactLayout {
         internal_version: u16,
         tag: FourCc,
@@ -100,6 +106,14 @@ pub enum TypedInspectionUnavailable {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedInspectionPayload {
+    ClasV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: ClasV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
     RaceV131 {
         decoded_body_bytes: u64,
         total_subrecords: usize,
@@ -402,6 +416,14 @@ fn decode_winner_typed_payload(
         "pinned immutable source missing for winner plugin",
     )?;
     Ok(match output.fields {
+        TypedRecordKind::ClasV131(fields) => TypedInspectionPayload::ClasV131 {
+            decoded_body_bytes: output.decoded_body_bytes,
+            total_subrecords: output.total_subrecords,
+            fields,
+            opaque_fields: output.opaque_fields,
+            total_opaque_fields: output.total_opaque_fields,
+            opaque_fields_truncated: output.opaque_fields_truncated,
+        },
         TypedRecordKind::RaceV131(fields) => TypedInspectionPayload::RaceV131 {
             decoded_body_bytes: output.decoded_body_bytes,
             total_subrecords: output.total_subrecords,
@@ -571,6 +593,10 @@ pub(crate) fn decode_version_typed_output(
         }
     }
     let field_bytes = match &output.fields {
+        TypedRecordKind::ClasV131(f) => f
+            .edid
+            .allocated_bytes()
+            .saturating_add(f.prps.allocated_bytes()),
         TypedRecordKind::RaceV131(f) => f
             .edid
             .as_ref()
@@ -618,6 +644,17 @@ fn map_typed_inspect_error(
         },
         other => {
             let kind = match other {
+                TypedInspectErrorKind::UnsupportedClasLayout {
+                    tag,
+                    subrecord_index,
+                    offset,
+                    reason,
+                } => TypedRecordErrorKind::UnsupportedClasLayout {
+                    tag,
+                    subrecord_index,
+                    offset,
+                    reason,
+                },
                 TypedInspectErrorKind::UnsupportedFactLayout {
                     internal_version,
                     tag,

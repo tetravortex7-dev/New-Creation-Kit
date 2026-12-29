@@ -55,6 +55,58 @@ pub(super) fn format_opaque(prefix: &str, opaque: &TypedOpaqueField) -> String {
     )
 }
 
+fn format_raw_hex(
+    prefix: &str,
+    tag: &str,
+    framing: ck_document::TypedFieldFraming,
+    bytes: &[u8],
+) -> String {
+    use std::fmt::Write;
+    let (space, offset) = format_offset(framing.offset);
+    let mut line = format!(
+        "cmd=typed_field {prefix}tag={tag} index={} space={space} offset={offset} len={} extended={} raw_hex=",
+        framing.subrecord_index, framing.data_len, framing.extended_size
+    );
+    line.reserve(bytes.len() * 2);
+    for byte in bytes {
+        write!(line, "{byte:02X}").unwrap();
+    }
+    line
+}
+
+pub(crate) fn append_clas(
+    lines: &mut Vec<String>,
+    prefix: &str,
+    decoded: u64,
+    total: usize,
+    fields: &ck_document::ClasV131Fields,
+    opaque: usize,
+    truncated: bool,
+) {
+    lines.push(format!("cmd=typed_meta {prefix}decoded_bytes={decoded} total_subrecords={total} opaque_fields={opaque} opaque_truncated={truncated}"));
+    lines.push(format!(
+        "cmd=typed_clas {prefix}edid_present=true full_present={} desc_present=true prps_present=true data_present=true",
+        fields.full.is_some()
+    ));
+    lines.push(format_edid(prefix, &fields.edid));
+    if let Some(full) = &fields.full {
+        lines.push(format_raw_u32(prefix, "FULL", full));
+    }
+    lines.push(format_raw_u32(prefix, "DESC", &fields.desc));
+    lines.push(format_raw_hex(
+        prefix,
+        "PRPS",
+        fields.prps.framing,
+        fields.prps.raw_bytes(),
+    ));
+    lines.push(format_raw_hex(
+        prefix,
+        "DATA",
+        fields.data.framing,
+        fields.data.raw_bytes(),
+    ));
+}
+
 pub(crate) fn append_race(
     lines: &mut Vec<String>,
     prefix: &str,
@@ -64,7 +116,6 @@ pub(crate) fn append_race(
     opaque: usize,
     truncated: bool,
 ) {
-    use std::fmt::Write;
     lines.push(format!("cmd=typed_meta {prefix}decoded_bytes={decoded} total_subrecords={total} opaque_fields={opaque} opaque_truncated={truncated}"));
     lines.push(format!(
         "cmd=typed_race {prefix}edid_present={} data_present={} bod2_present={} pnam_present={} unam_present={}",
@@ -78,17 +129,12 @@ pub(crate) fn append_race(
         lines.push(format_edid(prefix, edid));
     }
     if let Some(data) = &fields.data {
-        let f = data.framing;
-        let (space, offset) = format_offset(f.offset);
-        let mut line = format!(
-            "cmd=typed_field {prefix}tag=DATA index={} space={space} offset={offset} len={} extended={} raw_hex=",
-            f.subrecord_index, f.data_len, f.extended_size
-        );
-        line.reserve(data.raw_bytes().len() * 2);
-        for byte in data.raw_bytes() {
-            write!(line, "{byte:02X}").unwrap();
-        }
-        lines.push(line);
+        lines.push(format_raw_hex(
+            prefix,
+            "DATA",
+            data.framing,
+            data.raw_bytes(),
+        ));
     }
     for (tag, field) in [
         ("BOD2", fields.bod2.as_ref()),
