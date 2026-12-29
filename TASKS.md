@@ -17,6 +17,8 @@ An issue is the live coordination record. To claim a task, open or comment on an
 | ID | Status | Scope | Claim |
 |---|---|---|---|
 
+| NCK-44 | 🟡 In progress | FURN observed legacy read-only inspection/comparison (block 22) | Maintainer; [Issue #4](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/4), branch `feat/nck-furn-legacy`. |
+
 ## Ready for contributors
 
 | ID | Status | Scope | What a good PR or evidence report should deliver |
@@ -80,6 +82,20 @@ Six physical oracles, raw FormID, flags, body size/subrecord count; data offsets
 - SimSettlements 010032AB flags 0x12010 body668/18: EDID6/36 OBND48 `29ffd6fe1effd900db002201` MODL106/48 PNAM296 `00000000` FNAM327 `0000` MNAM335 `01000040` WBDT345 `00`.
 
 Independently parsed MAST: Fallout4 none; all other seven files have only Fallout4.esm. Require local installed E2E physical count, histogram, raw selected offsets/bytes, flags and namespace provenance, supported winner/physical inspection and known-field raw comparison (not whole-record equality). Keep older 188 unavailable, no mutation. Preserve existing public budgets, enum sizes and old tests. Synthetic negatives cover missing/duplicate/out-of-order/extended selected fields, width/NUL/framing/unsupported version/compression and one-byte-short budgets.
+
+### NCK-44: independently observed legacy FURN evidence
+
+Read-only independent GRUP/record traversal of the same installed Fallout4.esm (SHA-256 matched the verified stage 43 original). Exactly 188 uncompressed legacy physical FURN records, all with seven required selected normal singleton fields in the same relative order as v131: EDID first, OBND12, MODL, PNAM4, FNAM2, MNAM4, WBDT. Both strings have exactly one terminal NUL and no embedded NUL. WBDT is exactly 2 bytes for the single v74 record, exactly 1 byte for all 187 others. Preserve raw width, no inferred semantics. Raw flags vary; preserve existing active/inactive/blocked selection and physical tombstone rules rather than treating all physical records as active. No edit path, compressed or unobserved versions, speculative legacy layouts, or changes to unrelated records. Preserve v131 diagnostics and exact shared limits.
+
+Observed legacy version histogram and one form ID per version: 74:1 (0004944E), 99:1 (000FFC0D), 101:1 (000B6F05), 103:1 (001159C8), 105:1 (0011AF4C), 106:7 (00127595), 109:6 (0017986C), 111:5 (00185257), 112:6 (0001968A), 116:1 (000299C2), 118:28 (00134DB4), 119:2 (0019CBB6), 120:3 (001B40BD), 122:1 (0010222F), 123:1 (001CC203), 124:4 (001D2AF8), 125:7 (001D33E2), 126:32 (001F056F), 127:7 (0020CE95), 128:8 (00225B6D), 129:59 (001E88C2), 130:6 (00225B70).
+
+Four independent raw oracles (body size/subrecord count, flags, selected data offsets/widths):
+- v74 0004944E body229/12 flags0: EDID6/24 OBND36 `000000000000000000000000` MODL54/31 PNAM129 `00000000` FNAM139 `0000` MNAM147 `01000040` WBDT157 `00ff`.
+- v99 000FFC0D body204/12 flags0x20000000: EDID6/11 OBND23 `000000000000000000000000` MODL41/31 PNAM120 `00000000` FNAM130 `0000` MNAM138 `01000040` WBDT148 `00`.
+- v125 001D33E2 body241/12 flags0x2010: EDID6/32 OBND44 `000000000000000000000000` MODL62/31 PNAM149 `00000000` FNAM159 `0200` MNAM167 `01000040` WBDT177 `00`.
+- v130 00225B70 body287/12 flags0x10002010: EDID6/19 OBND31 `ecfff7ff00000f0009002400` MODL49/25 PNAM190 `00000000` FNAM200 `0000` MNAM208 `01000048` WBDT218 `00`.
+
+Acceptance: compare all seven known raw fields across supported physical versions, respect version-gated WBDT width (including cross-width differences), never widen allowed legacy versions; preserve historical v131 behavior, typed budgets and enum sizes. Real installed E2E compares all 1271 physical FURN records via independent raw framing/namespace and verifies applicable selected fields, legacy histogram, unavailable statuses and all four oracles. Add synthetic negatives for width, malformed layout, unsupported versions, compression, NUL/order/cardinality/XXXX, availability, one-byte-short shared budgets and cross-version compare. No file mutation or game data distribution.
 
 ## Done
 
