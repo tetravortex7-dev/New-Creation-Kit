@@ -85,10 +85,11 @@ fn oracle(
         fixed
     );
 }
-fn physical_offsets(raw: &[u8]) -> HashSet<u64> {
-    let mut offsets = HashSet::new();
+fn physical_identities(raw: &[u8]) -> HashSet<(u64, u64)> {
+    let mut identities = HashSet::new();
     let mut ends = vec![raw.len()];
     let mut h = 0;
+    let mut seq = 0_u64;
     while let Some(&end) = ends.last() {
         if h == end {
             ends.pop();
@@ -103,14 +104,16 @@ fn physical_offsets(raw: &[u8]) -> HashSet<u64> {
                 h += 24;
             }
             tag => {
+                assert!(h + 24 + size <= end);
                 if tag == b"GRAS" {
-                    assert!(offsets.insert(h as u64));
+                    assert!(identities.insert((seq, h as u64)));
                 }
+                seq += 1;
                 h += 24 + size;
             }
         }
     }
-    offsets
+    identities
 }
 fn verify_raw_body(
     raw: &[u8],
@@ -444,10 +447,7 @@ fn verify_session(doc: &Document, slots: &[usize], scan: &mut Scan) {
             .iter()
             .position(|x| x.eq_ignore_ascii_case(&file.name))
             .unwrap();
-        assert_eq!(
-            physical_offsets(file.source.as_slice()),
-            scan.physical[slot].iter().map(|x| x.1).collect()
-        );
+        assert_eq!(physical_identities(file.source.as_slice()), scan.physical[slot]);
     }
     assert!(!doc.is_dirty());
     doc.check_revision(&rev).unwrap();
