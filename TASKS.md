@@ -16,7 +16,6 @@ An issue is the live coordination record. To claim a task, open or comment on an
 
 | ID | Status | Scope | Claim |
 |---|---|---|---|
-
 | NCK-44 | 🟡 In progress | FURN observed legacy read-only inspection/comparison (block 22) | Maintainer; [Issue #4](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/4), branch `feat/nck-furn-legacy`. |
 
 ## Ready for contributors
