@@ -12,9 +12,10 @@ use ck_format::{
 use ck_io::MemorySource;
 
 use crate::clas::ClasAccumulator;
+use crate::npc::NpcAccumulator;
 use crate::{
-    ClasV131Fields, RaceData, RaceV131Fields, FALLOUT4_INTERNAL_VERSION, FOURCC_CLAS, FOURCC_EDID,
-    FOURCC_RACE,
+    ClasV131Fields, NpcV131Fields, RaceData, RaceV131Fields, FALLOUT4_INTERNAL_VERSION,
+    FOURCC_CLAS, FOURCC_EDID, FOURCC_NPC, FOURCC_RACE,
 };
 
 pub const FOURCC_FACT: FourCc = FourCc(*b"FACT");
@@ -107,6 +108,7 @@ pub struct KywdV131Fields {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedRecordKind {
+    NpcV131(NpcV131Fields),
     ClasV131(ClasV131Fields),
     RaceV131(RaceV131Fields),
     FactV131(FactV131Fields),
@@ -133,6 +135,12 @@ pub struct TypedRecordInspectOutput {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedInspectErrorKind {
+    UnsupportedNpcLayout {
+        tag: FourCc,
+        subrecord_index: Option<usize>,
+        offset: Option<u64>,
+        reason: &'static str,
+    },
     UnsupportedClasLayout {
         tag: FourCc,
         subrecord_index: Option<usize>,
@@ -225,6 +233,7 @@ pub const fn is_supported_typed_record_type(record_type: FourCc) -> bool {
             | FOURCC_FACT
             | FOURCC_RACE
             | FOURCC_CLAS
+            | FOURCC_NPC
     )
 }
 
@@ -236,7 +245,7 @@ fn check_supported_header(header: RecordHeader) -> Result<(), TypedInspectError>
                 internal_version: header.internal_version,
             },
             format!(
-                "record type {} is not supported by typed GLOB/KYWD/GMST/DOBJ/AVIF/FACT/RACE/CLAS v{} inspector",
+                "record type {} is not supported by typed GLOB/KYWD/GMST/DOBJ/AVIF/FACT/RACE/CLAS/NPC_ v{} inspector",
                 header.record_type, FALLOUT4_INTERNAL_VERSION
             ),
         ));
@@ -430,6 +439,7 @@ fn inspect_view(
 
     let mut total_subrecords: usize = 0;
     let mut clas = ClasAccumulator::default();
+    let mut npc = NpcAccumulator::default();
     let mut edid_source: Option<(TypedFieldFraming, &[u8])> = None;
     let mut data_source = None;
     let mut fltv: Option<TypedFloatBits> = None;
@@ -487,6 +497,23 @@ fn inspect_view(
                 sub.data_span.offset,
                 raw_bytes,
             )?;
+            continue;
+        }
+        if record_type == FOURCC_NPC {
+            if !npc.push(
+                framing,
+                sub.header_span.offset,
+                sub.data_span.offset,
+                raw_bytes,
+            )? {
+                total_opaque_fields += 1;
+                if opaque_count < limits.max_opaque_fields.min(MAX_TYPED_OPAQUE_FIELDS) {
+                    opaque_pending[opaque_count] = Some(TypedOpaqueField { framing });
+                    opaque_count += 1;
+                } else {
+                    opaque_fields_truncated = true;
+                }
+            }
             continue;
         }
 
@@ -589,6 +616,19 @@ fn inspect_view(
             total_opaque_fields: 0,
             opaque_fields_truncated: false,
         });
+    }
+    if record_type == FOURCC_NPC {
+        return npc.finish(
+            opaque_pending,
+            opaque_count,
+            total_opaque_fields,
+            opaque_fields_truncated,
+            header,
+            is_compressed,
+            body.len() as u64,
+            total_subrecords,
+            limits,
+        );
     }
 
     if record_type == FOURCC_FACT && header.internal_version != FALLOUT4_INTERNAL_VERSION {

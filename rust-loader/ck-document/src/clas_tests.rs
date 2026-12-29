@@ -262,6 +262,67 @@ fn clas_same_key_override_diff_and_shared_budget() {
 }
 
 #[test]
+fn clas_same_width_prps_last_byte_and_full_desc_both_present_diff() {
+    let (p56a, mut p56b) = (clas_prps(56, 7), clas_prps(56, 7));
+    let (p64a, mut p64b) = (clas_prps(64, 9), clas_prps(64, 9));
+    p56b[55] ^= 1;
+    p64b[63] ^= 0x80;
+    let data = clas_data(0x30);
+    let rec = |id, edid: &[u8], f, d, prps: &[u8]| {
+        let body = [
+            sub(b"EDID", edid),
+            sub(b"FULL", &[f; 4]),
+            sub(b"DESC", &[d; 4]),
+            sub(b"PRPS", prps),
+            sub(b"DATA", &data),
+        ]
+        .concat();
+        record(b"CLAS", id, 0, &body)
+    };
+    let mk = |name, flags, m: &[&[u8]], act, recs: &[Vec<u8>]| {
+        PluginInput::from_memory(
+            name,
+            [tes4(flags, 2, m), group(b"CLAS", recs)].concat(),
+            act,
+        )
+    };
+    let r0 = [
+        rec(0x820, b"C56\0", 1, 2, &p56a),
+        rec(0x821, b"C64\0", 3, 4, &p64a),
+    ];
+    let r1 = [
+        rec(0x820, b"C56\0", 1, 2, &p56b),
+        rec(0x821, b"C64\0", 9, 8, &p64b),
+    ];
+    let doc = open_doc(vec![
+        mk("Base.esm", ck_format::FILE_FLAG_ESM, &[], false, &r0),
+        mk("Patch.esp", 0, &[b"Base.esm\0"], true, &r1),
+    ]);
+    let rev = doc.revision();
+    use TypedFieldDifference::*;
+    let pair = [VersionSelector::Index(0), VersionSelector::Index(1)];
+    for (id, full, desc) in [(0x820, Same, Same), (0x821, DifferentValue, DifferentValue)] {
+        let sel = doc.resolve_selection_by_key(&rev, "Base.esm", id).unwrap();
+        let cmp = doc.compare_typed_versions(&rev, &sel, pair).unwrap();
+        let exp = ClasV131FieldDiffs {
+            edid: Same,
+            full,
+            desc,
+            prps: DifferentValue,
+            data: Same,
+        };
+        assert!(matches!(
+            cmp.outcome,
+            TypedVersionCompareOutcome::ClasV131 {
+                fields,
+                any_known_field_different: true,
+                ..
+            } if fields == exp
+        ));
+    }
+}
+
+#[test]
 fn clas_unproven_versions_malformed_incompatible_and_body_cap() {
     let prps56 = clas_prps(CLAS_PRPS_LEN_56, 3);
     let data = clas_data(7);

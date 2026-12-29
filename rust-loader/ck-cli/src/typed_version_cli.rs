@@ -133,6 +133,23 @@ fn format_typed_version_comparison(cmp: &TypedVersionComparison) -> Vec<String> 
     ];
 
     match &cmp.outcome {
+        TypedVersionCompareOutcome::NpcV131 {
+            fields,
+            any_known_field_different,
+            left_opaque_fields,
+            right_opaque_fields,
+            opaque_fields_compared,
+        } => {
+            lines.push(format!(
+                "cmd=typed_version_diff kind=npc_v131 any_known_field_different={any_known_field_different} edid={} obnd={} acbs={} aidt={} data={} dnam={} left_opaque_fields={left_opaque_fields} right_opaque_fields={right_opaque_fields} opaque_fields_compared={opaque_fields_compared}",
+                format_field_diff(fields.edid),
+                format_field_diff(fields.obnd),
+                format_field_diff(fields.acbs),
+                format_field_diff(fields.aidt),
+                format_field_diff(fields.data),
+                format_field_diff(fields.dnam)
+            ));
+        }
         TypedVersionCompareOutcome::ClasV131 {
             fields,
             any_known_field_different,
@@ -327,6 +344,27 @@ fn append_version_payload(
 ) {
     let prefix = side.map_or_else(String::new, |s| format!("side={s} "));
     match payload {
+        TypedVersionPayload::NpcV131 {
+            decoded_body_bytes,
+            total_subrecords,
+            fields,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
+        } => {
+            crate::typed_version_cli::append_npc(
+                lines,
+                &prefix,
+                *decoded_body_bytes,
+                *total_subrecords,
+                fields,
+                *total_opaque_fields,
+                *opaque_fields_truncated,
+            );
+            for opaque in opaque_fields {
+                lines.push(format_opaque(&prefix, opaque));
+            }
+        }
         TypedVersionPayload::ClasV131 {
             decoded_body_bytes,
             total_subrecords,
@@ -565,7 +603,7 @@ fn append_version_payload(
 }
 
 mod fields;
-pub(crate) use fields::{append_avif, append_clas, append_fact, append_race};
+pub(crate) use fields::{append_avif, append_clas, append_fact, append_npc, append_race};
 use fields::{
     format_compare_coverage, format_coverage, format_edid, format_field_diff, format_fltv,
     format_opaque, format_raw_u32,

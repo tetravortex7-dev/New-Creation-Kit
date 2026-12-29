@@ -92,6 +92,27 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
     ));
 
     match &info.payload {
+        TypedInspectionPayload::NpcV131 {
+            decoded_body_bytes,
+            total_subrecords,
+            fields,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
+        } => {
+            crate::typed_version_cli::append_npc(
+                &mut lines,
+                "",
+                *decoded_body_bytes,
+                *total_subrecords,
+                fields,
+                *total_opaque_fields,
+                *opaque_fields_truncated,
+            );
+            for opaque in opaque_fields {
+                lines.push(format_opaque(opaque));
+            }
+        }
         TypedInspectionPayload::ClasV131 {
             decoded_body_bytes,
             total_subrecords,

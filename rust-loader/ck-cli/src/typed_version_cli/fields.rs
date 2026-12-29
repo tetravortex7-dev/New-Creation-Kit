@@ -74,6 +74,52 @@ fn format_raw_hex(
     line
 }
 
+pub(crate) fn append_npc(
+    lines: &mut Vec<String>,
+    prefix: &str,
+    decoded: u64,
+    total: usize,
+    fields: &ck_document::NpcV131Fields,
+    opaque: usize,
+    truncated: bool,
+) {
+    lines.push(format!("cmd=typed_meta {prefix}decoded_bytes={decoded} total_subrecords={total} opaque_fields={opaque} opaque_truncated={truncated}"));
+    lines.push(format!(
+        "cmd=typed_npc {prefix}edid_present=true obnd_present=true acbs_present=true aidt_present=true data_present=true dnam_present=true"
+    ));
+    lines.push(format_edid(prefix, fields.edid()));
+    lines.push(format_raw_hex(
+        prefix,
+        "OBND",
+        fields.obnd().framing,
+        fields.obnd().raw_bytes(),
+    ));
+    lines.push(format_raw_hex(
+        prefix,
+        "ACBS",
+        fields.acbs().framing,
+        fields.acbs().raw_bytes(),
+    ));
+    lines.push(format_raw_hex(
+        prefix,
+        "AIDT",
+        fields.aidt().framing,
+        fields.aidt().raw_bytes(),
+    ));
+    lines.push(format_raw_hex(
+        prefix,
+        "DATA",
+        fields.data().framing,
+        fields.data().raw_bytes(),
+    ));
+    lines.push(format_raw_hex(
+        prefix,
+        "DNAM",
+        fields.dnam().framing,
+        fields.dnam().raw_bytes(),
+    ));
+}
+
 pub(crate) fn append_clas(
     lines: &mut Vec<String>,
     prefix: &str,

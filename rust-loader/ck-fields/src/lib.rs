@@ -21,6 +21,12 @@ pub use clas::{
     ClasData, ClasPrps, ClasV131Fields, CLAS_DATA_BYTES, CLAS_PRPS_LEN_56, CLAS_PRPS_LEN_64,
     FOURCC_CLAS, FOURCC_DESC, FOURCC_FULL, FOURCC_PRPS,
 };
+mod npc;
+pub use npc::{
+    NpcAcbs, NpcAidt, NpcData, NpcDnam, NpcObnd, NpcRawBytes, NpcV131Fields, FOURCC_ACBS,
+    FOURCC_AIDT, FOURCC_NPC, FOURCC_OBND, NPC_ACBS_BYTES, NPC_AIDT_BYTES, NPC_DATA_BYTES,
+    NPC_DNAM_BYTES, NPC_OBND_BYTES,
+};
 mod race;
 pub use race::{
     RaceData, RaceV131Fields, FOURCC_BOD2, FOURCC_PNAM, FOURCC_RACE, FOURCC_UNAM,
@@ -31,6 +37,8 @@ pub mod types;
 
 #[cfg(test)]
 mod clas_tests;
+#[cfg(test)]
+mod npc_tests;
 #[cfg(test)]
 mod race_tests;
 #[cfg(test)]
