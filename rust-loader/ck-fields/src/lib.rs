@@ -21,6 +21,8 @@ pub use clas::{
     ClasData, ClasPrps, ClasV131Fields, CLAS_DATA_BYTES, CLAS_PRPS_LEN_56, CLAS_PRPS_LEN_64,
     FOURCC_CLAS, FOURCC_DESC, FOURCC_FULL, FOURCC_PRPS,
 };
+mod furn;
+pub use furn::{FurnRaw, FurnV131Fields, FOURCC_FURN, FOURCC_MNAM, FOURCC_WBDT};
 mod cont;
 pub use cont::{
     ContFields, ContRaw, ContV131Fields, CONT_SUPPORTED_INTERNAL_VERSIONS, FOURCC_CONT, FOURCC_QNAM,
@@ -68,6 +70,8 @@ mod clas_tests;
 mod cont_tests;
 #[cfg(test)]
 mod door_tests;
+#[cfg(test)]
+mod furn_tests;
 #[cfg(test)]
 mod misc_tests;
 #[cfg(test)]

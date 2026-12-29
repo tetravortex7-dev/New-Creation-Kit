@@ -134,6 +134,27 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
                 lines.push(format_opaque(opaque));
             }
         }
+        TypedInspectionPayload::FurnV131 {
+            decoded_body_bytes,
+            total_subrecords,
+            fields,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
+        } => {
+            crate::typed_version_cli::append_furn(
+                &mut lines,
+                "",
+                *decoded_body_bytes,
+                *total_subrecords,
+                fields,
+                *total_opaque_fields,
+                *opaque_fields_truncated,
+            );
+            opaque_fields
+                .iter()
+                .for_each(|o| lines.push(format_opaque(o)));
+        }
         TypedInspectionPayload::ContV131 {
             decoded_body_bytes,
             total_subrecords,

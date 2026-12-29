@@ -776,3 +776,6 @@ mod acti;
 
 #[path = "gmst_cli/cont.rs"]
 mod cont;
+
+#[path = "gmst_cli/furn.rs"]
+mod furn;

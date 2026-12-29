@@ -5,8 +5,9 @@ use crate::typed_inspector::TypedInspectionCoverage;
 use crate::types::DocumentRevision;
 use ck_fields::{
     ActiV131Fields, AvifV131Fields, ClasV131Fields, ContV131Fields, DobjV131Fields, DoorFields,
-    FactV131Fields, GlobV131Fields, GmstV131Fields, KywdV131Fields, MiscFields, MiscV131Fields,
-    NpcFields, NpcV131Fields, RaceV131Fields, StatLegacyFields, StatV131Fields, TypedOpaqueField,
+    FactV131Fields, FurnV131Fields, GlobV131Fields, GmstV131Fields, KywdV131Fields, MiscFields,
+    MiscV131Fields, NpcFields, NpcV131Fields, RaceV131Fields, StatLegacyFields, StatV131Fields,
+    TypedOpaqueField,
 };
 use ck_format::FourCc;
 use ck_keys::FormNamespaceClass;
@@ -64,6 +65,14 @@ pub enum TypedVersionUnavailable {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedVersionPayload {
+    FurnV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: FurnV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
     ContV131 {
         decoded_body_bytes: u64,
         total_subrecords: usize,
@@ -301,6 +310,29 @@ pub struct GlobV131FieldDiffs {
 impl GlobV131FieldDiffs {
     pub const fn any_known_field_different(self) -> bool {
         self.edid.is_different() || self.fltv.is_different()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FurnFieldDiffs {
+    pub edid: TypedFieldDifference,
+    pub obnd: TypedFieldDifference,
+    pub modl: TypedFieldDifference,
+    pub pnam: TypedFieldDifference,
+    pub fnam: TypedFieldDifference,
+    pub mnam: TypedFieldDifference,
+    pub wbdt: TypedFieldDifference,
+}
+
+impl FurnFieldDiffs {
+    pub const fn any_known_field_different(self) -> bool {
+        self.edid.is_different()
+            || self.obnd.is_different()
+            || self.modl.is_different()
+            || self.pnam.is_different()
+            || self.fnam.is_different()
+            || self.mnam.is_different()
+            || self.wbdt.is_different()
     }
 }
 
@@ -554,6 +586,15 @@ pub enum TypedVersionCompareUnavailable {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FurnVersionDiff {
+    pub fields: FurnFieldDiffs,
+    pub any_known_field_different: bool,
+    pub left_opaque_fields: usize,
+    pub right_opaque_fields: usize,
+    pub opaque_fields_compared: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContVersionDiff {
     pub fields: ContFieldDiffs,
     pub any_known_field_different: bool,
@@ -573,6 +614,7 @@ pub struct ActiVersionDiff {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedVersionCompareOutcome {
+    FurnV131(Box<FurnVersionDiff>),
     ContV131(Box<ContVersionDiff>),
     ContLegacy(Box<ContVersionDiff>),
     ActiV131(Box<ActiVersionDiff>),

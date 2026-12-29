@@ -7,6 +7,41 @@ pub(super) fn compare_with_budget(
     budget: &mut ResultBudget,
 ) -> Result<(TypedVersionCompareCoverage, TypedVersionCompareOutcome), Error> {
     if scope != Scope::Blocked {
+        if let (
+            TypedVersionPayload::FurnV131 {
+                fields: lf,
+                total_opaque_fields: lo,
+                ..
+            },
+            TypedVersionPayload::FurnV131 {
+                fields: rf,
+                total_opaque_fields: ro,
+                ..
+            },
+        ) = (&left.payload, &right.payload)
+        {
+            budget.charge(size_of::<FurnVersionDiff>())?;
+            let fields = FurnFieldDiffs {
+                edid: diff_edid(Some(lf.edid()), Some(rf.edid())),
+                obnd: diff_value(Some(lf.obnd().raw_bytes()), Some(rf.obnd().raw_bytes())),
+                modl: diff_value(Some(lf.modl().raw_bytes()), Some(rf.modl().raw_bytes())),
+                pnam: diff_value(Some(lf.pnam().raw_bytes()), Some(rf.pnam().raw_bytes())),
+                fnam: diff_value(Some(lf.fnam().raw_bytes()), Some(rf.fnam().raw_bytes())),
+                mnam: diff_value(Some(lf.mnam().raw_bytes()), Some(rf.mnam().raw_bytes())),
+                wbdt: diff_value(Some(lf.wbdt().raw_bytes()), Some(rf.wbdt().raw_bytes())),
+            };
+            let diff = Box::new(FurnVersionDiff {
+                any_known_field_different: fields.any_known_field_different(),
+                fields,
+                left_opaque_fields: *lo,
+                right_opaque_fields: *ro,
+                opaque_fields_compared: false,
+            });
+            return Ok((
+                TypedVersionCompareCoverage::KnownFieldsOnly,
+                TypedVersionCompareOutcome::FurnV131(diff),
+            ));
+        }
         if let (Some((lf, lo)), Some((rf, ro))) =
             (cont_parts(&left.payload), cont_parts(&right.payload))
         {

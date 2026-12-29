@@ -82,6 +82,7 @@ pub struct KywdV131Fields {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedRecordKind {
+    FurnV131(crate::FurnV131Fields),
     ContV131(crate::ContV131Fields),
     ContLegacy(crate::ContFields),
     ActiV131(crate::ActiV131Fields),
@@ -120,6 +121,12 @@ pub struct TypedRecordInspectOutput {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedInspectErrorKind {
+    UnsupportedFurnLayout {
+        tag: FourCc,
+        subrecord_index: Option<usize>,
+        offset: Option<u64>,
+        reason: &'static str,
+    },
     UnsupportedContLayout {
         tag: FourCc,
         subrecord_index: Option<usize>,

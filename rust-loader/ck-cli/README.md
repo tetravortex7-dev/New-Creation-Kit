@@ -220,3 +220,7 @@ See `../ck-document/CONTRACT.md` for full API contracts, unsupported boundaries,
 ### Inspect a CONT contribution
 
 After opening the reference base, use `inspect-typed Fallout4.esm:247E89` for the winning v131 fields, `inspect-typed-version Fallout4.esm:247E89 0` for provenance and physical offsets, and `compare-typed-versions Fallout4.esm:247E89 0 0` for a known-fields-only self-comparison (`typed_cont`, `kind=cont_v131`). Observed uncompressed legacy CONT versions (`121,127,128,129,130`, e.g. `inspect-typed-version Fallout4.esm:00000E 0`) also print `typed_cont` (with `snam_present=false qnam_present=false`), and comparisons involving any legacy CONT side emit `kind=cont_legacy`. Unlisted CONT versions report `supported_versions=121,127,128,129,130,131 reason=cont_internal_version_not_observed`. These reads neither expose container inventory nor add an edit command.
+
+### Inspect a FURN contribution
+
+After opening the reference base (and optionally `DLCRobot.esm`), use `inspect-typed Fallout4.esm:24A33A` for the winning v131 fields, `inspect-typed-version Fallout4.esm:24A33A 0` or `inspect-typed-version DLCRobot.esm:C579 0` for provenance, preserved header flags and physical offsets, and `compare-typed-versions Fallout4.esm:24A33A 0 0` for a known-fields-only self-comparison (`typed_furn`, `kind=furn_v131`). Non-v131 FURN contributions report `supported_version=131 reason=typed_inspection_verified_only_for_internal_version_131` before decoding. These reads neither interpret furniture flags/markers/SNAM/inventory nor add an edit command.

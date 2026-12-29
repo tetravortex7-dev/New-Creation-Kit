@@ -16,6 +16,7 @@ use crate::npc::NpcAccumulator;
 use crate::{acti::ActiAccumulator, FOURCC_ACTI};
 use crate::{cont::ContAccumulator, FOURCC_CONT};
 use crate::{door::DoorAccumulator, FOURCC_DOOR};
+use crate::{furn::FurnAccumulator, FOURCC_FURN};
 use crate::{stat::StatAccumulator, FOURCC_STAT};
 use crate::{
     RaceData, RaceV131Fields, FALLOUT4_INTERNAL_VERSION, FOURCC_CLAS, FOURCC_EDID, FOURCC_MISC,
@@ -58,6 +59,7 @@ pub const fn is_supported_typed_record_type(record_type: FourCc) -> bool {
             | FOURCC_CLAS
             | FOURCC_NPC
             | FOURCC_MISC
+            | FOURCC_FURN
             | FOURCC_CONT
             | FOURCC_ACTI
             | FOURCC_DOOR
@@ -73,7 +75,7 @@ fn check_supported_header(header: RecordHeader) -> Result<(), TypedInspectError>
                 internal_version: header.internal_version,
             },
             format!(
-                "record type {} is not supported by typed GLOB/KYWD/GMST/DOBJ/AVIF/FACT/RACE/CLAS/NPC_/MISC/STAT/DOOR/ACTI/CONT v{} inspector",
+                "record type {} is not supported by typed GLOB/KYWD/GMST/DOBJ/AVIF/FACT/RACE/CLAS/NPC_/MISC/STAT/DOOR/ACTI/CONT/FURN v{} inspector",
                 header.record_type, FALLOUT4_INTERNAL_VERSION
             ),
         ));
@@ -104,6 +106,20 @@ fn check_supported_header(header: RecordHeader) -> Result<(), TypedInspectError>
             },
             format!(
                 "CONT v{} compressed record not supported",
+                header.internal_version
+            ),
+        ));
+    }
+    if header.record_type == FOURCC_FURN && header.is_compressed() {
+        return Err(TypedInspectError::new(
+            TypedInspectErrorKind::UnsupportedFurnLayout {
+                tag: FOURCC_FURN,
+                subrecord_index: None,
+                offset: None,
+                reason: "compressed_furn_not_supported",
+            },
+            format!(
+                "FURN v{} compressed record not supported",
                 header.internal_version
             ),
         ));
@@ -283,6 +299,7 @@ fn inspect_view(
     let mut total_subrecords: usize = 0;
     let mut clas = ClasAccumulator::default();
     let mut npc = NpcAccumulator::default();
+    let mut furn = FurnAccumulator::default();
     let mut cont = ContAccumulator::default();
     let mut acti = ActiAccumulator::default();
     let mut door = DoorAccumulator::default();
@@ -356,6 +373,13 @@ fn inspect_view(
                 raw_bytes,
             )?),
             FOURCC_MISC => Some(misc.push(
+                header.internal_version,
+                framing,
+                sub.header_span.offset,
+                sub.data_span.offset,
+                raw_bytes,
+            )?),
+            FOURCC_FURN => Some(furn.push(
                 header.internal_version,
                 framing,
                 sub.header_span.offset,
@@ -507,6 +531,19 @@ fn inspect_view(
     }
     if record_type == FOURCC_NPC {
         return npc.finish(
+            opaque_pending,
+            opaque_count,
+            total_opaque_fields,
+            opaque_fields_truncated,
+            header,
+            is_compressed,
+            body.len() as u64,
+            total_subrecords,
+            limits,
+        );
+    }
+    if record_type == FOURCC_FURN {
+        return furn.finish(
             opaque_pending,
             opaque_count,
             total_opaque_fields,

@@ -169,6 +169,32 @@ pub(crate) fn append_stat_legacy(
     );
 }
 
+pub(crate) fn append_furn(
+    lines: &mut Vec<String>,
+    prefix: &str,
+    decoded: u64,
+    total: usize,
+    fields: &ck_document::FurnV131Fields,
+    opaque: usize,
+    truncated: bool,
+) {
+    lines.push(format!("cmd=typed_meta {prefix}decoded_bytes={decoded} total_subrecords={total} opaque_fields={opaque} opaque_truncated={truncated}"));
+    lines.push(format!(
+        "cmd=typed_furn {prefix}edid_present=true obnd_present=true modl_present=true pnam_present=true fnam_present=true mnam_present=true wbdt_present=true"
+    ));
+    lines.push(format_edid(prefix, fields.edid()));
+    for (frame, raw) in [
+        (fields.obnd().framing, fields.obnd().raw_bytes()),
+        (fields.modl().framing, fields.modl().raw_bytes()),
+        (fields.pnam().framing, fields.pnam().raw_bytes()),
+        (fields.fnam().framing, fields.fnam().raw_bytes()),
+        (fields.mnam().framing, fields.mnam().raw_bytes()),
+        (fields.wbdt().framing, fields.wbdt().raw_bytes()),
+    ] {
+        lines.push(format_raw_hex(prefix, frame.tag, frame, raw));
+    }
+}
+
 pub(crate) fn append_cont(
     lines: &mut Vec<String>,
     prefix: &str,

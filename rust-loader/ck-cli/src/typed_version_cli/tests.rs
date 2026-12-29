@@ -606,3 +606,5 @@ mod door;
 mod acti;
 
 mod cont;
+
+mod furn;
