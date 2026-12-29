@@ -17,6 +17,15 @@ fn xxxx_sub(tag: &[u8; 4], data: &[u8]) -> Vec<u8> {
     .concat()
 }
 
+fn matches_form_key(form: &str, namespace: &str, local_id: u32) -> bool {
+    let Some((ns, hex)) = form.rsplit_once(':') else {
+        return false;
+    };
+    ns.eq_ignore_ascii_case(namespace)
+        && hex.len() == 6
+        && u32::from_str_radix(hex, 16).ok() == Some(local_id)
+}
+
 fn parse_catalog_discovery(out: &str) -> (Vec<(String, usize)>, usize, usize, bool) {
     let mut forms = Vec::new();
     let mut total_forms = 0usize;
@@ -223,28 +232,28 @@ fn installed_race_read_only() {
     assert!(
         forms
             .iter()
-            .any(|(f, _)| f.eq_ignore_ascii_case("fallout4.esm:00166729")),
-        "missing Fallout4.esm:00166729 in discovered RACE catalog"
+            .any(|(f, _)| matches_form_key(f, "Fallout4.esm", 0x0016_6729)),
+        "missing Fallout4.esm:166729 in discovered RACE catalog"
     );
     assert!(
         forms
             .iter()
-            .any(|(f, v)| f.eq_ignore_ascii_case("fallout4.esm:000359F4") && *v >= 2),
-        "missing multi-version override Fallout4.esm:000359F4 in discovered RACE catalog"
+            .any(|(f, v)| matches_form_key(f, "Fallout4.esm", 0x0003_59F4) && *v >= 2),
+        "missing multi-version override Fallout4.esm:0359F4 in discovered RACE catalog"
     );
 
     let mut script = format!(
         "open \"{}\" SimSettlements.esm\n\
-         inspect-typed Fallout4.esm:00166729\n\
-         inspect-typed-version Fallout4.esm:00166729 0\n\
-         compare-typed-versions Fallout4.esm:00166729 0 0\n\
-         inspect-typed Fallout4.esm:000359F4\n\
-         inspect-typed-version Fallout4.esm:000359F4 0\n\
-         inspect-typed-version Fallout4.esm:000359F4 1\n\
-         compare-typed-versions Fallout4.esm:000359F4 0 1\n",
+         inspect-typed Fallout4.esm:166729\n\
+         inspect-typed-version Fallout4.esm:166729 0\n\
+         compare-typed-versions Fallout4.esm:166729 0 0\n\
+         inspect-typed Fallout4.esm:0359F4\n\
+         inspect-typed-version Fallout4.esm:0359F4 0\n\
+         inspect-typed-version Fallout4.esm:0359F4 1\n\
+         compare-typed-versions Fallout4.esm:0359F4 0 1\n",
         root.join("Fallout4.esm").display()
     );
-    let mut expected_race_lines = 10usize;
+    let mut expected_race_lines = 9usize;
     for (form, versions) in &forms {
         script.push_str(&format!("inspect-typed {form}\n"));
         expected_race_lines += 1;
@@ -262,7 +271,7 @@ fn installed_race_read_only() {
             expected_race_lines += 2;
         }
     }
-    script.push_str("expect_err set-fact-data 1:0 Fallout4.esm:000359F4 DEADBEEF\nstatus");
+    script.push_str("expect_err set-fact-data 1:0 Fallout4.esm:0359F4 DEADBEEF\nstatus");
     let out = run(
         &dir,
         "full-ck-1.11.246",
@@ -273,7 +282,9 @@ fn installed_race_read_only() {
             "HumanRaceSubGraphData",
             "line=4 cmd=typed_version_diff kind=race_v131 any_known_field_different=false",
             "line=5 cmd=inspect-typed status=ok",
+            "form=fallout4.esm:0359F4",
             "winner_plugin=simsettlements.esm",
+            "HandyRace",
             "line=6 cmd=inspect-typed-version status=ok",
             "version_index=0 plugin=fallout4.esm",
             "winner_version=false",
@@ -283,7 +294,7 @@ fn installed_race_read_only() {
             "line=8 cmd=compare-typed-versions status=ok",
             "full_record_equality_claimed=false coverage=known_fields_only",
             "line=8 cmd=typed_version_meta_diff same_version=false plugin_changed=true",
-            "line=8 cmd=typed_version_diff kind=race_v131",
+            "line=8 cmd=typed_version_diff kind=race_v131 any_known_field_different=false edid=same data=same bod2=same pnam=same unam=same",
             "line=8 cmd=typed_version_side side=left version_index=0 plugin=fallout4.esm",
             "line=8 cmd=typed_version_side side=right version_index=1 plugin=simsettlements.esm",
             "cmd=typed_race edid_present=true data_present=true bod2_present=true pnam_present=true unam_present=true",
@@ -292,6 +303,24 @@ fn installed_race_read_only() {
             "NoActiveFile",
             "dirty=false changes=0",
         ],
+    );
+    assert!(
+        out.lines().any(|l| {
+            l.starts_with("line=8 cmd=compare-typed-versions status=ok ")
+                && l.contains("form=fallout4.esm:0359F4")
+                && l.contains("full_record_equality_claimed=false")
+                && l.contains("coverage=known_fields_only")
+        }),
+        "{out}"
+    );
+    assert!(
+        out.lines().any(|l| {
+            l.starts_with("line=8 cmd=typed_version_diff kind=race_v131 ")
+                && l.contains("any_known_field_different=false")
+                && l.contains("edid=same data=same bod2=same pnam=same unam=same")
+                && l.contains("opaque_fields_compared=false")
+        }),
+        "{out}"
     );
     assert!(
         out.lines().any(
