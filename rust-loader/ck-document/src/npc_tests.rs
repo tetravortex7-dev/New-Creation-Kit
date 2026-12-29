@@ -9,7 +9,7 @@ fn sample_bytes<const N: usize>(seed: u8) -> [u8; N] {
     std::array::from_fn(|i| seed.wrapping_add((i as u8).wrapping_mul(5)))
 }
 
-fn xxxx_sub(tag: &[u8; 4], data: &[u8]) -> Vec<u8> {
+pub(super) fn xxxx_sub(tag: &[u8; 4], data: &[u8]) -> Vec<u8> {
     [
         sub(b"XXXX", &(data.len() as u32).to_le_bytes()),
         tag.to_vec(),
@@ -86,7 +86,7 @@ pub(crate) fn zlib_deflate_payload(body: &[u8]) -> Vec<u8> {
     out
 }
 
-fn npc_body(edid: &[u8], seed: u8, extra_opaque: usize) -> Vec<u8> {
+pub(super) fn npc_body(edid: &[u8], seed: u8, extra_opaque: usize) -> Vec<u8> {
     let mut body = [
         sub(b"EDID", edid),
         sub(b"OBND", &sample_bytes::<NPC_OBND_BYTES>(seed)),
@@ -377,9 +377,9 @@ fn npc_legacy_versions_malformed_incompatible_and_body_cap() {
         group(
             b"NPC_",
             &[
-                record_ver(b"NPC_", 0x800, RECORD_FLAG_COMPRESSED, 127, &legacy_bad),
-                record_ver(b"NPC_", 0x801, RECORD_FLAG_COMPRESSED, 129, &legacy_bad),
-                record_ver(b"NPC_", 0x802, RECORD_FLAG_COMPRESSED, 130, &legacy_bad),
+                record_ver(b"NPC_", 0x800, RECORD_FLAG_COMPRESSED, 126, &legacy_bad),
+                record_ver(b"NPC_", 0x801, RECORD_FLAG_COMPRESSED, 128, &legacy_bad),
+                record_ver(b"NPC_", 0x802, RECORD_FLAG_COMPRESSED, 132, &legacy_bad),
                 comp(0x803, b"EDI"),
                 comp(
                     0x804,
@@ -460,30 +460,30 @@ fn npc_legacy_versions_malformed_incompatible_and_body_cap() {
     ]);
     let rev = doc.revision();
 
-    for (id, ver) in [(0x800u32, 127u16), (0x802, 130)] {
+    for (id, ver) in [(0x800u32, 126u16), (0x802, 132)] {
         let info = doc.inspect_typed_by_key(&rev, "Base.esm", id).unwrap();
         assert!(
-            matches!(info.payload, TypedInspectionPayload::Unavailable(TypedInspectionUnavailable::UnsupportedInternalVersion { record_type, internal_version, supported_version: 131, .. }) if record_type.0 == *b"NPC_" && internal_version == ver)
+            matches!(info.payload, TypedInspectionPayload::Unavailable(TypedInspectionUnavailable::UnsupportedInternalVersion { record_type, internal_version, supported_versions, reason, .. }) if record_type.0 == *b"NPC_" && internal_version == ver && supported_versions == [127, 129, 130, 131] && reason == "typed_inspection_verified_only_for_npc_internal_versions_127_129_130_131")
         );
     }
-    let sel_129 = doc
+    let sel_128 = doc
         .resolve_selection_by_key(&rev, "Base.esm", 0x801)
         .unwrap();
     let v0 = doc
-        .inspect_typed_version(&rev, &sel_129, VersionSelector::Index(0))
+        .inspect_typed_version(&rev, &sel_128, VersionSelector::Index(0))
         .unwrap();
     assert!(
-        matches!(v0.version.payload, TypedVersionPayload::Unavailable(TypedVersionUnavailable::UnsupportedInternalVersion { record_type, internal_version: 129, supported_version: 131, .. }) if record_type.0 == *b"NPC_")
+        matches!(v0.version.payload, TypedVersionPayload::Unavailable(TypedVersionUnavailable::UnsupportedInternalVersion { record_type, internal_version: 128, supported_versions, reason, .. }) if record_type.0 == *b"NPC_" && supported_versions == [127, 129, 130, 131] && reason == "typed_inspection_verified_only_for_npc_internal_versions_127_129_130_131")
     );
-    let cmp_129 = doc
+    let cmp_128 = doc
         .compare_typed_versions(
             &rev,
-            &sel_129,
+            &sel_128,
             [VersionSelector::Index(0), VersionSelector::Index(1)],
         )
         .unwrap();
     assert!(matches!(
-        cmp_129.outcome,
+        cmp_128.outcome,
         TypedVersionCompareOutcome::Unavailable(TypedVersionCompareUnavailable::SideUnavailable {
             left_available: false,
             right_available: true,
@@ -559,6 +559,7 @@ fn npc_legacy_versions_malformed_incompatible_and_body_cap() {
 }
 
 mod installed;
+mod legacy;
 
 #[test]
 #[ignore = "requires CK_CLI_DATA with 8 single-link ESM copies (Fallout4, 6 DLCs, SimSettlements)"]

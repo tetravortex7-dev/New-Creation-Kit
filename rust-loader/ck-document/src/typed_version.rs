@@ -8,7 +8,8 @@ use crate::typed_inspector::{decode_version_typed_output, TypedInspectionCoverag
 use crate::types::DocumentRevision;
 use crate::version_compare::VersionSelector;
 use ck_fields::{
-    is_supported_typed_record_type, TypedEditorId, TypedRecordKind, FALLOUT4_INTERNAL_VERSION,
+    is_supported_typed_record_type, supported_internal_versions, TypedEditorId, TypedRecordKind,
+    FALLOUT4_INTERNAL_VERSION,
 };
 use ck_format::FourCc;
 use ck_session::Form;
@@ -19,7 +20,7 @@ use std::mem::size_of;
 mod types;
 pub use types::{
     AvifV131FieldDiffs, ClasV131FieldDiffs, FactFieldDiffs, FactV131FieldDiffs, GlobV131FieldDiffs,
-    GmstV131FieldDiffs, KywdV131FieldDiffs, NpcV131FieldDiffs, RaceV131FieldDiffs,
+    GmstV131FieldDiffs, KywdV131FieldDiffs, NpcFieldDiffs, NpcV131FieldDiffs, RaceV131FieldDiffs,
     TypedFieldDifference, TypedVersionCompareCoverage, TypedVersionCompareOutcome,
     TypedVersionCompareUnavailable, TypedVersionComparison, TypedVersionInspector,
     TypedVersionMetadataDiffs, TypedVersionPayload, TypedVersionProvenance, TypedVersionSide,
@@ -256,6 +257,14 @@ fn inspect_version_side(
             total_opaque_fields: output.total_opaque_fields,
             opaque_fields_truncated: output.opaque_fields_truncated,
         },
+        TypedRecordKind::NpcLegacy(fields) => TypedVersionPayload::NpcLegacy {
+            decoded_body_bytes: output.decoded_body_bytes,
+            total_subrecords: output.total_subrecords,
+            fields,
+            opaque_fields: output.opaque_fields,
+            total_opaque_fields: output.total_opaque_fields,
+            opaque_fields_truncated: output.opaque_fields_truncated,
+        },
         TypedRecordKind::ClasV131(fields) => TypedVersionPayload::ClasV131 {
             decoded_body_bytes: output.decoded_body_bytes,
             total_subrecords: output.total_subrecords,
@@ -371,6 +380,7 @@ pub(crate) fn version_availability_unavailable(
             record_type,
             internal_version,
             supported_version: FALLOUT4_INTERNAL_VERSION,
+            supported_versions: supported_internal_versions(record_type),
             reason,
         });
     }

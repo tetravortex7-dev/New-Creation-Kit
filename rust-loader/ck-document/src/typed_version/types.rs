@@ -5,7 +5,7 @@ use crate::typed_inspector::TypedInspectionCoverage;
 use crate::types::DocumentRevision;
 use ck_fields::{
     AvifV131Fields, ClasV131Fields, DobjV131Fields, FactV131Fields, GlobV131Fields, GmstV131Fields,
-    KywdV131Fields, NpcV131Fields, RaceV131Fields, TypedOpaqueField,
+    KywdV131Fields, NpcFields, NpcV131Fields, RaceV131Fields, TypedOpaqueField,
 };
 use ck_format::FourCc;
 use ck_keys::FormNamespaceClass;
@@ -56,6 +56,7 @@ pub enum TypedVersionUnavailable {
         record_type: FourCc,
         internal_version: u16,
         supported_version: u16,
+        supported_versions: &'static [u16],
         reason: &'static str,
     },
 }
@@ -66,6 +67,14 @@ pub enum TypedVersionPayload {
         decoded_body_bytes: u64,
         total_subrecords: usize,
         fields: NpcV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
+    NpcLegacy {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: NpcFields,
         opaque_fields: Vec<TypedOpaqueField>,
         total_opaque_fields: usize,
         opaque_fields_truncated: bool,
@@ -215,7 +224,7 @@ impl GlobV131FieldDiffs {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct NpcV131FieldDiffs {
+pub struct NpcFieldDiffs {
     pub edid: TypedFieldDifference,
     pub obnd: TypedFieldDifference,
     pub acbs: TypedFieldDifference,
@@ -224,7 +233,9 @@ pub struct NpcV131FieldDiffs {
     pub dnam: TypedFieldDifference,
 }
 
-impl NpcV131FieldDiffs {
+pub type NpcV131FieldDiffs = NpcFieldDiffs;
+
+impl NpcFieldDiffs {
     pub const fn any_known_field_different(self) -> bool {
         self.edid.is_different()
             || self.obnd.is_different()
@@ -366,6 +377,13 @@ pub enum TypedVersionCompareUnavailable {
 pub enum TypedVersionCompareOutcome {
     NpcV131 {
         fields: NpcV131FieldDiffs,
+        any_known_field_different: bool,
+        left_opaque_fields: usize,
+        right_opaque_fields: usize,
+        opaque_fields_compared: bool,
+    },
+    NpcLegacy {
+        fields: NpcFieldDiffs,
         any_known_field_different: bool,
         left_opaque_fields: usize,
         right_opaque_fields: usize,

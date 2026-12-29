@@ -15,7 +15,7 @@ pub mod reconstruct;
 pub mod schema;
 pub use gmst::{GmstData, GmstV131Fields};
 mod fact;
-pub use fact::{same_fact_layout, unsupported_version_reason};
+pub use fact::{same_fact_layout, supported_internal_versions, unsupported_version_reason};
 mod clas;
 pub use clas::{
     ClasData, ClasPrps, ClasV131Fields, CLAS_DATA_BYTES, CLAS_PRPS_LEN_56, CLAS_PRPS_LEN_64,
@@ -23,9 +23,9 @@ pub use clas::{
 };
 mod npc;
 pub use npc::{
-    NpcAcbs, NpcAidt, NpcData, NpcDnam, NpcObnd, NpcRawBytes, NpcV131Fields, FOURCC_ACBS,
-    FOURCC_AIDT, FOURCC_NPC, FOURCC_OBND, NPC_ACBS_BYTES, NPC_AIDT_BYTES, NPC_DATA_BYTES,
-    NPC_DNAM_BYTES, NPC_OBND_BYTES,
+    NpcAcbs, NpcAidt, NpcData, NpcDnam, NpcFields, NpcObnd, NpcRawBytes, NpcV131Fields,
+    FOURCC_ACBS, FOURCC_AIDT, FOURCC_NPC, FOURCC_OBND, NPC_ACBS_BYTES, NPC_AIDT_BYTES,
+    NPC_DATA_BYTES, NPC_DNAM_BYTES, NPC_OBND_BYTES, NPC_SUPPORTED_INTERNAL_VERSIONS,
 };
 mod race;
 pub use race::{

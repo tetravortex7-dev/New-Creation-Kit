@@ -135,8 +135,14 @@ fn npc_cli() {
 
         let mut old = record(b"NPC_", 0x811, compressed_flag, &comp);
         if !patch {
-            old[20] = 129;
+            old[20] = 128;
         }
+        let mut leg_same = record(b"NPC_", 0x81D, compressed_flag, &same_six_comp);
+        if !patch {
+            leg_same[20] = 129;
+        }
+        let mut leg_127 = record(b"NPC_", 0x81E, compressed_flag, &comp);
+        leg_127[20] = if patch { 130 } else { 127 };
         let bad_width = if patch {
             zlib_deflate_payload(&[sub(b"EDID", b"W\0"), sub(b"OBND", &[0; 11])].concat())
         } else {
@@ -185,6 +191,8 @@ fn npc_cli() {
             record(b"NPC_", 0x812, compressed_flag, &bad_width),
             record(b"NPC_", 0x813, compressed_flag, &bad_dup),
             record(b"NPC_", 0x814, compressed_flag, &same_six_comp),
+            leg_same,
+            leg_127,
         ];
         if !patch {
             npc_records.push(record(b"NPC_", 0x815, compressed_flag, &comp));
@@ -239,6 +247,9 @@ catalog type=NPC_ limit=4
 next
 next
 next
+inspect-typed Base.esm:81E
+compare-typed-versions Base.esm:81D 0 1
+compare-typed-versions Base.esm:81E 0 1
 status",
         &[
             "line=2 cmd=typed_npc edid_present=true obnd_present=true acbs_present=true aidt_present=true data_present=true dnam_present=true",
@@ -257,7 +268,7 @@ status",
             "line=5 cmd=compare-typed-versions status=ok ",
             "full_record_equality_claimed=false coverage=known_fields_only",
             "line=5 cmd=typed_version_diff kind=npc_v131 any_known_field_different=false edid=same obnd=same acbs=same aidt=same data=same dnam=same left_opaque_fields=6 right_opaque_fields=9 opaque_fields_compared=false",
-            "kind=unsupported_version type=NPC_ version=129 supported_version=131 reason=typed_inspection_verified_only_for_internal_version_131",
+            "kind=unsupported_version type=NPC_ version=128 supported_versions=127,129,130,131 reason=typed_inspection_verified_only_for_npc_internal_versions_127_129_130_131",
             "kind=side_unavailable left_available=false right_available=true",
             "WrongFieldWidth",
             "DuplicateField",
@@ -277,10 +288,16 @@ status",
             "has_more=true",
             "line=21 cmd=next status=ok",
             "has_more=false",
+            "line=22 cmd=inspect-typed status=ok ",
+            "internal_version=130",
+            "line=23 cmd=typed_version_meta_diff same_version=false plugin_changed=true type_changed=false internal_version_changed=true",
+            "line=23 cmd=typed_version_diff kind=npc_legacy any_known_field_different=false edid=same obnd=same acbs=same aidt=same data=same dnam=same left_opaque_fields=6 right_opaque_fields=9 opaque_fields_compared=false",
+            "line=24 cmd=typed_version_meta_diff same_version=false plugin_changed=true type_changed=false internal_version_changed=true",
+            "line=24 cmd=typed_version_diff kind=npc_legacy any_known_field_different=true edid=different_value obnd=different_value acbs=different_value aidt=different_value data=same dnam=different_value",
             "dirty=false changes=0",
         ],
     );
-    assert_eq!(out.matches("cmd=typed_npc ").count(), 10, "{out}");
+    assert_eq!(out.matches("cmd=typed_npc ").count(), 15, "{out}");
     assert_eq!(
         out.lines()
             .filter(|l| l.starts_with("line=14 cmd=typed_opaque "))
@@ -345,13 +362,34 @@ fn installed_npc_read_only() {
             "line=8 cmd=typed_version_diff kind=npc_v131 any_known_field_different=false edid=same obnd=same acbs=same aidt=same data=same dnam=same",
             "line=8 cmd=typed_field side=left tag=DNAM index=42 space=decoded offset=913 len=8 extended=false raw_hex=6400320000000100",
             "line=8 cmd=typed_field side=right tag=DNAM index=42 space=decoded offset=913 len=8 extended=false raw_hex=6400320000000100",
-            "line=9 cmd=typed_unavailable kind=unsupported_version type=NPC_ version=127 supported_version=131",
-            "line=10 cmd=typed_version_unavailable kind=unsupported_version type=NPC_ version=127 supported_version=131",
-            "line=11 cmd=typed_unavailable kind=unsupported_version type=NPC_ version=129 supported_version=131",
-            "line=12 cmd=typed_version_unavailable kind=unsupported_version type=NPC_ version=129 supported_version=131",
-            "line=13 cmd=typed_version_compare_unavailable kind=side_unavailable left_available=false right_available=false",
-            "line=14 cmd=typed_unavailable kind=unsupported_version type=NPC_ version=130 supported_version=131",
-            "line=15 cmd=typed_version_unavailable kind=unsupported_version type=NPC_ version=130 supported_version=131",
+            "line=9 cmd=inspect-typed status=ok",
+            "EncChildrenOfAtomFaceF01",
+            "internal_version=127",
+            "payload_len=1042",
+            "line=9 cmd=typed_meta decoded_bytes=2173 total_subrecords=103 ",
+            "line=9 cmd=typed_field tag=DNAM index=14 space=decoded offset=304 len=8 extended=false raw_hex=3200320000000100",
+            "line=10 cmd=inspect-typed-version status=ok",
+            "line=10 cmd=typed_field tag=DNAM index=14 space=decoded offset=304 len=8 extended=false raw_hex=3200320000000100",
+            "line=11 cmd=inspect-typed status=ok",
+            "LvlDeathclaw_LevelGated",
+            "internal_version=129",
+            "payload_len=553",
+            "line=11 cmd=typed_meta decoded_bytes=929 ",
+            "line=11 cmd=typed_field tag=DNAM index=24 space=decoded offset=803 len=8 extended=false raw_hex=6702640000000100",
+            "line=12 cmd=inspect-typed-version status=ok",
+            "line=12 cmd=typed_field tag=DNAM index=24 space=decoded offset=803 len=8 extended=false raw_hex=6702640000000100",
+            "line=13 cmd=typed_version_meta_diff same_version=true plugin_changed=false type_changed=false internal_version_changed=false",
+            "line=13 cmd=typed_version_diff kind=npc_legacy any_known_field_different=false edid=same obnd=same acbs=same aidt=same data=same dnam=same",
+            "line=13 cmd=typed_field side=left tag=DNAM index=24 space=decoded offset=803 len=8 extended=false raw_hex=6702640000000100",
+            "line=13 cmd=typed_field side=right tag=DNAM index=24 space=decoded offset=803 len=8 extended=false raw_hex=6702640000000100",
+            "line=14 cmd=inspect-typed status=ok",
+            "RECheckpoint_LvlBoSScribeField_Defender",
+            "internal_version=130",
+            "payload_len=383",
+            "line=14 cmd=typed_meta decoded_bytes=622 ",
+            "line=14 cmd=typed_field tag=DNAM index=20 space=decoded offset=516 len=8 extended=false raw_hex=5000320000000100",
+            "line=15 cmd=inspect-typed-version status=ok",
+            "line=15 cmd=typed_field tag=DNAM index=20 space=decoded offset=516 len=8 extended=false raw_hex=5000320000000100",
             "line=16 cmd=inspect-typed status=ok",
             "winner_plugin=simsettlements.esm",
             "WorkshopTurretLaser",
@@ -420,5 +458,5 @@ fn installed_npc_read_only() {
         }),
         "{out}"
     );
-    assert_eq!(out.matches("cmd=typed_npc ").count(), 9, "{out}");
+    assert_eq!(out.matches("cmd=typed_npc ").count(), 17, "{out}");
 }

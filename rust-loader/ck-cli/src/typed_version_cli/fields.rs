@@ -74,12 +74,24 @@ fn format_raw_hex(
     line
 }
 
+pub(crate) fn format_supported_versions(versions: &[u16]) -> String {
+    use std::fmt::Write;
+    let mut out = String::new();
+    for (i, v) in versions.iter().enumerate() {
+        if i != 0 {
+            out.push(',');
+        }
+        write!(out, "{v}").unwrap();
+    }
+    out
+}
+
 pub(crate) fn append_npc(
     lines: &mut Vec<String>,
     prefix: &str,
     decoded: u64,
     total: usize,
-    fields: &ck_document::NpcV131Fields,
+    fields: &ck_document::NpcFields,
     opaque: usize,
     truncated: bool,
 ) {

@@ -21,6 +21,7 @@ pub const NPC_ACBS_BYTES: usize = 20;
 pub const NPC_AIDT_BYTES: usize = 24;
 pub const NPC_DATA_BYTES: usize = 0;
 pub const NPC_DNAM_BYTES: usize = 8;
+pub const NPC_SUPPORTED_INTERNAL_VERSIONS: [u16; 4] = [127, 129, 130, 131];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NpcRawBytes<const N: usize> {
@@ -72,7 +73,7 @@ pub type NpcData = NpcRawBytes<NPC_DATA_BYTES>;
 pub type NpcDnam = NpcRawBytes<NPC_DNAM_BYTES>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct NpcV131Inner {
+struct NpcInner {
     edid: TypedEditorId,
     obnd: NpcObnd,
     acbs: NpcAcbs,
@@ -82,11 +83,13 @@ struct NpcV131Inner {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NpcV131Fields {
-    inner: Box<[NpcV131Inner; 1]>,
+pub struct NpcFields {
+    inner: Box<[NpcInner; 1]>,
 }
 
-impl NpcV131Fields {
+pub type NpcV131Fields = NpcFields;
+
+impl NpcFields {
     pub fn edid(&self) -> &TypedEditorId {
         &self.inner[0].edid
     }
@@ -112,7 +115,7 @@ impl NpcV131Fields {
     }
 
     pub fn allocated_bytes(&self) -> usize {
-        size_of::<NpcV131Inner>().saturating_add(self.inner[0].edid.allocated_bytes())
+        size_of::<NpcInner>().saturating_add(self.inner[0].edid.allocated_bytes())
     }
 }
 
@@ -150,7 +153,7 @@ impl<'a> NpcAccumulator<'a> {
                     reason: "extended_size_not_supported",
                 },
                 format!(
-                    "NPC_ v131 does not support XXXX extended size on selected {} subrecord",
+                    "NPC_ does not support XXXX extended size on selected {} subrecord",
                     framing.tag
                 ),
             ));
@@ -249,23 +252,24 @@ impl<'a> NpcAccumulator<'a> {
         total_subrecords: usize,
         limits: TypedInspectLimits,
     ) -> Result<TypedRecordInspectOutput, TypedInspectError> {
+        let ver = header.internal_version;
         let Some((edid_framing, edid_hdr, edid_bytes)) = self.edid else {
-            return Err(missing_npc(FOURCC_EDID));
+            return Err(missing_npc(FOURCC_EDID, ver));
         };
         let Some((obnd, obnd_hdr)) = self.obnd else {
-            return Err(missing_npc(FOURCC_OBND));
+            return Err(missing_npc(FOURCC_OBND, ver));
         };
         let Some((acbs, acbs_hdr)) = self.acbs else {
-            return Err(missing_npc(FOURCC_ACBS));
+            return Err(missing_npc(FOURCC_ACBS, ver));
         };
         let Some((aidt, aidt_hdr)) = self.aidt else {
-            return Err(missing_npc(FOURCC_AIDT));
+            return Err(missing_npc(FOURCC_AIDT, ver));
         };
         let Some((data, data_hdr)) = self.data else {
-            return Err(missing_npc(FOURCC_DATA));
+            return Err(missing_npc(FOURCC_DATA, ver));
         };
         let Some((dnam, dnam_hdr)) = self.dnam else {
-            return Err(missing_npc(FOURCC_DNAM));
+            return Err(missing_npc(FOURCC_DNAM, ver));
         };
 
         let mut slots = [
@@ -296,7 +300,7 @@ impl<'a> NpcAccumulator<'a> {
                         reason: "unexpected_subrecord_order",
                     },
                     format!(
-                        "NPC_ v131 expected {} in relative order, found {} at subrecord index {}",
+                        "NPC_ v{ver} expected {} in relative order, found {} at subrecord index {}",
                         expected[i], actual_tag, actual_idx
                     ),
                 ));
@@ -311,7 +315,7 @@ impl<'a> NpcAccumulator<'a> {
                     reason: "unexpected_subrecord_order",
                 },
                 format!(
-                    "NPC_ v131 requires EDID at subrecord index 0, found index {}",
+                    "NPC_ v{ver} requires EDID at subrecord index 0, found index {}",
                     slots[0].0
                 ),
             ));
@@ -320,7 +324,7 @@ impl<'a> NpcAccumulator<'a> {
         if edid_bytes.len() > limits.max_edid_bytes {
             return Err(edid_budget_error(edid_bytes.len(), limits.max_edid_bytes));
         }
-        let inner_alloc = size_of::<NpcV131Inner>();
+        let inner_alloc = size_of::<NpcInner>();
         let opaque_bytes = opaque_count.saturating_mul(size_of::<TypedOpaqueField>());
         let est_total = edid_bytes
             .len()
@@ -366,7 +370,7 @@ impl<'a> NpcAccumulator<'a> {
                 .saturating_add(actual_inner_cap),
             limits.max_result_bytes,
         )?;
-        owned.push(NpcV131Inner {
+        owned.push(NpcInner {
             edid,
             obnd,
             acbs,
@@ -374,18 +378,24 @@ impl<'a> NpcAccumulator<'a> {
             data,
             dnam,
         });
-        let inner: Box<[NpcV131Inner; 1]> = owned
+        let inner: Box<[NpcInner; 1]> = owned
             .into_boxed_slice()
             .try_into()
             .map_err(|_| result_budget_error(requested_inner, limits.max_result_bytes))?;
+        let npc_fields = NpcFields { inner };
+        let fields = if ver == crate::FALLOUT4_INTERNAL_VERSION {
+            TypedRecordKind::NpcV131(npc_fields)
+        } else {
+            TypedRecordKind::NpcLegacy(npc_fields)
+        };
 
         Ok(TypedRecordInspectOutput {
             record_type: header.record_type,
-            internal_version: header.internal_version,
+            internal_version: ver,
             is_compressed,
             decoded_body_bytes,
             total_subrecords,
-            fields: TypedRecordKind::NpcV131(NpcV131Fields { inner }),
+            fields,
             opaque_fields,
             total_opaque_fields,
             opaque_fields_truncated,
@@ -404,7 +414,7 @@ fn duplicate_npc(tag: FourCc, subrecord_index: usize, offset: u64) -> TypedInspe
     )
 }
 
-fn missing_npc(tag: FourCc) -> TypedInspectError {
+fn missing_npc(tag: FourCc, version: u16) -> TypedInspectError {
     TypedInspectError::new(
         TypedInspectErrorKind::UnsupportedNpcLayout {
             tag,
@@ -412,6 +422,6 @@ fn missing_npc(tag: FourCc) -> TypedInspectError {
             offset: None,
             reason: "missing_required_field",
         },
-        format!("NPC_ v131 missing required {tag} subrecord"),
+        format!("NPC_ v{version} missing required {tag} subrecord"),
     )
 }

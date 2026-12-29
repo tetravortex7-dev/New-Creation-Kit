@@ -19,14 +19,24 @@ pub(crate) fn compare_sides(
                 fields: lf,
                 total_opaque_fields: lo,
                 ..
+            }
+            | TypedVersionPayload::NpcLegacy {
+                fields: lf,
+                total_opaque_fields: lo,
+                ..
             },
             TypedVersionPayload::NpcV131 {
                 fields: rf,
                 total_opaque_fields: ro,
                 ..
+            }
+            | TypedVersionPayload::NpcLegacy {
+                fields: rf,
+                total_opaque_fields: ro,
+                ..
             },
         ) => {
-            let fields = NpcV131FieldDiffs {
+            let fields = NpcFieldDiffs {
                 edid: diff_edid(Some(lf.edid()), Some(rf.edid())),
                 obnd: diff_value(Some(lf.obnd().raw_bytes()), Some(rf.obnd().raw_bytes())),
                 acbs: diff_value(Some(lf.acbs().raw_bytes()), Some(rf.acbs().raw_bytes())),
@@ -34,16 +44,26 @@ pub(crate) fn compare_sides(
                 data: diff_value(Some(lf.data().raw_bytes()), Some(rf.data().raw_bytes())),
                 dnam: diff_value(Some(lf.dnam().raw_bytes()), Some(rf.dnam().raw_bytes())),
             };
-            (
-                TypedVersionCompareCoverage::KnownFieldsOnly,
+            let outcome = if left.provenance.internal_version == FALLOUT4_INTERNAL_VERSION
+                && right.provenance.internal_version == FALLOUT4_INTERNAL_VERSION
+            {
                 TypedVersionCompareOutcome::NpcV131 {
                     any_known_field_different: fields.any_known_field_different(),
                     fields,
                     left_opaque_fields: *lo,
                     right_opaque_fields: *ro,
                     opaque_fields_compared: false,
-                },
-            )
+                }
+            } else {
+                TypedVersionCompareOutcome::NpcLegacy {
+                    any_known_field_different: fields.any_known_field_different(),
+                    fields,
+                    left_opaque_fields: *lo,
+                    right_opaque_fields: *ro,
+                    opaque_fields_compared: false,
+                }
+            };
+            (TypedVersionCompareCoverage::KnownFieldsOnly, outcome)
         }
         (
             TypedVersionPayload::ClasV131 {

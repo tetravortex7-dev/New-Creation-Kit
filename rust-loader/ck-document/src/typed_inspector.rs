@@ -11,11 +11,12 @@ use crate::selection::{
 };
 use crate::types::DocumentRevision;
 use ck_fields::{
-    inspect_typed_record_in_plugin, is_supported_typed_record_type, AvifV131Fields, ClasV131Fields,
-    DobjV131Fields, FactV131Fields, GlobV131Fields, GmstV131Fields, KywdV131Fields, NpcV131Fields,
-    RaceV131Fields, TypedInspectError, TypedInspectErrorKind, TypedInspectLimits, TypedOpaqueField,
-    TypedRecordInspectOutput, TypedRecordKind, FALLOUT4_INTERNAL_VERSION, FOURCC_RACE,
-    MAX_TYPED_BODY_BYTES, MAX_TYPED_EDID_BYTES, MAX_TYPED_OPAQUE_FIELDS, MAX_TYPED_RACE_BODY_BYTES,
+    inspect_typed_record_in_plugin, is_supported_typed_record_type, supported_internal_versions,
+    AvifV131Fields, ClasV131Fields, DobjV131Fields, FactV131Fields, GlobV131Fields, GmstV131Fields,
+    KywdV131Fields, NpcFields, NpcV131Fields, RaceV131Fields, TypedInspectError,
+    TypedInspectErrorKind, TypedInspectLimits, TypedOpaqueField, TypedRecordInspectOutput,
+    TypedRecordKind, FALLOUT4_INTERNAL_VERSION, FOURCC_RACE, MAX_TYPED_BODY_BYTES,
+    MAX_TYPED_EDID_BYTES, MAX_TYPED_OPAQUE_FIELDS, MAX_TYPED_RACE_BODY_BYTES,
     MAX_TYPED_RACE_SUBRECORDS, MAX_TYPED_SUBRECORDS,
 };
 use ck_format::FourCc;
@@ -106,6 +107,7 @@ pub enum TypedInspectionUnavailable {
         record_type: FourCc,
         internal_version: u16,
         supported_version: u16,
+        supported_versions: &'static [u16],
         reason: &'static str,
     },
 }
@@ -116,6 +118,14 @@ pub enum TypedInspectionPayload {
         decoded_body_bytes: u64,
         total_subrecords: usize,
         fields: NpcV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
+    NpcLegacy {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: NpcFields,
         opaque_fields: Vec<TypedOpaqueField>,
         total_opaque_fields: usize,
         opaque_fields_truncated: bool,
@@ -372,6 +382,7 @@ fn inspect_typed_row(
                             record_type,
                             internal_version,
                             supported_version: FALLOUT4_INTERNAL_VERSION,
+                            supported_versions: supported_internal_versions(record_type),
                             reason,
                         },
                     ),
@@ -431,6 +442,14 @@ fn decode_winner_typed_payload(
     )?;
     Ok(match output.fields {
         TypedRecordKind::NpcV131(fields) => TypedInspectionPayload::NpcV131 {
+            decoded_body_bytes: output.decoded_body_bytes,
+            total_subrecords: output.total_subrecords,
+            fields,
+            opaque_fields: output.opaque_fields,
+            total_opaque_fields: output.total_opaque_fields,
+            opaque_fields_truncated: output.opaque_fields_truncated,
+        },
+        TypedRecordKind::NpcLegacy(fields) => TypedInspectionPayload::NpcLegacy {
             decoded_body_bytes: output.decoded_body_bytes,
             total_subrecords: output.total_subrecords,
             fields,
@@ -615,7 +634,7 @@ pub(crate) fn decode_version_typed_output(
         }
     }
     let field_bytes = match &output.fields {
-        TypedRecordKind::NpcV131(f) => f.allocated_bytes(),
+        TypedRecordKind::NpcV131(f) | TypedRecordKind::NpcLegacy(f) => f.allocated_bytes(),
         TypedRecordKind::ClasV131(f) => f
             .edid
             .allocated_bytes()

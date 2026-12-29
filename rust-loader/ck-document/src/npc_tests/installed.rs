@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::HashSet;
 use std::path::Path;
 
 #[derive(Default)]
@@ -6,6 +7,9 @@ struct ScanTotals {
     v131_total: usize,
     per_plugin: [usize; 8],
     legacy: [usize; 4],
+    seen_physical: [HashSet<u64>; 8],
+    seen_v131: [HashSet<u64>; 8],
+    seen_legacy: [HashSet<u64>; 3],
     saw_24a381: bool,
     saw_19a7f2: bool,
     saw_legacy: [bool; 3],
@@ -23,6 +27,41 @@ fn plugin_slot(name: &str) -> usize {
         "simsettlements.esm" => 7,
         other => panic!("unexpected plugin {other}"),
     }
+}
+
+fn assert_selected_npc_fields(fields: &NpcFields, edid_range: std::ops::RangeInclusive<usize>) {
+    assert!(fields.edid().framing.subrecord_index == 0 && !fields.edid().framing.extended_size);
+    assert!(
+        edid_range.contains(&fields.edid().raw_bytes().len())
+            && fields.edid().nul_terminated()
+            && !fields.edid().has_interior_nul()
+    );
+    let idxs = [
+        fields.edid().framing.subrecord_index,
+        fields.obnd().framing.subrecord_index,
+        fields.acbs().framing.subrecord_index,
+        fields.aidt().framing.subrecord_index,
+        fields.data().framing.subrecord_index,
+        fields.dnam().framing.subrecord_index,
+    ];
+    assert!(idxs.windows(2).all(|w| w[0] < w[1]));
+    assert_eq!(
+        (
+            fields.obnd().framing.data_len,
+            fields.acbs().framing.data_len,
+            fields.aidt().framing.data_len,
+            fields.data().framing.data_len,
+            fields.dnam().framing.data_len
+        ),
+        (12, 20, 24, 0, 8)
+    );
+    assert!(
+        !fields.obnd().framing.extended_size
+            && !fields.acbs().framing.extended_size
+            && !fields.aidt().framing.extended_size
+            && !fields.data().framing.extended_size
+            && !fields.dnam().framing.extended_size
+    );
 }
 
 fn scan_session(
@@ -68,6 +107,12 @@ fn scan_session(
                     continue;
                 }
                 touched_target = true;
+                let slot = plugin_slot(plugin_name);
+                assert!(
+                    totals.seen_physical[slot].insert(side.provenance.header_offset),
+                    "duplicate physical NPC_ in {plugin_name} at offset {}",
+                    side.provenance.header_offset
+                );
                 let winner = winner_cache.get_or_insert_with(|| {
                     let w = doc.inspect_typed_form(&rev, row.handle).unwrap();
                     assert!(w.read_only && w.result_bytes <= MAX_RESULT_ALLOCATION_BYTES);
@@ -94,42 +139,9 @@ fn scan_session(
                             && (16..=189).contains(&total_subrecords)
                     );
                     assert!(opaque_fields.len() <= MAX_TYPED_OPAQUE_FIELDS);
-                    assert!(
-                        fields.edid().framing.subrecord_index == 0
-                            && !fields.edid().framing.extended_size
-                    );
-                    assert!(
-                        (4..=63).contains(&fields.edid().raw_bytes().len())
-                            && fields.edid().nul_terminated()
-                            && !fields.edid().has_interior_nul()
-                    );
-                    let idxs = [
-                        fields.edid().framing.subrecord_index,
-                        fields.obnd().framing.subrecord_index,
-                        fields.acbs().framing.subrecord_index,
-                        fields.aidt().framing.subrecord_index,
-                        fields.data().framing.subrecord_index,
-                        fields.dnam().framing.subrecord_index,
-                    ];
-                    assert!(idxs.windows(2).all(|w| w[0] < w[1]));
-                    assert_eq!(
-                        (
-                            fields.obnd().framing.data_len,
-                            fields.acbs().framing.data_len,
-                            fields.aidt().framing.data_len,
-                            fields.data().framing.data_len,
-                            fields.dnam().framing.data_len
-                        ),
-                        (12, 20, 24, 0, 8)
-                    );
-                    assert!(
-                        !fields.obnd().framing.extended_size
-                            && !fields.acbs().framing.extended_size
-                            && !fields.aidt().framing.extended_size
-                            && !fields.data().framing.extended_size
-                            && !fields.dnam().framing.extended_size
-                    );
-                    totals.per_plugin[plugin_slot(plugin_name)] += 1;
+                    assert_selected_npc_fields(&fields, 4..=63);
+                    assert!(totals.seen_v131[slot].insert(side.provenance.header_offset));
+                    totals.per_plugin[slot] += 1;
                     if row.namespace.as_str() == "fallout4.esm" && row.local_id == 0x0024_A381 {
                         assert_eq!(
                             (
@@ -159,46 +171,112 @@ fn scan_session(
                     }
                     totals.v131_total += 1;
                 } else {
-                    assert!(matches!(
-                        side.payload,
-                        TypedVersionPayload::Unavailable(
-                            TypedVersionUnavailable::UnsupportedInternalVersion {
-                                record_type,
-                                internal_version,
-                                supported_version: 131,
-                                ..
-                            }
-                        ) if record_type.0 == *b"NPC_" && internal_version == ver
-                    ));
+                    assert_eq!(plugin_name, "fallout4.esm");
+                    let (legacy_slot, stored_range, decoded_range, sub_range, edid_range) =
+                        match ver {
+                            127 => (0, 1_042..=1_042, 2_173..=2_173, 103..=103, 25..=25),
+                            129 => (1, 201..=1_405, 312..=3_098, 16..=158, 10..=60),
+                            130 => (2, 262..=1_243, 446..=2_639, 23..=139, 10..=53),
+                            other => panic!("unexpected legacy NPC_ version {other} in {row:?}"),
+                        };
+                    assert!(
+                        side.provenance.is_compressed
+                            && stored_range.contains(&side.provenance.payload_len)
+                    );
+                    let TypedVersionPayload::NpcLegacy {
+                        decoded_body_bytes,
+                        total_subrecords,
+                        fields,
+                        opaque_fields,
+                        ..
+                    } = side.payload
+                    else {
+                        panic!("{row:?} idx={idx} v{ver}")
+                    };
+                    assert!(
+                        decoded_range.contains(&decoded_body_bytes)
+                            && sub_range.contains(&total_subrecords)
+                    );
+                    assert!(opaque_fields.len() <= MAX_TYPED_OPAQUE_FIELDS);
+                    assert_selected_npc_fields(&fields, edid_range);
+                    assert!(totals.seen_legacy[legacy_slot].insert(side.provenance.header_offset));
+                    totals.legacy[legacy_slot] += 1;
                     if side.provenance.is_winner {
-                        assert!(matches!(
-                            winner.payload,
-                            TypedInspectionPayload::Unavailable(
-                                TypedInspectionUnavailable::UnsupportedInternalVersion {
-                                    record_type,
-                                    internal_version,
-                                    supported_version: 131,
+                        let TypedInspectionPayload::NpcLegacy { fields: wf, .. } = &winner.payload
+                        else {
+                            panic!("{row:?}")
+                        };
+                        assert_eq!(wf, &fields);
+                    }
+                    if row.namespace.as_str() == "fallout4.esm" {
+                        let oracle = match (row.local_id, ver) {
+                            (0x0002_FB86, 127) => Some((
+                                0,
+                                "EncChildrenOfAtomFaceF01",
+                                1_042u64,
+                                2_173u64,
+                                14usize,
+                                304u64,
+                                [0x32u8, 0x00, 0x32, 0x00, 0x00, 0x00, 0x01, 0x00],
+                            )),
+                            (0x0023_9FB0, 129) => Some((
+                                1,
+                                "LvlDeathclaw_LevelGated",
+                                553,
+                                929,
+                                24,
+                                803,
+                                [0x67, 0x02, 0x64, 0x00, 0x00, 0x00, 0x01, 0x00],
+                            )),
+                            (0x0024_0108, 130) => Some((
+                                2,
+                                "RECheckpoint_LvlBoSScribeField_Defender",
+                                383,
+                                622,
+                                20,
+                                516,
+                                [0x50, 0x00, 0x32, 0x00, 0x00, 0x00, 0x01, 0x00],
+                            )),
+                            _ => None,
+                        };
+                        if let Some((slot_i, edid_txt, stored, decoded, dnam_idx, dnam_off, dnam)) =
+                            oracle
+                        {
+                            assert_eq!(
+                                (
+                                    fields.edid().text_utf8(),
+                                    side.provenance.payload_len,
+                                    decoded_body_bytes
+                                ),
+                                (Some(edid_txt), stored, decoded)
+                            );
+                            assert_eq!(fields.dnam().framing.subrecord_index, dnam_idx);
+                            assert_eq!(
+                                fields.dnam().framing.offset,
+                                TypedFieldOffset::DecodedBody(dnam_off)
+                            );
+                            assert_eq!(fields.dnam().raw_bytes(), &dnam);
+                            let self_cmp = doc
+                                .compare_typed_versions(
+                                    &rev,
+                                    &sel,
+                                    [VersionSelector::Index(idx), VersionSelector::Index(idx)],
+                                )
+                                .unwrap();
+                            assert!(
+                                !self_cmp.full_record_equality_claimed
+                                    && self_cmp.metadata_differences.same_version_handle
+                                    && !self_cmp.metadata_differences.internal_version
+                            );
+                            assert!(matches!(
+                                self_cmp.outcome,
+                                TypedVersionCompareOutcome::NpcLegacy {
+                                    any_known_field_different: false,
+                                    opaque_fields_compared: false,
                                     ..
                                 }
-                            ) if record_type.0 == *b"NPC_" && internal_version == ver
-                        ));
-                    }
-                    assert_eq!(plugin_name, "fallout4.esm");
-                    totals.legacy[match ver {
-                        127 => 0,
-                        129 => 1,
-                        130 => 2,
-                        _ => 3,
-                    }] += 1;
-                    if row.namespace.as_str() == "fallout4.esm" {
-                        if row.local_id == 0x0002_FB86 && ver == 127 {
-                            totals.saw_legacy[0] = true;
-                        }
-                        if row.local_id == 0x0023_9FB0 && ver == 129 {
-                            totals.saw_legacy[1] = true;
-                        }
-                        if row.local_id == 0x0024_0108 && ver == 130 {
-                            totals.saw_legacy[2] = true;
+                            ));
+                            totals.saw_legacy[slot_i] = true;
                         }
                     }
                 }
@@ -218,6 +296,26 @@ fn scan_session(
                     cmp.result_bytes <= MAX_RESULT_ALLOCATION_BYTES
                         && !cmp.full_record_equality_claimed
                 );
+                let lv = cmp.sides[0].provenance.internal_version;
+                let rv = cmp.sides[1].provenance.internal_version;
+                assert_eq!(cmp.metadata_differences.internal_version, lv != rv);
+                if lv == 131 && rv == 131 {
+                    assert!(matches!(
+                        cmp.outcome,
+                        TypedVersionCompareOutcome::NpcV131 {
+                            opaque_fields_compared: false,
+                            ..
+                        }
+                    ));
+                } else {
+                    assert!(matches!(
+                        cmp.outcome,
+                        TypedVersionCompareOutcome::NpcLegacy {
+                            opaque_fields_compared: false,
+                            ..
+                        }
+                    ));
+                }
                 if check_19a7f2
                     && row.namespace.as_str() == "fallout4.esm"
                     && row.local_id == 0x0019_A7F2
@@ -324,6 +422,30 @@ pub(super) fn run_installed_npc_catalog_read_only() {
             [2_023, 235, 38, 378, 2, 10, 691, 170],
             [1, 929, 62, 0]
         )
+    );
+    assert_eq!(
+        totals
+            .seen_v131
+            .iter()
+            .map(HashSet::len)
+            .collect::<Vec<_>>(),
+        vec![2_023, 235, 38, 378, 2, 10, 691, 170]
+    );
+    assert_eq!(
+        totals
+            .seen_legacy
+            .iter()
+            .map(HashSet::len)
+            .collect::<Vec<_>>(),
+        vec![1, 929, 62]
+    );
+    assert_eq!(
+        totals
+            .seen_physical
+            .iter()
+            .map(HashSet::len)
+            .collect::<Vec<_>>(),
+        vec![3_015, 235, 38, 378, 2, 10, 691, 170]
     );
     assert!(totals.saw_24a381 && totals.saw_19a7f2 && totals.saw_legacy == [true, true, true]);
 }

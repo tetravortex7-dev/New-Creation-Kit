@@ -200,7 +200,7 @@ fn npc_rejects_versions_malformed_duplicates_widths_extended_missing_and_order()
     let aidt = sample_bytes::<NPC_AIDT_BYTES>(3);
     let dnam = sample_bytes::<NPC_DNAM_BYTES>(4);
 
-    for ver in [0u16, 127, 129, 130, 132, u16::MAX] {
+    for ver in [0u16, 126, 128, 132, u16::MAX] {
         let err = inspect_npc(
             build_record(0x800, RECORD_FLAG_COMPRESSED, ver, &[0xFF, 0x00]),
             TypedInspectLimits::default(),
@@ -214,6 +214,9 @@ fn npc_rejects_versions_malformed_duplicates_widths_extended_missing_and_order()
                 supported_version: 131,
             }
         );
+        assert!(err
+            .detail
+            .contains("typed_inspection_verified_only_for_npc_internal_versions_127_129_130_131"));
     }
 
     let bad_zlib = inspect_npc(
@@ -484,4 +487,161 @@ fn npc_budgets_remain_bounded() {
             limit: MAX_TYPED_SUBRECORDS,
         }
     );
+}
+
+#[test]
+fn npc_legacy_versions_127_129_130_allowlist_and_fail_closed() {
+    assert_eq!(
+        crate::supported_internal_versions(FOURCC_NPC),
+        &[127, 129, 130, 131]
+    );
+    for ver in 0..=u16::MAX {
+        let supported = matches!(ver, 127 | 129 | 130 | 131);
+        assert_eq!(
+            crate::unsupported_version_reason(FOURCC_NPC, ver).is_none(),
+            supported
+        );
+    }
+
+    let body = valid_npc_body(b"LegacyNpc\0", 11, 3);
+    let comp = compress_body(&body);
+    for ver in [127u16, 129, 130] {
+        let out = inspect_npc(
+            build_record(0x820, RECORD_FLAG_COMPRESSED, ver, &comp),
+            TypedInspectLimits::default(),
+        )
+        .unwrap();
+        assert_eq!(out.record_type, FOURCC_NPC);
+        assert_eq!(out.internal_version, ver);
+        assert!(out.is_compressed);
+        let TypedRecordKind::NpcLegacy(fields) = out.fields else {
+            panic!("expected NpcLegacy for v{ver}")
+        };
+        assert_eq!(fields.edid().raw_bytes(), b"LegacyNpc\0");
+        assert_eq!(
+            fields.obnd().raw_bytes(),
+            &sample_bytes::<NPC_OBND_BYTES>(11)
+        );
+        assert_eq!(
+            fields.acbs().raw_bytes(),
+            &sample_bytes::<NPC_ACBS_BYTES>(12)
+        );
+        assert_eq!(
+            fields.aidt().raw_bytes(),
+            &sample_bytes::<NPC_AIDT_BYTES>(13)
+        );
+        assert!(fields.data().is_empty());
+        assert_eq!(
+            fields.dnam().raw_bytes(),
+            &sample_bytes::<NPC_DNAM_BYTES>(14)
+        );
+
+        let plain = inspect_npc(
+            build_record(0x821, 0, ver, &body),
+            TypedInspectLimits::default(),
+        )
+        .unwrap();
+        assert!(!plain.is_compressed);
+        assert!(matches!(plain.fields, TypedRecordKind::NpcLegacy(_)));
+
+        let bad_width = [sub(b"EDID", b"Bad\0"), sub(b"DNAM", &[0; 7])].concat();
+        assert!(matches!(
+            inspect_npc(
+                build_record(0x822, RECORD_FLAG_COMPRESSED, ver, &compress_body(&bad_width)),
+                TypedInspectLimits::default(),
+            )
+            .unwrap_err()
+            .kind,
+            TypedInspectErrorKind::WrongFieldWidth {
+                tag,
+                expected: 8,
+                actual: 7,
+                ..
+            } if tag == FOURCC_DNAM
+        ));
+
+        let bad_dup = [sub(b"EDID", b"A\0"), sub(b"EDID", b"B\0")].concat();
+        assert!(matches!(
+            inspect_npc(
+                build_record(0x823, 0, ver, &bad_dup),
+                TypedInspectLimits::default(),
+            )
+            .unwrap_err()
+            .kind,
+            TypedInspectErrorKind::DuplicateField { tag, .. } if tag == FOURCC_EDID
+        ));
+
+        let bad_ext = xxxx_sub(b"EDID", b"Ext\0");
+        assert!(matches!(
+            inspect_npc(
+                build_record(0x824, 0, ver, &bad_ext),
+                TypedInspectLimits::default(),
+            )
+            .unwrap_err()
+            .kind,
+            TypedInspectErrorKind::UnsupportedNpcLayout {
+                reason: "extended_size_not_supported",
+                ..
+            }
+        ));
+
+        let bad_missing = [
+            sub(b"EDID", b"M\0"),
+            sub(b"OBND", &sample_bytes::<NPC_OBND_BYTES>(1)),
+            sub(b"ACBS", &sample_bytes::<NPC_ACBS_BYTES>(2)),
+            sub(b"AIDT", &sample_bytes::<NPC_AIDT_BYTES>(3)),
+            sub(b"DATA", &[]),
+        ]
+        .concat();
+        assert!(matches!(
+            inspect_npc(
+                build_record(0x825, 0, ver, &bad_missing),
+                TypedInspectLimits::default(),
+            )
+            .unwrap_err()
+            .kind,
+            TypedInspectErrorKind::UnsupportedNpcLayout {
+                tag,
+                reason: "missing_required_field",
+                ..
+            } if tag == FOURCC_DNAM
+        ));
+
+        let bad_order = [
+            sub(b"EDID", b"O\0"),
+            sub(b"OBND", &sample_bytes::<NPC_OBND_BYTES>(1)),
+            sub(b"AIDT", &sample_bytes::<NPC_AIDT_BYTES>(3)),
+            sub(b"ACBS", &sample_bytes::<NPC_ACBS_BYTES>(2)),
+            sub(b"DATA", &[]),
+            sub(b"DNAM", &sample_bytes::<NPC_DNAM_BYTES>(4)),
+        ]
+        .concat();
+        assert!(matches!(
+            inspect_npc(
+                build_record(0x826, 0, ver, &bad_order),
+                TypedInspectLimits::default(),
+            )
+            .unwrap_err()
+            .kind,
+            TypedInspectErrorKind::UnsupportedNpcLayout {
+                reason: "unexpected_subrecord_order",
+                ..
+            }
+        ));
+
+        let bad_zlib = inspect_npc(
+            build_record(
+                0x827,
+                RECORD_FLAG_COMPRESSED,
+                ver,
+                &[10, 0, 0, 0, 0x78, 0x9C, 0xFF, 0xFF],
+            ),
+            TypedInspectLimits::default(),
+        )
+        .unwrap_err();
+        assert!(matches!(
+            bad_zlib.kind,
+            TypedInspectErrorKind::DecodeFailed { .. }
+        ));
+    }
 }

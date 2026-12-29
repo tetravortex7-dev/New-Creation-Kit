@@ -1,10 +1,35 @@
 use crate::typed_inspect::{TypedInspectError, TypedInspectErrorKind, FOURCC_FACT};
-use crate::FALLOUT4_INTERNAL_VERSION;
+use crate::{FALLOUT4_INTERNAL_VERSION, FOURCC_NPC, NPC_SUPPORTED_INTERNAL_VERSIONS};
 use ck_format::FourCc;
+
+const FACT_SUPPORTED_INTERNAL_VERSIONS: [u16; 56] = [
+    40, 45, 47, 53, 54, 55, 56, 57, 58, 59, 60, 63, 67, 71, 73, 74, 75, 76, 77, 81, 83, 84, 87, 88,
+    89, 90, 93, 94, 95, 97, 98, 99, 100, 101, 102, 103, 106, 109, 110, 111, 112, 116, 117, 118,
+    119, 120, 121, 122, 123, 125, 126, 127, 128, 129, 130, 131,
+];
+const V131_ONLY_INTERNAL_VERSIONS: [u16; 1] = [FALLOUT4_INTERNAL_VERSION];
+
+pub fn supported_internal_versions(record_type: FourCc) -> &'static [u16] {
+    if record_type == FOURCC_NPC {
+        &NPC_SUPPORTED_INTERNAL_VERSIONS
+    } else if record_type == FOURCC_FACT {
+        &FACT_SUPPORTED_INTERNAL_VERSIONS
+    } else if crate::is_supported_typed_record_type(record_type) {
+        &V131_ONLY_INTERNAL_VERSIONS
+    } else {
+        &[]
+    }
+}
 
 pub fn unsupported_version_reason(record_type: FourCc, version: u16) -> Option<&'static str> {
     if version == FALLOUT4_INTERNAL_VERSION {
         return None;
+    }
+    if record_type == FOURCC_NPC {
+        return match version {
+            127 | 129 | 130 => None,
+            _ => Some("typed_inspection_verified_only_for_npc_internal_versions_127_129_130_131"),
+        };
     }
     if record_type != FOURCC_FACT {
         return Some("typed_inspection_verified_only_for_internal_version_131");

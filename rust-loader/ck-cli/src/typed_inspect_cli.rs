@@ -99,6 +99,14 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
             opaque_fields,
             total_opaque_fields,
             opaque_fields_truncated,
+        }
+        | TypedInspectionPayload::NpcLegacy {
+            decoded_body_bytes,
+            total_subrecords,
+            fields,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
         } => {
             crate::typed_version_cli::append_npc(
                 &mut lines,
@@ -333,11 +341,19 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
                 record_type,
                 internal_version,
                 supported_version,
+                supported_versions,
                 reason,
             } => {
-                lines.push(format!(
-                    "cmd=typed_unavailable kind=unsupported_version type={record_type} version={internal_version} supported_version={supported_version} reason={reason}"
-                ));
+                if record_type.0 == *b"NPC_" {
+                    lines.push(format!(
+                        "cmd=typed_unavailable kind=unsupported_version type={record_type} version={internal_version} supported_versions={} reason={reason}",
+                        crate::typed_version_cli::format_supported_versions(supported_versions)
+                    ));
+                } else {
+                    lines.push(format!(
+                        "cmd=typed_unavailable kind=unsupported_version type={record_type} version={internal_version} supported_version={supported_version} reason={reason}"
+                    ));
+                }
             }
         },
     }

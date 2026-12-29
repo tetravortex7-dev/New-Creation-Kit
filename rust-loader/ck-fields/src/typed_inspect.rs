@@ -14,7 +14,7 @@ use ck_io::MemorySource;
 use crate::clas::ClasAccumulator;
 use crate::npc::NpcAccumulator;
 use crate::{
-    ClasV131Fields, NpcV131Fields, RaceData, RaceV131Fields, FALLOUT4_INTERNAL_VERSION,
+    ClasV131Fields, NpcFields, NpcV131Fields, RaceData, RaceV131Fields, FALLOUT4_INTERNAL_VERSION,
     FOURCC_CLAS, FOURCC_EDID, FOURCC_NPC, FOURCC_RACE,
 };
 
@@ -109,6 +109,7 @@ pub struct KywdV131Fields {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedRecordKind {
     NpcV131(NpcV131Fields),
+    NpcLegacy(NpcFields),
     ClasV131(ClasV131Fields),
     RaceV131(RaceV131Fields),
     FactV131(FactV131Fields),
