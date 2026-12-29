@@ -2,19 +2,19 @@
 
 New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creation Kit workflow. The goal is a responsive editor, parallel processing where measurements justify it, lower memory use, and a shared command/API layer for both a Rust GUI and Model Context Protocol (MCP) clients. The GUI, its visual design, a complete editing workflow and MCP are planned, not implemented. No finalized UI design exists.
 
-The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 40 numbered engineering stages are individual implementation slices, not 40 of 54 complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
+The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 41 numbered engineering stages are individual implementation slices, not 41 of 54 complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
 
 ## Where the project is today
 
 - Modular Rust plugin loading, physical record provenance, master resolution, version selection, bounded memory and diagnostics, immutable published snapshots, and an experimental standalone CLI.
-- Verified partial readers and comparison operations for selected fields of FLST, KYWD, GLOB, GMST, DOBJ, AVIF, FACT, RACE, CLAS, NPC_, MISC, STAT, DOOR and ACTI. See the [API reference](API.md) for the exact accepted types, versions and fields. The remaining fields are opaque, and their behavior is not inferred.
+- Verified partial readers and comparison operations for selected fields of FLST, KYWD, GLOB, GMST, DOBJ, AVIF, FACT, RACE, CLAS, NPC_, MISC, STAT, DOOR, ACTI and CONT. See the [API reference](API.md) for the exact accepted types, versions and fields. The remaining fields are opaque, and their behavior is not inferred.
 - Restricted transactional edits and byte-checked SaveAs/reopen for supported forms, with undo/redo/revert. General editing, creating arbitrary forms, scene editing, and resource round trips remain open.
 - Reader support for selected BA2 general archives and string tables. Resource production, complete localization and graphics are open.
 - The project is not a fork of Bethesda's proprietary editor code and does not distribute game binaries or ESM/BA2 files. Tests that need the game use a legally installed local copy. The inherited LGPL-3.0 license is preserved; see [LICENSE](LICENSE).
 
 ## Accepted implementation inventory (do not reimplement)
 
-The accepted source baseline is [`37a7fc1`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/37a7fc16a23bffd401f825164f25a412bdc69dd2) (stage 40, 384 Debug + 384 Release + 50 installed E2E checks passed; 19 source/copied file hashes unchanged). This inventory describes implemented capabilities, not full completion of the corresponding CK blocks.
+The accepted source baseline is [`dec692c`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/dec692cf25a46a7eafe6632f2cabf35f543da55e) (stage 41, 393 Debug + 393 Release + 52 installed E2E checks passed; 19 source/copied file hashes unchanged). This inventory describes implemented capabilities, not full completion of the corresponding CK blocks.
 
 | Area | Existing implementation |
 |---|---|
@@ -48,6 +48,7 @@ The accepted source baseline is [`37a7fc1`](https://github.com/tetravortex7-dev/
 | 38 | DOOR v115/v126/v131, selected read-only fields | `bb72cf9` |
 | 39 | ACTI v131, seven selected fields, shared budget preserved | `8421dfa` |
 | 40 | ACTI 27 observed legacy versions, seven fields and cross-version comparison | `37a7fc1` |
+| 41 | CONT v131 six selected fields, physical inspection/comparison | `dec692c` |
 
 Stages 01–20 established the loaders, command/history foundation and earlier typed operations described above. These paths are already implemented within their documented bounds; read [API.md](API.md), [API_ERRORS.md](API_ERRORS.md) and the applicable crate contract before extending them.
 
@@ -89,7 +90,7 @@ Each result is limited to the recorded machine, inputs and configuration. We ret
 | 16 | Equipment and inventory definitions | Open | Game-item schemas, model variants, armor slots and safe editing. |
 | 17 | Templates and object modifications | Open | Object Mod properties, attachment points, template validation and ordering. |
 | 18 | Recipes and workshop | Open | Recipe schemas, component counts, workshop links and safe creation/editing. |
-| 19 | Inventory, leveled lists and loot | Open | Container and leveled-list schemas, nesting, duplicate entries, encounter zones and cycle handling. |
+| 19 | Inventory, leveled lists and loot | Partial | CONT v131 selected raw fields implemented; legacy, inventory semantics, leveled-list schemas, nesting, duplicate entries, encounter zones and cycle handling open. |
 | 20 | Effects and consumables | Open | Effect lists, spells, consumables, conditions and serialization. |
 | 21 | Text objects | Open | Books, notes, terminals, messages and localized/conditional content. |
 | 22 | Basic objects and destructibles | Partial | Extend STAT, DOOR, ACTI and related objects; furniture, flora, collections, models and safe editing. |
@@ -132,9 +133,13 @@ Each result is limited to the recorded machine, inputs and configuration. We ret
 - Expose a documented MCP interface for reading, searching, editing and saving through the same command layer; do not emulate clicks. Separate read-only and mutation operations, enforce permissions, preserve transaction and validation semantics.
 - Establish cross-platform synthetic tests, Windows installed-fixture tests and reproducible public benchmarks. Never weaken a test to make the code pass.
 
+## Windows/Linux portability
+
+The [portability map](PORTABILITY.md) identifies confirmed Windows-specific file access, source coherence, fingerprint, paths/resources and verified export boundaries. Linux file-backed E2E remains unverified; contributors can claim bounded R07A–R07E tasks without weakening Windows guarantees.
+
 ## Planned / assigned work
 
-- Stage 41 CONT v131 is In progress, claimed by the maintainer in [Issue #1](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/1); planned feature branch `feat/nck-cont-inspection`. See the evidence and acceptance criteria in [TASKS.md](TASKS.md#nck-41-independently-observed-cont-evidence).
+- Stage 41 CONT v131 is Done; [Issue #1](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/1), `dec692c`, 838 checks passed. Stage 42 observed legacy CONT is Ready; see [TASKS.md](TASKS.md#nck-42-independently-observed-legacy-cont-evidence).
 - The [task queue](TASKS.md) and GitHub Issues track individual Ready, In progress and Done work items. Do not treat a block as unassigned if a contributor has already claimed a matching scope.
 
 ## How to contribute

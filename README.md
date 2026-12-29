@@ -15,6 +15,8 @@ Long-term: an independent, compatible Rust editor with a responsive UI and a sha
 
 ## Contribute
 
+For a Linux port, see the [Windows/Linux portability map](PORTABILITY.md) with confirmed OS-specific boundaries, independent work items and cross-platform acceptance tests. Linux file-backed support is not yet verified.
+
 See the [contributor roadmap](ROADMAP.md) for accepted implementations, the full 54-block functional map, open work, benchmark evidence, and contribution guidelines. Pick a Ready item from the [task queue](TASKS.md) and coordinate it in [GitHub Issues](https://github.com/tetravortex7-dev/New-Creation-Kit/issues) before implementing it. The detailed reverse-engineering evidence is in [reverse.md](reverse.md). Check existing issues and pull requests before claiming work; keep the task status current. Contributions via forks and PRs are welcome. The core functionality is the current priority; external PR reviews are queued until the core is established, and only independently reviewed, tested contributions may be merged.
 
 ## External interface
