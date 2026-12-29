@@ -134,7 +134,7 @@ Each result is limited to the recorded machine, inputs and configuration. We ret
 
 ## Planned / assigned work
 
-- Stage 41 CONT v131 is now Ready for community contributors, not claimed. See the evidence and acceptance criteria in [TASKS.md](TASKS.md#nck-41-independently-observed-cont-evidence).
+- Stage 41 CONT v131 is In progress, claimed by the maintainer in [Issue #1](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/1); planned feature branch `feat/nck-cont-inspection`. See the evidence and acceptance criteria in [TASKS.md](TASKS.md#nck-41-independently-observed-cont-evidence).
 - The [task queue](TASKS.md) and GitHub Issues track individual Ready, In progress and Done work items. Do not treat a block as unassigned if a contributor has already claimed a matching scope.
 
 ## How to contribute
