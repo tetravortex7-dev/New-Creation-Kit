@@ -14,6 +14,8 @@
 
 ## Integration and Git publication
 
+- Before starting work, read `ROADMAP.md`, `API.md`, and the applicable crate contracts. Coordinate the exact block/task in GitHub Issues or the project’s existing work tracker to avoid duplicating accepted or assigned work.
+- After every accepted module, update `ROADMAP.md` with the implemented scope, supported versions/fields or workflows, verified tests and remaining limitations. Keep accepted work, partial coverage, open work and active tasks distinct. Never mark a candidate as completed before independent review and tests/E2E pass. Include the accepted update as part of releasing the module; an unchanged scope must be explicitly checked rather than silently left stale.
 - Implement each module on a separate branch created from the verified, up-to-date local `main` synchronized with `origin/main`.
-- After the module passes the appropriate tests, real E2E checks, and independent review, merge it into `main` and immediately push `main` to the existing private `origin`. Verify that local `main` and remote `origin/main` resolve to the accepted commit. Do not treat a local-only commit as completed or start the next module before this verification.
+- After the module passes the appropriate tests, real E2E checks, and independent review, merge it into `main` and immediately push `main` to the existing `origin`. Verify that local `main` and remote `origin/main` resolve to the accepted commit. Do not treat a local-only commit as completed or start the next module before this verification.
 - Do not merge or push an unverified module; correct any failed checks in its feature branch before acceptance.

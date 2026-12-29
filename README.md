@@ -6,7 +6,11 @@ The loader was developed in the existing CKPE fork and imported at original comm
 
 First build from the existing individual Cargo manifests. Read the module contracts and the CLI README under `rust-loader/`. Use real fixtures read-only, save only disposable copies, and verify output before merging changes.
 
-Long-term: validated native integration and independently implemented Rust UI, followed by a shared command layer for GUI and MCP.
+Long-term: an independent, compatible Rust editor with a responsive UI and a shared command layer for GUI and MCP, verified against the original Creation Kit behavior.
+
+## Contribute
+
+See the [contributor roadmap](ROADMAP.md) for accepted implementations, the full 54-block functional map, open work, benchmark evidence, and contribution guidelines. Coordinate a task in [GitHub Issues](https://github.com/tetravortex7-dev/New-Creation-Kit/issues) before implementing it. The detailed reverse-engineering evidence is in [reverse.md](reverse.md).
 
 ## External interface
 

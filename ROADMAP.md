@@ -1,0 +1,148 @@
+# NCK contributor roadmap
+
+New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creation Kit workflow. The goal is a responsive editor, parallel processing where measurements justify it, lower memory use, and a shared command/API layer for both a Rust GUI and Model Context Protocol (MCP) clients. The GUI, a complete editing workflow and MCP are planned, not released.
+
+The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 40 numbered engineering stages are individual implementation slices, not 40 of 54 complete functional blocks.
+
+## Where the project is today
+
+- Modular Rust plugin loading, physical record provenance, master resolution, version selection, bounded memory and diagnostics, immutable published snapshots, and an experimental standalone CLI.
+- Verified partial readers and comparison operations for selected fields of FLST, KYWD, GLOB, GMST, DOBJ, AVIF, FACT, RACE, CLAS, NPC_, MISC, STAT, DOOR and ACTI. See the [API reference](API.md) for the exact accepted types, versions and fields. The remaining fields are opaque, and their behavior is not inferred.
+- Restricted transactional edits and byte-checked SaveAs/reopen for supported forms, with undo/redo/revert. General editing, creating arbitrary forms, scene editing, and resource round trips remain open.
+- Reader support for selected BA2 general archives and string tables. Resource production, complete localization and graphics are open.
+- The project is not a fork of Bethesda's proprietary editor code and does not distribute game binaries or ESM/BA2 files. Tests that need the game use a legally installed local copy. The inherited LGPL-3.0 license is preserved; see [LICENSE](LICENSE).
+
+## Accepted implementation inventory (do not reimplement)
+
+The accepted source baseline is [`37a7fc1`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/37a7fc16a23bffd401f825164f25a412bdc69dd2) (stage 40, 384 Debug + 384 Release + 50 installed E2E checks passed; 19 source/copied file hashes unchanged). This inventory describes implemented capabilities, not full completion of the corresponding CK blocks.
+
+| Area | Existing implementation |
+|---|---|
+| Platform and input | `ck-pal`, `ck-io`, `ck-format`, `ck-masters`, `ck-keys`, `ck-decode`, `ck-prep`: coherent snapshots, record/group framing, master tables, stable IDs, bounded decode and preparation. |
+| Index and session | `ck-fields`, `ck-store`, `ck-session`: compact indexed versions, provenance, winning/physical contribution selection, immutable generations and memory limits. |
+| Links and validation | `ck-links`, `ck-init`, `ck-usage`, `ck-validate`: verified FLST root links, usage events, partial initialization and diagnostics. |
+| Editing and saving | `ck-document`, `ck-edit`, `ck-save`: narrow verified commands, FLST slot copy/move/swap and atomic batches, shared undo/redo/revert, pending-change inspection, isolated verified SaveAs and reopen. |
+| Resources | `ck-resources`, `ck-strings`: selected BA2 general archives plus STRINGS/DLSTRINGS/ILSTRINGS validation. |
+| Frontend boundary | `ck-bridge`, `ck-cli`: guarded bridge and executable script/document test surface. No production GUI or MCP server yet. |
+| Typed data | GLOB and KYWD supported read/compare and explicitly bounded raw scalar edits; FLST projection and reference operations. Other typed families below. |
+
+| Stage | Accepted capability | Accepted commit |
+|---|---|---|
+| 21 | GMST v131 read/compare selected raw setting fields | `b3846de` |
+| 22 | GMST v131 narrow raw-u32 editing, batch, history and SaveAs | `a3b9327` |
+| 23 | DOBJ v131 bounded raw DNAM inspection/comparison | `cae34b8` |
+| 24 | AVIF v131 bounded physical field inspection/comparison | `d4fb942` |
+| 25 | Localized GMST v131 raw string ID inspection | `3202045` |
+| 26 | Explicit revision-bound STRINGS resolution for GMST | `6c6de2c` |
+| 27 | AVIF v131 verified raw scalar editing and SaveAs | `93bd550` |
+| 28 | FACT v131 bounded field inspection/comparison | `4b34ab2` |
+| 29 | FACT observed legacy versions, selected field comparisons | `b6dee3d` |
+| 30 | FACT v131 raw DATA edit through shared history and verified SaveAs | `71c7fbc` |
+| 31 | RACE v131 read-only physical inspection/comparison | `91c85e7` |
+| 32 | CLAS v131 read-only physical inspection/comparison | `def9a7d` |
+| 33 | NPC_ v131 read-only physical inspection/comparison | `fd025c3` |
+| 34 | NPC_ observed legacy v127/v129/v130, preserved v131 diagnostics | `088cedd` |
+| 35 | MISC observed physical versions, selected fields | `cb23dd5` |
+| 36 | STAT v131 selected read-only fields | `cc3e894` |
+| 37 | STAT observed legacy versions; DNAM8/DNAM16 | `9a144aa` |
+| 38 | DOOR v115/v126/v131, selected read-only fields | `bb72cf9` |
+| 39 | ACTI v131, seven selected fields, shared budget preserved | `8421dfa` |
+| 40 | ACTI 27 observed legacy versions, seven fields and cross-version comparison | `37a7fc1` |
+
+Stages 01–20 established the loaders, command/history foundation and earlier typed operations described above. These paths are already implemented within their documented bounds; read [API.md](API.md), [API_ERRORS.md](API_ERRORS.md) and the applicable crate contract before extending them.
+
+## Benchmarks (standalone loader, not native Creation Kit)
+
+Historical initial observations and the later optimization runs use the Fallout4.esm, DLCCoast.esm, DLCNukaWorld.esm and SimSettlements.esm dataset. The early dev-profile runs and the more recent checked-release runs are **not** one controlled comparison. Do not interpret the historical difference as a verified speedup for the original CK or the future UI.
+
+| Evidence | Measured result |
+|---|---|
+| [Initial CLI report](rust-loader/ck-cli/README.md) | Early combined run: 34.301 s with sampled peak working set 4,323,753,984 B; another strict four-file run reached failure/teardown in 31.296 s. |
+| [OPT-01 compact keys](rust-loader/ck-cli/OPT-01.md) | Controlled local A/B mean: 20.446 → 16.751 s; 18.1% lower wall time. Retained-memory accounting decreased by 280 MB (not an RSS measurement). |
+| [OPT-03 parallel batching](rust-loader/ck-cli/OPT-03.md) | Matched A/B: 14.783 → 13.145 s, 11.1% lower wall time, W4/B128. |
+| [OPT-09 store memory](rust-loader/ck-cli/OPT-09.md) | Matched A/B: 9.034 → 7.122 s, 21.2% lower wall time; peak working set fell about 272 MiB. |
+| [OPT-27 deterministic validation](rust-loader/ck-cli/OPT-27.md) | 32 checked-release runs, mean 4.42619 → 4.35281 s (1.66% faster), peak working set approximately 2,996 MiB; 2,169,344 forms and 2,171,199 physical versions on the compatible fixture. |
+
+Each result is limited to the recorded machine, inputs and configuration. We retain negative experiment results and require correctness and independent verification before merging an optimization.
+
+## Full functional map and open work
+
+**Partial** means a documented foundational or narrow implementation exists; the entire block is still open. **Open** means the editor-level behavior is not implemented or not verified yet. All 54 blocks below require additional work. The codes correspond exactly to the numbered blocks in [reverse.md](reverse.md#функциональная-карта).
+
+| Block | Functional area | Status | Next useful contribution |
+|---|---|---|---|
+| 01 | File set and load lifecycle | Partial | Data dialog, active file selection, dependency and ordering workflows, real editor compatibility. |
+| 02 | Save and close | Partial | General save/close transactions, failure recovery, unsaved-change dialogs and reopen tests. |
+| 03 | Version control | Open | Check-out/check-in, conflict handling, file ownership and a testable provider interface. |
+| 04 | Active plugin conversion | Open | FormID compaction and light-master conversion with complete reference maps and atomic rejection. |
+| 05 | Preferences and help | Open | INI precedence, settings validation, cancellation and help/about views. |
+| 06 | Workspace and windows | Open | Command context, window ownership, toolbars, layout persistence and status. |
+| 07 | Object Window | Partial | Virtualized category tree and searchable, sortable record lists; selection and column state. |
+| 08 | Find and replace | Open | Scope-aware search, localized text and safe grouped replacement with undo. |
+| 09 | History and scene clipboard | Partial | General undo/redo, cut/copy/paste/duplicate, link integrity and scene placement. |
+| 10 | Input and picking | Open | Hotkeys, editing focus and selection/picking behavior. |
+| 11 | Form creation and properties | Partial | General new/duplicate/delete/override, defaults, identity allocation and a full inspector. |
+| 12 | References and use reports | Partial | Complete reverse references, conditions, aliases, cross-cell owners and coverage-aware reports. |
+| 13 | Form lists and built-in values | Partial | Extend FLST, GMST, DOBJ, AVIF, GLOB and KYWD beyond the currently documented operations. |
+| 14 | Characters | Partial | Full NPC_, RACE, CLAS and FACT schemas, editable properties, inheritance and relationships. |
+| 15 | Perks and combat data | Open | Game-data schema inspection and editor graph/condition operations. |
+| 16 | Equipment and inventory definitions | Open | Game-item schemas, model variants, armor slots and safe editing. |
+| 17 | Templates and object modifications | Open | Object Mod properties, attachment points, template validation and ordering. |
+| 18 | Recipes and workshop | Open | Recipe schemas, component counts, workshop links and safe creation/editing. |
+| 19 | Inventory, leveled lists and loot | Open | Container and leveled-list schemas, nesting, duplicate entries, encounter zones and cycle handling. |
+| 20 | Effects and consumables | Open | Effect lists, spells, consumables, conditions and serialization. |
+| 21 | Text objects | Open | Books, notes, terminals, messages and localized/conditional content. |
+| 22 | Basic objects and destructibles | Partial | Extend STAT, DOOR, ACTI and related objects; furniture, flora, collections, models and safe editing. |
+| 23 | World hierarchy | Open | Worldspace/cell structure, coordinates and load scopes. |
+| 24 | Placed references and mass editing | Open | Reference properties, transformations, batch edits, undo and reference integrity. |
+| 25 | Layers and assemblies | Open | Layer membership, grouping, selection and prefab-like workflows. |
+| 26 | Render Window | Open | Rust rendering canvas, camera, selection and interaction with the document. |
+| 27 | Preview and palettes | Open | Object/model preview, object palette and selection state. |
+| 28 | Landscape | Open | Terrain data, height/texture operations and dirty-region handling. |
+| 29 | Light, water and weather | Open | Game-data schemas, preview, environment parameters and dependent updates. |
+| 30 | Geometry, physics and rooms | Open | Geometry and room/portal data, scene visualization and link validation. |
+| 31 | LOD and maps | Open | Read/validate LOD inputs, map preview and reproducible generation. |
+| 32 | Precombines and visibility | Open | Data contracts, display and generation with stale-input detection. |
+| 33 | Generation tools | Open | Cancellable, revision-bound jobs and deterministic results. |
+| 34 | Navmesh topology and display | Open | Read-only navmesh representation, topology, editor visualization and metrics. |
+| 35 | Cuttable objects | Open | Navigation obstacle data, linking, clear/rebuild and ownership. |
+| 36 | Cover and finalization | Open | Navigation cover data and validated neighbor/finalization workflows. |
+| 37 | Path checks | Open | Editor path validation, diagnostic overlays and test fixtures. |
+| 38 | Quests and Story Manager | Open | Quest stages/objectives and event graph data, edit/undo and reference checks. |
+| 39 | Aliases and conditions | Open | Identity and ordering, typed condition lists, validation and safe copy. |
+| 40 | Topics and dialogue responses | Open | Topic/INFO relationships, localization, filtering and ordered edits. |
+| 41 | Dialogue scenes | Open | Actions, phases, actors, condition graphs and undo. |
+| 42 | AI Packages | Open | Package hierarchy, targets, schedules and validated editing. |
+| 43 | Papyrus editing and compilation | Open | Text editor, documented compiler integration, diagnostic display and cancellable builds. |
+| 44 | Papyrus bindings | Open | Script properties, fragments, arrays, stable identity and serialization. |
+| 45 | Voice and Lip Sync | Open | Local asset plumbing, file formats, preview and explicit generation tools. |
+| 46 | Animation, face and camera | Open | Game-data structures, previews, camera state and validated edits. |
+| 47 | Audio graphs and effects | Open | Audio record schemas, resource resolution and controlled preview. |
+| 48 | Models and materials | Partial | Deterministic resource selection, model/material reader integration and rendering. |
+| 49 | Archives | Partial | Extend BA2 formats, resource precedence, validation and archive creation. |
+| 50 | Text and localization | Partial | Extend string resolution, language tables, editing, encoding and round-trip preservation. |
+| 51 | Data import/export | Open | Document formats, deterministic round trips and loss reports. |
+| 52 | Document validation | Partial | Schema-aware validation, dangling references, duplicate IDs and complete diagnostic coverage. |
+| 53 | World checks and reports | Open | Read-only reports and validation of derived world data against input revisions. |
+| 54 | Distribution | Open | Reproducible builds, package manifests and opt-in publishing. |
+
+## Cross-cutting work: Rust GUI and MCP
+
+- Separate command handling, editor state, document transactions and rendering. Use a responsive UI (virtualized views and asynchronous loading) with a common validated backend.
+- Expose a documented MCP interface for reading, searching, editing and saving through the same command layer; do not emulate clicks. Separate read-only and mutation operations, enforce permissions, preserve transaction and validation semantics.
+- Establish cross-platform synthetic tests, Windows installed-fixture tests and reproducible public benchmarks. Never weaken a test to make the code pass.
+
+## Planned / assigned work
+
+- Stage 41: CONT v131 read-only inspection and comparison (next maintainer task; not accepted or implemented yet). Please coordinate before working on this same slice.
+- Other open items may be proposed in GitHub Issues. Do not treat a block as unassigned if a contributor has already claimed a matching scope.
+
+## How to contribute
+
+Pick one open or partial block above, then open a GitHub issue describing the exact operation, record type/version, evidence and planned tests. Coordinate before working on shared contracts so parallel contributors do not overwrite each other's changes.
+
+Good first contributions include adding synthetic malformed-record fixtures for a new record family, checking observed CK behavior against a legal local install, documenting a missing schema or error, implementing a narrow read-only decoder with a comparison test, or improving a reproducible benchmark. Contributors using AI tools are welcome; review the actual code and verify behavior with tests. Human understanding, reproducible evidence and correctness matter more than which model writes the code.
+
+For each PR: create a branch from current main, preserve existing tests and unknown bytes, include negative and edge cases, update [API.md](API.md) and [API_ERRORS.md](API_ERRORS.md) for external contract changes, and document evidence in [reverse.md](reverse.md). See [AGENTS.md](AGENTS.md). Use individual Cargo manifests and targeted tests. Never commit game files, proprietary binaries, credentials, private logs or local build artifacts.
+
+A block is not complete just because a menu item exists or a record can be read. It requires an independently verified workflow, including supported error paths, mutation safety where applicable, and real E2E validation.
