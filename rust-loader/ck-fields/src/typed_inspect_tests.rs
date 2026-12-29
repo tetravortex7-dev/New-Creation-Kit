@@ -607,3 +607,86 @@ fn avif_edid_bound_and_dobj_opaque_edid() {
         assert_eq!(dobj.opaque_fields[1].framing.data_len as usize, n);
     }
 }
+
+#[test]
+fn fact_singletons_and_framing() {
+    let inspect = |body: &[u8]| {
+        inspect_single(
+            build_record(b"FACT", 0x800, 0, 131, body),
+            TypedInspectLimits::default(),
+        )
+    };
+    for tag in [b"EDID", b"DATA", b"CRGR", b"VEND", b"VENC"] {
+        assert!(
+            matches!(inspect(&sub(tag,&[0;4]).repeat(2)).unwrap_err().kind,
+            TypedInspectErrorKind::DuplicateField{tag:t,subrecord_index:1,offset:34} if t.0==*tag)
+        );
+        if tag != b"EDID" {
+            for n in [0, 3, 5] {
+                assert!(matches!(inspect(&sub(tag,&vec![0;n])).unwrap_err().kind,
+                    TypedInspectErrorKind::WrongFieldWidth{tag:t,expected:4,actual,offset:30,subrecord_index:0} if t.0==*tag && actual==n as u64));
+            }
+        }
+    }
+    assert!(matches!(
+        inspect(b"DATA\x04\0x").unwrap_err().kind,
+        TypedInspectErrorKind::MalformedSubrecordFraming { .. }
+    ));
+    let raw = build_record(
+        b"FACT",
+        0x800,
+        RECORD_FLAG_COMPRESSED,
+        131,
+        &compress_body(&xxxx_sub(b"DATA", &[1, 2, 3, 4])),
+    );
+    let TypedRecordKind::FactV131(fields) = inspect_single(raw, TypedInspectLimits::default())
+        .unwrap()
+        .fields
+    else {
+        panic!()
+    };
+    let data = fields.data.unwrap();
+    assert_eq!(data.raw_u32(), 0x04030201);
+    assert!(data.framing.extended_size);
+    assert_eq!(data.framing.offset, TypedFieldOffset::DecodedBody(16));
+    assert!(
+        fields.edid.is_none()
+            && fields.crgr.is_none()
+            && fields.vend.is_none()
+            && fields.venc.is_none()
+    );
+}
+
+#[test]
+fn fact_opaque_prefix_and_exact_budget() {
+    let body = [
+        sub(b"EDID", b"F\0"),
+        xxxx_sub(b"FULL", &vec![0; 100_000]),
+        sub(b"XNAM", &[0; 12]).repeat(256),
+        sub(b"VEND", &[255; 4]),
+    ]
+    .concat();
+    let inspect = |max_result_bytes| {
+        inspect_single(
+            build_record(b"FACT", 0x800, 0, 131, &body),
+            TypedInspectLimits {
+                max_result_bytes,
+                ..Default::default()
+            },
+        )
+    };
+    let exact = 2 + 256 * std::mem::size_of::<crate::TypedOpaqueField>();
+    assert!(
+        matches!(inspect(exact-1).unwrap_err().kind,TypedInspectErrorKind::ResultBudgetExceeded{requested_bytes,..} if requested_bytes==exact)
+    );
+    let out = inspect(exact).unwrap();
+    assert_eq!(out.total_opaque_fields, 257);
+    assert!(out.opaque_fields_truncated);
+    assert_eq!(out.opaque_fields.len(), 256);
+    assert_eq!(out.opaque_fields[0].framing.data_len, 100_000);
+    assert_eq!(out.opaque_fields[255].framing.subrecord_index, 256);
+    let TypedRecordKind::FactV131(fields) = out.fields else {
+        panic!()
+    };
+    assert_eq!(fields.vend.unwrap().raw_u32(), u32::MAX);
+}

@@ -100,6 +100,36 @@ pub(crate) fn compare_sides(
             )
         }
         (
+            TypedVersionPayload::FactV131 {
+                fields: lf,
+                total_opaque_fields: lo,
+                ..
+            },
+            TypedVersionPayload::FactV131 {
+                fields: rf,
+                total_opaque_fields: ro,
+                ..
+            },
+        ) => {
+            let fields = FactV131FieldDiffs {
+                edid: diff_edid(lf.edid.as_ref(), rf.edid.as_ref()),
+                data: diff_value(lf.data.map(|v| v.raw_u32()), rf.data.map(|v| v.raw_u32())),
+                crgr: diff_value(lf.crgr.map(|v| v.raw_u32()), rf.crgr.map(|v| v.raw_u32())),
+                vend: diff_value(lf.vend.map(|v| v.raw_u32()), rf.vend.map(|v| v.raw_u32())),
+                venc: diff_value(lf.venc.map(|v| v.raw_u32()), rf.venc.map(|v| v.raw_u32())),
+            };
+            (
+                TypedVersionCompareCoverage::KnownFieldsOnly,
+                TypedVersionCompareOutcome::FactV131 {
+                    any_known_field_different: fields.any_known_field_different(),
+                    fields,
+                    left_opaque_fields: *lo,
+                    right_opaque_fields: *ro,
+                    opaque_fields_compared: false,
+                },
+            )
+        }
+        (
             TypedVersionPayload::AvifV131 {
                 fields: lf,
                 total_opaque_fields: lo,

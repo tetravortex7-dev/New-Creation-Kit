@@ -55,6 +55,39 @@ pub(super) fn format_opaque(prefix: &str, opaque: &TypedOpaqueField) -> String {
     )
 }
 
+pub(crate) fn append_fact(
+    lines: &mut Vec<String>,
+    prefix: &str,
+    decoded: u64,
+    total: usize,
+    fields: &ck_document::FactV131Fields,
+    opaque: usize,
+    truncated: bool,
+) {
+    lines.push(format!("cmd=typed_meta {prefix}decoded_bytes={decoded} total_subrecords={total} opaque_fields={opaque} opaque_truncated={truncated}"));
+    lines.push(format!(
+        "cmd=typed_fact {prefix}edid_present={} data_present={} crgr_present={} vend_present={} venc_present={}",
+        fields.edid.is_some(),
+        fields.data.is_some(),
+        fields.crgr.is_some(),
+        fields.vend.is_some(),
+        fields.venc.is_some()
+    ));
+    if let Some(edid) = &fields.edid {
+        lines.push(format_edid(prefix, edid));
+    }
+    for (tag, field) in [
+        ("DATA", fields.data.as_ref()),
+        ("CRGR", fields.crgr.as_ref()),
+        ("VEND", fields.vend.as_ref()),
+        ("VENC", fields.venc.as_ref()),
+    ] {
+        if let Some(value) = field {
+            lines.push(format_raw_u32(prefix, tag, value));
+        }
+    }
+}
+
 pub(crate) fn append_avif(
     lines: &mut Vec<String>,
     prefix: &str,
@@ -83,5 +116,29 @@ pub(crate) fn append_avif(
         if let Some(value) = field {
             lines.push(format_raw_u32(prefix, tag, value));
         }
+    }
+}
+
+pub(super) fn format_coverage(coverage: TypedInspectionCoverage) -> &'static str {
+    match coverage {
+        TypedInspectionCoverage::PartialObservedFraming => "partial_observed_framing",
+        TypedInspectionCoverage::Unavailable => "unavailable",
+    }
+}
+
+pub(super) fn format_compare_coverage(coverage: TypedVersionCompareCoverage) -> &'static str {
+    match coverage {
+        TypedVersionCompareCoverage::KnownFieldsOnly => "known_fields_only",
+        TypedVersionCompareCoverage::Unavailable => "unavailable",
+    }
+}
+
+pub(super) fn format_field_diff(diff: TypedFieldDifference) -> &'static str {
+    match diff {
+        TypedFieldDifference::BothAbsent => "both_absent",
+        TypedFieldDifference::Same => "same",
+        TypedFieldDifference::DifferentValue => "different_value",
+        TypedFieldDifference::AddedOnRight => "added_on_right",
+        TypedFieldDifference::RemovedOnRight => "removed_on_right",
     }
 }

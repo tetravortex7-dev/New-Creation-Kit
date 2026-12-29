@@ -12,10 +12,10 @@ use crate::selection::{
 use crate::types::DocumentRevision;
 use ck_fields::{
     inspect_typed_record_in_plugin, is_supported_typed_record_type, AvifV131Fields, DobjV131Fields,
-    GlobV131Fields, GmstV131Fields, KywdV131Fields, TypedInspectError, TypedInspectErrorKind,
-    TypedInspectLimits, TypedOpaqueField, TypedRecordInspectOutput, TypedRecordKind,
-    FALLOUT4_INTERNAL_VERSION, MAX_TYPED_BODY_BYTES, MAX_TYPED_EDID_BYTES, MAX_TYPED_OPAQUE_FIELDS,
-    MAX_TYPED_SUBRECORDS,
+    FactV131Fields, GlobV131Fields, GmstV131Fields, KywdV131Fields, TypedInspectError,
+    TypedInspectErrorKind, TypedInspectLimits, TypedOpaqueField, TypedRecordInspectOutput,
+    TypedRecordKind, FALLOUT4_INTERNAL_VERSION, MAX_TYPED_BODY_BYTES, MAX_TYPED_EDID_BYTES,
+    MAX_TYPED_OPAQUE_FIELDS, MAX_TYPED_SUBRECORDS,
 };
 use ck_format::FourCc;
 use ck_io::ByteSource;
@@ -25,7 +25,7 @@ use ck_validate::Scope;
 use std::mem::size_of;
 
 pub(crate) const UNSUPPORTED_TYPE_REASON: &str =
-    "typed_inspection_supports_only_glob_kywd_gmst_dobj_and_avif_v131";
+    "typed_inspection_supports_only_glob_kywd_gmst_dobj_avif_and_fact_v131";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedRecordErrorKind {
@@ -114,6 +114,14 @@ pub enum TypedInspectionPayload {
         decoded_body_bytes: u64,
         total_subrecords: usize,
         fields: GlobV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
+    FactV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: FactV131Fields,
         opaque_fields: Vec<TypedOpaqueField>,
         total_opaque_fields: usize,
         opaque_fields_truncated: bool,
@@ -394,6 +402,14 @@ fn decode_winner_typed_payload(
             total_opaque_fields: output.total_opaque_fields,
             opaque_fields_truncated: output.opaque_fields_truncated,
         },
+        TypedRecordKind::FactV131(fields) => TypedInspectionPayload::FactV131 {
+            decoded_body_bytes: output.decoded_body_bytes,
+            total_subrecords: output.total_subrecords,
+            fields,
+            opaque_fields: output.opaque_fields,
+            total_opaque_fields: output.total_opaque_fields,
+            opaque_fields_truncated: output.opaque_fields_truncated,
+        },
         TypedRecordKind::AvifV131(fields) => TypedInspectionPayload::AvifV131 {
             decoded_body_bytes: output.decoded_body_bytes,
             total_subrecords: output.total_subrecords,
@@ -508,6 +524,7 @@ pub(crate) fn decode_version_typed_output(
             f.edid.as_ref().map_or(0, |e| e.allocated_bytes())
         }
         TypedRecordKind::GlobV131(f) => f.edid.as_ref().map_or(0, |e| e.allocated_bytes()),
+        TypedRecordKind::FactV131(f) => f.edid.as_ref().map_or(0, |e| e.allocated_bytes()),
         TypedRecordKind::AvifV131(f) => f.edid.as_ref().map_or(0, |e| e.allocated_bytes()),
         TypedRecordKind::KywdV131(f) => f.edid.as_ref().map_or(0, |e| e.allocated_bytes()),
     };

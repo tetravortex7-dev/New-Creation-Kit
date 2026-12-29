@@ -168,6 +168,22 @@ fn format_typed_version_comparison(cmp: &TypedVersionComparison) -> Vec<String> 
                 format_field_diff(fields.fltv)
             ));
         }
+        TypedVersionCompareOutcome::FactV131 {
+            fields,
+            any_known_field_different,
+            left_opaque_fields,
+            right_opaque_fields,
+            opaque_fields_compared,
+        } => {
+            lines.push(format!(
+                "cmd=typed_version_diff kind=fact_v131 any_known_field_different={any_known_field_different} edid={} data={} crgr={} vend={} venc={} left_opaque_fields={left_opaque_fields} right_opaque_fields={right_opaque_fields} opaque_fields_compared={opaque_fields_compared}",
+                format_field_diff(fields.edid),
+                format_field_diff(fields.data),
+                format_field_diff(fields.crgr),
+                format_field_diff(fields.vend),
+                format_field_diff(fields.venc)
+            ));
+        }
         TypedVersionCompareOutcome::AvifV131 {
             fields,
             any_known_field_different,
@@ -262,6 +278,27 @@ fn append_version_payload(
 ) {
     let prefix = side.map_or_else(String::new, |s| format!("side={s} "));
     match payload {
+        TypedVersionPayload::FactV131 {
+            decoded_body_bytes,
+            total_subrecords,
+            fields,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
+        } => {
+            crate::typed_version_cli::append_fact(
+                lines,
+                &prefix,
+                *decoded_body_bytes,
+                *total_subrecords,
+                fields,
+                *total_opaque_fields,
+                *opaque_fields_truncated,
+            );
+            for opaque in opaque_fields {
+                lines.push(format_opaque(&prefix, opaque));
+            }
+        }
         TypedVersionPayload::AvifV131 {
             decoded_body_bytes,
             total_subrecords,
@@ -428,33 +465,12 @@ fn append_version_payload(
     }
 }
 
-fn format_coverage(coverage: TypedInspectionCoverage) -> &'static str {
-    match coverage {
-        TypedInspectionCoverage::PartialObservedFraming => "partial_observed_framing",
-        TypedInspectionCoverage::Unavailable => "unavailable",
-    }
-}
-
-fn format_compare_coverage(coverage: TypedVersionCompareCoverage) -> &'static str {
-    match coverage {
-        TypedVersionCompareCoverage::KnownFieldsOnly => "known_fields_only",
-        TypedVersionCompareCoverage::Unavailable => "unavailable",
-    }
-}
-
-fn format_field_diff(diff: TypedFieldDifference) -> &'static str {
-    match diff {
-        TypedFieldDifference::BothAbsent => "both_absent",
-        TypedFieldDifference::Same => "same",
-        TypedFieldDifference::DifferentValue => "different_value",
-        TypedFieldDifference::AddedOnRight => "added_on_right",
-        TypedFieldDifference::RemovedOnRight => "removed_on_right",
-    }
-}
-
 mod fields;
-pub(crate) use fields::append_avif;
-use fields::{format_edid, format_fltv, format_opaque, format_raw_u32};
+pub(crate) use fields::{append_avif, append_fact};
+use fields::{
+    format_compare_coverage, format_coverage, format_edid, format_field_diff, format_fltv,
+    format_opaque, format_raw_u32,
+};
 
 #[cfg(test)]
 mod tests {

@@ -15,13 +15,22 @@ fn avif_scalar_cli() {
         sub(b"NAM1", &[2; 4]),
     ]
     .concat();
-    bytes.extend(group(b"AVIF", &[record(b"AVIF", 0x880, 0, &body)]));
+    let without_nam1 = &body[..body.len() - 10];
+    bytes.extend(group(
+        b"AVIF",
+        &[
+            record(b"AVIF", 0x880, 0, &body),
+            record(b"AVIF", 0x881, 0, without_nam1),
+        ],
+    ));
     fs::write(&path, &bytes).unwrap();
     let script = format!(
         r#"open Mod.esp active=Mod.esp
 expect_err set-avif-nam0 1:0 Mod.esp:880 +1234567
 expect_err set-avif-nam0 1:0 Mod.esp:880 0x000000
 expect_err set-avif-nam0 1:0 Mod.esp:801 00000001
+expect_err batch-set-scalars 1:0 Mod.esp:802:DATA=0000000B Mod.esp:881:NAM1=DEADBEEF
+gmst-data 1:0 Mod.esp:802
 set-avif-avfl 1:0 Mod.esp:880 80000000
 expect_err set-avif-nam1 1:0 Mod.esp:880 00000000
 expect_err batch-set-scalars 1:1 Mod.esp:880:NAM0=00000001 Mod.esp:880:NAM0=00000002
@@ -49,6 +58,7 @@ avif-nam1 2:0 Mod.esp:880"#,
         "strict",
         &script,
         &[
+            "original_u32=0000000A effective_u32=0000000A pending=false dirty=false changes=0",
             "total=4 matching=3",
             "kind=AVIF.NAM0",
             "kind=AVIF.AVFL",

@@ -1,37 +1,15 @@
 #[path = "gmst_cli/avif_edit.rs"]
 mod avif_edit;
+#[path = "gmst_cli/fact.rs"]
+mod fact;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-static TEST_DIR_SEQ: AtomicU64 = AtomicU64::new(1);
-
-struct ScratchDir {
-    path: PathBuf,
-}
-
-impl ScratchDir {
-    fn new(label: &str) -> Self {
-        let seq = TEST_DIR_SEQ.fetch_add(1, Ordering::Relaxed);
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
-            "target/gmst-cli-{label}-{}-{seq}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&path).unwrap();
-        Self { path }
-    }
-
-    fn path(&self) -> &Path {
-        &self.path
-    }
-}
-
-impl Drop for ScratchDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.path);
-    }
-}
+#[path = "gmst_cli/scratch.rs"]
+mod scratch;
+use scratch::ScratchDir;
 
 fn sub(tag: &[u8; 4], data: &[u8]) -> Vec<u8> {
     [tag.as_slice(), &(data.len() as u16).to_le_bytes(), data].concat()
@@ -631,7 +609,7 @@ inspect-typed-version Base.esm:803 0",
     let markers = [
         "kind=unsupported raw_hex=01020304 representation=localized_string_id raw_u32=04030201",
         "kind=unsupported raw_hex=01020304",
-        "kind=unsupported_record_type type=FLST version=131 reason=typed_inspection_supports_only_glob_kywd_gmst_dobj_and_avif_v131",
+        "kind=unsupported_record_type type=FLST version=131 reason=typed_inspection_supports_only_glob_kywd_gmst_dobj_avif_and_fact_v131",
     ];
     for (n, side, i) in [
         (2, "", 1),

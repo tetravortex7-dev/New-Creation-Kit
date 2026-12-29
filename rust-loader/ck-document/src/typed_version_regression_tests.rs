@@ -284,7 +284,7 @@ fn availability_policy_tombstone_ignored_type_mismatch_unsupported_and_blocked()
     assert!(matches!(
         cmp_flst.sides[0].payload,
         TypedVersionPayload::Unavailable(TypedVersionUnavailable::UnsupportedRecordType {
-            reason: "typed_inspection_supports_only_glob_kywd_gmst_dobj_and_avif_v131",
+            reason: "typed_inspection_supports_only_glob_kywd_gmst_dobj_avif_and_fact_v131",
             record_type,
             ..
         }) if record_type == FourCc(*b"FLST")

@@ -11,9 +11,9 @@ use ck_format::{
 };
 use ck_io::MemorySource;
 
-use crate::decode_field::parse_editor_id;
 use crate::{FALLOUT4_INTERNAL_VERSION, FOURCC_EDID};
 
+pub const FOURCC_FACT: FourCc = FourCc(*b"FACT");
 pub const FOURCC_AVIF: FourCc = FourCc(*b"AVIF");
 pub const FOURCC_DOBJ: FourCc = FourCc(*b"DOBJ");
 pub const FOURCC_DNAM: FourCc = FourCc(*b"DNAM");
@@ -178,6 +178,15 @@ pub struct GlobV131Fields {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FactV131Fields {
+    pub edid: Option<TypedEditorId>,
+    pub data: Option<TypedRawU32>,
+    pub crgr: Option<TypedRawU32>,
+    pub vend: Option<TypedRawU32>,
+    pub venc: Option<TypedRawU32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AvifV131Fields {
     pub edid: Option<TypedEditorId>,
     pub nam0: Option<TypedRawU32>,
@@ -194,6 +203,7 @@ pub struct KywdV131Fields {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedRecordKind {
+    FactV131(FactV131Fields),
     AvifV131(AvifV131Fields),
     DobjV131(crate::DobjV131Fields),
     GmstV131(crate::GmstV131Fields),
@@ -287,7 +297,7 @@ impl std::error::Error for TypedInspectError {}
 pub const fn is_supported_typed_record_type(record_type: FourCc) -> bool {
     matches!(
         record_type,
-        FOURCC_GLOB | FOURCC_KYWD | FOURCC_GMST | FOURCC_DOBJ | FOURCC_AVIF
+        FOURCC_GLOB | FOURCC_KYWD | FOURCC_GMST | FOURCC_DOBJ | FOURCC_AVIF | FOURCC_FACT
     )
 }
 
@@ -299,7 +309,7 @@ fn check_supported_header(header: RecordHeader) -> Result<(), TypedInspectError>
                 internal_version: header.internal_version,
             },
             format!(
-                "record type {} is not supported by typed GLOB/KYWD/GMST/DOBJ/AVIF v{} inspector",
+                "record type {} is not supported by typed GLOB/KYWD/GMST/DOBJ/AVIF/FACT v{} inspector",
                 header.record_type, FALLOUT4_INTERNAL_VERSION
             ),
         ));
@@ -493,6 +503,7 @@ fn inspect_view(
     let mut edid_source: Option<(TypedFieldFraming, &[u8])> = None;
     let mut data_source = None;
     let mut fltv: Option<TypedFloatBits> = None;
+    let (mut data, mut crgr, mut vend, mut venc) = (None, None, None, None);
     let (mut nam0, mut avfl, mut nam1) = (None, None, None);
     let mut cnam: Option<TypedRawU32> = None;
     let mut tnam: Option<TypedRawU32> = None;
@@ -583,6 +594,10 @@ fn inspect_view(
             let slot = match (record_type, &sub.tag.0) {
                 (FOURCC_KYWD, b"CNAM") => Some(&mut cnam),
                 (FOURCC_KYWD, b"TNAM") => Some(&mut tnam),
+                (FOURCC_FACT, b"DATA") => Some(&mut data),
+                (FOURCC_FACT, b"CRGR") => Some(&mut crgr),
+                (FOURCC_FACT, b"VEND") => Some(&mut vend),
+                (FOURCC_FACT, b"VENC") => Some(&mut venc),
                 (FOURCC_AVIF, b"NAM0") => Some(&mut nam0),
                 (FOURCC_AVIF, b"AVFL") => Some(&mut avfl),
                 (FOURCC_AVIF, b"NAM1") => Some(&mut nam1),
@@ -644,7 +659,15 @@ fn inspect_view(
     )?;
     opaque_fields.extend(opaque_pending.into_iter().take(opaque_count).flatten());
 
-    let fields = if record_type == FOURCC_AVIF {
+    let fields = if record_type == FOURCC_FACT {
+        TypedRecordKind::FactV131(FactV131Fields {
+            edid,
+            data,
+            crgr,
+            vend,
+            venc,
+        })
+    } else if record_type == FOURCC_AVIF {
         TypedRecordKind::AvifV131(AvifV131Fields {
             edid,
             nam0,
@@ -727,74 +750,7 @@ pub(crate) fn check_result_budget(
     }
 }
 
-fn edid_budget_error(requested_bytes: usize, budget_bytes: usize) -> TypedInspectError {
-    TypedInspectError::new(
-        TypedInspectErrorKind::EdidBudgetExceeded {
-            requested_bytes,
-            budget_bytes,
-        },
-        format!("EDID length {requested_bytes} bytes exceeds limit {budget_bytes} bytes"),
-    )
-}
-
-fn decode_edid(
-    framing: TypedFieldFraming,
-    raw_bytes: &[u8],
-    max_edid_bytes: usize,
-) -> Result<TypedEditorId, TypedInspectError> {
-    if raw_bytes.len() > max_edid_bytes {
-        return Err(edid_budget_error(raw_bytes.len(), max_edid_bytes));
-    }
-    let parsed = parse_editor_id(raw_bytes);
-    let utf8_valid = std::str::from_utf8(parsed.text_bytes).is_ok();
-    let mut owned = Vec::new();
-    owned.try_reserve_exact(raw_bytes.len()).map_err(|_| {
-        TypedInspectError::new(
-            TypedInspectErrorKind::EdidBudgetExceeded {
-                requested_bytes: raw_bytes.len(),
-                budget_bytes: max_edid_bytes,
-            },
-            "failed to allocate EDID buffer",
-        )
-    })?;
-    owned.extend_from_slice(raw_bytes);
-    Ok(TypedEditorId {
-        framing,
-        raw_bytes: owned,
-        text_len: parsed.text_bytes.len(),
-        nul_terminated: parsed.nul_terminated,
-        has_interior_nul: parsed.has_interior_nul,
-        utf8_valid,
-    })
-}
-
-fn decode_u32_le_exact(
-    framing: TypedFieldFraming,
-    raw_bytes: &[u8],
-    data_offset: u64,
-) -> Result<u32, TypedInspectError> {
-    if raw_bytes.len() != 4 {
-        return Err(TypedInspectError::new(
-            TypedInspectErrorKind::WrongFieldWidth {
-                tag: framing.tag,
-                subrecord_index: framing.subrecord_index,
-                expected: 4,
-                actual: framing.data_len,
-                offset: data_offset,
-            },
-            format!(
-                "{} subrecord width {} bytes does not match verified 4-byte framing",
-                framing.tag, framing.data_len
-            ),
-        ));
-    }
-    Ok(u32::from_le_bytes([
-        raw_bytes[0],
-        raw_bytes[1],
-        raw_bytes[2],
-        raw_bytes[3],
-    ]))
-}
-
+mod values;
+use values::{decode_edid, decode_u32_le_exact, edid_budget_error};
 mod decode_error;
 use decode_error::map_decode_error;

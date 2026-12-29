@@ -215,6 +215,16 @@ fn avif_refuses_unproven_layouts_and_missing_targets() {
         parts[0] = sub(b"EDID", name);
         bad.push(parts.concat());
     }
+    for (index, tag) in [(1, b"FULL"), (2, b"ANAM")] {
+        for extra in [sub(tag, b""), sub(tag, b"A\0").repeat(2)] {
+            let mut parts = valid.to_vec();
+            parts.insert(index, extra);
+            bad.push(parts.concat());
+        }
+    }
+    let mut empty_desc = valid.clone();
+    empty_desc[1] = sub(b"DESC", b"");
+    bad.push(empty_desc.concat());
     for width in [3, 5] {
         for (i, tag) in [(2, b"NAM0"), (3, b"AVFL"), (4, b"NAM1")] {
             let mut parts = valid.to_vec();
