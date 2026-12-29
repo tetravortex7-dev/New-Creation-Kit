@@ -8,6 +8,7 @@
 
 ## Implementation
 
+- Do not add source-code comments, including inline, block and documentation comments, in authored code or tests. Use clear names and put explanations in Markdown documentation. Check touched source with a language-aware comment scan; distinguish comments from literals and preserve required third-party license notices.
 - Keep it simple, bounded and evidence-driven. Record observed physical versions, selected field widths, order, optional cases and physical provenance in `reverse.md`; never infer support across unobserved gaps.
 - Preserve existing contracts, diagnostics, opaque bytes, immutability and memory limits. Recheck the raw GMST DATA/STAT budget boundaries when typed outcomes change.
 - Never redistribute proprietary binaries, game assets, credentials, private logs or other sensitive data. Use legally installed fixtures read-only; save disposable copies and verify originals.
