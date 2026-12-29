@@ -1,22 +1,21 @@
-# New Creation Kit development rules
+# NCK contributor rules
 
-## External API documentation
+## Coordination
 
-- After implementing each module, update the root `API.md` and `API_ERRORS.md` to match the actual external API before independent review and merge into `main`.
-- Document each added or changed external operation: purpose, accepted parameters and constraints, return values, error variants, their causes, and concrete caller recovery actions. Keep descriptions concise and consistent with the implementation.
-- Cover only externally callable APIs used by the CLI and intended for future UI/MCP integration; do not document private crate internals as public interfaces. Explicitly identify any unsupported or planned behavior.
-- A module is not complete until its external API and error documentation have been checked against the code. If no external contract changes, verify both files and record that no update is needed; do not invent API changes.
+- Read `TASKS.md`, `ROADMAP.md`, the API references and applicable crate contracts. Check open Issues and PRs for overlap before taking work. Claim a Ready task in an issue, set it In progress, and record the contributor and branch before coding. Return abandoned claims to Ready.
+- Work in one bounded feature branch or fork from current `origin/main`. Keep unrelated changes out. External contributions are welcome by PR, not direct writes to main.
+- Prioritize the core editor functionality. Queue external PR reviews until the core functionality is established; do not merge unreviewed contributions. Review any eventual PR independently against the same acceptance criteria as maintainer work.
 
-## Physical record evidence
+## Implementation
 
-- For typed FACT reads, keep the observed versions and field widths, omissions and duplicates in `reverse.md`. Check the physical header of each contribution before decoding and retain its provenance. Do not infer support across gaps in the version list.
-- When a typed result enum grows, check the public raw GMST DATA budget boundary and document any shift without increasing the limits.
+- Keep it simple, bounded and evidence-driven. Record observed physical versions, selected field widths, order, optional cases and physical provenance in `reverse.md`; never infer support across unobserved gaps.
+- Preserve existing contracts, diagnostics, opaque bytes, immutability and memory limits. Recheck the raw GMST DATA/STAT budget boundaries when typed outcomes change.
+- Never redistribute proprietary binaries, game assets, credentials, private logs or other sensitive data. Use legally installed fixtures read-only; save disposable copies and verify originals.
+- Update `API.md` and `API_ERRORS.md` for every changed external operation: purpose, inputs and limits, returns, errors, causes and caller recovery. Mark unsupported/planned behavior explicitly; verify both files if no contract changes.
 
-## Integration and Git publication
+## Verification and release
 
-- Before starting work, read `TASKS.md`, `ROADMAP.md`, `API.md`, and the applicable crate contracts. Check existing GitHub Issues and PRs; claim the exact scope in an issue and change its queue status from Ready to In progress **before implementation**. Record the contributor and branch or issue link; do not duplicate accepted or assigned work. This rule applies to maintainers and AI-assisted contributors as well. If work is abandoned, release the claim back to Ready.
-- Only mark a task Done and close its issue after independent review, successful tests/E2E and verified merge and push to main. Update `TASKS.md` and `ROADMAP.md` with the accepted scope, commit/test evidence and outstanding limitations. A failed, canceled or unmerged candidate is not Done.
-- After every accepted module, update `ROADMAP.md` with the implemented scope, supported versions/fields or workflows, verified tests and remaining limitations. Keep accepted work, partial coverage, open work and active tasks distinct. Never mark a candidate as completed before independent review and tests/E2E pass. Include the accepted update as part of releasing the module; an unchanged scope must be explicitly checked rather than silently left stale.
-- Implement each module on a separate branch created from the verified, up-to-date local `main` synchronized with `origin/main`.
-- After the module passes the appropriate tests, real E2E checks, and independent review, merge it into `main` and immediately push `main` to the existing `origin`. Verify that local `main` and remote `origin/main` resolve to the accepted commit. Do not treat a local-only commit as completed or start the next module before this verification.
-- Do not merge or push an unverified module; correct any failed checks in its feature branch before acceptance.
+- Preserve existing tests; add meaningful negative, boundary and regression coverage. Run focused formatting, checks, Debug/Release tests and real E2E for affected behavior. Report exact results and SHA; do not weaken tests or fabricate evidence.
+- Measure optimizations with controlled A/B runs on equivalent fixtures; distinguish measured results from hypotheses and avoid claims about native CK or GUI without measurements.
+- Merge only after independent review and successful tests/E2E. Push accepted main immediately to the existing origin, verify the remote SHA, and branch the next task from that main. Never mark a rejected, unverified or local-only candidate Done.
+- Update `TASKS.md` and `ROADMAP.md` with accepted scope, commit/test evidence and limitations; mark the issue Done and close it after verified publication. Clean only disposable artifacts.

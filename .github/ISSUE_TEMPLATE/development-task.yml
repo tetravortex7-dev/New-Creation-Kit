@@ -1,12 +1,13 @@
 name: Development contribution / claim a task
 description: Claim an available NCK task or propose a new bounded contribution
 title: "[Task] "
+labels: ["status: ready"]
 body:
   - type: input
     id: task
     attributes:
       label: Task ID / roadmap block
-      description: Check TASKS.md, ROADMAP.md and existing issues before claiming.
+      description: Check TASKS.md, ROADMAP.md, existing issues and pull requests before claiming.
       placeholder: "NCK-41 / block 19"
     validations:
       required: true

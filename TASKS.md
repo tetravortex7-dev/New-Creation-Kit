@@ -6,15 +6,15 @@ This queue complements the [full functional roadmap](ROADMAP.md). It tracks work
 
 | Status | Meaning |
 |---|---|
-| 🟢 **Ready** (not started) | Available to claim. Check the issue comments first. |
+| 🟢 **Ready** (not started) | Available to claim. Check open issues, comments and PRs first. |
 | 🟡 **In progress** | Claimed by a contributor or maintainer. Do not duplicate the same scope. |
 | ✅ **Done** | The implementation is in main after independent review, relevant tests, real E2E where applicable, and verified publication. |
 
-An issue is the live coordination record. To claim a task, open or comment on an existing issue with the task ID, precise scope, branch/fork and test plan. A maintainer can assign it. The status changes to In progress before implementation begins. If work is abandoned, tell the maintainer and return it to Ready. Close the issue as Done only after acceptance; an unmerged or failing PR is still In progress. Use `status: ready`, `status: in progress`, and `status: done` labels when available.
+An issue is the live coordination record. To claim a task, open or comment on an existing issue with the task ID, precise scope, branch/fork and test plan. A maintainer can assign it. The status changes to In progress before implementation begins. If work is abandoned, tell the maintainer and return it to Ready. Close the issue as Done only after acceptance; an unmerged or failing PR is still In progress. External PRs are welcome, with review deferred until core functionality is established; unreviewed contributions are not merged. Use `status: ready`, `status: in progress`, and `status: done` labels when available.
 
 ## In progress
 
-No implementation tasks are currently claimed. The maintainer has paused taking new coding tasks to give community contributors a chance to claim them.
+No implementation tasks are currently claimed. Check the live issue and PR lists before taking a Ready task.
 
 ## Ready for contributors
 

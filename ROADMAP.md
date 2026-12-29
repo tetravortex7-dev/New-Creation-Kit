@@ -1,6 +1,6 @@
 # NCK contributor roadmap
 
-New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creation Kit workflow. The goal is a responsive editor, parallel processing where measurements justify it, lower memory use, and a shared command/API layer for both a Rust GUI and Model Context Protocol (MCP) clients. The GUI, a complete editing workflow and MCP are planned, not released.
+New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creation Kit workflow. The goal is a responsive editor, parallel processing where measurements justify it, lower memory use, and a shared command/API layer for both a Rust GUI and Model Context Protocol (MCP) clients. The GUI, its visual design, a complete editing workflow and MCP are planned, not implemented. No finalized UI design exists.
 
 The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 40 numbered engineering stages are individual implementation slices, not 40 of 54 complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
 
@@ -142,6 +142,8 @@ Each result is limited to the recorded machine, inputs and configuration. We ret
 Pick a Ready task from [TASKS.md](TASKS.md), or propose a new bounded item from an open or partial block above. Open or comment on a GitHub issue describing the exact operation, record type/version, evidence and planned tests. Coordinate before working on shared contracts so parallel contributors do not overwrite each other's changes.
 
 Good first contributions include adding synthetic malformed-record fixtures for a new record family, checking observed CK behavior against a legal local install, documenting a missing schema or error, implementing a narrow read-only decoder with a comparison test, or improving a reproducible benchmark. Contributors using AI tools are welcome; review the actual code and verify behavior with tests. Human understanding, reproducible evidence and correctness matter more than which model writes the code.
+
+External PRs are welcome. Core functionality takes priority; external PR review is deferred until the core is established. No PR is merged without maintainer review and verified tests/E2E.
 
 For each PR: create a branch from current main, preserve existing tests and unknown bytes, include negative and edge cases, update [API.md](API.md) and [API_ERRORS.md](API_ERRORS.md) for external contract changes, and document evidence in [reverse.md](reverse.md). See [AGENTS.md](AGENTS.md). Use individual Cargo manifests and targeted tests. Never commit game files, proprietary binaries, credentials, private logs or local build artifacts.
 
