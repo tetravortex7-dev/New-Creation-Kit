@@ -4,6 +4,8 @@ mod scalar;
 mod scalar_record;
 pub use scalar::{ScalarWrite, MAX_SCALAR_EDITS, SCALAR_HISTORY_BYTES, SCALAR_REPLAY_BYTES};
 mod avif;
+mod fact;
+pub use fact::{prove_fact, FactChange, FactProof};
 mod batch;
 mod flst;
 mod glob;
@@ -58,7 +60,18 @@ pub fn mixed_revert_bytes_with_avif(
     gmsts: usize,
     avifs: usize,
 ) -> Option<usize> {
+    mixed_revert_bytes_with_fact(slots, globs, kywds, gmsts, avifs, 0)
+}
+pub fn mixed_revert_bytes_with_fact(
+    slots: usize,
+    globs: usize,
+    kywds: usize,
+    gmsts: usize,
+    avifs: usize,
+    facts: usize,
+) -> Option<usize> {
     revert_all_group_history_entry_bytes(slots)?
+        .checked_add(facts.checked_mul(size_of::<(usize, FactChange)>())?)?
         .checked_add(globs.checked_mul(size_of::<(usize, GlobChange)>())?)?
         .checked_add(kywds.checked_mul(size_of::<(KywdKey, KywdChange)>())?)?
         .checked_add(gmsts.checked_mul(size_of::<(usize, GmstChange)>())?)?
@@ -218,6 +231,7 @@ enum UndoEntry {
         prior: Box<[(Key, Change)]>,
         globs: Box<[(usize, GlobChange)]>,
         avifs: Box<[(AvifKey, AvifChange)]>,
+        facts: Box<[(usize, FactChange)]>,
         kywds: Box<[(KywdKey, KywdChange)]>,
         gmsts: Box<[(usize, GmstChange)]>,
     },
@@ -233,6 +247,7 @@ pub struct Editor<'s> {
     changes: BTreeMap<Key, Change>,
     globs: BTreeMap<usize, GlobChange>,
     avifs: BTreeMap<AvifKey, AvifChange>,
+    facts: BTreeMap<usize, FactChange>,
     kywds: BTreeMap<KywdKey, KywdChange>,
     gmsts: BTreeMap<usize, GmstChange>,
     undo: Vec<UndoEntry>,
@@ -304,6 +319,7 @@ impl<'s> Editor<'s> {
             changes: BTreeMap::new(),
             globs: BTreeMap::new(),
             avifs: BTreeMap::new(),
+            facts: BTreeMap::new(),
             kywds: BTreeMap::new(),
             gmsts: BTreeMap::new(),
             undo: Vec::new(),
@@ -608,12 +624,13 @@ impl<'s> Editor<'s> {
         if self.undo.len() >= self.history_limit {
             return Err(Error::HistoryLimit);
         }
-        let needed_bytes = mixed_revert_bytes_with_avif(
+        let needed_bytes = mixed_revert_bytes_with_fact(
             count,
             self.globs.len(),
             self.kywds.len(),
             self.gmsts.len(),
             self.avifs.len(),
+            self.facts.len(),
         )
         .ok_or(Error::HistoryBudgetExceeded {
             requested_bytes: usize::MAX,
@@ -628,12 +645,14 @@ impl<'s> Editor<'s> {
         self.changes.clear();
         let globs = std::mem::take(&mut self.globs).into_iter().collect();
         let avifs = std::mem::take(&mut self.avifs).into_iter().collect();
+        let facts = std::mem::take(&mut self.facts).into_iter().collect();
         let kywds = std::mem::take(&mut self.kywds).into_iter().collect();
         let gmsts = std::mem::take(&mut self.gmsts).into_iter().collect();
         self.undo.push(UndoEntry::RevertAll {
             prior,
             globs,
             avifs,
+            facts,
             kywds,
             gmsts,
         });
@@ -687,21 +706,25 @@ impl<'s> Editor<'s> {
                 prior,
                 globs,
                 avifs,
+                facts,
                 kywds,
                 gmsts,
             } => {
                 debug_assert!(self.changes.is_empty());
                 debug_assert!(self.globs.is_empty());
                 debug_assert!(self.avifs.is_empty());
+                debug_assert!(self.facts.is_empty());
                 debug_assert!(self.kywds.is_empty());
                 debug_assert!(self.gmsts.is_empty());
                 let freed = size_of_val(&*prior)
                     + size_of_val(&*globs)
                     + size_of_val(&*kywds)
                     + size_of_val(&*avifs)
+                    + size_of_val(&*facts)
                     + size_of_val(&*gmsts);
                 self.globs.extend(globs.iter().copied());
                 self.avifs.extend(avifs.iter().copied());
+                self.facts.extend(facts.iter().copied());
                 self.kywds.extend(kywds.iter().copied());
                 self.gmsts.extend(gmsts.iter().copied());
                 for (key, c) in prior.iter().copied() {

@@ -11,6 +11,7 @@ pub enum ScalarWrite {
     Avif(AvifProof, u32),
     Kywd(KywdProof, u32),
     Gmst(GmstProof, u32),
+    Fact(FactProof, u32),
 }
 
 impl ScalarWrite {
@@ -31,6 +32,7 @@ enum ScalarSlot {
     Avif(AvifField),
     Kywd(KywdField),
     Gmst,
+    Fact,
 }
 
 pub(super) enum Prior {
@@ -38,6 +40,7 @@ pub(super) enum Prior {
     Avif(AvifKey, Option<AvifChange>),
     Kywd(KywdKey, Option<KywdChange>),
     Gmst(usize, Option<GmstChange>),
+    Fact(usize, Option<FactChange>),
 }
 
 pub struct ScalarPlan<'a, 's> {
@@ -66,6 +69,7 @@ impl<'s> Editor<'s> {
                 ScalarWrite::Avif(p, _) => (p.0.form, p.0.version, ScalarSlot::Avif(p.0.field)),
                 ScalarWrite::Kywd(p, _) => (p.0.form, p.0.version, ScalarSlot::Kywd(p.0.field)),
                 ScalarWrite::Gmst(p, _) => (p.0.form, p.0.version, ScalarSlot::Gmst),
+                ScalarWrite::Fact(p, _) => (p.0.form, p.0.version, ScalarSlot::Fact),
             };
             let row = self.form_row(form)?;
             if self.base.forms()[row].winner.active_version() != Some(version) {
@@ -89,6 +93,9 @@ impl<'s> Editor<'s> {
                         .get(&(row, p.field()))
                         .map_or(p.original(), |c| c.after)
                         != bits
+                }
+                ScalarWrite::Fact(p, bits) => {
+                    self.facts.get(&row).map_or(p.original(), |c| c.after) != bits
                 }
                 ScalarWrite::Gmst(p, bits) => {
                     self.gmsts.get(&row).map_or(p.original(), |c| c.after) != bits
@@ -122,6 +129,7 @@ impl<'s> Editor<'s> {
                 Prior::Avif((row, field), old) => self.restore_avif(row, field, old),
                 Prior::Kywd((row, field), old) => self.restore_kywd(row, field, old),
                 Prior::Gmst(row, old) => self.restore_gmst(row, old),
+                Prior::Fact(row, old) => self.restore_fact(row, old),
             }
         }
         self.group_history_bytes -= size_of_val(prior);
@@ -161,6 +169,11 @@ impl ScalarPlan<'_, '_> {
                     prior.push(Prior::Kywd(key, e.kywds.get(&key).copied()));
                     let change = KywdChange { after: bits, ..p.0 };
                     e.restore_kywd(row, p.field(), (bits != change.before).then_some(change));
+                }
+                ScalarWrite::Fact(p, bits) => {
+                    prior.push(Prior::Fact(row, e.facts.get(&row).copied()));
+                    let change = FactChange { after: bits, ..p.0 };
+                    e.restore_fact(row, (bits != change.before).then_some(change));
                 }
                 ScalarWrite::Gmst(p, bits) => {
                     prior.push(Prior::Gmst(row, e.gmsts.get(&row).copied()));

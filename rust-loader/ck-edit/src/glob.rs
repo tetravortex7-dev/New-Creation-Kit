@@ -155,6 +155,7 @@ impl Editor<'_> {
             + self.kywds.len()
             + self.gmsts.len()
             + self.avifs.len()
+            + self.facts.len()
     }
     pub(super) fn set_glob(&mut self, proof: GlobProof, bits: u32) -> Result<Revision, Error> {
         let mut c = proof.0;

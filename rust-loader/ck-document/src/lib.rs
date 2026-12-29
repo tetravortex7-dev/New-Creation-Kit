@@ -11,6 +11,8 @@ mod avif_tests;
 #[cfg(test)]
 mod dobj_tests;
 #[cfg(test)]
+mod fact_edit_tests;
+#[cfg(test)]
 mod fact_tests;
 mod glob;
 #[cfg(test)]
@@ -19,6 +21,8 @@ mod gmst;
 mod gmst_lookup;
 pub use gmst_lookup::*;
 mod avif;
+mod fact;
+pub use ck_edit::FactChange;
 #[cfg(test)]
 mod gmst_string_tests;
 #[cfg(test)]

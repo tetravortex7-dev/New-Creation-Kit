@@ -7,7 +7,7 @@ use crate::selection::{
 };
 use crate::types::{DocumentRevision, HistoryStepReport};
 use ck_edit::{
-    mixed_revert_bytes_with_avif, validate_writable_flst_row, Change, Editor, Operation,
+    mixed_revert_bytes_with_fact, validate_writable_flst_row, Change, Editor, Operation,
 };
 use ck_session::{Session, View};
 use ck_store::FormHandle;
@@ -271,6 +271,23 @@ impl Document {
             ) {
                 return self.revert_avif(revision, form);
             }
+            if matches!(
+                state.view.forms()[row].scope,
+                ck_validate::Scope::NativeOnly {
+                    kind: ck_fields::FOURCC_FACT,
+                    ..
+                }
+            ) {
+                if let Some(c) = self.fact_changes().iter().find(|c| c.form == form) {
+                    return self.set_fact_data(revision, form, c.before);
+                }
+                self.fact_proof(revision, form)?;
+                return Ok(CommandOutput::Edited {
+                    revision: self.revision(),
+                    is_dirty: state.history.is_dirty(),
+                    change_count: state.history.change_count(),
+                });
+            }
             validate_writable_flst_row(&state.view, active, row, form, state.has_usage)?;
             let form_change_count =
                 count_changes_for_form(&state.view, state.history.changes(), form)?;
@@ -368,12 +385,13 @@ impl Document {
             if state.history.undo_depth() >= self.config.history_limit {
                 return Err(Error::Edit(ck_edit::Error::HistoryLimit));
             }
-            let needed_bytes = mixed_revert_bytes_with_avif(
+            let needed_bytes = mixed_revert_bytes_with_fact(
                 state.history.changes().len(),
                 state.history.globs().len(),
                 state.history.kywds().len(),
                 state.history.gmsts().len(),
                 state.history.avifs().len(),
+                state.history.facts().len(),
             )
             .ok_or(Error::Edit(ck_edit::Error::HistoryBudgetExceeded {
                 requested_bytes: usize::MAX,

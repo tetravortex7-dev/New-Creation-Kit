@@ -56,7 +56,7 @@ impl Document {
         field: AvifField,
         value: u32,
     ) -> Result<crate::CommandOutput, Error> {
-        self.apply_avif(revision, &[entry(form, field, value)])
+        self.apply_scalar_edits(revision, &[entry(form, field, value)])
     }
     pub(crate) fn revert_avif(
         &mut self,
@@ -78,28 +78,7 @@ impl Document {
                 change_count: status.change_count,
             });
         }
-        self.apply_avif(revision, &entries)
-    }
-    fn apply_avif(
-        &mut self,
-        revision: &DocumentRevision,
-        entries: &[crate::ScalarEdit],
-    ) -> Result<crate::CommandOutput, Error> {
-        use crate::CommandOutput;
-        let CommandOutput::BatchEdited {
-            revision,
-            is_dirty,
-            change_count,
-            ..
-        } = self.batch_set_scalars(revision, entries)?
-        else {
-            unreachable!()
-        };
-        Ok(CommandOutput::Edited {
-            revision,
-            is_dirty,
-            change_count,
-        })
+        self.apply_scalar_edits(revision, &entries)
     }
 }
 fn entry(form: FormHandle, field: AvifField, bits: u32) -> crate::ScalarEdit {

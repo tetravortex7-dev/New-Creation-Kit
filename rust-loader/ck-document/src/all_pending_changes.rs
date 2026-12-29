@@ -17,6 +17,7 @@ pub enum PendingScope {
     Kywd,
     Gmst,
     Avif,
+    Fact,
 }
 
 #[derive(Debug, Clone)]
@@ -42,6 +43,10 @@ pub enum PendingChange {
     GlobFltv {
         source: FormSelection,
         change: GlobChange,
+    },
+    FactData {
+        source: FormSelection,
+        change: crate::FactChange,
     },
     Avif {
         source: FormSelection,
@@ -126,7 +131,9 @@ impl Document {
         let kywd_end = glob_end + kywds.len();
         let gmst_end = kywd_end + gmsts.len();
         let avifs = self.avif_changes();
-        let total_changes = gmst_end + avifs.len();
+        let avif_end = gmst_end + avifs.len();
+        let facts = self.fact_changes();
+        let total_changes = avif_end + facts.len();
         let active = reg
             .active_plugin_idx()
             .and_then(|idx| state.plugin_names.get(idx.as_usize()));
@@ -140,7 +147,8 @@ impl Document {
                     PendingScope::Glob => slots.len()..glob_end,
                     PendingScope::Kywd => glob_end..kywd_end,
                     PendingScope::Gmst => kywd_end..gmst_end,
-                    PendingScope::Avif => gmst_end..total_changes,
+                    PendingScope::Avif => gmst_end..avif_end,
+                    PendingScope::Fact => avif_end..total_changes,
                 }
             };
         let matching_changes = range.len();
@@ -177,9 +185,15 @@ impl Document {
                     source: self.resolve_selection_by_handle(revision, change.form)?,
                     change,
                 }
-            } else {
+            } else if i < avif_end {
                 let change = avifs[i - gmst_end];
                 PendingChange::Avif {
+                    source: self.resolve_selection_by_handle(revision, change.form)?,
+                    change,
+                }
+            } else {
+                let change = facts[i - avif_end];
+                PendingChange::FactData {
                     source: self.resolve_selection_by_handle(revision, change.form)?,
                     change,
                 }

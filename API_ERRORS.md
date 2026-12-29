@@ -77,7 +77,7 @@ For supported FACT winners and either selected contribution, duplicate EDID, DAT
 
 Legacy FACT with missing EDID or DATA returns `MalformedRecord` with `TypedRecordErrorKind::UnsupportedFactLayout { internal_version, tag, missing: true }`. A well-framed scalar outside the verified optional set for that version gives the same kind with `missing: false`. Width and duplicate checks run during the scan before this layout check. Inspect the physical source and select a supported contribution. Do not substitute zero or decode it as v131. Two decoded FACT sides with different verified field sets retain their payloads and return `Unavailable(IncompatibleFactLayouts)` with both versions and `reason=fact_verified_field_sets_differ`. Compare contributions in the same group or inspect separately.
 
-For raw GMST DATA, `ResultBudgetExceeded { requested_bytes, budget_bytes }` includes the fixed result size and retained allocations. On Windows x64 with a three-byte EDID and no opaque fields the exact maxima are 1,047,845 bytes for the winner, 1,047,821 for a selected version and 523,613 per side for self-comparison. One extra byte requests 1,048,577 bytes (1,048,578 for self-comparison). The unchanged cap is 1,048,576. Inspect sides separately or skip the oversized result. See [measurements](reverse.md#fact-legacy).
+For raw GMST DATA, `ResultBudgetExceeded { requested_bytes, budget_bytes }` includes the fixed result size and retained allocations. On Windows x64 with a uniform GMST form type, a three-byte EDID and no opaque fields the exact maxima are 1,047,845 bytes for the winner, 1,047,821 for a selected version and 523,613 per side for self-comparison. One extra byte requests 1,048,577 bytes (1,048,578 for self-comparison). The unchanged cap is 1,048,576. For a conflicting form type subtract `distinct_types.len() * size_of::<FourCc>()` for the displayed type list once per result before sharing the remaining budget across sides. Inspect sides separately or skip the oversized result. See [measurements](reverse.md#fact-legacy).
 
 For AVIF v131 winners and physical versions, a repeated EDID, NAM0, AVFL or NAM1 returns `MalformedRecord(DuplicateField)` at the duplicate header. NAM0, AVFL or NAM1 of any width other than four returns `MalformedRecord(WrongFieldWidth)` at the data start with expected and actual lengths. Offsets are absolute for plain records and decoded-body relative for compressed records. Report plugin, sequence, tag, index and offset. Skip the offending contribution or inspect the other side separately. Never infer equality, choose a duplicate or fill absent fields. Absent fields and repeated opaque tags are valid. For shared result overflow inspect one side at a time. Per-record limits still apply.
 
@@ -93,7 +93,7 @@ For GMST winners and contributions, duplicate EDID or DATA and non-four-byte DAT
 
 | Error / outcome | Cause and recovery |
 |---|---|
-| `NoDocument` / `StaleRevision` | Open the intended plugins and pass the current revision from this same document. Draft edits advance `edit_sequence` and typed version reads project matching AVIF changes; refresh the revision and `FormSelection` after edits. |
+| `NoDocument` / `StaleRevision` | Open the intended plugins and pass the current revision from this same document. Draft edits advance `edit_sequence` and typed version reads project matching AVIF and FACT changes; refresh the revision and `FormSelection` after edits. |
 | `FormNotFound` | Keyed form does not exist in the current snapshot or local ID exceeds a light master's 12-bit range (CLI). Check namespace, hex local ID, and load order. |
 | `InvalidSelection` | Version index is outside the form's contribution count (`0..total_versions`), `VersionSelector::Handle` belongs to a different form in the same snapshot, or CLI form key/arity is malformed. Check `total_versions` and ensure every handle/index belongs to the target form. |
 | `InvalidQuery` | CLI decimal version index is malformed or negative/non-numeric. Pass non-negative decimal indices. |
@@ -124,7 +124,7 @@ For GMST winners and contributions, duplicate EDID or DATA and non-four-byte DAT
 `all_pending_changes`, `changes-all` and `changes-all-next` preserve draft and selection on every outcome. CLI errors preserve the previous cursor.
 
 - `NoDocument` requires opening inputs. For `StaleRevision` refresh the revision and restart. For `StaleCursor` (foreign document, earlier generation or edit sequence) restart without a cursor. For `CursorFilterMismatch` restore the normalized namespace and scope or start a new query.
-- `InvalidQuery` covers empty, nonprintable, non-ASCII or over-256-byte namespaces, limits outside 1–256, malformed limits, unknown CLI scope, unexpected arguments or any repeated `limit`, `scope` or `ns` on the same command. Supply each option at most once, even if values match. Use printable ASCII, decimal limits and scope all, flst, glob, kywd, gmst or avif. Put optional decimal generation:sequence first. Unrecognized revision tokens are unexpected arguments.
+- `InvalidQuery` covers empty, nonprintable, non-ASCII or over-256-byte namespaces, limits outside 1–256, malformed limits, unknown CLI scope, unexpected arguments or any repeated `limit`, `scope` or `ns` on the same command. Supply each option at most once, even if values match. Use printable ASCII, decimal limits and scope all, flst, glob, kywd, gmst, avif or fact. Put optional decimal generation:sequence first. Unrecognized revision tokens are unexpected arguments.
 - CLI `InvalidSelection` means a numeric revision component overflowed u64 or there is no continuation. Use the current revision and start with `changes-all`. Continue only while has_more is true.
 - For `ResultBudgetExceeded` retry with a smaller page and report any single oversized row. `StaleHandle` indicates unresolved source or target evidence. Preserve the draft and report the inconsistent snapshot.
 
@@ -173,6 +173,14 @@ The command and both methods require an open document (`NoDocument`), current re
 
 Failures preserve the current draft, selection, revision, cursors, and both history stacks. `gmst_changes()` is infallible.
 
+## SetFactData, set_fact_data, projected_fact_data and FACT form revert
+
+The shared errors and recovery actions in the table below apply to FACT as well. `fact_changes()` is infallible. Failed operations preserve revision, draft, selection, cursors and both history stacks.
+
+- For `InvalidSelection` use `set-fact-data 1:0 Mod.esp:880 DEADBEEF` or omit the value for `fact-data`. In batches use uppercase `FACT.DATA`. Plain `DATA` targets GMST only.
+- For `Edit(IncompleteSchema)` inspect the physical version and skip legacy or compressed records, nonzero flags, broken source binding, XXXX, non-ASCII or improperly terminated EDID, missing or repeated singletons, invalid order, widths or extra fields, over 42 XNAM or over 51 subrecords. See the [exact write layout](API.md#fact-v131-raw-data-edits). Do not synthesize DATA or edit CRGR, VEND, VENC or opaque fields.
+- For `Edit(RevisionExhausted)` or `RevisionExhausted` preserve the draft and start a fresh generation from a verified copy. FACT form revert and single sets share the batch budgets below.
+
 ## SetAvifScalar, set_avif_scalar and projected_avif_scalar
 
 Failures preserve the draft, history, selection, cursors and revision. `avif_changes()` is infallible.
@@ -192,7 +200,7 @@ Failures preserve the draft, history, selection, cursors and revision. `avif_cha
 The first failure aborts the whole batch. Draft, revision, selection, cursors, undo and redo stay intact. Correct the request before retrying.
 
 - `NoDocument` or `StaleRevision` requires opening the intended document or refreshing its revision. `ScalarEdit::check_count` and the operation return `Edit(InvalidBatchCount { requested, maximum: 256 })` outside 1..=256. Submit one bounded batch if atomicity is required.
-- `InvalidSelection` covers invalid keys and CLI syntax. Use `batch-set-scalars 1:0 Mod.esp:803:FLTV=80000000` with the current revision, a hexadecimal local ID, uppercase FLTV, CNAM, TNAM, DATA, NAM0, AVFL or NAM1 and exactly eight hex digits without sign or prefix. For `FormNotFound` or `Edit(UnknownForm)` resolve the exact loaded key or refresh the handle.
+- `InvalidSelection` covers invalid keys and CLI syntax. Use `batch-set-scalars 1:0 Mod.esp:803:FLTV=80000000` with the current revision, a hexadecimal local ID, uppercase FLTV, CNAM, TNAM, DATA (GMST), FACT.DATA, NAM0, AVFL or NAM1 and exactly eight hex digits without sign or prefix. For `FormNotFound` or `Edit(UnknownForm)` resolve the exact loaded key or refresh the handle.
 - `Edit(DuplicateScalar { index })` identifies the zero-based repeated entry after key resolution. Keep one value per form and field. `Edit(NoActiveFile)`, `Edit(NotActiveOwnDefinition)`, `Edit(IncompleteSchema)` and `Edit(UsageNotRebuildable)` have the single-field causes described above. Check active ownership, record type, existing field, framing and usage evidence. Remove ineligible entries or open an eligible source.
 - `Edit(HistoryLimit)`, `Edit(HistoryBudgetExceeded { requested_bytes, budget_bytes })` and `BatchReplayBudgetExceeded { requested_bytes, budget_bytes }` indicate depth, grouped undo or shared replay exhaustion. Reduce effective writes where appropriate or save and reopen a verified copy. For `RevisionExhausted` or `Edit(RevisionExhausted)` start a fresh generation from a verified copy.
 
@@ -236,7 +244,7 @@ The public document error wraps these as Edit(reason). Failed and no-op edits pr
 | InvalidStepCount { requested } | Multi-step UndoSteps/RedoSteps (or `Editor::undo_steps`) requested `0` steps (`steps` must be `>= 1`). | Pass a positive step count within `1..=available`; previous draft, history, selection, cursors, and revision are unchanged. |
 | InsufficientHistory { requested, available } | Multi-step UndoSteps/RedoSteps (or `Editor::undo_steps`) requested more logical steps than are currently available in that stack. | Use `available` (or refresh `status().undo_depth`/`redo_depth`) to clamp or reject the request; no steps were applied and all state is unchanged. |
 | HistoryLimit | History capacity reached (`undo_depth + redo_depth > history_limit` or undo stack full). | Stop; preserve draft. If appropriate, save/reopen explicitly to start a clean history. |
-| HistoryBudgetExceeded { requested_bytes, budget_bytes } | Cumulative grouped history payload (`RevertFormChanges` on FLST and AVIF, `SetAvifScalar`, `SwapListSlots`, `BatchCopyListSlots`, `BatchSetScalars`, `MoveListSlot`, and mixed FLST+GLOB+KYWD+GMST+AVIF `RevertAllChanges`, including multi-step redo replay) exceeds budget. | Reduce scope or step count if semantically acceptable; otherwise preserve state and report required/configured bytes. |
+| HistoryBudgetExceeded { requested_bytes, budget_bytes } | Cumulative grouped history payload (`RevertFormChanges` on FLST, AVIF and FACT, `SetAvifScalar`, `SetFactData`, `SwapListSlots`, `BatchCopyListSlots`, `BatchSetScalars`, `MoveListSlot`, and mixed FLST+GLOB+KYWD+GMST+AVIF+FACT `RevertAllChanges`, including multi-step redo replay) exceeds budget. | Reduce scope or step count if semantically acceptable; otherwise preserve state and report required/configured bytes. |
 | RevisionExhausted | Edit-sequence counter exhausted (`u64::MAX`, checked before mutating single-step or multi-step operations). | Stop edits and preserve draft; export/reopen only through supported workflow. |
 
 ## Save causes

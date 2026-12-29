@@ -18,6 +18,7 @@ pub enum ScalarField {
     Avif(AvifField),
     Kywd(KywdField),
     GmstData,
+    FactData,
 }
 
 #[derive(Debug, Clone)]
@@ -63,6 +64,9 @@ impl Document {
                 ScalarField::Kywd(field) => {
                     ScalarWrite::Kywd(self.kywd_proof(revision, form, field)?, entry.bits)
                 }
+                ScalarField::FactData => {
+                    ScalarWrite::Fact(self.fact_proof(revision, form)?, entry.bits)
+                }
                 ScalarField::GmstData => {
                     ScalarWrite::Gmst(self.gmst_proof(revision, form)?, entry.bits)
                 }
@@ -101,6 +105,27 @@ impl Document {
             changed_destinations,
             change_count,
             is_dirty: change_count != 0,
+        })
+    }
+    pub(crate) fn apply_scalar_edits(
+        &mut self,
+        revision: &DocumentRevision,
+        entries: &[crate::ScalarEdit],
+    ) -> Result<crate::CommandOutput, Error> {
+        use crate::CommandOutput;
+        let CommandOutput::BatchEdited {
+            revision,
+            is_dirty,
+            change_count,
+            ..
+        } = self.batch_set_scalars(revision, entries)?
+        else {
+            unreachable!()
+        };
+        Ok(CommandOutput::Edited {
+            revision,
+            is_dirty,
+            change_count,
         })
     }
 }

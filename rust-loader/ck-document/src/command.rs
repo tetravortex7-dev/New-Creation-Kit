@@ -116,6 +116,11 @@ pub enum Command {
         form: FormHandle,
         bits: u32,
     },
+    SetFactData {
+        revision: DocumentRevision,
+        form: FormHandle,
+        value: u32,
+    },
     SetAvifScalar {
         revision: DocumentRevision,
         form: FormHandle,

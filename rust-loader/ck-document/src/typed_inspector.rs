@@ -523,6 +523,16 @@ pub(crate) fn decode_version_typed_output(
         _ => map_typed_inspect_error(err, ver, plugin_name),
     })?;
 
+    if let TypedRecordKind::FactV131(fields) = &mut output.fields {
+        if let Some(c) = state
+            .history
+            .facts()
+            .iter()
+            .find(|c| c.version == ver.handle)
+        {
+            fields.data = fields.data.map(|v| v.with_raw_u32(c.after));
+        }
+    }
     if let TypedRecordKind::AvifV131(fields) = &mut output.fields {
         for c in state
             .history

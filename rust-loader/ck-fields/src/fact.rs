@@ -33,7 +33,9 @@ pub fn unsupported_version_reason(record_type: FourCc, version: u16) -> Option<&
 }
 
 pub fn same_fact_layout(left: u16, right: u16) -> bool {
-    fact_optional_fields(left) == fact_optional_fields(right)
+    unsupported_version_reason(FOURCC_FACT, left).is_none()
+        && unsupported_version_reason(FOURCC_FACT, right).is_none()
+        && fact_optional_fields(left) == fact_optional_fields(right)
 }
 
 fn fact_optional_fields(version: u16) -> [bool; 3] {
@@ -74,4 +76,14 @@ pub(crate) fn check_layout(
         }
     }
     Ok(())
+}
+
+#[test]
+fn unsupported_versions_have_no_layout() {
+    for gap in [0, 41, 124, 132, u16::MAX] {
+        assert!(!same_fact_layout(gap, gap));
+        assert!(!same_fact_layout(gap, 40));
+        assert!(!same_fact_layout(40, gap));
+    }
+    assert!(same_fact_layout(111, 112));
 }
