@@ -123,6 +123,31 @@ pub(crate) fn patches(
             c.after,
         ));
     }
+    for c in e.avif_changes() {
+        let v = reg.version(c.version).map_err(|_| Error::InvalidChange)?;
+        let row = e.form_row(c.form).map_err(|_| Error::InvalidChange)?;
+        let state = &base.forms()[row];
+        let revision = reg
+            .plugin(e.active_file())
+            .and_then(|p| p.revision)
+            .ok_or(Error::Binding)?;
+        let proof = ck_edit::prove_avif(base, row, c.form, c.field, source, revision)
+            .map_err(|_| Error::InvalidChange)?;
+        if state.winner.active_version() != Some(c.version)
+            || v.plugin_idx != e.active_file()
+            || v.form_handle != c.form
+            || proof.field() != c.field
+            || proof.original() != c.before
+            || c.before == c.after
+            || proof.file_offset() != c.file_offset
+        {
+            return Err(Error::InvalidChange);
+        }
+        patches.push((
+            usize::try_from(c.file_offset).map_err(|_| Error::InvalidChange)?,
+            c.after,
+        ));
+    }
     for c in e.kywd_changes() {
         let v = reg.version(c.version).map_err(|_| Error::InvalidChange)?;
         let row = e.form_row(c.form).map_err(|_| Error::InvalidChange)?;
@@ -309,6 +334,7 @@ pub(crate) fn projection(
     let before = e.base();
 
     let mut globs = e.glob_changes().peekable();
+    let mut avifs = e.avif_changes().peekable();
     let mut kywds = e.kywd_changes().peekable();
     let mut gmsts = e.gmst_changes().peekable();
     let original_plugins = before.registry().plugins();
@@ -381,6 +407,17 @@ pub(crate) fn projection(
                 return Err(Error::Mismatch);
             }
         }
+        while let Some(c) = avifs.next_if(|c| c.form == a.handle) {
+            let revision = s
+                .plugin(e.active_file())
+                .and_then(|p| p.revision)
+                .ok_or(Error::Mismatch)?;
+            let proof = ck_edit::prove_avif(out, i, b.handle, c.field, source, revision)
+                .map_err(|_| Error::Mismatch)?;
+            if proof.original() != c.after || proof.file_offset() != c.file_offset {
+                return Err(Error::Mismatch);
+            }
+        }
         while let Some(c) = kywds.next_if(|c| c.form == a.handle) {
             let revision = s
                 .plugin(e.active_file())
@@ -437,7 +474,11 @@ pub(crate) fn projection(
             }
         }
     }
-    if globs.next().is_some() || kywds.next().is_some() || gmsts.next().is_some() {
+    if avifs.next().is_some()
+        || globs.next().is_some()
+        || kywds.next().is_some()
+        || gmsts.next().is_some()
+    {
         return Err(Error::Mismatch);
     }
     Ok(())

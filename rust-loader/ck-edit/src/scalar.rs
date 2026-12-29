@@ -8,6 +8,7 @@ pub const SCALAR_REPLAY_BYTES: usize = size_of::<ScalarWrite>();
 #[derive(Clone, Copy)]
 pub enum ScalarWrite {
     Glob(GlobProof, u32),
+    Avif(AvifProof, u32),
     Kywd(KywdProof, u32),
     Gmst(GmstProof, u32),
 }
@@ -27,12 +28,14 @@ impl ScalarWrite {
 #[derive(PartialEq, Eq, Hash)]
 enum ScalarSlot {
     Glob,
+    Avif(AvifField),
     Kywd(KywdField),
     Gmst,
 }
 
 pub(super) enum Prior {
     Glob(usize, Option<GlobChange>),
+    Avif(AvifKey, Option<AvifChange>),
     Kywd(KywdKey, Option<KywdChange>),
     Gmst(usize, Option<GmstChange>),
 }
@@ -60,6 +63,7 @@ impl<'s> Editor<'s> {
         for (index, &entry) in entries.iter().enumerate() {
             let (form, version, slot) = match entry {
                 ScalarWrite::Glob(p, _) => (p.0.form, p.0.version, ScalarSlot::Glob),
+                ScalarWrite::Avif(p, _) => (p.0.form, p.0.version, ScalarSlot::Avif(p.0.field)),
                 ScalarWrite::Kywd(p, _) => (p.0.form, p.0.version, ScalarSlot::Kywd(p.0.field)),
                 ScalarWrite::Gmst(p, _) => (p.0.form, p.0.version, ScalarSlot::Gmst),
             };
@@ -73,6 +77,12 @@ impl<'s> Editor<'s> {
             let changed = match entry {
                 ScalarWrite::Glob(p, bits) => {
                     self.globs.get(&row).map_or(p.original(), |c| c.after) != bits
+                }
+                ScalarWrite::Avif(p, bits) => {
+                    self.avifs
+                        .get(&(row, p.field()))
+                        .map_or(p.original(), |c| c.after)
+                        != bits
                 }
                 ScalarWrite::Kywd(p, bits) => {
                     self.kywds
@@ -109,6 +119,7 @@ impl<'s> Editor<'s> {
         for item in prior {
             match *item {
                 Prior::Glob(row, old) => self.restore_glob(row, old),
+                Prior::Avif((row, field), old) => self.restore_avif(row, field, old),
                 Prior::Kywd((row, field), old) => self.restore_kywd(row, field, old),
                 Prior::Gmst(row, old) => self.restore_gmst(row, old),
             }
@@ -138,6 +149,12 @@ impl ScalarPlan<'_, '_> {
                     prior.push(Prior::Glob(row, e.globs.get(&row).copied()));
                     let change = GlobChange { after: bits, ..p.0 };
                     e.restore_glob(row, (bits != change.before).then_some(change));
+                }
+                ScalarWrite::Avif(p, bits) => {
+                    let key = (row, p.field());
+                    prior.push(Prior::Avif(key, e.avifs.get(&key).copied()));
+                    let change = AvifChange { after: bits, ..p.0 };
+                    e.restore_avif(row, p.field(), (bits != change.before).then_some(change));
                 }
                 ScalarWrite::Kywd(p, bits) => {
                     let key = (row, p.field());

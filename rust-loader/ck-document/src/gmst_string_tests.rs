@@ -35,6 +35,31 @@ fn gmst_string_physical_localization_and_budget() {
         .resolve_selection_by_key(&rev, "Base.esm", 0x801)
         .unwrap();
     check_lookup(&doc, &sel);
+    let same = open_doc(vec![
+        PluginInput::from_memory(
+            "Base.esm",
+            plugin(FILE_FLAG_ESM | loc, true, Some(0)),
+            false,
+        ),
+        PluginInput::from_memory("Base.esp", plugin(loc, false, Some(0)), false),
+    ]);
+    let r = same.revision();
+    let selection = same
+        .resolve_selection_by_key(&r, "Base.esm", 0x801)
+        .unwrap();
+    use ck_resources::*;
+    let en = LanguageTag::parse("en").unwrap();
+    let cat = ResourceCatalog::new(
+        PathPolicyVersion::AsciiCaseInsensitiveBackslashV1,
+        en.clone(),
+        ConfigVersion::new(1),
+        TexturePolicy::AllowAll,
+        ResourceLimits::default(),
+    );
+    assert!(matches!(
+        same.lookup_gmst_string(&r, &selection, VersionSelector::Index(0), en, &cat, 0),
+        Err(Error::GmstLookup(GmstLookupError::AmbiguousPluginStem))
+    ));
     let winner = doc.inspect_typed_selection(&rev, &sel).unwrap();
     assert_eq!(winner.winner_plugin_localized, Some(true));
     let TypedInspectionPayload::GmstV131 { fields, .. } = winner.payload else {
@@ -110,6 +135,29 @@ fn check_lookup(doc: &Document, sel: &FormSelection) {
     let lookup = |cat: &ResourceCatalog, i, max| {
         doc.lookup_gmst_string(&rev, sel, VersionSelector::Index(i), en.clone(), cat, max)
     };
+    let mut unrelated = revisions.clone();
+    unrelated[2].1 = Some(ck_masters::SourceRevision(u64::MAX));
+    catalog.apply_plugin_revisions(unrelated);
+    assert!(matches!(
+        lookup(&catalog, 0, 1),
+        Err(Error::GmstLookup(Strings(
+            ck_strings::Error::InactiveSourceRevision
+        )))
+    ));
+    let mut limits = ResourceLimits::default();
+    limits.max_read_bytes += 1;
+    let mut oversized = ResourceCatalog::new(
+        policy,
+        en.clone(),
+        ConfigVersion::new(1),
+        TexturePolicy::AllowAll,
+        limits,
+    );
+    oversized.apply_plugin_revisions(revisions.clone());
+    assert!(matches!(
+        lookup(&oversized, 0, 1),
+        Err(Error::GmstLookup(ResourceLimit))
+    ));
     let mut stale = revisions.clone();
     stale[0].1 = Some(ck_masters::SourceRevision(u64::MAX));
     catalog.apply_plugin_revisions(stale);
@@ -119,7 +167,41 @@ fn check_lookup(doc: &Document, sel: &FormSelection) {
             ck_strings::Error::InactiveSourceRevision
         )))
     ));
-    catalog.apply_plugin_revisions(revisions);
+    catalog.apply_plugin_revisions(revisions.clone());
+    let name = b"Strings/Base_en.STRINGS";
+    let bytes = [
+        b"BTDX".as_slice(),
+        &1u32.to_le_bytes(),
+        b"GNRL",
+        &1u32.to_le_bytes(),
+        &68u64.to_le_bytes(),
+        &[0; 16],
+        &60u64.to_le_bytes(),
+        &0u32.to_le_bytes(),
+        &8u32.to_le_bytes(),
+        &0xbaadf00du32.to_le_bytes(),
+        &[0; 8],
+        &(name.len() as u16).to_le_bytes(),
+        name,
+    ]
+    .concat();
+    let archive = Ba2Archive::open(
+        "Last.ba2",
+        Box::new(MemorySource::from_vec(bytes, SourceGeneration::new(1))),
+        policy,
+        Ba2SupportPolicy::GnrlV1AndV8,
+        catalog.limits(),
+        None,
+    )
+    .unwrap();
+    let id = catalog
+        .try_attach_archive(archive, LanguageScope::Any, Some(revisions[4].0.clone()))
+        .unwrap();
+    assert!(matches!(
+        lookup(&catalog, 0, 0),
+        Err(Error::GmstLookup(ForeignArchive))
+    ));
+    assert!(catalog.detach_archive(id));
     assert!(matches!(
         lookup(&catalog, 1, 1),
         Err(Error::GmstLookup(MissingData))
@@ -185,6 +267,14 @@ fn check_lookup(doc: &Document, sel: &FormSelection) {
         assert!(catalog.remove_loose_source(entry));
     }
     let large = vec![1; MAX_RESULT_ALLOCATION_BYTES / 2 + 1];
+    let half = &large[..524288];
+    let entry = add(&mut catalog, base, &[half, half]);
+    let duplicate = lookup(&catalog, 0, 0).unwrap();
+    assert_eq!(
+        (duplicate.status, duplicate.rows, duplicate.bytes),
+        (DuplicateIdentical, 2, None)
+    );
+    assert!(catalog.remove_loose_source(entry));
     let entry = add(&mut catalog, base, &[&large, &large]);
     assert!(matches!(
         lookup(&catalog, 0, 0),

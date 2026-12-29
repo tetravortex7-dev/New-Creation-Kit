@@ -116,6 +116,12 @@ pub enum Command {
         form: FormHandle,
         bits: u32,
     },
+    SetAvifScalar {
+        revision: DocumentRevision,
+        form: FormHandle,
+        field: ck_edit::AvifField,
+        value: u32,
+    },
     SetKywdScalar {
         revision: DocumentRevision,
         form: FormHandle,

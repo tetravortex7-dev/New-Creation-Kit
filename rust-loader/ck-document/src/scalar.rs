@@ -1,7 +1,8 @@
 use crate::edit_history::{Draft, ReplayEdit};
 use crate::history::build_replayed_editor;
 use crate::{
-    CommandOutput, Document, DocumentRevision, Error, FormHandle, KywdField, SCALAR_REPLAY_BYTES,
+    AvifField, CommandOutput, Document, DocumentRevision, Error, FormHandle, KywdField,
+    SCALAR_REPLAY_BYTES,
 };
 use ck_edit::ScalarWrite;
 
@@ -14,6 +15,7 @@ pub enum ScalarTarget {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScalarField {
     GlobFltv,
+    Avif(AvifField),
     Kywd(KywdField),
     GmstData,
 }
@@ -54,6 +56,9 @@ impl Document {
             writes.push(match entry.field {
                 ScalarField::GlobFltv => {
                     ScalarWrite::Glob(self.glob_proof(revision, form)?, entry.bits)
+                }
+                ScalarField::Avif(field) => {
+                    ScalarWrite::Avif(self.avif_proof(revision, form, field)?, entry.bits)
                 }
                 ScalarField::Kywd(field) => {
                     ScalarWrite::Kywd(self.kywd_proof(revision, form, field)?, entry.bits)

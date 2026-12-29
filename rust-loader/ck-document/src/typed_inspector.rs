@@ -1,7 +1,7 @@
 use crate::command::Error;
 use crate::document::Document;
+use crate::document::OpenState;
 use crate::inspector::{map_usage, RecordFlagsDetail, UsageEvidenceStatus};
-use crate::open::PinnedPlugin;
 use crate::read_model::{
     form_type_summary, FormTypeSummary, ResultBudget, SharedName, MAX_RESULT_ALLOCATION_BYTES,
 };
@@ -20,7 +20,6 @@ use ck_fields::{
 use ck_format::FourCc;
 use ck_io::ByteSource;
 use ck_keys::FormNamespaceClass;
-use ck_session::View;
 use ck_store::{FormHandle, VersionHandle, VersionParseState, VersionRecord, WinnerOutcome};
 use ck_validate::Scope;
 use std::mem::size_of;
@@ -189,14 +188,7 @@ impl Document {
         self.check_open_revision(revision)?;
         let state = self.state.as_ref().ok_or(Error::NoDocument)?;
         let row = canonical_row_for_handle(&state.view, handle)?;
-        inspect_typed_row(
-            &state.view,
-            &state.plugin_names,
-            &state.pinned,
-            self.revision(),
-            row,
-            budget_limit,
-        )
+        inspect_typed_row(state, self.revision(), row, budget_limit)
     }
 
     pub fn inspect_typed_selection(
@@ -208,14 +200,7 @@ impl Document {
         let current = self.revision();
         let state = self.state.as_ref().ok_or(Error::NoDocument)?;
         let row = validate_selection_in_view(&state.view, &current, selection)?;
-        inspect_typed_row(
-            &state.view,
-            &state.plugin_names,
-            &state.pinned,
-            current,
-            row,
-            MAX_RESULT_ALLOCATION_BYTES,
-        )
+        inspect_typed_row(state, current, row, MAX_RESULT_ALLOCATION_BYTES)
     }
 
     pub fn inspect_typed_selected(
@@ -227,14 +212,7 @@ impl Document {
         let state = self.state.as_ref().ok_or(Error::NoDocument)?;
         let selection = state.selected.as_ref().ok_or(Error::NoSelection)?;
         let row = validate_selection_in_view(&state.view, &current, selection)?;
-        inspect_typed_row(
-            &state.view,
-            &state.plugin_names,
-            &state.pinned,
-            current,
-            row,
-            MAX_RESULT_ALLOCATION_BYTES,
-        )
+        inspect_typed_row(state, current, row, MAX_RESULT_ALLOCATION_BYTES)
     }
 
     pub fn inspect_typed_by_key(
@@ -254,9 +232,7 @@ impl Document {
             local_id,
         )?;
         inspect_typed_row(
-            &state.view,
-            &state.plugin_names,
-            &state.pinned,
+            state,
             current,
             selection.canonical_row(),
             MAX_RESULT_ALLOCATION_BYTES,
@@ -265,17 +241,20 @@ impl Document {
 }
 
 fn inspect_typed_row(
-    view: &View,
-    plugin_names: &[SharedName],
-    pinned: &[PinnedPlugin],
+    state: &OpenState,
     revision: DocumentRevision,
     canonical_row: usize,
     budget_limit: usize,
 ) -> Result<TypedFormInspector, Error> {
     let mut budget = ResultBudget::new(budget_limit);
     budget.charge(size_of::<TypedFormInspector>())?;
-    let reg = view.registry();
-    let form = view.forms().get(canonical_row).ok_or(Error::StaleHandle)?;
+    let reg = state.view.registry();
+    let plugin_names = &state.plugin_names;
+    let form = state
+        .view
+        .forms()
+        .get(canonical_row)
+        .ok_or(Error::StaleHandle)?;
     let entry = reg.form(form.handle).map_err(|_| Error::StaleHandle)?;
     let form_type = form_type_summary(&entry.type_state, &mut budget)?;
 
@@ -338,14 +317,7 @@ fn inspect_typed_row(
                     ),
                 )
             } else {
-                let decoded = decode_winner_typed_payload(
-                    view,
-                    plugin_names,
-                    pinned,
-                    ver,
-                    budget_limit,
-                    &mut budget,
-                )?;
+                let decoded = decode_winner_typed_payload(state, ver, budget_limit, &mut budget)?;
                 (TypedInspectionCoverage::PartialObservedFraming, decoded)
             }
         }
@@ -385,17 +357,13 @@ fn inspect_typed_row(
 }
 
 fn decode_winner_typed_payload(
-    view: &View,
-    plugin_names: &[SharedName],
-    pinned: &[PinnedPlugin],
+    state: &OpenState,
     ver: &VersionRecord,
     budget_limit: usize,
     budget: &mut ResultBudget,
 ) -> Result<TypedInspectionPayload, Error> {
     let output = decode_version_typed_output(
-        view,
-        plugin_names,
-        pinned,
+        state,
         ver,
         budget_limit,
         budget,
@@ -446,15 +414,14 @@ fn decode_winner_typed_payload(
 }
 
 pub(crate) fn decode_version_typed_output(
-    view: &View,
-    plugin_names: &[SharedName],
-    pinned: &[PinnedPlugin],
+    state: &OpenState,
     ver: &VersionRecord,
     budget_limit: usize,
     budget: &mut ResultBudget,
     missing_source_detail: &'static str,
 ) -> Result<TypedRecordInspectOutput, Error> {
-    let reg = view.registry();
+    let reg = state.view.registry();
+    let plugin_names = &state.plugin_names;
     let plugin_record = reg.plugin(ver.plugin_idx).ok_or(Error::StaleHandle)?;
     let plugin_name = shared_plugin_name(plugin_names, ver.plugin_idx);
     if ver.is_compressed != ver.raw_header.is_compressed() {
@@ -468,7 +435,7 @@ pub(crate) fn decode_version_typed_output(
             detail: "version compression flag diverges from raw record header".into(),
         }));
     }
-    let Some(pinned_plugin) = pinned.iter().find(|p| {
+    let Some(pinned_plugin) = state.pinned.iter().find(|p| {
         p.source.identity() == &plugin_record.source_identity
             && Some(p.revision) == plugin_record.revision
     }) else {
@@ -496,7 +463,7 @@ pub(crate) fn decode_version_typed_output(
         max_opaque_fields: MAX_TYPED_OPAQUE_FIELDS,
         max_result_bytes: budget_limit.saturating_sub(budget.used()),
     };
-    let output = inspect_typed_record_in_plugin(
+    let mut output = inspect_typed_record_in_plugin(
         &pinned_plugin.source,
         ver.record_seq,
         parent_group_id,
@@ -517,6 +484,21 @@ pub(crate) fn decode_version_typed_output(
         _ => map_typed_inspect_error(err, ver, plugin_name),
     })?;
 
+    if let TypedRecordKind::AvifV131(fields) = &mut output.fields {
+        for c in state
+            .history
+            .avifs()
+            .iter()
+            .filter(|c| c.version == ver.handle)
+        {
+            let value = match c.field {
+                crate::AvifField::Nam0 => &mut fields.nam0,
+                crate::AvifField::Avfl => &mut fields.avfl,
+                crate::AvifField::Nam1 => &mut fields.nam1,
+            };
+            *value = value.map(|v| v.with_raw_u32(c.after));
+        }
+    }
     let field_bytes = match &output.fields {
         TypedRecordKind::DobjV131(f) => f.dnam.as_ref().map_or(0, |d| d.allocated_bytes()),
         TypedRecordKind::GmstV131(f) => {

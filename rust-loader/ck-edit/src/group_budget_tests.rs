@@ -54,11 +54,13 @@ pub(super) fn actual_group_payload_bytes(editor: &Editor<'_>) -> usize {
                 globs,
                 kywds,
                 gmsts,
+                avifs,
             } => {
                 size_of_val(&**prior)
                     + size_of_val(&**globs)
                     + size_of_val(&**kywds)
                     + size_of_val(&**gmsts)
+                    + size_of_val(&**avifs)
             }
         })
         .sum()

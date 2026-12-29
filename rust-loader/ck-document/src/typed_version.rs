@@ -1,7 +1,7 @@
 use crate::command::Error;
 use crate::document::Document;
+use crate::document::OpenState;
 use crate::inspector::{map_usage, RecordFlagsDetail, UsageEvidenceStatus};
-use crate::open::PinnedPlugin;
 use crate::read_model::{
     form_type_summary, FormTypeSummary, ResultBudget, SharedName, MAX_RESULT_ALLOCATION_BYTES,
 };
@@ -15,7 +15,7 @@ use ck_fields::{
 };
 use ck_format::FourCc;
 use ck_keys::FormNamespaceClass;
-use ck_session::{Form, View};
+use ck_session::Form;
 use ck_store::{
     ContributionKind, FormEntry, FormHandle, FormRegistry, VersionHandle, VersionParseState,
     VersionRecord, WinnerOutcome,
@@ -342,16 +342,8 @@ impl Document {
         let mut budget = ResultBudget::new(budget_limit);
         budget.charge(size_of::<TypedVersionInspector>())?;
         let form_type = form_type_summary(&entry.type_state, &mut budget)?;
-        let version = inspect_version_side(
-            &state.view,
-            &state.plugin_names,
-            &state.pinned,
-            form,
-            ver,
-            version_index,
-            budget_limit,
-            &mut budget,
-        )?;
+        let version =
+            inspect_version_side(state, form, ver, version_index, budget_limit, &mut budget)?;
         let defining_plugin = entry
             .defining_plugin_idx
             .map(|idx| shared_plugin_name(&state.plugin_names, idx));
@@ -410,26 +402,10 @@ impl Document {
         let mut budget = ResultBudget::new(budget_limit);
         budget.charge(size_of::<TypedVersionComparison>())?;
         let form_type = form_type_summary(&entry.type_state, &mut budget)?;
-        let left = inspect_version_side(
-            &state.view,
-            &state.plugin_names,
-            &state.pinned,
-            form,
-            left_ver,
-            left_idx,
-            budget_limit,
-            &mut budget,
-        )?;
-        let right = inspect_version_side(
-            &state.view,
-            &state.plugin_names,
-            &state.pinned,
-            form,
-            right_ver,
-            right_idx,
-            budget_limit,
-            &mut budget,
-        )?;
+        let left =
+            inspect_version_side(state, form, left_ver, left_idx, budget_limit, &mut budget)?;
+        let right =
+            inspect_version_side(state, form, right_ver, right_idx, budget_limit, &mut budget)?;
         let metadata_differences = build_metadata_diffs(&left.provenance, &right.provenance);
         let (coverage, outcome) = compare_sides(form.scope, &left, &right);
         let defining_plugin = entry
@@ -496,16 +472,15 @@ fn resolve_version<'a>(
 
 #[allow(clippy::too_many_arguments)]
 fn inspect_version_side(
-    view: &View,
-    plugin_names: &[SharedName],
-    pinned: &[PinnedPlugin],
+    state: &OpenState,
     form: &Form,
     ver: &VersionRecord,
     version_index: usize,
     budget_limit: usize,
     budget: &mut ResultBudget,
 ) -> Result<TypedVersionSide, Error> {
-    let reg = view.registry();
+    let reg = state.view.registry();
+    let plugin_names = &state.plugin_names;
     let plugin_record = reg.plugin(ver.plugin_idx).ok_or(Error::StaleHandle)?;
     let flags = RecordFlagsDetail::from_raw(ver.raw_flags());
     let is_winner = form.winner.active_version() == Some(ver.handle);
@@ -548,9 +523,7 @@ fn inspect_version_side(
     }
 
     let output = decode_version_typed_output(
-        view,
-        plugin_names,
-        pinned,
+        state,
         ver,
         budget_limit,
         budget,

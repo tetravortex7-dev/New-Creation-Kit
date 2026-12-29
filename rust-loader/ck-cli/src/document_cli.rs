@@ -312,6 +312,8 @@ fn dispatch(
         "set-glob-fltv" | "glob-fltv" => crate::glob_cli::dispatch(doc, tokens),
         "lookup-gmst-string" => crate::gmst_cli::lookup(doc, tokens),
         "set-gmst-data" | "gmst-data" => crate::gmst_cli::dispatch(doc, tokens),
+        "avif-nam0" | "avif-avfl" | "avif-nam1" | "set-avif-nam0" | "set-avif-avfl"
+        | "set-avif-nam1" => crate::avif_cli::dispatch(doc, tokens),
         "set-kywd-cnam" | "set-kywd-tnam" | "kywd-cnam" | "kywd-tnam" => {
             crate::kywd_cli::dispatch(doc, tokens)
         }
@@ -509,6 +511,7 @@ fn dispatch(
                     report.changed_globs,
                     report.changed_kywds,
                     report.changed_gmsts,
+                    report.changed_avifs,
                 )
             )])
         }
@@ -551,6 +554,7 @@ fn dispatch(
                     report.save.changed_globs,
                     report.save.changed_kywds,
                     report.save.changed_gmsts,
+                    report.save.changed_avifs,
                 )
             )])
         }

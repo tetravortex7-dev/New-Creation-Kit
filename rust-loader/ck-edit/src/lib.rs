@@ -1,10 +1,13 @@
 #![forbid(unsafe_code)]
 
 mod scalar;
+mod scalar_record;
 pub use scalar::{ScalarWrite, MAX_SCALAR_EDITS, SCALAR_HISTORY_BYTES, SCALAR_REPLAY_BYTES};
+mod avif;
 mod batch;
 mod flst;
 mod glob;
+pub use avif::{prove_avif, AvifChange, AvifField, AvifProof};
 mod gmst;
 mod kywd;
 pub use glob::{prove_glob, GlobChange, GlobProof};
@@ -46,10 +49,20 @@ pub fn mixed_revert_bytes_all(
     kywds: usize,
     gmsts: usize,
 ) -> Option<usize> {
+    mixed_revert_bytes_with_avif(slots, globs, kywds, gmsts, 0)
+}
+pub fn mixed_revert_bytes_with_avif(
+    slots: usize,
+    globs: usize,
+    kywds: usize,
+    gmsts: usize,
+    avifs: usize,
+) -> Option<usize> {
     revert_all_group_history_entry_bytes(slots)?
         .checked_add(globs.checked_mul(size_of::<(usize, GlobChange)>())?)?
         .checked_add(kywds.checked_mul(size_of::<(KywdKey, KywdChange)>())?)?
-        .checked_add(gmsts.checked_mul(size_of::<(usize, GmstChange)>())?)
+        .checked_add(gmsts.checked_mul(size_of::<(usize, GmstChange)>())?)?
+        .checked_add(avifs.checked_mul(size_of::<(AvifKey, AvifChange)>())?)
 }
 
 #[derive(Debug, Clone)]
@@ -147,6 +160,7 @@ pub struct Change {
 }
 
 type Key = (usize, usize);
+type AvifKey = (usize, AvifField);
 type KywdKey = (usize, KywdField);
 
 #[derive(Copy, Clone)]
@@ -203,6 +217,7 @@ enum UndoEntry {
     RevertAll {
         prior: Box<[(Key, Change)]>,
         globs: Box<[(usize, GlobChange)]>,
+        avifs: Box<[(AvifKey, AvifChange)]>,
         kywds: Box<[(KywdKey, KywdChange)]>,
         gmsts: Box<[(usize, GmstChange)]>,
     },
@@ -217,6 +232,7 @@ pub struct Editor<'s> {
     revision: Revision,
     changes: BTreeMap<Key, Change>,
     globs: BTreeMap<usize, GlobChange>,
+    avifs: BTreeMap<AvifKey, AvifChange>,
     kywds: BTreeMap<KywdKey, KywdChange>,
     gmsts: BTreeMap<usize, GmstChange>,
     undo: Vec<UndoEntry>,
@@ -287,6 +303,7 @@ impl<'s> Editor<'s> {
             },
             changes: BTreeMap::new(),
             globs: BTreeMap::new(),
+            avifs: BTreeMap::new(),
             kywds: BTreeMap::new(),
             gmsts: BTreeMap::new(),
             undo: Vec::new(),
@@ -591,12 +608,17 @@ impl<'s> Editor<'s> {
         if self.undo.len() >= self.history_limit {
             return Err(Error::HistoryLimit);
         }
-        let needed_bytes =
-            mixed_revert_bytes_all(count, self.globs.len(), self.kywds.len(), self.gmsts.len())
-                .ok_or(Error::HistoryBudgetExceeded {
-                    requested_bytes: usize::MAX,
-                    budget_bytes: self.group_history_budget_bytes,
-                })?;
+        let needed_bytes = mixed_revert_bytes_with_avif(
+            count,
+            self.globs.len(),
+            self.kywds.len(),
+            self.gmsts.len(),
+            self.avifs.len(),
+        )
+        .ok_or(Error::HistoryBudgetExceeded {
+            requested_bytes: usize::MAX,
+            budget_bytes: self.group_history_budget_bytes,
+        })?;
         let next_bytes = self.checked_group_budget(needed_bytes)?;
         let mut prior = Vec::with_capacity(count);
         for (&key, &change) in &self.changes {
@@ -605,11 +627,13 @@ impl<'s> Editor<'s> {
         let prior = prior.into_boxed_slice();
         self.changes.clear();
         let globs = std::mem::take(&mut self.globs).into_iter().collect();
+        let avifs = std::mem::take(&mut self.avifs).into_iter().collect();
         let kywds = std::mem::take(&mut self.kywds).into_iter().collect();
         let gmsts = std::mem::take(&mut self.gmsts).into_iter().collect();
         self.undo.push(UndoEntry::RevertAll {
             prior,
             globs,
+            avifs,
             kywds,
             gmsts,
         });
@@ -662,18 +686,22 @@ impl<'s> Editor<'s> {
             UndoEntry::RevertAll {
                 prior,
                 globs,
+                avifs,
                 kywds,
                 gmsts,
             } => {
                 debug_assert!(self.changes.is_empty());
                 debug_assert!(self.globs.is_empty());
+                debug_assert!(self.avifs.is_empty());
                 debug_assert!(self.kywds.is_empty());
                 debug_assert!(self.gmsts.is_empty());
                 let freed = size_of_val(&*prior)
                     + size_of_val(&*globs)
                     + size_of_val(&*kywds)
+                    + size_of_val(&*avifs)
                     + size_of_val(&*gmsts);
                 self.globs.extend(globs.iter().copied());
+                self.avifs.extend(avifs.iter().copied());
                 self.kywds.extend(kywds.iter().copied());
                 self.gmsts.extend(gmsts.iter().copied());
                 for (key, c) in prior.iter().copied() {

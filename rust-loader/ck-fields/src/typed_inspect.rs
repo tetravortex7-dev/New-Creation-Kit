@@ -154,6 +154,9 @@ pub struct TypedRawU32 {
 }
 
 impl TypedRawU32 {
+    pub fn with_raw_u32(self, raw_u32: u32) -> Self {
+        Self { raw_u32, ..self }
+    }
     pub const fn raw_u32(&self) -> u32 {
         self.raw_u32
     }

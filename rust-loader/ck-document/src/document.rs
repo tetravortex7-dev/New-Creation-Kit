@@ -571,6 +571,12 @@ impl Document {
             } => self
                 .set_gmst_data(&revision, form, bits)
                 .map(|(output, _)| output),
+            Command::SetAvifScalar {
+                revision,
+                form,
+                field,
+                value,
+            } => self.set_avif_scalar(&revision, form, field, value),
             Command::SetKywdScalar {
                 revision,
                 form,
@@ -700,6 +706,7 @@ impl Document {
             bytes: report.bytes,
             changed_slots: report.changed_slots,
             changed_globs: report.changed_globs,
+            changed_avifs: report.changed_avifs,
             changed_kywds: report.changed_kywds,
             changed_gmsts: report.changed_gmsts,
             edit_sequence,
@@ -750,6 +757,7 @@ impl Document {
             cancel,
             save.changed_slots != 0
                 || save.changed_globs != 0
+                || save.changed_avifs != 0
                 || save.changed_kywds != 0
                 || save.changed_gmsts != 0,
         ) {

@@ -6,7 +6,9 @@ use crate::selection::{
     canonical_row_for_handle, resolve_selection_by_key, validate_selection_in_view, FormSelection,
 };
 use crate::types::{DocumentRevision, HistoryStepReport};
-use ck_edit::{mixed_revert_bytes_all, validate_writable_flst_row, Change, Editor, Operation};
+use ck_edit::{
+    mixed_revert_bytes_with_avif, validate_writable_flst_row, Change, Editor, Operation,
+};
 use ck_session::{Session, View};
 use ck_store::FormHandle;
 use std::mem::size_of;
@@ -260,6 +262,15 @@ impl Document {
                 }
                 return self.apply_edit(revision, Operation::RevertKywdForm(proof));
             }
+            if matches!(
+                state.view.forms()[row].scope,
+                ck_validate::Scope::NativeOnly {
+                    kind: ck_fields::FOURCC_AVIF,
+                    ..
+                }
+            ) {
+                return self.revert_avif(revision, form);
+            }
             validate_writable_flst_row(&state.view, active, row, form, state.has_usage)?;
             let form_change_count =
                 count_changes_for_form(&state.view, state.history.changes(), form)?;
@@ -357,11 +368,12 @@ impl Document {
             if state.history.undo_depth() >= self.config.history_limit {
                 return Err(Error::Edit(ck_edit::Error::HistoryLimit));
             }
-            let needed_bytes = mixed_revert_bytes_all(
+            let needed_bytes = mixed_revert_bytes_with_avif(
                 state.history.changes().len(),
                 state.history.globs().len(),
                 state.history.kywds().len(),
                 state.history.gmsts().len(),
+                state.history.avifs().len(),
             )
             .ok_or(Error::Edit(ck_edit::Error::HistoryBudgetExceeded {
                 requested_bytes: usize::MAX,

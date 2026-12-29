@@ -1,3 +1,5 @@
+#[path = "gmst_cli/avif_edit.rs"]
+mod avif_edit;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;

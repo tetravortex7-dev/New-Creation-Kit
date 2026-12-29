@@ -197,9 +197,10 @@ fn run_all(
                     "glob" => PendingScope::Glob,
                     "kywd" => PendingScope::Kywd,
                     "gmst" => PendingScope::Gmst,
+                    "avif" => PendingScope::Avif,
                     _ => {
                         return Err(Error::InvalidQuery(
-                            "scope must be all, flst, glob, kywd or gmst".into(),
+                            "scope must be all, flst, glob, kywd, gmst or avif".into(),
                         ))
                     }
                 }
@@ -235,6 +236,21 @@ fn run_all(
                 let kind = match change.field {
                     KywdField::Cnam => "KYWD.CNAM",
                     KywdField::Tnam => "KYWD.TNAM",
+                };
+                (
+                    source,
+                    kind,
+                    change.file_offset,
+                    change.before,
+                    change.after,
+                )
+            }
+            PendingChange::Avif { source, change } => {
+                use ck_document::AvifField;
+                let kind = match change.field {
+                    AvifField::Nam0 => "AVIF.NAM0",
+                    AvifField::Avfl => "AVIF.AVFL",
+                    AvifField::Nam1 => "AVIF.NAM1",
                 };
                 (
                     source,

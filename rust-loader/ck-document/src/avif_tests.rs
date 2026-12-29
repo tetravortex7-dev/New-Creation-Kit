@@ -178,3 +178,171 @@ fn installed_avif_catalog_read_only() {
     assert!(doc.check_revision(&rev).is_ok());
     assert!(!doc.is_dirty());
 }
+
+fn editable_avif(body: &[u8], flags: u32, version: u16) -> Document {
+    let bytes = [
+        tes4(0, 1, &[]),
+        group(
+            b"AVIF",
+            &[crate::typed_inspector_tests::record_ver(
+                b"AVIF", 0x801, flags, version, body,
+            )],
+        ),
+    ]
+    .concat();
+    open_doc(vec![PluginInput::from_memory("Actor.esp", bytes, true)])
+}
+
+#[test]
+fn avif_refuses_unproven_layouts_and_missing_targets() {
+    let valid = [
+        sub(b"EDID", b"A\0"),
+        sub(b"DESC", b"\0"),
+        sub(b"NAM0", &[0; 4]),
+        sub(b"AVFL", &[1; 4]),
+    ];
+    let mut bad = Vec::new();
+    for i in 0..4 {
+        let mut parts = valid.to_vec();
+        parts.remove(i);
+        bad.push(parts.concat());
+        let mut parts = valid.to_vec();
+        parts.insert(i, valid[i].clone());
+        bad.push(parts.concat());
+    }
+    for name in [b"".as_slice(), b"\0", b"A", b"A\0B\0", b"A\0\0"] {
+        let mut parts = valid.clone();
+        parts[0] = sub(b"EDID", name);
+        bad.push(parts.concat());
+    }
+    for width in [3, 5] {
+        for (i, tag) in [(2, b"NAM0"), (3, b"AVFL"), (4, b"NAM1")] {
+            let mut parts = valid.to_vec();
+            parts.push(sub(b"NAM1", &[0; 4]));
+            parts[i] = sub(tag, &vec![1; width]);
+            bad.push(parts.concat());
+        }
+    }
+    let mut reversed = valid.clone();
+    reversed.swap(2, 3);
+    bad.push(reversed.concat());
+    for extra in [
+        sub(b"ZZZZ", b"x"),
+        sub(b"NAM1", &[0; 4]).repeat(2),
+        [sub(b"XXXX", &4u32.to_le_bytes()), sub(b"NAM1", &[0; 4])].concat(),
+    ] {
+        bad.push([valid.concat(), extra].concat());
+    }
+    for (body, flags, version) in bad.into_iter().map(|b| (b, 0, 131)).chain([
+        (valid.concat(), 0, 130),
+        (valid.concat(), 0x400, 131),
+        (
+            crate::typed_inspector_regression_tests::zlib_stored_payload(&valid.concat()),
+            ck_format::RECORD_FLAG_COMPRESSED,
+            131,
+        ),
+    ]) {
+        let mut doc = editable_avif(&body, flags, version);
+        let form = doc.find_form("Actor.esp", 0x801).unwrap();
+        let rev = doc.revision();
+        assert!(matches!(
+            doc.set_avif_scalar(&rev, form, AvifField::Nam0, 0),
+            Err(Error::Edit(ck_edit::Error::IncompleteSchema))
+        ));
+        doc.check_revision(&rev).unwrap();
+        assert!(!doc.is_dirty());
+    }
+    let mut doc = editable_avif(&valid.concat(), 0, 131);
+    let form = doc.find_form("Actor.esp", 0x801).unwrap();
+    let rev = doc.revision();
+    assert!(matches!(
+        doc.set_avif_scalar(&rev, form, AvifField::Nam1, 1),
+        Err(Error::Edit(ck_edit::Error::IncompleteSchema))
+    ));
+    doc.group_history_budget = SCALAR_HISTORY_BYTES - 1;
+    assert!(matches!(
+        doc.set_avif_scalar(&rev, form, AvifField::Nam0, 1),
+        Err(Error::Edit(ck_edit::Error::HistoryBudgetExceeded { .. }))
+    ));
+    doc.group_history_budget += 1;
+    doc.batch_replay_budget = SCALAR_REPLAY_BYTES - 1;
+    assert!(matches!(
+        doc.set_avif_scalar(&rev, form, AvifField::Nam0, 1),
+        Err(Error::BatchReplayBudgetExceeded { .. })
+    ));
+    doc.batch_replay_budget += 1;
+    doc.set_avif_scalar(&rev, form, AvifField::Nam0, 1).unwrap();
+    let rev = doc.revision();
+    doc.set_avif_scalar(&rev, form, AvifField::Nam0, 1).unwrap();
+    doc.check_revision(&rev).unwrap();
+    assert_eq!(
+        doc.projected_avif_scalar(&rev, form, AvifField::Nam0)
+            .unwrap(),
+        1
+    );
+    let charge = ck_edit::mixed_revert_bytes_with_avif(0, 0, 0, 0, 1).unwrap();
+    doc.group_history_budget += charge - 1;
+    assert!(matches!(
+        doc.execute(Command::RevertAllChanges {
+            revision: rev.clone()
+        }),
+        Err(Error::Edit(ck_edit::Error::HistoryBudgetExceeded { .. }))
+    ));
+    doc.group_history_budget += 1;
+    doc.execute(Command::RevertAllChanges { revision: rev })
+        .unwrap();
+    assert!(!doc.is_dirty());
+}
+
+#[test]
+fn avif_ownership_usage_and_restore() {
+    let body = [
+        sub(b"EDID", b"A\0"),
+        sub(b"DESC", b"\0"),
+        sub(b"NAM0", &[0; 4]),
+        sub(b"AVFL", &[0; 4]),
+    ]
+    .concat();
+    let records = group(b"AVIF", &[record(b"AVIF", 0x801, 0, &body)]);
+    for flags in [0x200, ck_format::FILE_FLAG_LOCALIZED] {
+        let bytes = [tes4(flags, 1, &[]), records.clone()].concat();
+        let mut doc = open_doc(vec![PluginInput::from_memory("Actor.esp", bytes, true)]);
+        let form = doc.find_form("Actor.esp", 0x801).unwrap();
+        assert!(matches!(
+            doc.set_avif_scalar(&doc.revision(), form, AvifField::Avfl, 1),
+            Err(Error::Edit(ck_edit::Error::NotActiveOwnDefinition))
+        ));
+    }
+    let mut doc = open_doc(vec![
+        PluginInput::from_memory(
+            "Base.esm",
+            [tes4(ck_format::FILE_FLAG_ESM, 1, &[]), records.clone()].concat(),
+            false,
+        ),
+        PluginInput::from_memory(
+            "Actor.esp",
+            [tes4(0, 1, &[b"Base.esm\0"]), records].concat(),
+            true,
+        ),
+    ]);
+    let form = doc.find_form("Base.esm", 0x801).unwrap();
+    assert!(matches!(
+        doc.set_avif_scalar(&doc.revision(), form, AvifField::Avfl, 1),
+        Err(Error::Edit(ck_edit::Error::NotActiveOwnDefinition))
+    ));
+    let mut doc = editable_avif(&body, 0, 131);
+    let form = doc.find_form("Actor.esp", 0x801).unwrap();
+    doc.set_has_usage_for_test(true);
+    assert!(matches!(
+        doc.projected_avif_scalar(&doc.revision(), form, AvifField::Avfl),
+        Err(Error::Edit(ck_edit::Error::UsageNotRebuildable))
+    ));
+    doc.set_has_usage_for_test(false);
+    for value in [0x80000000, 0] {
+        doc.set_avif_scalar(&doc.revision(), form, AvifField::Avfl, value)
+            .unwrap();
+        assert_eq!(doc.is_dirty(), value != 0);
+    }
+    assert_eq!(doc.undo_depth(), 2);
+    assert!(doc.avif_changes().is_empty());
+}

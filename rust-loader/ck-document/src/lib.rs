@@ -16,6 +16,7 @@ mod glob_tests;
 mod gmst;
 mod gmst_lookup;
 pub use gmst_lookup::*;
+mod avif;
 #[cfg(test)]
 mod gmst_string_tests;
 #[cfg(test)]
@@ -25,7 +26,9 @@ mod kywd;
 mod kywd_save_tests;
 #[cfg(test)]
 mod kywd_tests;
-pub use ck_edit::{GlobChange, GmstChange, GmstNumericKind, KywdChange, KywdField};
+pub use ck_edit::{
+    AvifChange, AvifField, GlobChange, GmstChange, GmstNumericKind, KywdChange, KywdField,
+};
 mod all_pending_changes;
 #[cfg(test)]
 mod all_pending_changes_tests;

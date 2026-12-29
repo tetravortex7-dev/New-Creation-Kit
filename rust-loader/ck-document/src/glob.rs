@@ -113,6 +113,12 @@ impl crate::document::OpenState {
                 )
                 .chain(
                     self.history
+                        .avifs()
+                        .iter()
+                        .map(|c| (c.file_offset, c.after)),
+                )
+                .chain(
+                    self.history
                         .kywds()
                         .iter()
                         .map(|c| (c.file_offset, c.after)),
