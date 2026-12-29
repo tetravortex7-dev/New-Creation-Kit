@@ -66,3 +66,55 @@ fn fact_same_key_opaque_only_diff_and_shared_budget() {
     assert!(!doc.is_dirty());
     doc.check_revision(&rev).unwrap();
 }
+
+#[test]
+fn legacy_fact_physical_version_and_shared_budget() {
+    let body = [
+        sub(b"EDID", b"F\0"),
+        sub(b"DATA", &[0; 4]),
+        sub(b"RNAM", b"opaque"),
+    ]
+    .concat();
+    let mut rec = record(b"FACT", 0x800, 0, &body);
+    rec[20] = 40;
+    let bytes = [tes4(0, 1, &[]), group(b"FACT", &[rec])].concat();
+    let doc = open_doc(vec![PluginInput::from_memory("Legacy.esp", bytes, true)]);
+    let r = doc.revision();
+    let sel = doc
+        .resolve_selection_by_key(&r, "Legacy.esp", 0x800)
+        .unwrap();
+    let winner = doc.inspect_typed_selection(&r, &sel).unwrap();
+    assert_eq!(winner.winner_internal_version, Some(40));
+    assert!(matches!(
+        winner.payload,
+        TypedInspectionPayload::FactLegacy { .. }
+    ));
+    let version = doc
+        .inspect_typed_version(&r, &sel, VersionSelector::Index(0))
+        .unwrap()
+        .version;
+    assert_eq!(version.provenance.internal_version, 40);
+    assert!(matches!(
+        version.payload,
+        TypedVersionPayload::FactLegacy { .. }
+    ));
+    let pair = [VersionSelector::Handle(version.provenance.handle); 2];
+    let exact = size_of::<TypedVersionComparison>() + 2 * (size_of::<TypedOpaqueField>() + 2);
+    assert!(
+        matches!(doc.compare_typed_versions_with_budget(&r,&sel,pair,exact-1),Err(Error::ResultBudgetExceeded{requested_bytes,..}) if requested_bytes==exact)
+    );
+    let cmp = doc
+        .compare_typed_versions_with_budget(&r, &sel, pair, exact)
+        .unwrap();
+    assert_eq!(cmp.result_bytes, exact);
+    assert!(matches!(
+        cmp.outcome,
+        TypedVersionCompareOutcome::FactLegacy {
+            any_known_field_different: false,
+            opaque_fields_compared: false,
+            ..
+        }
+    ));
+    assert!(!doc.is_dirty());
+    doc.check_revision(&r).unwrap();
+}

@@ -106,6 +106,14 @@ pub enum TypedVersionPayload {
         total_opaque_fields: usize,
         opaque_fields_truncated: bool,
     },
+    FactLegacy {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: ck_fields::FactFields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
     AvifV131 {
         decoded_body_bytes: u64,
         total_subrecords: usize,
@@ -195,7 +203,7 @@ impl GlobV131FieldDiffs {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct FactV131FieldDiffs {
+pub struct FactFieldDiffs {
     pub edid: TypedFieldDifference,
     pub data: TypedFieldDifference,
     pub crgr: TypedFieldDifference,
@@ -203,7 +211,8 @@ pub struct FactV131FieldDiffs {
     pub venc: TypedFieldDifference,
 }
 
-impl FactV131FieldDiffs {
+pub type FactV131FieldDiffs = FactFieldDiffs;
+impl FactFieldDiffs {
     pub const fn any_known_field_different(self) -> bool {
         self.edid.is_different()
             || self.data.is_different()
@@ -262,6 +271,11 @@ pub enum TypedVersionCompareCoverage {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedVersionCompareUnavailable {
+    IncompatibleFactLayouts {
+        left_version: u16,
+        right_version: u16,
+        reason: &'static str,
+    },
     Blocked {
         reason: &'static str,
     },
@@ -302,6 +316,13 @@ pub enum TypedVersionCompareOutcome {
     },
     FactV131 {
         fields: FactV131FieldDiffs,
+        any_known_field_different: bool,
+        left_opaque_fields: usize,
+        right_opaque_fields: usize,
+        opaque_fields_compared: bool,
+    },
+    FactLegacy {
+        fields: FactFieldDiffs,
         any_known_field_different: bool,
         left_opaque_fields: usize,
         right_opaque_fields: usize,
@@ -597,6 +618,14 @@ fn inspect_version_side(
             total_opaque_fields: output.total_opaque_fields,
             opaque_fields_truncated: output.opaque_fields_truncated,
         },
+        TypedRecordKind::FactLegacy(fields) => TypedVersionPayload::FactLegacy {
+            decoded_body_bytes: output.decoded_body_bytes,
+            total_subrecords: output.total_subrecords,
+            fields,
+            opaque_fields: output.opaque_fields,
+            total_opaque_fields: output.total_opaque_fields,
+            opaque_fields_truncated: output.opaque_fields_truncated,
+        },
         TypedRecordKind::AvifV131(fields) => TypedVersionPayload::AvifV131 {
             decoded_body_bytes: output.decoded_body_bytes,
             total_subrecords: output.total_subrecords,
@@ -651,12 +680,12 @@ pub(crate) fn version_availability_unavailable(
             reason: crate::typed_inspector::UNSUPPORTED_TYPE_REASON,
         });
     }
-    if internal_version != FALLOUT4_INTERNAL_VERSION {
+    if let Some(reason) = ck_fields::unsupported_version_reason(record_type, internal_version) {
         return Some(TypedVersionUnavailable::UnsupportedInternalVersion {
             record_type,
             internal_version,
             supported_version: FALLOUT4_INTERNAL_VERSION,
-            reason: "typed_inspection_verified_only_for_internal_version_131",
+            reason,
         });
     }
     None

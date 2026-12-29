@@ -548,3 +548,60 @@ fn installed_gmst_string_catalog() {
     }
     assert!(doc.check_revision(&rev).is_ok() && !doc.is_dirty());
 }
+
+#[test]
+fn raw_data_public_budget_boundary() {
+    let cap = MAX_RESULT_ALLOCATION_BYTES;
+    let edid = b"sX\0";
+    let mut records = Vec::new();
+    let sizes = [
+        size_of::<TypedFormInspector>(),
+        size_of::<TypedVersionInspector>(),
+        size_of::<TypedVersionComparison>(),
+    ];
+    #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+    assert_eq!(sizes, [728, 752, 1344]);
+    for (i, size) in sizes.into_iter().enumerate() {
+        let sides = if i == 2 { 2 } else { 1 };
+        let n = (cap - size) / sides - edid.len();
+        for extra in [0, 1, 48] {
+            let len = n + extra;
+            let mut body = sub(b"EDID", edid);
+            body.extend(sub(b"XXXX", &(len as u32).to_le_bytes()));
+            body.extend(sub(b"DATA", &[]));
+            body.resize(body.len() + len, 0xff);
+            records.push(record(b"GMST", 0x800 + records.len() as u32, 0, &body));
+        }
+    }
+    let count = records.len() as u32;
+    let bytes = [tes4(0, count, &[]), group(b"GMST", &records)].concat();
+    let doc = open_doc(vec![PluginInput::from_memory("Raw.esp", bytes, true)]);
+    let r = doc.revision();
+    for i in 0..count {
+        let s = doc
+            .resolve_selection_by_key(&r, "Raw.esp", 0x800 + i)
+            .unwrap();
+        let v = VersionSelector::Index(0);
+        let result = match i / 3 {
+            0 => doc.inspect_typed_selection(&r, &s).map(|x| x.result_bytes),
+            1 => doc.inspect_typed_version(&r, &s, v).map(|x| x.result_bytes),
+            _ => doc
+                .compare_typed_versions(&r, &s, [v, v])
+                .map(|x| x.result_bytes),
+        };
+        let extra = [0, 1, 48][i as usize % 3];
+        if extra == 0 {
+            assert_eq!(result.unwrap(), cap);
+        } else {
+            let expected = cap + extra * if i >= 6 { 2 } else { 1 };
+            let Err(Error::ResultBudgetExceeded {
+                requested_bytes,
+                budget_bytes,
+            }) = result
+            else {
+                panic!("{result:?}")
+            };
+            assert_eq!((requested_bytes, budget_bytes), (expected, cap));
+        }
+    }
+}

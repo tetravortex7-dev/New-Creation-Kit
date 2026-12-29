@@ -60,7 +60,7 @@ pub(crate) fn append_fact(
     prefix: &str,
     decoded: u64,
     total: usize,
-    fields: &ck_document::FactV131Fields,
+    fields: &ck_document::FactFields,
     opaque: usize,
     truncated: bool,
 ) {

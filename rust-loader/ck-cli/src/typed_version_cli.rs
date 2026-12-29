@@ -174,9 +174,16 @@ fn format_typed_version_comparison(cmp: &TypedVersionComparison) -> Vec<String> 
             left_opaque_fields,
             right_opaque_fields,
             opaque_fields_compared,
+        } | TypedVersionCompareOutcome::FactLegacy {
+            fields,
+            any_known_field_different,
+            left_opaque_fields,
+            right_opaque_fields,
+            opaque_fields_compared,
         } => {
+            let kind=if matches!(cmp.outcome,TypedVersionCompareOutcome::FactV131{..}){"fact_v131"}else{"fact_legacy"};
             lines.push(format!(
-                "cmd=typed_version_diff kind=fact_v131 any_known_field_different={any_known_field_different} edid={} data={} crgr={} vend={} venc={} left_opaque_fields={left_opaque_fields} right_opaque_fields={right_opaque_fields} opaque_fields_compared={opaque_fields_compared}",
+                "cmd=typed_version_diff kind={kind} any_known_field_different={any_known_field_different} edid={} data={} crgr={} vend={} venc={} left_opaque_fields={left_opaque_fields} right_opaque_fields={right_opaque_fields} opaque_fields_compared={opaque_fields_compared}",
                 format_field_diff(fields.edid),
                 format_field_diff(fields.data),
                 format_field_diff(fields.crgr),
@@ -228,7 +235,8 @@ fn format_typed_version_comparison(cmp: &TypedVersionComparison) -> Vec<String> 
                     "cmd=typed_version_compare_unavailable kind=incompatible_record_types left_type={left_type} right_type={right_type} reason={reason}"
                 ));
             }
-            TypedVersionCompareUnavailable::SideUnavailable {
+            TypedVersionCompareUnavailable::IncompatibleFactLayouts{left_version,right_version,reason}=>lines.push(format!("cmd=typed_version_compare_unavailable kind=incompatible_fact_layouts left_version={left_version} right_version={right_version} reason={reason}")),
+ TypedVersionCompareUnavailable::SideUnavailable {
                 left_available,
                 right_available,
                 reason,
@@ -240,6 +248,15 @@ fn format_typed_version_comparison(cmp: &TypedVersionComparison) -> Vec<String> 
         },
     }
 
+    if cmp
+        .sides
+        .iter()
+        .any(|s| s.provenance.record_type.0 == *b"FACT")
+    {
+        for line in &mut lines {
+            line.push_str(" side=both");
+        }
+    }
     for (label, side) in [("left", &cmp.sides[0]), ("right", &cmp.sides[1])] {
         append_side(&mut lines, label, side);
     }
@@ -279,6 +296,14 @@ fn append_version_payload(
     let prefix = side.map_or_else(String::new, |s| format!("side={s} "));
     match payload {
         TypedVersionPayload::FactV131 {
+            decoded_body_bytes,
+            total_subrecords,
+            fields,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
+        }
+        | TypedVersionPayload::FactLegacy {
             decoded_body_bytes,
             total_subrecords,
             fields,
@@ -473,326 +498,4 @@ use fields::{
 };
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use ck_document::{CancelControl, DocumentConfig, OpenRequest, PluginInput};
-    const RECORD_FLAG_DELETED: u32 = 0x0000_0020;
-    const RECORD_FLAG_IGNORED: u32 = 0x0000_1000;
-    use std::fs;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static CLI_TEST_SEQ: AtomicU64 = AtomicU64::new(1);
-
-    fn sub(tag: &[u8; 4], data: &[u8]) -> Vec<u8> {
-        [tag.as_slice(), &(data.len() as u16).to_le_bytes(), data].concat()
-    }
-
-    fn record(tag: &[u8; 4], id: u32, flags: u32, version: u16, body: &[u8]) -> Vec<u8> {
-        [
-            tag.as_slice(),
-            &(body.len() as u32).to_le_bytes(),
-            &flags.to_le_bytes(),
-            &id.to_le_bytes(),
-            &[0; 4],
-            &version.to_le_bytes(),
-            &[0; 2],
-            body,
-        ]
-        .concat()
-    }
-
-    fn group(tag: &[u8; 4], records: &[Vec<u8>]) -> Vec<u8> {
-        let body: Vec<u8> = records.iter().flat_map(|r| r.iter().copied()).collect();
-        [
-            b"GRUP".as_slice(),
-            &((24 + body.len()) as u32).to_le_bytes(),
-            tag.as_slice(),
-            &[0; 12],
-            body.as_slice(),
-        ]
-        .concat()
-    }
-
-    fn tes4(flags: u32, count: u32, masters: &[&[u8]]) -> Vec<u8> {
-        let hedr = [
-            0.95f32.to_le_bytes(),
-            count.to_le_bytes(),
-            0x800u32.to_le_bytes(),
-        ]
-        .concat();
-        let mut body = sub(b"HEDR", &hedr);
-        for m in masters {
-            body.extend(sub(b"MAST", m));
-            body.extend(sub(b"DATA", &[0; 8]));
-        }
-        record(b"TES4", 0, flags, 131, &body)
-    }
-
-    fn tokens(items: &[&str]) -> Vec<String> {
-        items.iter().map(|s| (*s).to_owned()).collect()
-    }
-
-    fn fixture_plugins() -> (Vec<u8>, Vec<u8>) {
-        let base = [
-            tes4(1, 6, &[]),
-            group(
-                b"GLOB",
-                &[
-                    record(
-                        b"GLOB",
-                        0x0024A3C7,
-                        0,
-                        131,
-                        &[
-                            sub(b"EDID", b"VRWorkshopShared_IsInstalled\0"),
-                            sub(b"FLTV", &0x0000_0000u32.to_le_bytes()),
-                        ]
-                        .concat(),
-                    ),
-                    record(b"GLOB", 0x00000806, 0, 130, &sub(b"EDID", b"Old\0")),
-                ],
-            ),
-            group(
-                b"KYWD",
-                &[
-                    record(
-                        b"KYWD",
-                        0x0024A4C2,
-                        0,
-                        131,
-                        &[
-                            sub(b"EDID", b"BypassDestroyedExplosionTest\0"),
-                            sub(b"CNAM", &[0xFF, 0xFF, 0xFF, 0x00]),
-                            sub(b"TNAM", &[0, 0, 0, 0]),
-                            sub(b"FULL", &[1, 2, 3, 4]),
-                        ]
-                        .concat(),
-                    ),
-                    record(b"KYWD", 0x00000803, 0, 131, &sub(b"EDID", b"DelBase\0")),
-                    record(
-                        b"KYWD",
-                        0x00000804,
-                        RECORD_FLAG_IGNORED,
-                        131,
-                        &sub(b"EDID", b"Ign\0"),
-                    ),
-                    record(b"KYWD", 0x00000805, 0, 131, &sub(b"EDID", b"ConfK\0")),
-                ],
-            ),
-        ]
-        .concat();
-
-        let patch = [
-            tes4(0, 5, &[b"Base.esm\0"]),
-            group(
-                b"GLOB",
-                &[
-                    record(
-                        b"GLOB",
-                        0x0024A3C7,
-                        0,
-                        131,
-                        &[
-                            sub(b"EDID", b"VRWorkshopShared_IsInstalled\0"),
-                            sub(b"FLTV", &0x8000_0000u32.to_le_bytes()),
-                        ]
-                        .concat(),
-                    ),
-                    record(b"GLOB", 0x00000804, 0, 131, &sub(b"EDID", b"AfterIgn\0")),
-                    record(b"GLOB", 0x00000805, 0, 131, &sub(b"EDID", b"ConfG\0")),
-                ],
-            ),
-            group(
-                b"KYWD",
-                &[
-                    record(
-                        b"KYWD",
-                        0x0024A4C2,
-                        0,
-                        131,
-                        &[
-                            sub(b"EDID", b"BypassDestroyedExplosionTest\0"),
-                            sub(b"CNAM", &[0x01, 0x02, 0x03, 0x00]),
-                            sub(b"TNAM", &[0, 0, 0, 0]),
-                        ]
-                        .concat(),
-                    ),
-                    record(b"KYWD", 0x00000803, RECORD_FLAG_DELETED, 131, &[]),
-                ],
-            ),
-        ]
-        .concat();
-        (base, patch)
-    }
-
-    #[test]
-    fn cli_typed_version_inspect_compare_unavailable_and_errors() {
-        let (base, patch) = fixture_plugins();
-        let mut doc = Document::new(DocumentConfig::default());
-        assert!(matches!(
-            dispatch(
-                &doc,
-                &tokens(&["inspect-typed-version", "base.esm:0024A3C7", "0"])
-            )
-            .unwrap(),
-            Err(Error::NoDocument)
-        ));
-        assert!(matches!(
-            dispatch(
-                &doc,
-                &tokens(&["compare-typed-versions", "base.esm:0024A3C7", "0", "1"])
-            )
-            .unwrap(),
-            Err(Error::NoDocument)
-        ));
-
-        doc.open(
-            OpenRequest::new(vec![
-                PluginInput::from_memory("Base.esm", base, false),
-                PluginInput::from_memory("Patch.esp", patch, true),
-            ]),
-            CancelControl::none(),
-        )
-        .unwrap();
-
-        let v0 = dispatch(
-            &doc,
-            &tokens(&["inspect-typed-version", "1:0", "base.esm:0024A3C7", "0"]),
-        )
-        .unwrap()
-        .unwrap();
-        assert!(v0[0].contains("plugin=base.esm") && v0[0].contains("winner_version=false"));
-        assert!(v0
-            .iter()
-            .any(|l| l.contains("tag=FLTV") && l.contains("raw_bits=00000000")));
-
-        let cmp_g = dispatch(
-            &doc,
-            &tokens(&["compare-typed-versions", "base.esm:0024A3C7", "0", "1"]),
-        )
-        .unwrap()
-        .unwrap();
-        assert!(cmp_g[0].contains("full_record_equality_claimed=false coverage=known_fields_only"));
-        assert!(cmp_g
-            .iter()
-            .any(|l| l.contains("cmd=typed_version_diff kind=glob_v131 any_known_field_different=true edid=same fltv=different_value")));
-
-        let cmp_k = dispatch(
-            &doc,
-            &tokens(&[
-                "compare-typed-versions",
-                "1:0",
-                "base.esm:0024A4C2",
-                "0",
-                "1",
-            ]),
-        )
-        .unwrap()
-        .unwrap();
-        assert!(cmp_k.iter().any(|l| {
-            l.contains("kind=kywd_v131 any_known_field_different=true edid=same cnam=different_value tnam=same left_opaque_fields=1 right_opaque_fields=0 opaque_fields_compared=false")
-        }));
-
-        let cmp_del = dispatch(
-            &doc,
-            &tokens(&["compare-typed-versions", "base.esm:00000803", "0", "1"]),
-        )
-        .unwrap()
-        .unwrap();
-        assert!(cmp_del
-            .iter()
-            .any(|l| l.contains("cmd=typed_version_compare_unavailable kind=side_unavailable")));
-        assert!(cmp_del
-            .iter()
-            .any(|l| l.contains("side=right kind=deleted_version tombstone=true")));
-
-        let cmp_conf = dispatch(
-            &doc,
-            &tokens(&["compare-typed-versions", "base.esm:00000805", "0", "1"]),
-        )
-        .unwrap()
-        .unwrap();
-        assert!(cmp_conf.iter().any(|l| {
-            l.contains("cmd=typed_version_compare_unavailable kind=incompatible_record_types left_type=KYWD right_type=GLOB")
-        }));
-
-        let v_old = dispatch(
-            &doc,
-            &tokens(&["inspect-typed-version", "base.esm:00000806", "0"]),
-        )
-        .unwrap()
-        .unwrap();
-        assert!(v_old
-            .iter()
-            .any(|l| l.contains("cmd=typed_version_unavailable kind=unsupported_version")));
-
-        assert!(matches!(
-            dispatch(
-                &doc,
-                &tokens(&["inspect-typed-version", "base.esm:0024A3C7", "5"])
-            )
-            .unwrap(),
-            Err(Error::InvalidSelection(_))
-        ));
-        assert!(matches!(
-            dispatch(
-                &doc,
-                &tokens(&["compare-typed-versions", "base.esm:0024A3C7", "0", "bad"])
-            )
-            .unwrap(),
-            Err(Error::InvalidQuery(_))
-        ));
-        assert!(matches!(
-            dispatch(
-                &doc,
-                &tokens(&[
-                    "compare-typed-versions",
-                    "9:9",
-                    "base.esm:0024A3C7",
-                    "0",
-                    "1"
-                ])
-            )
-            .unwrap(),
-            Err(Error::StaleRevision)
-        ));
-    }
-
-    #[test]
-    fn cli_document_script_scenario_runs_typed_version_commands() {
-        let (base, patch) = fixture_plugins();
-        let seq = CLI_TEST_SEQ.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!(
-            "nck-typed-version-cli-{}-{seq}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&dir).unwrap();
-        let base_path = dir.join("Base.esm");
-        let patch_path = dir.join("Patch.esp");
-        let script_path = dir.join("scenario.txt");
-        fs::write(&base_path, base).unwrap();
-        fs::write(&patch_path, patch).unwrap();
-        let script = format!(
-            "open active=Patch.esp \"{}\" \"{}\"\n\
-             select 1:0 base.esm:0024A3C7\n\
-             inspect-typed 1:0 base.esm:0024A3C7\n\
-             inspect-typed-version 1:0 base.esm:0024A3C7 0\n\
-             inspect-typed-version 1:0 base.esm:0024A3C7 1\n\
-             compare-typed-versions 1:0 base.esm:0024A3C7 0 1\n\
-             compare-typed-versions 1:0 base.esm:0024A4C2 0 1\n\
-             compare-typed-versions 1:0 base.esm:00000803 0 1\n\
-             compare-typed-versions 1:0 base.esm:00000804 0 1\n\
-             compare-typed-versions 1:0 base.esm:00000805 0 1\n\
-             expect_err inspect-typed-version 1:0 base.esm:0024A3C7 9\n\
-             expect_err compare-typed-versions 9:9 base.esm:0024A3C7 0 1\n\
-             expect_err compare-typed-versions 1:0 base.esm:0024A3C7 0 nope\n\
-             status\n",
-            base_path.display(),
-            patch_path.display()
-        );
-        fs::write(&script_path, script).unwrap();
-        let result = crate::document_cli::run_script(&script_path, DocumentConfig::default());
-        let _ = fs::remove_dir_all(&dir);
-        result.unwrap();
-    }
-}
+mod tests;

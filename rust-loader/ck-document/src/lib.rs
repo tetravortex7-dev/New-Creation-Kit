@@ -114,10 +114,10 @@ pub use ck_edit::{
     REVERT_ALL_GROUP_HISTORY_SLOT_BYTES, SWAP_GROUP_HISTORY_ENTRY_BYTES,
 };
 pub use ck_fields::{
-    AvifV131Fields, DobjDnam, DobjEntry, DobjV131Fields, FactV131Fields, GlobV131Fields, GmstData,
-    GmstV131Fields, KywdV131Fields, TypedEditorId, TypedFieldFraming, TypedFieldOffset,
-    TypedFloatBits, TypedOpaqueField, TypedRawU32, MAX_TYPED_BODY_BYTES, MAX_TYPED_EDID_BYTES,
-    MAX_TYPED_OPAQUE_FIELDS, MAX_TYPED_SUBRECORDS,
+    AvifV131Fields, DobjDnam, DobjEntry, DobjV131Fields, FactFields, FactV131Fields,
+    GlobV131Fields, GmstData, GmstV131Fields, KywdV131Fields, TypedEditorId, TypedFieldFraming,
+    TypedFieldOffset, TypedFloatBits, TypedOpaqueField, TypedRawU32, MAX_TYPED_BODY_BYTES,
+    MAX_TYPED_EDID_BYTES, MAX_TYPED_OPAQUE_FIELDS, MAX_TYPED_SUBRECORDS,
 };
 pub use ck_format::FourCc;
 pub use ck_keys::FormNamespaceClass;
@@ -168,7 +168,7 @@ pub use typed_inspector::{
     TypedInspectionUnavailable, TypedRecordError, TypedRecordErrorKind,
 };
 pub use typed_version::{
-    AvifV131FieldDiffs, FactV131FieldDiffs, GlobV131FieldDiffs, GmstV131FieldDiffs,
+    AvifV131FieldDiffs, FactFieldDiffs, FactV131FieldDiffs, GlobV131FieldDiffs, GmstV131FieldDiffs,
     KywdV131FieldDiffs, TypedFieldDifference, TypedVersionCompareCoverage,
     TypedVersionCompareOutcome, TypedVersionCompareUnavailable, TypedVersionComparison,
     TypedVersionInspector, TypedVersionMetadataDiffs, TypedVersionPayload, TypedVersionProvenance,

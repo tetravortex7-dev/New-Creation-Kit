@@ -690,3 +690,69 @@ fn fact_opaque_prefix_and_exact_budget() {
     };
     assert_eq!(fields.vend.unwrap().raw_u32(), u32::MAX);
 }
+
+#[test]
+fn fact_legacy_allowlist_and_layout() {
+    let observed = [
+        40, 45, 47, 53, 54, 55, 56, 57, 58, 59, 60, 63, 67, 71, 73, 74, 75, 76, 77, 81, 83, 84, 87,
+        88, 89, 90, 93, 94, 95, 97, 98, 99, 100, 101, 102, 103, 106, 109, 110, 111, 112, 116, 117,
+        118, 119, 120, 121, 122, 123, 125, 126, 127, 128, 129, 130,
+    ];
+    let inspect = |v, body: &[u8]| {
+        inspect_single(
+            build_record(b"FACT", 0x800, 0, v, body),
+            TypedInspectLimits::default(),
+        )
+    };
+    let edid = sub(b"EDID", b"F\0");
+    let data = sub(b"DATA", &[0; 4]);
+    let core = [edid.clone(), data.clone()].concat();
+    for v in 0..=u16::MAX {
+        assert_eq!(
+            crate::unsupported_version_reason(FourCc(*b"FACT"), v).is_none(),
+            v == 131 || observed.contains(&v)
+        );
+    }
+    for v in observed {
+        let out = inspect(v, &core).unwrap();
+        assert_eq!(out.internal_version, v);
+        assert!(matches!(out.fields, TypedRecordKind::FactLegacy(_)));
+        for (tag, allowed) in [
+            (b"CRGR", v == 126),
+            (b"VEND", matches!(v, 111 | 112 | 129)),
+            (b"VENC", matches!(v, 127 | 129)),
+        ] {
+            let result = inspect(v, &[core.clone(), sub(tag, &[1; 4])].concat());
+            if allowed {
+                result.unwrap();
+            } else {
+                assert!(
+                    matches!(result.unwrap_err().kind,TypedInspectErrorKind::UnsupportedFactLayout{internal_version,tag:t,missing:false} if internal_version==v && t.0==*tag)
+                );
+            }
+        }
+    }
+    for body in [edid, data] {
+        assert!(matches!(
+            inspect(40, &body).unwrap_err().kind,
+            TypedInspectErrorKind::UnsupportedFactLayout { missing: true, .. }
+        ));
+    }
+    assert!(matches!(
+        inspect(124, b"broken").unwrap_err().kind,
+        TypedInspectErrorKind::UnsupportedInternalVersion {
+            internal_version: 124,
+            ..
+        }
+    ));
+    assert!(matches!(
+        inspect(129, &core.repeat(2)).unwrap_err().kind,
+        TypedInspectErrorKind::DuplicateField { .. }
+    ));
+    assert!(matches!(
+        inspect(129, &[core, sub(b"VEND", &[0; 5])].concat())
+            .unwrap_err()
+            .kind,
+        TypedInspectErrorKind::WrongFieldWidth { .. }
+    ));
+}

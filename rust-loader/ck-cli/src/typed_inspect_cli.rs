@@ -99,6 +99,14 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
             opaque_fields,
             total_opaque_fields,
             opaque_fields_truncated,
+        }
+        | TypedInspectionPayload::FactLegacy {
+            decoded_body_bytes,
+            total_subrecords,
+            fields,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
         } => {
             crate::typed_version_cli::append_fact(
                 &mut lines,

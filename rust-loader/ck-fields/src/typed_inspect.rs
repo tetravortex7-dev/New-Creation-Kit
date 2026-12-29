@@ -178,7 +178,7 @@ pub struct GlobV131Fields {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FactV131Fields {
+pub struct FactFields {
     pub edid: Option<TypedEditorId>,
     pub data: Option<TypedRawU32>,
     pub crgr: Option<TypedRawU32>,
@@ -204,6 +204,7 @@ pub struct KywdV131Fields {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedRecordKind {
     FactV131(FactV131Fields),
+    FactLegacy(FactFields),
     AvifV131(AvifV131Fields),
     DobjV131(crate::DobjV131Fields),
     GmstV131(crate::GmstV131Fields),
@@ -226,6 +227,11 @@ pub struct TypedRecordInspectOutput {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedInspectErrorKind {
+    UnsupportedFactLayout {
+        internal_version: u16,
+        tag: FourCc,
+        missing: bool,
+    },
     UnsupportedRecordType {
         record_type: FourCc,
         internal_version: u16,
@@ -294,6 +300,8 @@ impl fmt::Display for TypedInspectError {
 
 impl std::error::Error for TypedInspectError {}
 
+pub type FactV131Fields = FactFields;
+
 pub const fn is_supported_typed_record_type(record_type: FourCc) -> bool {
     matches!(
         record_type,
@@ -314,7 +322,9 @@ fn check_supported_header(header: RecordHeader) -> Result<(), TypedInspectError>
             ),
         ));
     }
-    if header.internal_version != FALLOUT4_INTERNAL_VERSION {
+    if let Some(reason) =
+        crate::unsupported_version_reason(header.record_type, header.internal_version)
+    {
         return Err(TypedInspectError::new(
             TypedInspectErrorKind::UnsupportedInternalVersion {
                 record_type: header.record_type,
@@ -322,8 +332,8 @@ fn check_supported_header(header: RecordHeader) -> Result<(), TypedInspectError>
                 supported_version: FALLOUT4_INTERNAL_VERSION,
             },
             format!(
-                "record type {} internal version {} is not supported; only v{} is verified",
-                header.record_type, header.internal_version, FALLOUT4_INTERNAL_VERSION
+                "record type {} internal version {} is not supported ({})",
+                header.record_type, header.internal_version, reason
             ),
         ));
     }
@@ -628,6 +638,16 @@ fn inspect_view(
         }
     }
 
+    if record_type == FOURCC_FACT && header.internal_version != FALLOUT4_INTERNAL_VERSION {
+        crate::fact::check_layout(
+            header.internal_version,
+            edid_source.is_some(),
+            data.is_some(),
+            crgr.is_some(),
+            vend.is_some(),
+            venc.is_some(),
+        )?;
+    }
     let edid_len = edid_source.map_or(0, |(_, bytes)| bytes.len());
     if edid_len > limits.max_edid_bytes {
         return Err(edid_budget_error(edid_len, limits.max_edid_bytes));
@@ -660,13 +680,18 @@ fn inspect_view(
     opaque_fields.extend(opaque_pending.into_iter().take(opaque_count).flatten());
 
     let fields = if record_type == FOURCC_FACT {
-        TypedRecordKind::FactV131(FactV131Fields {
+        let fields = FactFields {
             edid,
             data,
             crgr,
             vend,
             venc,
-        })
+        };
+        if header.internal_version == FALLOUT4_INTERNAL_VERSION {
+            TypedRecordKind::FactV131(fields)
+        } else {
+            TypedRecordKind::FactLegacy(fields)
+        }
     } else if record_type == FOURCC_AVIF {
         TypedRecordKind::AvifV131(AvifV131Fields {
             edid,

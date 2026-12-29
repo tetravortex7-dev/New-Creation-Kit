@@ -29,6 +29,11 @@ pub(crate) const UNSUPPORTED_TYPE_REASON: &str =
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedRecordErrorKind {
+    UnsupportedFactLayout {
+        internal_version: u16,
+        tag: FourCc,
+        missing: bool,
+    },
     SourceBindingMismatch,
     DecodeFailed {
         offset: u64,
@@ -122,6 +127,14 @@ pub enum TypedInspectionPayload {
         decoded_body_bytes: u64,
         total_subrecords: usize,
         fields: FactV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
+    FactLegacy {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: ck_fields::FactFields,
         opaque_fields: Vec<TypedOpaqueField>,
         total_opaque_fields: usize,
         opaque_fields_truncated: bool,
@@ -312,7 +325,9 @@ fn inspect_typed_row(
                         },
                     ),
                 )
-            } else if internal_version != FALLOUT4_INTERNAL_VERSION {
+            } else if let Some(reason) =
+                ck_fields::unsupported_version_reason(record_type, internal_version)
+            {
                 (
                     TypedInspectionCoverage::Unavailable,
                     TypedInspectionPayload::Unavailable(
@@ -320,7 +335,7 @@ fn inspect_typed_row(
                             record_type,
                             internal_version,
                             supported_version: FALLOUT4_INTERNAL_VERSION,
-                            reason: "typed_inspection_verified_only_for_internal_version_131",
+                            reason,
                         },
                     ),
                 )
@@ -403,6 +418,14 @@ fn decode_winner_typed_payload(
             opaque_fields_truncated: output.opaque_fields_truncated,
         },
         TypedRecordKind::FactV131(fields) => TypedInspectionPayload::FactV131 {
+            decoded_body_bytes: output.decoded_body_bytes,
+            total_subrecords: output.total_subrecords,
+            fields,
+            opaque_fields: output.opaque_fields,
+            total_opaque_fields: output.total_opaque_fields,
+            opaque_fields_truncated: output.opaque_fields_truncated,
+        },
+        TypedRecordKind::FactLegacy(fields) => TypedInspectionPayload::FactLegacy {
             decoded_body_bytes: output.decoded_body_bytes,
             total_subrecords: output.total_subrecords,
             fields,
@@ -524,7 +547,9 @@ pub(crate) fn decode_version_typed_output(
             f.edid.as_ref().map_or(0, |e| e.allocated_bytes())
         }
         TypedRecordKind::GlobV131(f) => f.edid.as_ref().map_or(0, |e| e.allocated_bytes()),
-        TypedRecordKind::FactV131(f) => f.edid.as_ref().map_or(0, |e| e.allocated_bytes()),
+        TypedRecordKind::FactLegacy(f) | TypedRecordKind::FactV131(f) => {
+            f.edid.as_ref().map_or(0, |e| e.allocated_bytes())
+        }
         TypedRecordKind::AvifV131(f) => f.edid.as_ref().map_or(0, |e| e.allocated_bytes()),
         TypedRecordKind::KywdV131(f) => f.edid.as_ref().map_or(0, |e| e.allocated_bytes()),
     };
@@ -556,6 +581,15 @@ fn map_typed_inspect_error(
         },
         other => {
             let kind = match other {
+                TypedInspectErrorKind::UnsupportedFactLayout {
+                    internal_version,
+                    tag,
+                    missing,
+                } => TypedRecordErrorKind::UnsupportedFactLayout {
+                    internal_version,
+                    tag,
+                    missing,
+                },
                 TypedInspectErrorKind::SourceMismatch
                 | TypedInspectErrorKind::UnsupportedRecordType { .. }
                 | TypedInspectErrorKind::UnsupportedInternalVersion { .. } => {

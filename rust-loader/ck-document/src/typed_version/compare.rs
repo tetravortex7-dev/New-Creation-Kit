@@ -104,14 +104,38 @@ pub(crate) fn compare_sides(
                 fields: lf,
                 total_opaque_fields: lo,
                 ..
+            }
+            | TypedVersionPayload::FactLegacy {
+                fields: lf,
+                total_opaque_fields: lo,
+                ..
             },
             TypedVersionPayload::FactV131 {
                 fields: rf,
                 total_opaque_fields: ro,
                 ..
+            }
+            | TypedVersionPayload::FactLegacy {
+                fields: rf,
+                total_opaque_fields: ro,
+                ..
             },
         ) => {
-            let fields = FactV131FieldDiffs {
+            let left_version = left.provenance.internal_version;
+            let right_version = right.provenance.internal_version;
+            if !ck_fields::same_fact_layout(left_version, right_version) {
+                return (
+                    TypedVersionCompareCoverage::Unavailable,
+                    TypedVersionCompareOutcome::Unavailable(
+                        TypedVersionCompareUnavailable::IncompatibleFactLayouts {
+                            left_version,
+                            right_version,
+                            reason: "fact_verified_field_sets_differ",
+                        },
+                    ),
+                );
+            }
+            let fields = FactFieldDiffs {
                 edid: diff_edid(lf.edid.as_ref(), rf.edid.as_ref()),
                 data: diff_value(lf.data.map(|v| v.raw_u32()), rf.data.map(|v| v.raw_u32())),
                 crgr: diff_value(lf.crgr.map(|v| v.raw_u32()), rf.crgr.map(|v| v.raw_u32())),
@@ -120,12 +144,22 @@ pub(crate) fn compare_sides(
             };
             (
                 TypedVersionCompareCoverage::KnownFieldsOnly,
-                TypedVersionCompareOutcome::FactV131 {
-                    any_known_field_different: fields.any_known_field_different(),
-                    fields,
-                    left_opaque_fields: *lo,
-                    right_opaque_fields: *ro,
-                    opaque_fields_compared: false,
+                if left_version == 131 && right_version == 131 {
+                    TypedVersionCompareOutcome::FactV131 {
+                        any_known_field_different: fields.any_known_field_different(),
+                        fields,
+                        left_opaque_fields: *lo,
+                        right_opaque_fields: *ro,
+                        opaque_fields_compared: false,
+                    }
+                } else {
+                    TypedVersionCompareOutcome::FactLegacy {
+                        any_known_field_different: fields.any_known_field_different(),
+                        fields,
+                        left_opaque_fields: *lo,
+                        right_opaque_fields: *ro,
+                        opaque_fields_compared: false,
+                    }
                 },
             )
         }
