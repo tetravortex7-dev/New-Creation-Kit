@@ -6,7 +6,7 @@ The detailed evidence and all 213 observed menu positions are in [the functional
 
 ## Development priorities
 
-After the prepared stages 63–65, prioritize a minimal Windows CLI that can create and verify a small Fallout 4 mod.
+After stage 65, prioritize a minimal Windows CLI that can create, edit and verify a small Fallout 4 mod.
 
 1. Create an ESP with a TES4 header, manage masters and allocate FormIDs. Support creating, duplicating and overriding records for explicitly supported structures.
 2. Serialize variable-length changes safely while preserving opaque data and references. Apply edits through validated transactions with undo and redo.
@@ -172,7 +172,7 @@ Each result is limited to the recorded machine, inputs and configuration. We ret
 
 ## Windows/Linux portability
 
-The [portability map](PORTABILITY.md) identifies confirmed Windows-specific file access, source coherence, fingerprint, paths/resources and verified export boundaries. [NCK-62](PORTABILITY.md#nck-62-unix-preview-identity) detects changed Unix device/inode pairs in previews. The NCK-64 candidate reproduces strict Linux input refusal at the CLI and document boundaries. [R07A test evidence](PORTABILITY.md#r07a-linux-source-refusal). Strong identity, locality and writer exclusion remain open under R07B. Linux file-backed E2E remains unverified. The [task queue](TASKS.md) tracks bounded R07A–R07E work.
+The [portability map](PORTABILITY.md) identifies confirmed Windows-specific file access, source coherence, fingerprint, paths/resources and verified export boundaries. [NCK-62](PORTABILITY.md#nck-62-unix-preview-identity) detects changed Unix device/inode pairs in previews. NCK-64 reproduces strict Linux input refusal at the CLI and document boundaries. [R07A test evidence](PORTABILITY.md#r07a-linux-source-refusal). [NCK-65](PORTABILITY.md#r07e-synthetic-export-retry-and-destination-preservation) is in progress with synthetic export and memory reopen tests (15 Linux checks passed per profile). Strong identity, locality and writer exclusion remain open under R07B. Linux file-backed E2E remains unverified. The [task queue](TASKS.md) tracks bounded R07A–R07E work.
 
 ## Planned / assigned work
 

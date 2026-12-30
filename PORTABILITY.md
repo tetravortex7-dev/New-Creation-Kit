@@ -101,3 +101,22 @@ phase=Input file="<input>" reason=snapshot ImmutabilityUnproven { reason: NonLoc
 The old test leaves its 42-byte synthetic input in scratch when the assertion fails. This run found only that input in each failed test's scratch directory and removed the disposable files. The evidence covers this synthetic Linux run. Strict file-backed load, save and reopen on Linux remain unverified.
 
 The focused Windows gate is the existing `entry` command above with `--release`, expecting one passing test. Its assertions verify `phase=Save status=verified` and byte equality for both the input and the saved copy. `linux_source_refusal` is Linux-only. The earlier full Windows chain through NCK-65 passed as recorded above. Standalone focused Windows Release on exact original source `cf4a2ce` passed the one existing `entry` test (1 passed, 0 failed, 0 ignored, 1 filtered, exit 0), preserving the verified-copy contract. Installed E2E and full regression were not repeated for this test-only integration.
+
+## R07E synthetic export retry and destination preservation
+
+NCK-65 ([Issue #26](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/26)) is in progress. The original candidate `60f4f45ef7ef322395a3719ecf7e667841b16f79` from `cf4a2ce393803cf05c70ae1ef366393a63c0d437` was integrated onto accepted NCK-64 `ede35885599fabbb31e147dd56ffecd8a9e14ae5`. The Rust tree matches the original candidate. Two new [ck-save tests](rust-loader/ck-save/tests/export_boundaries.rs) use an immutable synthetic ESP and a trusted temporary workspace. Production code, public contracts and existing tests are unchanged.
+
+- One byte below the plugin length is refused with `Budget`. An exact byte limit with insufficient reload budget is refused with `Reload`. Neither attempt leaves the new export directory or touches an unrelated workspace file named `.ck-save-part`. A retry at the exact byte limit with sufficient reload budget succeeds without reapplying the edit. An independently constructed expected plugin checks every byte, including an opaque field. A fresh in-memory Session using a new source revision resolves both exported FLST slots to the expected record.
+- A second export to an already published directory fails with `Io(AlreadyExists)`. The first output and an unrelated file in that directory both survive unchanged. A different directory receives only the updated plugin. This covers refusal to create an existing directory. The final hard link is never attempted on that path.
+
+Run from the repository root on Linux.
+
+```sh
+cargo test --locked --offline --manifest-path rust-loader/ck-save/Cargo.toml --no-fail-fast
+cargo test --locked --offline --manifest-path rust-loader/ck-save/Cargo.toml --no-fail-fast --release
+cargo fmt --manifest-path rust-loader/ck-save/Cargo.toml --check
+```
+
+Both profiles passed 15 tests each (4 unit, 9 existing export, 2 new), with zero failures or ignored tests. All three commands exited 0. Elapsed times including builds were 14.453 s for Debug and 12.700 s for Release. Formatting took 0.101 s.
+
+The earlier Windows chain on `60f4f45` passed 15 Release ck-save tests and 77 installed checks with 26 hashes unchanged. Standalone Windows Release verification is pending. No installed E2E or full regression was rerun for this integration. These tests do not establish behavior on filesystems without hard links, failure at the final hard link, crash durability or strict Linux file-backed save and reopen.
