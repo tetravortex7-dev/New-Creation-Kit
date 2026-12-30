@@ -1,6 +1,6 @@
 use super::*;
 
-fn format_offset(offset: TypedFieldOffset) -> (&'static str, u64) {
+pub(crate) fn format_offset(offset: TypedFieldOffset) -> (&'static str, u64) {
     match offset {
         TypedFieldOffset::SourceFile(off) => ("file", off),
         TypedFieldOffset::DecodedBody(off) => ("decoded", off),
@@ -730,6 +730,20 @@ pub(crate) fn append_txst(
     let total = fields.raw_fields().len();
     lines.push(format!("cmd=typed_meta {prefix}decoded_bytes={decoded} total_subrecords={total} opaque_fields=0 opaque_truncated=false"));
     lines.push(format!("cmd=typed_txst {prefix}edid_present=true"));
+    for (framing, bytes) in fields.raw_fields() {
+        lines.push(format_raw_hex(prefix, framing.tag, framing, bytes));
+    }
+}
+
+pub(crate) fn append_addn(
+    lines: &mut Vec<String>,
+    prefix: &str,
+    fields: &ck_fields::AddnV131Fields,
+    decoded: u64,
+) {
+    let total = fields.raw_fields().len();
+    lines.push(format!("cmd=typed_meta {prefix}decoded_bytes={decoded} total_subrecords={total} opaque_fields=0 opaque_truncated=false"));
+    lines.push(format!("cmd=typed_addn {prefix}edid_present=true"));
     for (framing, bytes) in fields.raw_fields() {
         lines.push(format_raw_hex(prefix, framing.tag, framing, bytes));
     }

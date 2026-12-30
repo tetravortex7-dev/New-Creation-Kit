@@ -4,8 +4,8 @@ use crate::catalog_cli::{
 };
 use crate::document_cli::format_scope;
 use ck_document::{
-    Document, Error, TypedFieldOffset, TypedFormInspector, TypedInspectionCoverage,
-    TypedInspectionPayload, TypedInspectionUnavailable,
+    Document, Error, TypedFormInspector, TypedInspectionCoverage, TypedInspectionPayload,
+    TypedInspectionUnavailable,
 };
 
 pub fn dispatch(doc: &Document, tokens: &[String]) -> Option<Result<Vec<String>, Error>> {
@@ -91,6 +91,11 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
     ));
 
     match &info.payload {
+        TypedInspectionPayload::AddnV131 {
+            fields,
+            decoded_body_bytes,
+            ..
+        } => crate::typed_version_cli::append_addn(&mut lines, "", fields, *decoded_body_bytes),
         TypedInspectionPayload::TxstV131 {
             fields,
             decoded_body_bytes,
@@ -731,13 +736,6 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
     lines
 }
 
-fn format_offset(offset: TypedFieldOffset) -> (&'static str, u64) {
-    match offset {
-        TypedFieldOffset::SourceFile(off) => ("file", off),
-        TypedFieldOffset::DecodedBody(off) => ("decoded", off),
-    }
-}
-
 fn format_edid(edid: &ck_document::TypedEditorId) -> String {
     crate::typed_version_cli::format_edid("", edid)
 }
@@ -778,7 +776,7 @@ pub(crate) fn format_gmst_data(prefix: &str, data: &ck_document::GmstData) -> St
             (*framing, value)
         }
     };
-    let (space, offset) = format_offset(frame.offset);
+    let (space, offset) = crate::typed_version_cli::format_offset(frame.offset);
     format!("cmd=typed_field {prefix}tag=DATA index={} space={space} offset={offset} len={} extended={} {value}",frame.subrecord_index,frame.data_len,frame.extended_size)
 }
 

@@ -16,7 +16,7 @@ An issue is the live coordination record. To claim a task, open or comment on an
 
 | ID | Status | Scope | Claim |
 |---|---|---|---|
-| - | - | No active maintainer task | - |
+| NCK-54 | 🟡 In progress | ADDN v131 read-only winner, physical, comparison and CLI; five [observed layouts](reverse.md#addn-v131) | [#14](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/14), maintainer, `feat/nck-addn-v131` from `07b8f13` |
 
 ## Ready for contributors
 
@@ -312,3 +312,16 @@ cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --release --locked --of
 ```
 
 Independent review and successful Windows checks remain required before acceptance.
+
+### NCK-54 verification gates
+
+Candidate base `07b8f136ecfddbaf9226bf297397645dc192fe0d`. For the new [ADDN field scope](reverse.md#addn-v131), run locked offline crate-specific format/check and Debug/Release filters: ck-fields (ADDN, TXST, TREE, DEBR, SCOL, STAT, typed inspection), ck-document (same typed families, typed inspection/versions, GMST public budget), ck-cli (typed winner/version dispatch and ADDN script). Preserve all prior assertions. Keep the active-claim status until the exact candidate passes independent review and all required Windows Release checks. Do not run the deferred full regression just for this stage.
+
+Windows, from repo root; use the verified `CK_CLI_DATA` cache and check original and cache manifests before and after the file-backed checks. Expect exactly one test per command:
+
+```powershell
+cargo test --manifest-path rust-loader/ck-document/Cargo.toml --release --locked --offline --lib -- --ignored --exact addn_tests::installed::installed_addn_catalog_read_only --test-threads=1
+cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --release --locked --offline --test gmst_cli -- --ignored --exact addn::installed_addn_read_only --test-threads=1
+cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --release --locked --offline --test gmst_cli -- --exact addn::addn_script_read_only --test-threads=1
+cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --release --locked --offline --bin ck-cli -- --exact typed_version_cli::tests::cli_document_script_scenario_runs_typed_version_commands --test-threads=1
+```

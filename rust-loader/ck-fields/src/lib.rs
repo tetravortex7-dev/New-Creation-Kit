@@ -23,6 +23,8 @@ pub use clas::{
 };
 mod flor;
 pub use flor::{FlorRaw, FlorV131Fields, FOURCC_FLOR, FOURCC_PFIG};
+mod addn;
+pub use addn::{AddnV131Fields, FOURCC_ADDN};
 mod txst;
 pub use txst::{TxstV131Fields, FOURCC_TXST};
 mod tree;
@@ -90,6 +92,8 @@ pub mod types;
 
 #[cfg(test)]
 mod acti_tests;
+#[cfg(test)]
+mod addn_tests;
 #[cfg(test)]
 mod clas_tests;
 #[cfg(test)]

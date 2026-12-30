@@ -3,12 +3,12 @@ use crate::inspector::{RecordFlagsDetail, UsageEvidenceStatus};
 use crate::read_model::{FormTypeSummary, SharedName};
 use crate::types::DocumentRevision;
 use ck_fields::{
-    ActiV131Fields, AvifV131Fields, ClasV131Fields, ContV131Fields, DebrV131Fields, DobjV131Fields,
-    DoorFields, FactV131Fields, FlorV131Fields, FurnLegacyFields, FurnV131Fields, GlobV131Fields,
-    GmstV131Fields, GrasV131Fields, KywdV131Fields, MiscFields, MiscV131Fields, MsttFields,
-    MsttV131Fields, NpcFields, NpcV131Fields, RaceV131Fields, ScolV131Fields, StatLegacyFields,
-    StatV131Fields, TreeV126Fields, TxstV131Fields, TypedInspectError, TypedInspectErrorKind,
-    TypedOpaqueField,
+    ActiV131Fields, AddnV131Fields, AvifV131Fields, ClasV131Fields, ContV131Fields, DebrV131Fields,
+    DobjV131Fields, DoorFields, FactV131Fields, FlorV131Fields, FurnLegacyFields, FurnV131Fields,
+    GlobV131Fields, GmstV131Fields, GrasV131Fields, KywdV131Fields, MiscFields, MiscV131Fields,
+    MsttFields, MsttV131Fields, NpcFields, NpcV131Fields, RaceV131Fields, ScolV131Fields,
+    StatLegacyFields, StatV131Fields, TreeV126Fields, TxstV131Fields, TypedInspectError,
+    TypedInspectErrorKind, TypedOpaqueField,
 };
 use ck_format::FourCc;
 use ck_keys::FormNamespaceClass;
@@ -17,6 +17,12 @@ use ck_validate::Scope;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedRecordErrorKind {
+    UnsupportedAddnLayout {
+        tag: FourCc,
+        subrecord_index: Option<usize>,
+        offset: Option<u64>,
+        reason: &'static str,
+    },
     UnsupportedTxstLayout {
         tag: FourCc,
         subrecord_index: Option<usize>,
@@ -178,6 +184,14 @@ pub enum TypedInspectionUnavailable {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedInspectionPayload {
+    AddnV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: AddnV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
     TxstV131 {
         decoded_body_bytes: u64,
         total_subrecords: usize,
@@ -492,6 +506,17 @@ pub(super) fn map_typed_inspect_error(
         },
         other => {
             let kind = match other {
+                TypedInspectErrorKind::UnsupportedAddnLayout {
+                    tag,
+                    subrecord_index,
+                    offset,
+                    reason,
+                } => TypedRecordErrorKind::UnsupportedAddnLayout {
+                    tag,
+                    subrecord_index,
+                    offset,
+                    reason,
+                },
                 TypedInspectErrorKind::UnsupportedTxstLayout {
                     tag,
                     subrecord_index,

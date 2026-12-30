@@ -251,3 +251,7 @@ After normal availability checks, winner and selected versions use the [TREE con
 ### TXST v131
 
 Apply existing availability checks before the [TXST field contract](../ck-fields/CONTRACT.md#txst-v131). Winner and physical `TxstV131` payloads retain source order and zero opaque fields. Compare each tag’s raw bytes and presence independently in `TxstFieldDiffs`. Charge both retained arrays and byte capacities plus the boxed `TxstVersionDiff` to one result budget. No full-record equality claim, editing or path semantics. Preserve source provenance and [diagnostics](../../API_ERRORS.md#txst-v131).
+
+### ADDN v131
+
+After availability checks return `AddnV131` only for the [verified field contract](../ck-fields/CONTRACT.md#addn-v131). Compare eight tag statuses in `AddnFieldDiffs` by bytes and presence; charge both arrays, payload capacities and the boxed `AddnVersionDiff` within one budget. No mutation, full equality claim or reference inference. See [errors](../../API_ERRORS.md#addn-v131).

@@ -125,6 +125,22 @@ pub(super) fn check_supported_header(header: RecordHeader) -> Result<(), TypedIn
             ),
         ));
     }
+    if header.record_type == crate::FOURCC_ADDN && header.flags != 0 {
+        let reason = if header.is_compressed() {
+            "compressed_addn_not_supported"
+        } else {
+            "unobserved_addn_flags"
+        };
+        return Err(TypedInspectError::new(
+            TypedInspectErrorKind::UnsupportedAddnLayout {
+                tag: crate::FOURCC_ADDN,
+                subrecord_index: None,
+                offset: None,
+                reason,
+            },
+            format!("ADDN v131 flags {:#010x}: {reason}", header.flags),
+        ));
+    }
     if header.record_type == crate::FOURCC_TXST && header.flags != 0 {
         let reason = if header.is_compressed() {
             "compressed_txst_not_supported"

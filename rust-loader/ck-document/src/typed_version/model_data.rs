@@ -3,6 +3,40 @@ pub type MsttFieldDiffs = GrasFieldDiffs;
 pub type MsttVersionDiff = GrasVersionDiff;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AddnFieldDiffs {
+    pub edid: TypedFieldDifference,
+    pub obnd: TypedFieldDifference,
+    pub modl: TypedFieldDifference,
+    pub modt: TypedFieldDifference,
+    pub data: TypedFieldDifference,
+    pub snam: TypedFieldDifference,
+    pub lnam: TypedFieldDifference,
+    pub dnam: TypedFieldDifference,
+}
+
+impl AddnFieldDiffs {
+    pub const fn any_known_field_different(self) -> bool {
+        self.edid.is_different()
+            || self.obnd.is_different()
+            || self.modl.is_different()
+            || self.modt.is_different()
+            || self.data.is_different()
+            || self.snam.is_different()
+            || self.lnam.is_different()
+            || self.dnam.is_different()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddnVersionDiff {
+    pub fields: AddnFieldDiffs,
+    pub any_known_field_different: bool,
+    pub left_opaque_fields: usize,
+    pub right_opaque_fields: usize,
+    pub opaque_fields_compared: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TxstFieldDiffs {
     pub edid: TypedFieldDifference,
     pub obnd: TypedFieldDifference,
@@ -155,7 +189,32 @@ pub(super) fn compare(
     right: &TypedVersionPayload,
     budget: &mut ResultBudget,
 ) -> Result<Option<TypedVersionCompareOutcome>, Error> {
-    use TypedVersionPayload::{DebrV131, GrasV131, MsttLegacy, MsttV131, TreeV126, TxstV131};
+    use TypedVersionPayload::{
+        AddnV131, DebrV131, GrasV131, MsttLegacy, MsttV131, TreeV126, TxstV131,
+    };
+    if let (AddnV131 { fields: l, .. }, AddnV131 { fields: r, .. }) = (left, right) {
+        budget.charge(size_of::<AddnVersionDiff>())?;
+        let compare = |tag| super::compare::diff_value(l.raw(tag), r.raw(tag));
+        let fields = AddnFieldDiffs {
+            edid: compare(b"EDID"),
+            obnd: compare(b"OBND"),
+            modl: compare(b"MODL"),
+            modt: compare(b"MODT"),
+            data: compare(b"DATA"),
+            snam: compare(b"SNAM"),
+            lnam: compare(b"LNAM"),
+            dnam: compare(b"DNAM"),
+        };
+        return Ok(Some(TypedVersionCompareOutcome::AddnV131(Box::new(
+            AddnVersionDiff {
+                fields,
+                any_known_field_different: fields.any_known_field_different(),
+                left_opaque_fields: 0,
+                right_opaque_fields: 0,
+                opaque_fields_compared: false,
+            },
+        ))));
+    }
     if let (TxstV131 { fields: l, .. }, TxstV131 { fields: r, .. }) = (left, right) {
         budget.charge(size_of::<TxstVersionDiff>())?;
         let compare = |tag| super::compare::diff_value(l.raw(tag), r.raw(tag));

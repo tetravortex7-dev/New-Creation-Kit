@@ -179,5 +179,6 @@ For each PR: create a branch from current main, preserve existing tests and unkn
 
 A block is not complete just because a menu item exists or a record can be read. It requires an independently verified workflow, including supported error paths, mutation safety where applicable, and real E2E validation.
 
+- Stage 54 ADDN v131 read-only is **In progress**, not accepted: [claim #14](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/14), [scope and evidence](reverse.md#addn-v131).
 - Stage 53 TXST v131 read-only inspection is Done (`1f7d850`, targeted cloud and Windows gates passed; 161 supported physical records and 351 legacy unsupported, no edits): [Issue #13](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/13), [evidence](reverse.md#txst-v131).
 - Stage 52 TREE v126 read-only inspection is Done (`132610a`, targeted cloud and Windows gates passed; one available per selection, zero blocked, no edits): [Issue #12](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/12), [independently observed evidence](TASKS.md#nck-52-independently-observed-tree-v126-evidence).

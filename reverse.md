@@ -990,3 +990,23 @@ Sequence numbers include TES4 at index zero. Hashes cover body bytes only.
 | SimSettlements | `0101170F` | 630 | `0x1049d` | 222 | `a5fa6fddc502cf182e8e653e0861453be9f4f1289bce676dbe84d0166840c14e` |
 
 Fallout4 sequences 7436 and 7437 use suffixes DODT DNAM MNAM and TX00 TX01 DODT DNAM respectively. DLCNukaWorld sequence 449 has only DNAM after OBND. Fallout4 sequence 7663 preserves EDID14 OBND12 TX00/35 TX01/35 TX04/48 TX02/50 TX07/35 DNAM2. TX04 precedes TX02. Their payload SHA-256 values are `fef47bf3602a81911eff66c9ae9268a560d1ef3d56f81f2b8cc973a5c9d57e37` and `e957ee2cb78aec1311bd34afadfd2f171f2bbebdd0a15a3e6b2e618db040cf9d` respectively.
+
+## ADDN v131
+
+Read-only scan of eight SHA-256-verified fixture ESMs: 376 physical ADDN records, 150 v131, 226 legacy (all Fallout4.esm). No canonical duplicates, overrides or cross-signature conflicts observed. v131 counts: Fallout4 29, DLCRobot 10, DLCworkshop01 29, DLCCoast 25, DLCworkshop02 16, DLCworkshop03 2, DLCNukaWorld 32, SimSettlements 7. Legacy version:count: 72:1, 96:1, 99:1, 109:1, 111:1, 112:2, 116:1, 118:3, 119:11, 120:8, 122:19, 124:1, 126:110, 127:13, 128:21, 129:8, 130:24. Legacy is outside the typed reader.
+
+| Physical order (all uncompressed v131, flags zero, ordinary singletons) | Count |
+|---|---:|
+| EDID OBND DATA LNAM DNAM | 83 |
+| EDID OBND MODL MODT DATA DNAM | 51 |
+| EDID OBND MODL MODT DATA LNAM DNAM | 6 |
+| EDID OBND MODL MODT DATA SNAM DNAM | 5 |
+| EDID OBND MODL MODT DATA SNAM LNAM DNAM | 5 |
+
+EDID and MODL have one terminal NUL, no interior NUL. Widths: OBND 12; DATA, SNAM, LNAM and DNAM 4; MODT 20, 32, 44, 56, 68, 80 or 92. No meaning or references inferred. Physical / available v131 / unsupported legacy counts: base 255/29/226; base + six DLCs 369/143/226; base + SimSettlements 262/36/226.
+
+| File | Raw FormID | Header offset | Body bytes | Body SHA-256 |
+|---|---|---|---:|---|
+| Fallout4.esm | 0024A1C7 | 0x13603425 | 138 | c885177634d5ddbfab5551e19f5e9e4f0c5e391157e12ed1c27f7c5e583ac15b |
+| DLCCoast.esm | 01056A1D | 0x468ac81 | 77 | 82d51655b5375e57a61cbe7312abb88e19cefca03132e435963a7b836bde9729 |
+| SimSettlements.esm | 0101575C | 0x17ab7f5 | 92 | 1317406533cae480a22b6e29f4e129702264931eb60edb6e707ad89cb7dc8621 |
