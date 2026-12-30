@@ -25,11 +25,11 @@ pub use types::{
     FurnFieldDiffs, FurnVersionDiff, GlobV131FieldDiffs, GmstV131FieldDiffs, GrasFieldDiffs,
     GrasVersionDiff, KywdV131FieldDiffs, MiscFieldDiffs, MiscV131FieldDiffs, MsttFieldDiffs,
     MsttVersionDiff, NpcFieldDiffs, NpcV131FieldDiffs, RaceV131FieldDiffs, ScolFieldDiffs,
-    ScolVersionDiff, StatFieldDiffs, StatV131FieldDiffs, TreeFieldDiffs, TreeVersionDiff,
-    TxstFieldDiffs, TxstVersionDiff, TypedFieldDifference, TypedVersionCompareCoverage,
-    TypedVersionCompareOutcome, TypedVersionCompareUnavailable, TypedVersionComparison,
-    TypedVersionInspector, TypedVersionMetadataDiffs, TypedVersionPayload, TypedVersionProvenance,
-    TypedVersionSide, TypedVersionUnavailable,
+    ScolVersionDiff, SounFieldDiffs, SounVersionDiff, StatFieldDiffs, StatV131FieldDiffs,
+    TreeFieldDiffs, TreeVersionDiff, TxstFieldDiffs, TxstVersionDiff, TypedFieldDifference,
+    TypedVersionCompareCoverage, TypedVersionCompareOutcome, TypedVersionCompareUnavailable,
+    TypedVersionComparison, TypedVersionInspector, TypedVersionMetadataDiffs, TypedVersionPayload,
+    TypedVersionProvenance, TypedVersionSide, TypedVersionUnavailable,
 };
 
 impl Document {
@@ -254,6 +254,14 @@ fn inspect_version_side(
         "pinned immutable source missing for version plugin",
     )?;
     let payload = match output.fields {
+        TypedRecordKind::SounV131(fields) => TypedVersionPayload::SounV131 {
+            decoded_body_bytes: output.decoded_body_bytes,
+            total_subrecords: output.total_subrecords,
+            fields,
+            opaque_fields: output.opaque_fields,
+            total_opaque_fields: output.total_opaque_fields,
+            opaque_fields_truncated: output.opaque_fields_truncated,
+        },
         TypedRecordKind::AddnV131(fields) => TypedVersionPayload::AddnV131 {
             decoded_body_bytes: output.decoded_body_bytes,
             total_subrecords: output.total_subrecords,

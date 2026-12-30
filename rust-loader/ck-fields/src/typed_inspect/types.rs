@@ -82,6 +82,7 @@ pub struct KywdV131Fields {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedRecordKind {
+    SounV131(crate::SounV131Fields),
     AddnV131(crate::AddnV131Fields),
     AddnLegacy(crate::AddnV131Fields),
     TxstV131(crate::TxstV131Fields),
@@ -134,6 +135,12 @@ pub struct TypedRecordInspectOutput {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedInspectErrorKind {
+    UnsupportedSounLayout {
+        tag: FourCc,
+        subrecord_index: Option<usize>,
+        offset: Option<u64>,
+        reason: &'static str,
+    },
     UnsupportedAddnLayout {
         tag: FourCc,
         subrecord_index: Option<usize>,

@@ -777,23 +777,22 @@ mod acti;
 #[path = "gmst_cli/cont.rs"]
 mod cont;
 
-#[path = "gmst_cli/flor.rs"]
-mod flor;
-#[path = "gmst_cli/gras.rs"]
-mod gras;
-#[path = "gmst_cli/mstt.rs"]
-mod mstt;
-
-#[path = "gmst_cli/furn.rs"]
-mod furn;
-
-#[path = "gmst_cli/scol.rs"]
-mod scol;
-
 #[path = "gmst_cli/addn.rs"]
 mod addn;
 #[path = "gmst_cli/debr.rs"]
 mod debr;
+#[path = "gmst_cli/flor.rs"]
+mod flor;
+#[path = "gmst_cli/furn.rs"]
+mod furn;
+#[path = "gmst_cli/gras.rs"]
+mod gras;
+#[path = "gmst_cli/mstt.rs"]
+mod mstt;
+#[path = "gmst_cli/scol.rs"]
+mod scol;
+#[path = "gmst_cli/soun.rs"]
+mod soun;
 #[path = "gmst_cli/tree.rs"]
 mod tree;
 #[path = "gmst_cli/txst.rs"]

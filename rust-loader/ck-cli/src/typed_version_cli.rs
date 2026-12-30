@@ -103,31 +103,6 @@ fn format_typed_version_inspector(info: &TypedVersionInspector) -> Vec<String> {
 mod comparison;
 use comparison::format_typed_version_comparison;
 
-fn append_side(lines: &mut Vec<String>, label: &str, side: &TypedVersionSide) {
-    let p = &side.provenance;
-    lines.push(format!(
-        "cmd=typed_version_side side={label} version_index={} plugin={} load_order={} active_plugin={} localized={} winner_version={} tombstone={} kind={:?} raw_id={:08X} record_type={} internal_version={} flags={:08X} compressed={} record_seq={} header_offset={} payload_len={} coverage={}",
-        p.version_index,
-        p.plugin_name,
-        p.load_order_index,
-        p.is_active_plugin,
-        p.plugin_localized,
-        p.is_winner,
-        p.is_tombstone,
-        p.contribution_kind,
-        p.raw_form_id,
-        p.record_type,
-        p.internal_version,
-        p.flags.raw,
-        p.is_compressed,
-        p.record_seq,
-        p.header_offset,
-        p.payload_len,
-        format_coverage(side.coverage)
-    ));
-    append_version_payload(lines, Some(label), &side.payload);
-}
-
 fn append_version_payload(
     lines: &mut Vec<String>,
     side: Option<&str>,
@@ -135,6 +110,11 @@ fn append_version_payload(
 ) {
     let prefix = side.map_or_else(String::new, |s| format!("side={s} "));
     match payload {
+        TypedVersionPayload::SounV131 {
+            fields,
+            decoded_body_bytes,
+            ..
+        } => crate::typed_version_cli::append_soun(lines, &prefix, fields, *decoded_body_bytes),
         TypedVersionPayload::AddnV131 {
             fields,
             decoded_body_bytes,
@@ -790,9 +770,9 @@ mod fields;
 pub(crate) use fields::{
     append_acti, append_addn, append_avif, append_clas, append_cont, append_debr, append_dobj,
     append_door, append_fact, append_flor, append_furn, append_furn_legacy, append_misc,
-    append_model_data, append_npc, append_race, append_scol, append_stat, append_stat_legacy,
-    append_tree, append_txst, format_edid, format_fltv, format_offset, format_opaque,
-    format_raw_u32, format_supported_versions, lists_observed_versions,
+    append_model_data, append_npc, append_race, append_scol, append_soun, append_stat,
+    append_stat_legacy, append_tree, append_txst, format_edid, format_fltv, format_offset,
+    format_opaque, format_raw_u32, format_supported_versions, lists_observed_versions,
 };
 use fields::{format_compare_coverage, format_coverage, format_field_diff};
 

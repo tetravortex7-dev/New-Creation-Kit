@@ -33,6 +33,22 @@ pub(super) fn format_typed_version_comparison(cmp: &TypedVersionComparison) -> V
     ];
 
     match &cmp.outcome {
+        TypedVersionCompareOutcome::SounV131(diff) => {
+            let ck_document::SounVersionDiff {
+                fields,
+                any_known_field_different,
+                left_opaque_fields,
+                right_opaque_fields,
+                opaque_fields_compared,
+            } = diff.as_ref();
+            lines.push(format!(
+                "cmd=typed_version_diff kind=soun_v131 any_known_field_different={any_known_field_different} edid={} obnd={} sdsc={} rept={} left_opaque_fields={left_opaque_fields} right_opaque_fields={right_opaque_fields} opaque_fields_compared={opaque_fields_compared}",
+                format_field_diff(fields.edid),
+                format_field_diff(fields.obnd),
+                format_field_diff(fields.sdsc),
+                format_field_diff(fields.rept),
+            ));
+        }
         TypedVersionCompareOutcome::AddnV131(diff) | TypedVersionCompareOutcome::AddnLegacy(diff) => {
             let kind=if matches!(cmp.outcome, TypedVersionCompareOutcome::AddnV131(_)) {"addn_v131"} else {"addn_legacy"};
             let ck_document::AddnVersionDiff {
@@ -502,4 +518,29 @@ pub(super) fn format_typed_version_comparison(cmp: &TypedVersionComparison) -> V
         append_side(&mut lines, label, side);
     }
     lines
+}
+
+fn append_side(lines: &mut Vec<String>, label: &str, side: &TypedVersionSide) {
+    let p = &side.provenance;
+    lines.push(format!(
+        "cmd=typed_version_side side={label} version_index={} plugin={} load_order={} active_plugin={} localized={} winner_version={} tombstone={} kind={:?} raw_id={:08X} record_type={} internal_version={} flags={:08X} compressed={} record_seq={} header_offset={} payload_len={} coverage={}",
+        p.version_index,
+        p.plugin_name,
+        p.load_order_index,
+        p.is_active_plugin,
+        p.plugin_localized,
+        p.is_winner,
+        p.is_tombstone,
+        p.contribution_kind,
+        p.raw_form_id,
+        p.record_type,
+        p.internal_version,
+        p.flags.raw,
+        p.is_compressed,
+        p.record_seq,
+        p.header_offset,
+        p.payload_len,
+        format_coverage(side.coverage)
+    ));
+    append_version_payload(lines, Some(label), &side.payload);
 }

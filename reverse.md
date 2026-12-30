@@ -1108,3 +1108,22 @@ Each row below starts with EDID OBND. Suffixes are complete sequences, not indep
 The three independently supported selections have 382 (base), 511 (base + six DLCs) and 383 (base + SimSettlements) unique keys. Deduplicating physical records by source and sequence yields 512, not 1,276; no all-eight simultaneous session is required. All 351 legacy records are in the base plugin. The [physical test oracles](rust-loader/ck-document/src/txst_tests/evidence.rs) additionally pin seven legacy FormIDs, TES4-inclusive sequences, lengths and body SHA-256 values: v60 `00046e60`, v64 `0006ab32`, v124 `001cf45f`, v126 `000a96c1` (nine fields), v126 `0009bf1e` (TX04 then TX02), v127 `0001ad63` (sequence 7584, header offset 626092, DODT present), v130 `00239951`.
 
 Stage 56 accepted after independent review and four exact Windows Release checks on `d03fc08`; the initial Windows failure at v127 was corrected using independent framing from the same SHA-matched source. All 512 physical records verified across supported selections, 16 original/cache hashes unchanged before/after each check.
+
+## SOUN v131: raw metadata only
+
+The source inventory covers eight SHA-verified ESMs, without distributing records. There are 340 physical SOUN records; 123 are v131 and 217 are older, all in Fallout4.esm. Over the supported v131 sample, flags were zero. EDID is an uninterpreted byte string with exactly one trailing NUL and no interior NUL. All subrecords are ordinary singletons. Exactly 94 records have `EDID OBND SDSC`; the other 29 append `REPT`. OBND, SDSC and REPT carry 12, 4 and 9 bytes respectively. EDID widths 22–55 and body sizes 56–99 are observed ranges, not new decoding limits.
+
+| File | SOUN v131 | Legacy SOUN |
+|---|---:|---:|
+| Fallout4.esm | 4 | 217 |
+| DLCRobot.esm | 17 | 0 |
+| DLCworkshop01.esm | 6 | 0 |
+| DLCCoast.esm | 26 | 0 |
+| DLCworkshop02.esm | 0 | 0 |
+| DLCworkshop03.esm | 0 | 0 |
+| DLCNukaWorld.esm | 69 | 0 |
+| SimSettlements.esm | 1 | 0 |
+
+The non-base files list only Fallout4.esm as master. No duplicate canonical keys or cross-signature collisions were observed for this inventory. Base only, base + six DLCs and base + SimSettlements yield 4/221, 122/339 and 5/222 supported/total records. Their physical union is 123/340, not the sum. No all-eight session or budget increase is needed.
+
+The [independent installed oracle](rust-loader/ck-document/src/soun_tests/installed.rs) enumerates source headers, pins six body hashes, and verifies FormIDs, TES4-inclusive sequences, record offsets and lengths, field offsets, widths and raw bytes. SDSC and REPT do not constitute a sound resolver, playback, or an editing schema.

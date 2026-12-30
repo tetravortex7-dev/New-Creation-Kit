@@ -64,6 +64,7 @@ pub const fn is_supported_typed_record_type(record_type: FourCc) -> bool {
             | FOURCC_FLOR
             | FOURCC_GRAS
             | crate::FOURCC_SCOL
+            | crate::FOURCC_SOUN
             | crate::FOURCC_ADDN
             | crate::FOURCC_TXST
             | crate::FOURCC_TREE
@@ -147,6 +148,7 @@ fn inspect_view(
     let mut flor = FlorAccumulator::default();
     let mut model_data = ModelAccumulator::default();
     let mut scol = crate::scol::ScolAccumulator::default();
+    let mut soun = crate::soun::SounAccumulator::default();
     let mut addn = crate::addn::AddnAccumulator::default();
     let mut txst = crate::txst::TxstAccumulator::default();
     let mut tree = crate::tree::TreeAccumulator::default();
@@ -240,6 +242,12 @@ fn inspect_view(
             )?),
             crate::FOURCC_SCOL => Some(scol.push(
                 header.internal_version,
+                framing,
+                sub.header_span.offset,
+                sub.data_span.offset,
+                raw_bytes,
+            )?),
+            crate::FOURCC_SOUN => Some(soun.push(
                 framing,
                 sub.header_span.offset,
                 sub.data_span.offset,
@@ -440,6 +448,7 @@ fn inspect_view(
                 total_opaque_fields,
             );
         }
+        crate::FOURCC_SOUN => return soun.finish(limits, body_len),
         crate::FOURCC_ADDN => return addn.finish(header.internal_version, limits, body_len),
         crate::FOURCC_TXST => return txst.finish(header.internal_version, limits, body_len),
         crate::FOURCC_TREE => return tree.finish(limits, body_len),

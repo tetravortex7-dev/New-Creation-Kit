@@ -274,3 +274,7 @@ Expect `typed_txst edid_present=true` and raw uppercase hex with file offsets in
 ### ADDN v131
 
 With the verified Fallout4.esm copy open, run `inspect-typed Fallout4.esm:24A1C7`, `inspect-typed-version Fallout4.esm:24A1C7 0` or `compare-typed-versions Fallout4.esm:24A1C7 0 0`. Expect `typed_addn` followed by physically ordered raw uppercase hex fields, offsets and lengths; self-comparison reports eight same fields for this record. Other [supported layouts](../../reverse.md#addn-v131) can have absent fields. No edits. See [diagnostics](../../API_ERRORS.md#addn-v131).
+
+### SOUN v131
+
+Use `inspect-typed Fallout4.esm:22BEC0` for the winner, `inspect-typed-version Fallout4.esm:22BEC0 0` for a physical version, and `compare-typed-versions Fallout4.esm:22BEC0 0 0` for same-side comparison after opening the file. Output is raw field hex in source order; `kind=soun_v131` compares EDID, OBND, SDSC and optional REPT. This is metadata inspection only.

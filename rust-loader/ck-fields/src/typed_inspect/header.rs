@@ -125,6 +125,25 @@ pub(super) fn check_supported_header(header: RecordHeader) -> Result<(), TypedIn
             ),
         ));
     }
+    if header.record_type == crate::FOURCC_SOUN && header.flags != 0 {
+        let reason = if header.is_compressed() {
+            "compressed_soun_not_supported"
+        } else {
+            "unobserved_soun_flags"
+        };
+        return Err(TypedInspectError::new(
+            TypedInspectErrorKind::UnsupportedSounLayout {
+                tag: crate::FOURCC_SOUN,
+                subrecord_index: None,
+                offset: None,
+                reason,
+            },
+            format!(
+                "SOUN v{} flags {:#010x}: {reason}",
+                header.internal_version, header.flags
+            ),
+        ));
+    }
     if header.record_type == crate::FOURCC_ADDN && header.flags != 0 {
         let reason = if header.is_compressed() {
             "compressed_addn_not_supported"

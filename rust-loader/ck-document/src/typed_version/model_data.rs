@@ -3,6 +3,31 @@ pub type MsttFieldDiffs = GrasFieldDiffs;
 pub type MsttVersionDiff = GrasVersionDiff;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SounFieldDiffs {
+    pub edid: TypedFieldDifference,
+    pub obnd: TypedFieldDifference,
+    pub sdsc: TypedFieldDifference,
+    pub rept: TypedFieldDifference,
+}
+
+impl SounFieldDiffs {
+    pub const fn any_known_field_different(self) -> bool {
+        self.edid.is_different()
+            || self.obnd.is_different()
+            || self.sdsc.is_different()
+            || self.rept.is_different()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SounVersionDiff {
+    pub fields: SounFieldDiffs,
+    pub any_known_field_different: bool,
+    pub left_opaque_fields: usize,
+    pub right_opaque_fields: usize,
+    pub opaque_fields_compared: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AddnFieldDiffs {
     pub edid: TypedFieldDifference,
     pub obnd: TypedFieldDifference,
@@ -190,9 +215,28 @@ pub(super) fn compare(
     budget: &mut ResultBudget,
 ) -> Result<Option<TypedVersionCompareOutcome>, Error> {
     use TypedVersionPayload::{
-        AddnLegacy, AddnV131, DebrV131, GrasV131, MsttLegacy, MsttV131, TreeV126, TxstLegacy,
-        TxstV131,
+        AddnLegacy, AddnV131, DebrV131, GrasV131, MsttLegacy, MsttV131, SounV131, TreeV126,
+        TxstLegacy, TxstV131,
     };
+    if let (SounV131 { fields: l, .. }, SounV131 { fields: r, .. }) = (left, right) {
+        budget.charge(size_of::<SounVersionDiff>())?;
+        let compare = |tag| super::compare::diff_value(l.raw(tag), r.raw(tag));
+        let fields = SounFieldDiffs {
+            edid: compare(b"EDID"),
+            obnd: compare(b"OBND"),
+            sdsc: compare(b"SDSC"),
+            rept: compare(b"REPT"),
+        };
+        return Ok(Some(TypedVersionCompareOutcome::SounV131(Box::new(
+            SounVersionDiff {
+                fields,
+                any_known_field_different: fields.any_known_field_different(),
+                left_opaque_fields: 0,
+                right_opaque_fields: 0,
+                opaque_fields_compared: false,
+            },
+        ))));
+    }
     if let (
         AddnV131 { fields: l, .. } | AddnLegacy { fields: l, .. },
         AddnV131 { fields: r, .. } | AddnLegacy { fields: r, .. },

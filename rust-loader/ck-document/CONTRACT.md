@@ -255,3 +255,7 @@ Apply existing availability checks before the [TXST field contract](../ck-fields
 ### ADDN v131
 
 After availability checks return `AddnV131` only for the [verified field contract](../ck-fields/CONTRACT.md#addn-v131). Compare eight tag statuses in `AddnFieldDiffs` by bytes and presence; charge both arrays, payload capacities and the boxed `AddnVersionDiff` within one budget. No mutation, full equality claim or reference inference. See [errors](../../API_ERRORS.md#addn-v131).
+
+### SOUN v131
+
+Winner and selected physical versions expose raw `SounV131` fields under existing revision, scope and budget rules. Two eligible sides yield boxed `SounVersionDiff` over EDID/OBND/SDSC/REPT; absent REPT is distinct from present bytes. No edit, opaque comparison, or full-record equality.

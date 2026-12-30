@@ -16,6 +16,7 @@ An issue is the live coordination record. To claim a task, open or comment on an
 
 | ID | Status | Scope | Claim |
 |---|---|---|---|
+| NCK-57 | 🟡 In progress | Read-only SOUN v131 metadata; two layouts, four raw fields. | Maintainer: [#17](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/17), `feat/nck-soun-v131`. |
 
 ## Ready for contributors
 
@@ -338,3 +339,18 @@ Acceptance: original candidate `465ef5b` received independent GO; Windows openin
 Base `3f08b1eb6f4b3ef113678529b33f728f89be2afa`; tested surface: ck-fields version/header/layout dispatch, ck-document winner/physical inspection and cross-version comparison, ck-cli script and rendering. Preserve v131 layout/error behavior and established raw GMST/STAT budgets. Expect 382/511/383 available in the three supported Windows selections, exact union 512; compare every physical field with independent source framing, check per-version/per-order counts and seven legacy digest anchors. Run the same four exact Windows Release commands as stage 53, with all original/cache hashes checked before and after each. Independent review, Windows and publication are separate gates. Full regression remains due at stage 60.
 
 Acceptance: candidate `7fa5038` failed the Windows catalog test on v127 DODT before DNAM; corrected `d03fc08` preserves all other layouts, adds a regression and seventh raw digest anchor. Independent delta GO and four exact Windows Release gates PASS in 51.29 s; all 16 original/cache hashes unchanged. No edits or inferred semantics. Next full regression at stage 60.
+
+### NCK-57 verification gates
+
+Candidate base: `3813455`. Cloud: run focused ck-fields / ck-document / ck-cli tests in Debug and Release, including SOUN and existing typed-inspection, comparison and GMST/STAT budget cases. Do not treat a Linux filesystem trust refusal as a passing file-backed test.
+
+Windows Release: verify original and reusable cache SHA-256 manifests before and after the following exact gates (one executed test apiece). Use `--locked --offline` and `--test-threads=1`.
+
+| Crate / target | Exact test | Mode |
+|---|---|---|
+| ck-document / lib | `soun_tests::installed::installed_soun_catalog_read_only` | installed, `--ignored` |
+| ck-cli / gmst_cli | `soun::installed_soun_read_only` | installed, `--ignored` |
+| ck-cli / gmst_cli | `soun::soun_script_read_only` | synthetic file |
+| ck-cli / bin ck-cli | `typed_version_cli::tests::cli_document_script_scenario_runs_typed_version_commands` | document script |
+
+Acceptance also requires independent review. Keep the installed profile limit: use base only, base + six DLCs and base + SimSettlements separately.

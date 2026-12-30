@@ -7,8 +7,8 @@ use ck_fields::{
     DobjV131Fields, DoorFields, FactV131Fields, FlorV131Fields, FurnLegacyFields, FurnV131Fields,
     GlobV131Fields, GmstV131Fields, GrasV131Fields, KywdV131Fields, MiscFields, MiscV131Fields,
     MsttFields, MsttV131Fields, NpcFields, NpcV131Fields, RaceV131Fields, ScolV131Fields,
-    StatLegacyFields, StatV131Fields, TreeV126Fields, TxstV131Fields, TypedInspectError,
-    TypedInspectErrorKind, TypedOpaqueField,
+    SounV131Fields, StatLegacyFields, StatV131Fields, TreeV126Fields, TxstV131Fields,
+    TypedInspectError, TypedInspectErrorKind, TypedOpaqueField,
 };
 use ck_format::FourCc;
 use ck_keys::FormNamespaceClass;
@@ -17,6 +17,12 @@ use ck_validate::Scope;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedRecordErrorKind {
+    UnsupportedSounLayout {
+        tag: FourCc,
+        subrecord_index: Option<usize>,
+        offset: Option<u64>,
+        reason: &'static str,
+    },
     UnsupportedAddnLayout {
         tag: FourCc,
         subrecord_index: Option<usize>,
@@ -184,6 +190,14 @@ pub enum TypedInspectionUnavailable {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedInspectionPayload {
+    SounV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: SounV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
     AddnV131 {
         decoded_body_bytes: u64,
         total_subrecords: usize,
@@ -522,6 +536,17 @@ pub(super) fn map_typed_inspect_error(
         },
         other => {
             let kind = match other {
+                TypedInspectErrorKind::UnsupportedSounLayout {
+                    tag,
+                    subrecord_index,
+                    offset,
+                    reason,
+                } => TypedRecordErrorKind::UnsupportedSounLayout {
+                    tag,
+                    subrecord_index,
+                    offset,
+                    reason,
+                },
                 TypedInspectErrorKind::UnsupportedAddnLayout {
                     tag,
                     subrecord_index,

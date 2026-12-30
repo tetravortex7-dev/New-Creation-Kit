@@ -735,6 +735,19 @@ pub(crate) fn append_txst(
     }
 }
 
+pub(crate) fn append_soun(
+    lines: &mut Vec<String>,
+    prefix: &str,
+    fields: &ck_fields::SounV131Fields,
+    decoded: u64,
+) {
+    let total = fields.raw_fields().len();
+    lines.push(format!("cmd=typed_meta {prefix}decoded_bytes={decoded} total_subrecords={total} opaque_fields=0 opaque_truncated=false"));
+    lines.push(format!("cmd=typed_soun {prefix}edid_present=true"));
+    for (framing, bytes) in fields.raw_fields() {
+        lines.push(format_raw_hex(prefix, framing.tag, framing, bytes));
+    }
+}
 pub(crate) fn append_addn(
     lines: &mut Vec<String>,
     prefix: &str,

@@ -131,3 +131,7 @@ Return `TypedRecordKind::DebrV131(DebrV131Fields)` only for ordinary uncompresse
 ### ADDN v131
 
 Only `FOURCC_ADDN`, version 131, zero flags and [five observed uncompressed layouts](../../reverse.md#addn-v131). Preserve physical order, framing, optional absence and uninterpreted bytes in `AddnV131Fields::raw_fields()`; `raw(tag)` looks up an optional exact payload. No XXXX or opaque extras. Existing EDID, body, count and result budgets apply; charge the boxed array and payload capacities. See [errors](../../API_ERRORS.md#addn-v131).
+
+### SOUN v131
+
+`FOURCC_SOUN` admits only zero flags, version 131, ordinary singleton EDID (single terminating NUL), OBND12, SDSC4 and optional terminal REPT9. Every field is selected and retained as original bytes with source framing. `SounV131Fields` uses a boxed field slice with bounded allocations. No audio interpretation or writes.

@@ -91,6 +91,11 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
     ));
 
     match &info.payload {
+        TypedInspectionPayload::SounV131 {
+            fields,
+            decoded_body_bytes,
+            ..
+        } => crate::typed_version_cli::append_soun(&mut lines, "", fields, *decoded_body_bytes),
         TypedInspectionPayload::AddnV131 {
             fields,
             decoded_body_bytes,
@@ -627,7 +632,7 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
                 fields.data.is_some()
             ));
             if let Some(edid) = &fields.edid {
-                lines.push(format_edid(edid));
+                lines.push(crate::typed_version_cli::format_edid("", edid));
             }
             if let Some(data) = &fields.data {
                 lines.push(format_gmst_data("", data));
@@ -653,7 +658,7 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
                 fields.fltv.is_some()
             ));
             if let Some(edid) = &fields.edid {
-                lines.push(format_edid(edid));
+                lines.push(crate::typed_version_cli::format_edid("", edid));
             }
             if let Some(fltv) = &fields.fltv {
                 lines.push(format_fltv(fltv));
@@ -680,7 +685,7 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
                 fields.tnam.is_some()
             ));
             if let Some(edid) = &fields.edid {
-                lines.push(format_edid(edid));
+                lines.push(crate::typed_version_cli::format_edid("", edid));
             }
             if let Some(cnam) = &fields.cnam {
                 lines.push(format_raw_u32("CNAM", cnam));
@@ -735,10 +740,6 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
     }
 
     lines
-}
-
-fn format_edid(edid: &ck_document::TypedEditorId) -> String {
-    crate::typed_version_cli::format_edid("", edid)
 }
 
 pub(crate) fn format_gmst_data(prefix: &str, data: &ck_document::GmstData) -> String {

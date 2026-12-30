@@ -615,5 +615,6 @@ mod mstt;
 mod addn;
 mod debr;
 mod scol;
+mod soun;
 mod tree;
 mod txst;

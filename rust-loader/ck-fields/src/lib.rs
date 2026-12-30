@@ -23,6 +23,8 @@ pub use clas::{
 };
 mod flor;
 pub use flor::{FlorRaw, FlorV131Fields, FOURCC_FLOR, FOURCC_PFIG};
+mod soun;
+pub use soun::{SounV131Fields, FOURCC_SOUN};
 mod addn;
 pub use addn::{AddnV131Fields, FOURCC_ADDN};
 mod txst;
@@ -118,6 +120,8 @@ mod npc_tests;
 mod race_tests;
 #[cfg(test)]
 mod scol_tests;
+#[cfg(test)]
+mod soun_tests;
 #[cfg(test)]
 mod stat_tests;
 #[cfg(test)]

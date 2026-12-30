@@ -6,7 +6,7 @@ The detailed evidence and all 213 observed menu positions are in [the functional
 
 ## In progress
 
-No active maintainer claim in main. See the live issue queue.
+🟡 [NCK-57 / Issue #17](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/17): raw SOUN v131 inspection and comparison. Not accepted; legacy SOUN, audio and editing remain out of scope.
 
 ## Where the project is today
 

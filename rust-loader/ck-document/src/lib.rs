@@ -48,6 +48,8 @@ mod race_tests;
 #[cfg(test)]
 mod scol_tests;
 #[cfg(test)]
+mod soun_tests;
+#[cfg(test)]
 mod stat_tests;
 #[cfg(test)]
 mod test_sha256;
@@ -162,15 +164,15 @@ pub use ck_fields::{
     KywdV131Fields, MiscData, MiscFields, MiscObnd, MiscRawBytes, MiscV131Fields, MsttFields,
     MsttRaw, MsttV131Fields, NpcAcbs, NpcAidt, NpcData, NpcDnam, NpcFields, NpcObnd, NpcRawBytes,
     NpcV131Fields, RaceData, RaceV131Fields, ScolFields, ScolPair, ScolRaw, ScolV131Fields,
-    StatDnam, StatDnam8, StatLegacyDnam, StatLegacyFields, StatModl, StatObnd, StatRawBytes,
-    StatV131Fields, TreeRaw, TreeV126Fields, TxstV131Fields, TypedEditorId, TypedFieldFraming,
-    TypedFieldOffset, TypedFloatBits, TypedOpaqueField, TypedRawU32,
+    SounV131Fields, StatDnam, StatDnam8, StatLegacyDnam, StatLegacyFields, StatModl, StatObnd,
+    StatRawBytes, StatV131Fields, TreeRaw, TreeV126Fields, TxstV131Fields, TypedEditorId,
+    TypedFieldFraming, TypedFieldOffset, TypedFloatBits, TypedOpaqueField, TypedRawU32,
     ACTI_SUPPORTED_INTERNAL_VERSIONS, CLAS_DATA_BYTES, CLAS_PRPS_LEN_56, CLAS_PRPS_LEN_64,
     CONT_SUPPORTED_INTERNAL_VERSIONS, DEBR_DATA_LEN_33, DEBR_DATA_LEN_40, DEBR_MODT_LEN_68,
     DEBR_MODT_LEN_80, DOOR_SUPPORTED_INTERNAL_VERSIONS, FOURCC_ACTI, FOURCC_ADDN, FOURCC_ANAM,
     FOURCC_CONT, FOURCC_DEBR, FOURCC_DOOR, FOURCC_FLOR, FOURCC_FNAM, FOURCC_FURN, FOURCC_GRAS,
     FOURCC_MNAM, FOURCC_MODT, FOURCC_MSTT, FOURCC_ONAM, FOURCC_PFIG, FOURCC_PFPC, FOURCC_QNAM,
-    FOURCC_SCOL, FOURCC_SNAM, FOURCC_TREE, FOURCC_TXST, FOURCC_VNAM, FOURCC_WBDT,
+    FOURCC_SCOL, FOURCC_SNAM, FOURCC_SOUN, FOURCC_TREE, FOURCC_TXST, FOURCC_VNAM, FOURCC_WBDT,
     FURN_SUPPORTED_INTERNAL_VERSIONS, FURN_WBDT1_LEGACY_INTERNAL_VERSIONS, FURN_WBDT2_BYTES,
     FURN_WBDT2_INTERNAL_VERSIONS, FURN_WBDT_BYTES, MAX_TYPED_BODY_BYTES, MAX_TYPED_EDID_BYTES,
     MAX_TYPED_OPAQUE_FIELDS, MAX_TYPED_RACE_BODY_BYTES, MAX_TYPED_RACE_SUBRECORDS,
@@ -236,11 +238,11 @@ pub use typed_version::{
     FurnFieldDiffs, FurnVersionDiff, GlobV131FieldDiffs, GmstV131FieldDiffs, GrasFieldDiffs,
     GrasVersionDiff, KywdV131FieldDiffs, MiscFieldDiffs, MiscV131FieldDiffs, MsttFieldDiffs,
     MsttVersionDiff, NpcFieldDiffs, NpcV131FieldDiffs, RaceV131FieldDiffs, ScolFieldDiffs,
-    ScolVersionDiff, StatFieldDiffs, StatV131FieldDiffs, TreeFieldDiffs, TreeVersionDiff,
-    TxstFieldDiffs, TxstVersionDiff, TypedFieldDifference, TypedVersionCompareCoverage,
-    TypedVersionCompareOutcome, TypedVersionCompareUnavailable, TypedVersionComparison,
-    TypedVersionInspector, TypedVersionMetadataDiffs, TypedVersionPayload, TypedVersionProvenance,
-    TypedVersionSide, TypedVersionUnavailable,
+    ScolVersionDiff, SounFieldDiffs, SounVersionDiff, StatFieldDiffs, StatV131FieldDiffs,
+    TreeFieldDiffs, TreeVersionDiff, TxstFieldDiffs, TxstVersionDiff, TypedFieldDifference,
+    TypedVersionCompareCoverage, TypedVersionCompareOutcome, TypedVersionCompareUnavailable,
+    TypedVersionComparison, TypedVersionInspector, TypedVersionMetadataDiffs, TypedVersionPayload,
+    TypedVersionProvenance, TypedVersionSide, TypedVersionUnavailable,
 };
 pub use types::{
     CancelControl, CandidateDiagnostics, DocumentConfig, DocumentRevision, DocumentStatus,
