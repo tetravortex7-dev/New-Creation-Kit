@@ -109,10 +109,6 @@ fn parse_raw_subrecords(body: &[u8], record_header_offset: u64) -> Vec<RawSub> {
             assert!(next_pos + 6 <= body.len());
             let next_tag: [u8; 4] = body[next_pos..next_pos + 4].try_into().unwrap();
             assert_ne!(&next_tag, b"XXXX");
-            assert_eq!(
-                u16::from_le_bytes(body[next_pos + 4..next_pos + 6].try_into().unwrap()),
-                0
-            );
             let data_start = next_pos + 6;
             assert!(data_start + ext_len <= body.len());
             subs.push(RawSub {
@@ -213,6 +209,27 @@ fn classify_raw_sndr(subs: &[RawSub]) -> RawSndrClassification {
         opaque,
         total_subrecords: subs.len(),
     }
+}
+
+#[test]
+fn sndr_oracle_accepts_opaque_extended_with_nonzero_short_len() {
+    let mut body = [sub(b"EDID", b"Synth\0"), sub(b"CNAM", &[1, 2, 3, 4])].concat();
+    body.extend_from_slice(b"XXXX");
+    body.extend_from_slice(&4u16.to_le_bytes());
+    body.extend_from_slice(&2u32.to_le_bytes());
+    body.extend_from_slice(b"ANAM");
+    body.extend_from_slice(&0x1234u16.to_le_bytes());
+    body.extend_from_slice(&[8, 9]);
+    let subs = parse_raw_subrecords(&body, 0);
+    assert_eq!(subs.len(), 3);
+    assert_eq!(
+        (subs[2].tag, subs[2].index, subs[2].extended),
+        (*b"ANAM", 2, true)
+    );
+    assert_eq!(subs[2].data, [8, 9]);
+    assert!(matches!(classify_raw_sndr(&subs),
+        RawSndrClassification::Supported {selected, opaque, total_subrecords: 3}
+        if selected.len() == 2 && opaque.len() == 1));
 }
 
 #[test]
@@ -632,7 +649,7 @@ fn installed_sndr_catalog_read_only() {
     assert_eq!(gnam4_union, 4095);
     assert_eq!(onam4_union, 4098);
     assert_eq!(lnam4_union, 4098);
-    assert!(edid_min >= 8 && edid_max <= 66);
+    assert_eq!((edid_min, edid_max), (8, 66));
     assert!(
         outlier_union.is_empty(),
         "unsupported SNDR v131 outliers observed: count={} kinds={outlier_kinds:?}",

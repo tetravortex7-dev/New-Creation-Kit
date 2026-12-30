@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Debug, Clone)]
 struct RawSub {
-    tag: String,
+    tag: [u8; 4],
     index: usize,
     offset: u64,
     data: Vec<u8>,
@@ -23,6 +23,34 @@ struct RawSndrRecord {
 
 fn is_selected_tag(tag: &[u8; 4]) -> bool {
     matches!(tag, b"EDID" | b"CNAM" | b"GNAM" | b"ONAM" | b"LNAM")
+}
+
+fn display_raw_tag(tag: [u8; 4]) -> String {
+    tag.into_iter()
+        .map(|b| {
+            if (0x20..=0x7E).contains(&b) {
+                b as char
+            } else {
+                '.'
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn sndr_oracle_preserves_non_utf8_opaque_tag() {
+    let tag = [0xFF, b'T', b'A', b'G'];
+    let body = [
+        sub(b"EDID", b"Synth\0"),
+        sub(b"CNAM", &[1, 2, 3, 4]),
+        sub(&tag, &[5, 6]),
+    ]
+    .concat();
+    let (selected, opaque, count) = parse_raw_sndr_body(&body, 0).unwrap();
+    assert_eq!((selected.len(), opaque.len(), count), (2, 1, 3));
+    assert_eq!(opaque[0].tag, tag);
+    assert_eq!(opaque[0].data, [5, 6]);
+    assert_eq!(display_raw_tag(opaque[0].tag), ".TAG");
 }
 
 fn parse_raw_sndr_body(
@@ -65,9 +93,8 @@ fn parse_raw_sndr_body(
             (raw_tag, header_offset + 24 + data_start as u64, data, false)
         };
         let sel = is_selected_tag(&tag);
-        let tag_str = std::str::from_utf8(&tag).ok()?.to_owned();
         if sel {
-            if extended || selected.iter().any(|s| s.tag == tag_str) {
+            if extended || selected.iter().any(|s| s.tag == tag) {
                 return None;
             }
             if &tag == b"EDID" {
@@ -78,7 +105,7 @@ fn parse_raw_sndr_body(
                 return None;
             }
             selected.push(RawSub {
-                tag: tag_str,
+                tag,
                 index,
                 offset: data_offset,
                 data,
@@ -87,7 +114,7 @@ fn parse_raw_sndr_body(
             });
         } else {
             opaque.push(RawSub {
-                tag: tag_str,
+                tag,
                 index,
                 offset: data_offset,
                 data,
@@ -97,7 +124,7 @@ fn parse_raw_sndr_body(
         }
         index += 1;
     }
-    if !selected.iter().any(|s| s.tag == "EDID") || !selected.iter().any(|s| s.tag == "CNAM") {
+    if !selected.iter().any(|s| s.tag == *b"EDID") || !selected.iter().any(|s| s.tag == *b"CNAM") {
         return None;
     }
     Some((selected, opaque, index))
@@ -188,7 +215,7 @@ fn verify_cli_record(
             rec.form_id
         )));
     }
-    let has = |tag: &str| rec.selected.iter().any(|s| s.tag == tag);
+    let has = |tag: &[u8; 4]| rec.selected.iter().any(|s| &s.tag == tag);
     let expected_meta_tail = format!(
         "decoded_bytes={} total_subrecords={} opaque_fields={} opaque_truncated={}",
         rec.payload_len,
@@ -198,9 +225,9 @@ fn verify_cli_record(
     );
     let expected_sndr_tail = format!(
         "edid_present=true cnam_present=true gnam_present={} onam_present={} lnam_present={}",
-        has("GNAM"),
-        has("ONAM"),
-        has("LNAM")
+        has(b"GNAM"),
+        has(b"ONAM"),
+        has(b"LNAM")
     );
     let mut expected_fields = Vec::new();
     let mut expected_opaques = Vec::new();
@@ -222,7 +249,7 @@ fn verify_cli_record(
                 .collect::<String>();
             expected_fields.push(format!(
                 "line={n} cmd=typed_field {side}tag={} index={} space=file offset={} len={} extended=false raw_hex={raw}",
-                s.tag,
+                display_raw_tag(s.tag),
                 s.index,
                 s.offset,
                 s.data.len()
@@ -231,7 +258,7 @@ fn verify_cli_record(
         for s in rec.opaque.iter().take(256) {
             expected_opaques.push(format!(
                 "line={n} cmd=typed_opaque {side}tag={} index={} space=file offset={} len={} extended={}",
-                s.tag,
+                display_raw_tag(s.tag),
                 s.index,
                 s.offset,
                 s.data.len(),
@@ -249,14 +276,14 @@ fn verify_cli_record(
         .collect();
     assert_eq!(actual_fields, expected_fields);
     assert_eq!(actual_opaques, expected_opaques);
-    let diff_state = |tag: &str| if has(tag) { "same" } else { "both_absent" };
+    let diff_state = |tag: &[u8; 4]| if has(tag) { "same" } else { "both_absent" };
     assert_eq!(
         line(&out, "line=4 cmd=typed_version_diff "),
         format!(
             "line=4 cmd=typed_version_diff kind=sndr_v131 any_known_field_different=false edid=same cnam=same gnam={} onam={} lnam={} left_opaque_fields={} right_opaque_fields={} opaque_fields_compared=false",
-            diff_state("GNAM"),
-            diff_state("ONAM"),
-            diff_state("LNAM"),
+            diff_state(b"GNAM"),
+            diff_state(b"ONAM"),
+            diff_state(b"LNAM"),
             rec.opaque.len(),
             rec.opaque.len()
         )
@@ -301,6 +328,7 @@ fn sndr_script_read_only() {
         ],
         vec![
             (b"BNAM", &[0; 10]),
+            (&[0xFF, b'T', b'A', b'G'], &[5, 6]),
             (b"ONAM", &[4, 5, 6, 0]),
             (b"CNAM", &[0x43, 0x4f, 0x4d, 0x50]),
             (b"EDID", b"SynthOrder\0"),
