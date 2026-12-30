@@ -125,6 +125,22 @@ pub(super) fn check_supported_header(header: RecordHeader) -> Result<(), TypedIn
             ),
         ));
     }
+    if header.record_type == crate::FOURCC_SNDR && header.flags != 0 {
+        let reason = if header.is_compressed() {
+            "compressed_sndr_not_supported"
+        } else {
+            "unobserved_sndr_flags"
+        };
+        return Err(TypedInspectError::new(
+            TypedInspectErrorKind::UnsupportedSndrLayout {
+                tag: crate::FOURCC_SNDR,
+                subrecord_index: None,
+                offset: None,
+                reason,
+            },
+            format!("SNDR v131 flags {:#010x}: {reason}", header.flags),
+        ));
+    }
     if header.record_type == crate::FOURCC_SOUN && header.flags != 0 {
         let reason = if header.is_compressed() {
             "compressed_soun_not_supported"

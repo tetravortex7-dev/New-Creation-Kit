@@ -1154,3 +1154,29 @@ Seven raw legacy record anchors in Fallout4.esm (TES4-inclusive zero-based recor
 | 126 | REPT9 | `001EF467` | 10402 | 2671601 | 85 | `90a55c3b47b5a22fff863a2ec3f6151397df56ee1ef52a2d8900d2e0dd85a0b9` | EDID 6/36, OBND 48/12, SDSC 66/4, REPT 76/9 |
 | 130 | REPT9 | `00238EF1` | 10350 | 2666381 | 83 | `84fff489e6fc36094c20034f0af21899332ea1b44815a14fd5e48592cfe05486` | EDID 6/34, OBND 46/12, SDSC 64/4, REPT 74/9 |
 
+## SNDR v131: raw metadata only
+
+An independent read-only scan on Windows of eight SHA-256-matched immutable ESMs (all eight cache hashes matched the prior manifest, with no game assets, strings, or audio extracted or redistributed) observed exactly 4,440 physical `SNDR` records, all internal version 131, flags zero, uncompressed.
+
+| File | Physical SNDR v131 |
+|---|---:|
+| Fallout4.esm | 2,311 |
+| DLCRobot.esm | 476 |
+| DLCworkshop01.esm | 85 |
+| DLCCoast.esm | 459 |
+| DLCworkshop02.esm | 263 |
+| DLCworkshop03.esm | 104 |
+| DLCNukaWorld.esm | 565 |
+| SimSettlements.esm | 177 |
+
+Across the three supported installed selections, physical `SNDR` v131 totals are 2,311 (base only), 4,263 (base + six DLCs), and 2,488 (base + SimSettlements), with a physical union of 4,440 across all eight plugins (no all-eight simultaneous session required).
+
+Aggregate subrecord observations across the 4,440 records:
+- `CNAM` width 4: 4,440 occurrences.
+- `GNAM` width 4: 4,095 occurrences.
+- `ONAM` width 4: 4,098 occurrences.
+- `LNAM` width 4: 4,098 occurrences.
+- `EDID` lengths observed: 8..=66 bytes inclusive with gaps (evidence only, not a decoder length cap).
+- Other subrecords (`ANAM`, `DNAM`, mixed-width `BNAM`, `CTDA`, etc.) remain opaque.
+
+These are aggregate observations, not proof of every per-record layout, field order, or cardinality. Accordingly, the `SNDR` v131 contract enforces zero flags, uncompressed v131, singleton ordinary non-`XXXX` `EDID` (strict single terminal NUL, no interior NUL) and 4-byte `CNAM`, individually optional singleton ordinary non-`XXXX` 4-byte `GNAM`/`ONAM`/`LNAM`, exact physical order preservation in `SndrV131Fields`, and bounded opaque retention for all other subrecords, failing closed on duplicates, wrong widths, missing required fields, selected `XXXX`, nonzero flags, non-131 versions, or malformed framing without guessing unobserved combinations. Full installed Windows E2E verification across all three profiles (`installed_sndr_catalog_read_only` and `installed_sndr_read_only`) is required to confirm per-record framing, cardinality, and absence of unsupported outliers; no audio decoding, playback, semantic inference, legacy versions, or editing are implemented.

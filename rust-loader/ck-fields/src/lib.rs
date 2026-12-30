@@ -23,6 +23,8 @@ pub use clas::{
 };
 mod flor;
 pub use flor::{FlorRaw, FlorV131Fields, FOURCC_FLOR, FOURCC_PFIG};
+mod sndr;
+pub use sndr::{SndrV131Fields, FOURCC_GNAM, FOURCC_LNAM, FOURCC_SNDR};
 mod soun;
 pub use soun::{SounV131Fields, FOURCC_SOUN};
 mod addn;
@@ -120,6 +122,8 @@ mod npc_tests;
 mod race_tests;
 #[cfg(test)]
 mod scol_tests;
+#[cfg(test)]
+mod sndr_tests;
 #[cfg(test)]
 mod soun_tests;
 #[cfg(test)]

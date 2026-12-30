@@ -33,6 +33,23 @@ pub(super) fn format_typed_version_comparison(cmp: &TypedVersionComparison) -> V
     ];
 
     match &cmp.outcome {
+        TypedVersionCompareOutcome::SndrV131(diff) => {
+            let ck_document::SndrVersionDiff {
+                fields,
+                any_known_field_different,
+                left_opaque_fields,
+                right_opaque_fields,
+                opaque_fields_compared,
+            } = diff.as_ref();
+            lines.push(format!(
+                "cmd=typed_version_diff kind=sndr_v131 any_known_field_different={any_known_field_different} edid={} cnam={} gnam={} onam={} lnam={} left_opaque_fields={left_opaque_fields} right_opaque_fields={right_opaque_fields} opaque_fields_compared={opaque_fields_compared}",
+                format_field_diff(fields.edid),
+                format_field_diff(fields.cnam),
+                format_field_diff(fields.gnam),
+                format_field_diff(fields.onam),
+                format_field_diff(fields.lnam),
+            ));
+        }
         TypedVersionCompareOutcome::SounV131(diff) | TypedVersionCompareOutcome::SounLegacy(diff) => {
             let kind = if matches!(cmp.outcome, TypedVersionCompareOutcome::SounV131(_)) {
                 "soun_v131"

@@ -7,8 +7,7 @@ use ck_document::{
     Document, Error, TypedEditorId, TypedFieldDifference, TypedFieldOffset, TypedFloatBits,
     TypedInspectionCoverage, TypedOpaqueField, TypedRawU32, TypedVersionCompareCoverage,
     TypedVersionCompareOutcome, TypedVersionCompareUnavailable, TypedVersionComparison,
-    TypedVersionInspector, TypedVersionPayload, TypedVersionSide, TypedVersionUnavailable,
-    VersionSelector,
+    TypedVersionInspector, TypedVersionPayload, TypedVersionSide, VersionSelector,
 };
 
 pub fn dispatch(doc: &Document, tokens: &[String]) -> Option<Result<Vec<String>, Error>> {
@@ -110,6 +109,27 @@ fn append_version_payload(
 ) {
     let prefix = side.map_or_else(String::new, |s| format!("side={s} "));
     match payload {
+        TypedVersionPayload::SndrV131 {
+            decoded_body_bytes,
+            total_subrecords,
+            fields,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
+        } => {
+            crate::typed_version_cli::append_sndr(
+                lines,
+                &prefix,
+                *decoded_body_bytes,
+                *total_subrecords,
+                fields,
+                *total_opaque_fields,
+                *opaque_fields_truncated,
+            );
+            for opaque in opaque_fields {
+                lines.push(format_opaque(&prefix, opaque));
+            }
+        }
         TypedVersionPayload::SounV131 {
             fields,
             decoded_body_bytes,
@@ -721,57 +741,15 @@ fn append_version_payload(
                 lines.push(format_opaque(&prefix, opaque));
             }
         }
-        TypedVersionPayload::Unavailable(reason) => match reason {
-            TypedVersionUnavailable::Blocked { reason } => {
-                lines.push(format!(
-                    "cmd=typed_version_unavailable {prefix}kind=blocked reason={reason}"
-                ));
-            }
-            TypedVersionUnavailable::IgnoredVersion { reason } => {
-                lines.push(format!(
-                    "cmd=typed_version_unavailable {prefix}kind=ignored_version reason={reason}"
-                ));
-            }
-            TypedVersionUnavailable::DeletedVersion {
-                is_tombstone,
-                reason,
-            } => {
-                lines.push(format!(
-                    "cmd=typed_version_unavailable {prefix}kind=deleted_version tombstone={is_tombstone} reason={reason}"
-                ));
-            }
-            TypedVersionUnavailable::UnsupportedRecordType {
-                record_type,
-                internal_version,
-                reason,
-            } => {
-                lines.push(format!(
-                    "cmd=typed_version_unavailable {prefix}kind=unsupported_record_type type={record_type} version={internal_version} reason={reason}"
-                ));
-            }
-            TypedVersionUnavailable::UnsupportedInternalVersion {
-                record_type,
-                internal_version,
-                supported_version,
-                supported_versions,
-                reason,
-            } => {
-                if crate::typed_version_cli::lists_observed_versions(&record_type.0) {
-                    lines.push(format!(
-                        "cmd=typed_version_unavailable {prefix}kind=unsupported_version type={record_type} version={internal_version} supported_versions={} reason={reason}",
-                        format_supported_versions(supported_versions)
-                    ));
-                } else {
-                    lines.push(format!(
-                        "cmd=typed_version_unavailable {prefix}kind=unsupported_version type={record_type} version={internal_version} supported_version={supported_version} reason={reason}"
-                    ));
-                }
-            }
-        },
+        TypedVersionPayload::Unavailable(reason) => {
+            unavailable::append_version_unavailable(lines, &prefix, reason);
+        }
     }
 }
 
 mod fields;
+mod sndr;
+mod unavailable;
 pub(crate) use fields::{
     append_acti, append_addn, append_avif, append_clas, append_cont, append_debr, append_dobj,
     append_door, append_fact, append_flor, append_furn, append_furn_legacy, append_misc,
@@ -780,6 +758,8 @@ pub(crate) use fields::{
     format_opaque, format_raw_u32, format_supported_versions, lists_observed_versions,
 };
 use fields::{format_compare_coverage, format_coverage, format_field_diff};
+pub(crate) use sndr::append_sndr;
+pub(crate) use unavailable::append_inspector_unavailable;
 
 #[cfg(test)]
 mod tests;

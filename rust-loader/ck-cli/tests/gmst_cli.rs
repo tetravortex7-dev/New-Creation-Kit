@@ -768,19 +768,16 @@ compare-typed-versions DLCRobot.esm:26B8 0 0"#,
     }
 }
 
-#[path = "gmst_cli/door.rs"]
-mod door;
-
 #[path = "gmst_cli/acti.rs"]
 mod acti;
-
-#[path = "gmst_cli/cont.rs"]
-mod cont;
-
 #[path = "gmst_cli/addn.rs"]
 mod addn;
+#[path = "gmst_cli/cont.rs"]
+mod cont;
 #[path = "gmst_cli/debr.rs"]
 mod debr;
+#[path = "gmst_cli/door.rs"]
+mod door;
 #[path = "gmst_cli/flor.rs"]
 mod flor;
 #[path = "gmst_cli/furn.rs"]
@@ -791,6 +788,8 @@ mod gras;
 mod mstt;
 #[path = "gmst_cli/scol.rs"]
 mod scol;
+#[path = "gmst_cli/sndr.rs"]
+mod sndr;
 #[path = "gmst_cli/soun.rs"]
 mod soun;
 #[path = "gmst_cli/tree.rs"]

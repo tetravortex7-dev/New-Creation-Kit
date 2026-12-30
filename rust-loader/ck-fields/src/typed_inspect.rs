@@ -64,6 +64,7 @@ pub const fn is_supported_typed_record_type(record_type: FourCc) -> bool {
             | FOURCC_FLOR
             | FOURCC_GRAS
             | crate::FOURCC_SCOL
+            | crate::FOURCC_SNDR
             | crate::FOURCC_SOUN
             | crate::FOURCC_ADDN
             | crate::FOURCC_TXST
@@ -148,6 +149,7 @@ fn inspect_view(
     let mut flor = FlorAccumulator::default();
     let mut model_data = ModelAccumulator::default();
     let mut scol = crate::scol::ScolAccumulator::default();
+    let mut sndr = crate::sndr::SndrAccumulator::default();
     let mut soun = crate::soun::SounAccumulator::default();
     let mut addn = crate::addn::AddnAccumulator::default();
     let mut txst = crate::txst::TxstAccumulator::default();
@@ -242,6 +244,12 @@ fn inspect_view(
             )?),
             crate::FOURCC_SCOL => Some(scol.push(
                 header.internal_version,
+                framing,
+                sub.header_span.offset,
+                sub.data_span.offset,
+                raw_bytes,
+            )?),
+            crate::FOURCC_SNDR => Some(sndr.push(
                 framing,
                 sub.header_span.offset,
                 sub.data_span.offset,
@@ -447,6 +455,17 @@ fn inspect_view(
                 opaque_pending,
                 opaque_count,
                 total_opaque_fields,
+            );
+        }
+        crate::FOURCC_SNDR => {
+            return sndr.finish(
+                opaque_pending,
+                opaque_count,
+                total_opaque_fields,
+                opaque_fields_truncated,
+                body_len,
+                total_subrecords,
+                limits,
             );
         }
         crate::FOURCC_SOUN => return soun.finish(header.internal_version, limits, body_len),

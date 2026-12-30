@@ -3,6 +3,34 @@ pub type MsttFieldDiffs = GrasFieldDiffs;
 pub type MsttVersionDiff = GrasVersionDiff;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SndrFieldDiffs {
+    pub edid: TypedFieldDifference,
+    pub cnam: TypedFieldDifference,
+    pub gnam: TypedFieldDifference,
+    pub onam: TypedFieldDifference,
+    pub lnam: TypedFieldDifference,
+}
+
+impl SndrFieldDiffs {
+    pub const fn any_known_field_different(self) -> bool {
+        self.edid.is_different()
+            || self.cnam.is_different()
+            || self.gnam.is_different()
+            || self.onam.is_different()
+            || self.lnam.is_different()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SndrVersionDiff {
+    pub fields: SndrFieldDiffs,
+    pub any_known_field_different: bool,
+    pub left_opaque_fields: usize,
+    pub right_opaque_fields: usize,
+    pub opaque_fields_compared: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SounFieldDiffs {
     pub edid: TypedFieldDifference,
     pub obnd: TypedFieldDifference,
@@ -215,9 +243,41 @@ pub(super) fn compare(
     budget: &mut ResultBudget,
 ) -> Result<Option<TypedVersionCompareOutcome>, Error> {
     use TypedVersionPayload::{
-        AddnLegacy, AddnV131, DebrV131, GrasV131, MsttLegacy, MsttV131, SounLegacy, SounV131,
-        TreeV126, TxstLegacy, TxstV131,
+        AddnLegacy, AddnV131, DebrV131, GrasV131, MsttLegacy, MsttV131, SndrV131, SounLegacy,
+        SounV131, TreeV126, TxstLegacy, TxstV131,
     };
+    if let (
+        SndrV131 {
+            fields: l,
+            total_opaque_fields: lo,
+            ..
+        },
+        SndrV131 {
+            fields: r,
+            total_opaque_fields: ro,
+            ..
+        },
+    ) = (left, right)
+    {
+        budget.charge(size_of::<SndrVersionDiff>())?;
+        let compare = |tag| super::compare::diff_value(l.raw(tag), r.raw(tag));
+        let fields = SndrFieldDiffs {
+            edid: compare(b"EDID"),
+            cnam: compare(b"CNAM"),
+            gnam: compare(b"GNAM"),
+            onam: compare(b"ONAM"),
+            lnam: compare(b"LNAM"),
+        };
+        return Ok(Some(TypedVersionCompareOutcome::SndrV131(Box::new(
+            SndrVersionDiff {
+                fields,
+                any_known_field_different: fields.any_known_field_different(),
+                left_opaque_fields: *lo,
+                right_opaque_fields: *ro,
+                opaque_fields_compared: false,
+            },
+        ))));
+    }
     if let (
         SounV131 { fields: l, .. } | SounLegacy { fields: l, .. },
         SounV131 { fields: r, .. } | SounLegacy { fields: r, .. },

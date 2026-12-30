@@ -5,7 +5,6 @@ use crate::catalog_cli::{
 use crate::document_cli::format_scope;
 use ck_document::{
     Document, Error, TypedFormInspector, TypedInspectionCoverage, TypedInspectionPayload,
-    TypedInspectionUnavailable,
 };
 
 pub fn dispatch(doc: &Document, tokens: &[String]) -> Option<Result<Vec<String>, Error>> {
@@ -91,6 +90,25 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
     ));
 
     match &info.payload {
+        TypedInspectionPayload::SndrV131 {
+            decoded_body_bytes,
+            total_subrecords,
+            fields,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
+        } => {
+            crate::typed_version_cli::append_sndr(
+                &mut lines,
+                "",
+                *decoded_body_bytes,
+                *total_subrecords,
+                fields,
+                *total_opaque_fields,
+                *opaque_fields_truncated,
+            );
+            push_opaque(&mut lines, opaque_fields);
+        }
         TypedInspectionPayload::SounV131 {
             fields,
             decoded_body_bytes,
@@ -694,46 +712,9 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
                 lines.push(format_opaque(opaque));
             }
         }
-        TypedInspectionPayload::Unavailable(reason) => match reason {
-            TypedInspectionUnavailable::Inactive { winner, reason } => {
-                lines.push(format!(
-                    "cmd=typed_unavailable kind=inactive winner={} reason={reason}",
-                    format_winner_outcome(*winner)
-                ));
-            }
-            TypedInspectionUnavailable::Blocked { reason } => {
-                lines.push(format!(
-                    "cmd=typed_unavailable kind=blocked reason={reason}"
-                ));
-            }
-            TypedInspectionUnavailable::UnsupportedRecordType {
-                record_type,
-                internal_version,
-                reason,
-            } => {
-                lines.push(format!(
-                    "cmd=typed_unavailable kind=unsupported_record_type type={record_type} version={internal_version} reason={reason}"
-                ));
-            }
-            TypedInspectionUnavailable::UnsupportedInternalVersion {
-                record_type,
-                internal_version,
-                supported_version,
-                supported_versions,
-                reason,
-            } => {
-                if crate::typed_version_cli::lists_observed_versions(&record_type.0) {
-                    lines.push(format!(
-                        "cmd=typed_unavailable kind=unsupported_version type={record_type} version={internal_version} supported_versions={} reason={reason}",
-                        crate::typed_version_cli::format_supported_versions(supported_versions)
-                    ));
-                } else {
-                    lines.push(format!(
-                        "cmd=typed_unavailable kind=unsupported_version type={record_type} version={internal_version} supported_version={supported_version} reason={reason}"
-                    ));
-                }
-            }
-        },
+        TypedInspectionPayload::Unavailable(reason) => {
+            crate::typed_version_cli::append_inspector_unavailable(&mut lines, reason);
+        }
     }
 
     lines

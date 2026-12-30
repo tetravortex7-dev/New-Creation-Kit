@@ -23,8 +23,9 @@ use std::mem::size_of;
 pub(crate) const UNSUPPORTED_TYPE_REASON: &str =
     "typed_inspection_supports_only_glob_kywd_gmst_dobj_avif_and_fact_v131";
 
+mod map_error;
 mod types;
-use types::map_typed_inspect_error;
+use map_error::map_typed_inspect_error;
 pub use types::{
     TypedFormInspector, TypedInspectionCoverage, TypedInspectionPayload,
     TypedInspectionUnavailable, TypedRecordError, TypedRecordErrorKind,
@@ -237,6 +238,14 @@ fn decode_winner_typed_payload(
         "pinned immutable source missing for winner plugin",
     )?;
     Ok(match output.fields {
+        TypedRecordKind::SndrV131(fields) => TypedInspectionPayload::SndrV131 {
+            decoded_body_bytes: output.decoded_body_bytes,
+            total_subrecords: output.total_subrecords,
+            fields,
+            opaque_fields: output.opaque_fields,
+            total_opaque_fields: output.total_opaque_fields,
+            opaque_fields_truncated: output.opaque_fields_truncated,
+        },
         TypedRecordKind::SounV131(fields) => TypedInspectionPayload::SounV131 {
             decoded_body_bytes: output.decoded_body_bytes,
             total_subrecords: output.total_subrecords,
@@ -638,6 +647,7 @@ pub(crate) fn decode_version_typed_output(
         }
     }
     let field_bytes = match &output.fields {
+        TypedRecordKind::SndrV131(f) => f.allocated_bytes(),
         TypedRecordKind::SounV131(f) | TypedRecordKind::SounLegacy(f) => f.allocated_bytes(),
         TypedRecordKind::AddnV131(f) | TypedRecordKind::AddnLegacy(f) => f.allocated_bytes(),
         TypedRecordKind::TxstV131(f) | TypedRecordKind::TxstLegacy(f) => f.allocated_bytes(),

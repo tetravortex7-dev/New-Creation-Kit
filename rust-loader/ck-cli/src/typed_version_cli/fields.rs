@@ -55,7 +55,7 @@ pub(crate) fn format_opaque(prefix: &str, opaque: &TypedOpaqueField) -> String {
     )
 }
 
-fn format_raw_hex(
+pub(super) fn format_raw_hex(
     prefix: &str,
     tag: impl std::fmt::Display,
     framing: ck_document::TypedFieldFraming,
