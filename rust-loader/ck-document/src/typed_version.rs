@@ -262,6 +262,14 @@ fn inspect_version_side(
             total_opaque_fields: output.total_opaque_fields,
             opaque_fields_truncated: output.opaque_fields_truncated,
         },
+        TypedRecordKind::AddnLegacy(fields) => TypedVersionPayload::AddnLegacy {
+            decoded_body_bytes: output.decoded_body_bytes,
+            total_subrecords: output.total_subrecords,
+            fields,
+            opaque_fields: output.opaque_fields,
+            total_opaque_fields: output.total_opaque_fields,
+            opaque_fields_truncated: output.opaque_fields_truncated,
+        },
         TypedRecordKind::TxstV131(fields) => TypedVersionPayload::TxstV131 {
             decoded_body_bytes: output.decoded_body_bytes,
             total_subrecords: output.total_subrecords,

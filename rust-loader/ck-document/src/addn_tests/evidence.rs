@@ -19,6 +19,9 @@ pub fn installed_fields(record: &[u8]) -> Vec<(&str, u64, &[u8])> {
 }
 
 pub fn framing(body: &[u8], header: u64) -> Vec<(&str, u64, &[u8])> {
+    framing_version(body, header, 131)
+}
+pub fn framing_version(body: &[u8], header: u64, version: u16) -> Vec<(&str, u64, &[u8])> {
     let mut offset = 0;
     let mut fields = Vec::new();
     while offset < body.len() {
@@ -28,6 +31,7 @@ pub fn framing(body: &[u8], header: u64) -> Vec<(&str, u64, &[u8])> {
         let b = &body[offset..offset + len];
         match tag {
             "OBND" => assert_eq!(len, 12),
+            "MODT" if version != 131 => (),
             "MODT" => assert!(matches!(len, 20 | 32 | 44 | 56 | 68 | 80 | 92)),
             "DATA" | "SNAM" | "LNAM" | "DNAM" => assert_eq!(len, 4),
             "EDID" | "MODL" => {
@@ -40,3 +44,30 @@ pub fn framing(body: &[u8], header: u64) -> Vec<(&str, u64, &[u8])> {
     }
     fields
 }
+
+pub const LEGACY_ANCHORS: [(u16, u64, u64, u32, usize, &str); 3] = [
+    (
+        72,
+        1516165,
+        0x1360bddd,
+        0x862e4,
+        114,
+        "a81c6bb73fa8f23a88a4f7168e29d4a85cec58689f3443fd9ca728c2ea3351e0",
+    ),
+    (
+        122,
+        1516122,
+        0x1360a0b4,
+        0x15bdad,
+        208,
+        "c5d399657075e4cc032e08e1378874e4cf6ddb3a16689798583e4a583320d22d",
+    ),
+    (
+        128,
+        1516008,
+        0x1360581a,
+        0x217862,
+        68,
+        "50c783e1064eb6f0f2860146ec890a67aec4bd276255880b40adda9b9dcfde67",
+    ),
+];

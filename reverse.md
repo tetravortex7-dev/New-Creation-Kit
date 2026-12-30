@@ -993,7 +993,7 @@ Fallout4 sequences 7436 and 7437 use suffixes DODT DNAM MNAM and TX00 TX01 DODT 
 
 ## ADDN v131
 
-Read-only scan of eight SHA-256-verified fixture ESMs: 376 physical ADDN records, 150 v131, 226 legacy (all Fallout4.esm). No canonical duplicates, overrides or cross-signature conflicts observed. v131 counts: Fallout4 29, DLCRobot 10, DLCworkshop01 29, DLCCoast 25, DLCworkshop02 16, DLCworkshop03 2, DLCNukaWorld 32, SimSettlements 7. Legacy version:count: 72:1, 96:1, 99:1, 109:1, 111:1, 112:2, 116:1, 118:3, 119:11, 120:8, 122:19, 124:1, 126:110, 127:13, 128:21, 129:8, 130:24. Legacy is outside the typed reader.
+Read-only scan of eight SHA-256-verified fixture ESMs: 376 physical ADDN records, 150 v131, 226 legacy (all Fallout4.esm). No canonical duplicates, overrides or cross-signature conflicts observed. v131 counts: Fallout4 29, DLCRobot 10, DLCworkshop01 29, DLCCoast 25, DLCworkshop02 16, DLCworkshop03 2, DLCNukaWorld 32, SimSettlements 7. Legacy version:count: 72:1, 96:1, 99:1, 109:1, 111:1, 112:2, 116:1, 118:3, 119:11, 120:8, 122:19, 124:1, 126:110, 127:13, 128:21, 129:8, 130:24. Stage 54 excluded legacy. The stage 55 candidate is specified [below](#addn-legacy).
 
 | Physical order (all uncompressed v131, flags zero, ordinary singletons) | Count |
 |---|---:|
@@ -1003,10 +1003,52 @@ Read-only scan of eight SHA-256-verified fixture ESMs: 376 physical ADDN records
 | EDID OBND MODL MODT DATA SNAM DNAM | 5 |
 | EDID OBND MODL MODT DATA SNAM LNAM DNAM | 5 |
 
-EDID and MODL have one terminal NUL, no interior NUL. Widths: OBND 12; DATA, SNAM, LNAM and DNAM 4; MODT 20, 32, 44, 56, 68, 80 or 92. No meaning or references inferred. Physical / available v131 / unsupported legacy counts: base 255/29/226; base + six DLCs 369/143/226; base + SimSettlements 262/36/226.
+EDID and MODL have one terminal NUL, no interior NUL. Widths: OBND 12; DATA, SNAM, LNAM and DNAM 4; MODT 20, 32, 44, 56, 68, 80 or 92. No meaning or references inferred. Stage 54 physical / available v131 / unsupported legacy counts: base 255/29/226; base + six DLCs 369/143/226; base + SimSettlements 262/36/226.
 
 | File | Raw FormID | Header offset | Body bytes | Body SHA-256 |
 |---|---|---|---:|---|
 | Fallout4.esm | 0024A1C7 | 0x13603425 | 138 | c885177634d5ddbfab5551e19f5e9e4f0c5e391157e12ed1c27f7c5e583ac15b |
 | DLCCoast.esm | 01056A1D | 0x468ac81 | 77 | 82d51655b5375e57a61cbe7312abb88e19cefca03132e435963a7b836bde9729 |
 | SimSettlements.esm | 0101575C | 0x17ab7f5 | 92 | 1317406533cae480a22b6e29f4e129702264931eb60edb6e707ad89cb7dc8621 |
+
+## ADDN legacy
+
+The 226 legacy ADDN observations all come from Fallout4.esm. The admissible set is the exact intersection of the physical version, complete ordered signature and MODT width listed in each cell, not a union of the individually observed values. All have flags 0, ordinary non-extended singleton subrecords, EDID/MODL with exactly one final NUL, OBND12 and DATA/SNAM/LNAM/DNAM4. No interpretation of payload bytes, paths, references, or writes.
+
+| Layout | Physical order |
+|---|---|
+| A | EDID OBND DATA LNAM DNAM |
+| B | EDID OBND MODL MODT DATA DNAM |
+| C | EDID OBND MODL MODT DATA LNAM DNAM |
+| D | EDID OBND MODL MODT DATA SNAM DNAM |
+| E | EDID OBND DATA DNAM |
+
+Each cell is layout plus MODT bytes (0 = absent), followed by physical count.
+
+| Version | Layout/width:count |
+|---|---|
+| 72 | B12:1 |
+| 96 | A0:1 |
+| 99 | B64:1 |
+| 109 | A0:1 |
+| 111 | A0:1 |
+| 112 | A0:2 |
+| 116 | A0:1 |
+| 118 | A0:3 |
+| 119 | A0:1 · C16:10 |
+| 120 | A0:5 · C16:3 |
+| 122 | A0:6 · B28:3 · B40:2 · B52:1 · B64:1 · B76:1 · B88:2 · B100:1 · C40:1 · C52:1 |
+| 124 | B52:1 |
+| 126 | A0:4 · B28:17 · B40:40 · B44:2 · B52:8 · B56:1 · B64:9 · B76:5 · B88:6 · C16:7 · C20:1 · C32:7 · C40:1 · C64:1 · C88:1 |
+| 127 | A0:8 · B44:2 · B68:1 · C20:1 · C68:1 |
+| 128 | A0:19 · B44:1 · E0:1 |
+| 129 | A0:6 · C68:1 · D44:1 |
+| 130 | A0:2 · B32:2 · B44:8 · B56:3 · B68:1 · C20:4 · D44:4 |
+
+| Base record (hex ID) | Version | Sequence (TES4 = 0) | Header offset | Body bytes | SHA-256 of body |
+|---|---:|---:|---:|---:|---|
+| 000862E4 | 72 | 1516165 | 0x1360bddd | 114 | a81c6bb73fa8f23a88a4f7168e29d4a85cec58689f3443fd9ca728c2ea3351e0 |
+| 0015BDAD | 122 | 1516122 | 0x1360a0b4 | 208 | c5d399657075e4cc032e08e1378874e4cf6ddb3a16689798583e4a583320d22d |
+| 00217862 | 128 | 1516008 | 0x1360581a | 68 | 50c783e1064eb6f0f2860146ec890a67aec4bd276255880b40adda9b9dcfde67 |
+
+Expected installed physical/available/unsupported counts: base 255/255/0, base + six DLCs 369/369/0, base + SimSettlements 262/262/0. Across all eight files: 376 distinct canonical keys (226 legacy + 150 v131); no conflicts, duplicates or overrides observed. Working readers must not generalize these observations to unobserved versions or use FormIDs or hashes as decoding conditions.

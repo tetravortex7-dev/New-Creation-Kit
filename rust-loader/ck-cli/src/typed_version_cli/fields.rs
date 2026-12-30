@@ -748,3 +748,19 @@ pub(crate) fn append_addn(
         lines.push(format_raw_hex(prefix, framing.tag, framing, bytes));
     }
 }
+
+pub(crate) fn lists_observed_versions(tag: &[u8; 4]) -> bool {
+    matches!(
+        tag,
+        b"NPC_"
+            | b"MISC"
+            | b"STAT"
+            | b"DOOR"
+            | b"ACTI"
+            | b"CONT"
+            | b"FURN"
+            | b"MSTT"
+            | b"SCOL"
+            | b"ADDN"
+    )
+}

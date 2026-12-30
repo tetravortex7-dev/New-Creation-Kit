@@ -209,9 +209,10 @@ fn addn_presence_both_directions() {
     }
 }
 #[test]
-fn addn_rejects_legacy_and_preserves_availability_and_malformed_provenance() {
+fn addn_rejects_unobserved_versions_and_preserves_availability_and_malformed_provenance() {
     let v = VersionSelector::Index;
     for (flags, version) in [
+        (0, 125),
         (0, 130),
         (0x20, 131),
         (0x1000, 131),
@@ -236,12 +237,12 @@ fn addn_rejects_legacy_and_preserves_availability_and_malformed_provenance() {
         let winner = doc.inspect_typed_form(&rev, sel.handle());
         let side = doc.inspect_typed_version(&rev, &sel, v(1));
         let cmp = doc.compare_typed_versions(&rev, &sel, [v(0), v(1)]);
-        if version == 130 {
+        if version == 125 {
             assert!(
-                matches!(winner.unwrap().payload,TypedInspectionPayload::Unavailable(TypedInspectionUnavailable::UnsupportedInternalVersion{supported_version:131,supported_versions,reason:"typed_inspection_verified_only_for_internal_version_131",..}) if supported_versions==[131])
+                matches!(winner.unwrap().payload,TypedInspectionPayload::Unavailable(TypedInspectionUnavailable::UnsupportedInternalVersion{supported_version:131,supported_versions,reason:"addn_internal_version_not_observed",..}) if supported_versions==[72,96,99,109,111,112,116,118,119,120,122,124,126,127,128,129,130,131])
             );
             assert!(
-                matches!(side.unwrap().version.payload,TypedVersionPayload::Unavailable(TypedVersionUnavailable::UnsupportedInternalVersion{supported_version:131,supported_versions,..}) if supported_versions==[131])
+                matches!(side.unwrap().version.payload,TypedVersionPayload::Unavailable(TypedVersionUnavailable::UnsupportedInternalVersion{supported_version:131,supported_versions,..}) if supported_versions==[72,96,99,109,111,112,116,118,119,120,122,124,126,127,128,129,130,131])
             );
         } else if flags == 0x20 {
             assert!(matches!(
@@ -313,6 +314,68 @@ fn addn_owned_record_rejects_scalar_edits() {
         }),
         Err(Error::Edit(ck_edit::Error::IncompleteSchema))
     ));
+    assert!(!doc.is_dirty());
+    doc.check_revision(&rev).unwrap();
+}
+
+#[test]
+fn addn_legacy_and_current_comparison_and_shared_budget() {
+    let doc = pair(
+        body(ORDERS[4], 12),
+        record_ver(b"ADDN", 0x810, 0, 128, &body(&[0, 1, 4, 7], 12)),
+    );
+    let rev = doc.revision();
+    let sel = doc
+        .resolve_selection_by_key(&rev, "Base.esm", 0x810)
+        .unwrap();
+    let winner = doc.inspect_typed_form(&rev, sel.handle()).unwrap();
+    let TypedInspectionPayload::AddnLegacy { fields, .. } = &winner.payload else {
+        panic!()
+    };
+    let limit = size_of::<TypedFormInspector>() + fields.allocated_bytes();
+    assert_eq!(winner.result_bytes, limit);
+    budget_failure(
+        doc.inspect_typed_form_with_budget(&rev, sel.handle(), limit - 1)
+            .unwrap_err(),
+        limit,
+    );
+    let v = VersionSelector::Index;
+    for (a, b) in [(0, 1), (1, 0), (1, 1)] {
+        let cmp = doc
+            .compare_typed_versions(&rev, &sel, [v(a), v(b)])
+            .unwrap();
+        let TypedVersionCompareOutcome::AddnLegacy(diff) = cmp.outcome else {
+            panic!()
+        };
+        assert_eq!(
+            cmp.sides[1].provenance.internal_version,
+            if b == 1 { 128 } else { 131 }
+        );
+        assert_eq!(diff.any_known_field_different, a != b);
+        for (i, d) in statuses(diff.fields).into_iter().enumerate() {
+            use TypedFieldDifference::*;
+            assert_eq!(
+                d,
+                if [0, 1, 4, 7].contains(&i) {
+                    Same
+                } else if a == b {
+                    BothAbsent
+                } else if a == 0 {
+                    RemovedOnRight
+                } else {
+                    AddedOnRight
+                }
+            );
+        }
+        let size = cmp.result_bytes;
+        doc.compare_typed_versions_with_budget(&rev, &sel, [v(a), v(b)], size)
+            .unwrap();
+        budget_failure(
+            doc.compare_typed_versions_with_budget(&rev, &sel, [v(a), v(b)], size - 1)
+                .unwrap_err(),
+            size,
+        );
+    }
     assert!(!doc.is_dirty());
     doc.check_revision(&rev).unwrap();
 }

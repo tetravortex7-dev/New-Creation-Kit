@@ -1,3 +1,5 @@
+#[path = "../../../ck-fields/src/addn_legacy_evidence.rs"]
+mod legacy_evidence;
 use super::*;
 use crate::test_sha256::sha256_hex;
 use std::collections::HashSet;
@@ -167,7 +169,12 @@ fn sparse_addn_between_empty_catalog_pages() {
 fn installed_addn_catalog_read_only() {
     let root = std::path::PathBuf::from(std::env::var_os("CK_CLI_DATA").unwrap());
     let mut layouts = std::collections::BTreeMap::new();
-    for slots in [&[0][..], &[0, 1, 2, 3, 4, 5, 6], &[0, 7]] {
+    for slots in [
+        &[0][..],
+        &[0, 1, 2, 3, 4, 5, 6],
+        &[0, 7],
+        &[0, 1, 2, 3, 4, 5, 6, 7],
+    ] {
         let inputs = slots
             .iter()
             .map(|&i| PluginInput::from_file(root.join(ESM[i]), false).unwrap())
@@ -233,6 +240,17 @@ fn installed_addn_catalog_read_only() {
                     installed_fields(&raw[h..h + 24 + len]);
                 }
             }
+            if slot == 0 {
+                for (ver, seq, offset, id, len, sha) in evidence::LEGACY_ANCHORS {
+                    let h = offset as usize;
+                    assert!(ids.contains(&(seq, offset)));
+                    assert_eq!(&raw[h..h + 4], b"ADDN");
+                    assert_eq!(&raw[h + 4..h + 8], &(len as u32).to_le_bytes());
+                    assert_eq!(&raw[h + 12..h + 16], &id.to_le_bytes());
+                    assert_eq!(&raw[h + 20..h + 22], &ver.to_le_bytes());
+                    assert_eq!(sha256_hex(&raw[h + 24..h + 24 + len]), sha);
+                }
+            }
             identities.push(ids);
         }
         let query = CatalogQuery::new()
@@ -242,9 +260,13 @@ fn installed_addn_catalog_read_only() {
         assert!(pages > 1);
         let count = rows.len();
         let mut available = 0;
-        let mut unsupported = 0;
+        let mut matrix = std::collections::BTreeMap::new();
         let mut legacy = std::collections::BTreeMap::new();
+        let mut keys = HashSet::new();
         for row in rows {
+            assert!(keys.insert((row.namespace.as_str().to_ascii_lowercase(), row.local_id)));
+            assert_eq!(row.form_type, FormTypeSummary::Uniform(FOURCC_ADDN));
+            assert!(!matches!(row.scope, Scope::Inactive | Scope::Blocked));
             assert_eq!(row.version_count, 1);
             let sel = doc
                 .resolve_selection_by_key(&rev, &row.namespace, row.local_id)
@@ -280,64 +302,71 @@ fn installed_addn_catalog_read_only() {
             }
             if p.internal_version != 131 {
                 assert_eq!(p.plugin_index, 0);
-                assert!(matches!(
-                    win.payload,
-                    TypedInspectionPayload::Unavailable(
-                        TypedInspectionUnavailable::UnsupportedInternalVersion {
-                            supported_version: 131,
-                            ..
-                        }
-                    )
-                ));
-                assert!(matches!(
-                    info.version.payload,
-                    TypedVersionPayload::Unavailable(
-                        TypedVersionUnavailable::UnsupportedInternalVersion {
-                            supported_version: 131,
-                            ..
-                        }
-                    )
-                ));
-                assert!(matches!(
-                    cmp.outcome,
-                    TypedVersionCompareOutcome::Unavailable(
-                        TypedVersionCompareUnavailable::SideUnavailable {
-                            left_available: false,
-                            right_available: false,
-                            ..
-                        }
-                    )
-                ));
                 *legacy.entry(p.internal_version).or_insert(0usize) += 1;
-                unsupported += 1;
-                continue;
             }
             assert_eq!(p.flags.raw, 0);
             assert!(!p.is_compressed);
-            let expected = evidence::framing(
+            let expected = evidence::framing_version(
                 &raw[h + 24..h + 24 + p.payload_len as usize],
                 p.header_offset,
+                p.internal_version,
             );
-            if slots.len() == 7 || slots[p.plugin_index] == 7 {
+            if p.internal_version != 131 {
+                let order = expected.iter().map(|f| f.0).collect::<Vec<_>>().join(" ");
+                let letter = match order.as_str() {
+                    "EDID OBND DATA LNAM DNAM" => 'A',
+                    "EDID OBND MODL MODT DATA DNAM" => 'B',
+                    "EDID OBND MODL MODT DATA LNAM DNAM" => 'C',
+                    "EDID OBND MODL MODT DATA SNAM DNAM" => 'D',
+                    "EDID OBND DATA DNAM" => 'E',
+                    _ => panic!("unobserved raw field sequence"),
+                };
+                let width = expected
+                    .iter()
+                    .find(|f| f.0 == "MODT")
+                    .map_or(0, |f| f.2.len());
+                *matrix
+                    .entry((p.internal_version, letter, width))
+                    .or_insert(0usize) += 1;
+            } else if slots.len() == 8 {
                 let order = expected.iter().map(|f| f.0).collect::<Vec<_>>().join(" ");
                 *layouts.entry(order).or_insert(0usize) += 1;
             }
-            let TypedVersionPayload::AddnV131 {
-                fields,
-                total_subrecords,
-                total_opaque_fields: 0,
-                decoded_body_bytes,
-                ..
-            } = &info.version.payload
-            else {
-                panic!()
-            };
+            let (fields, total_subrecords, decoded_body_bytes) =
+                match (&info.version.payload, p.internal_version) {
+                    (
+                        TypedVersionPayload::AddnV131 {
+                            fields,
+                            total_subrecords,
+                            decoded_body_bytes,
+                            total_opaque_fields: 0,
+                            ..
+                        },
+                        131,
+                    ) => (fields, total_subrecords, decoded_body_bytes),
+                    (
+                        TypedVersionPayload::AddnLegacy {
+                            fields,
+                            total_subrecords,
+                            decoded_body_bytes,
+                            total_opaque_fields: 0,
+                            ..
+                        },
+                        v,
+                    ) if v != 131 => (fields, total_subrecords, decoded_body_bytes),
+                    _ => panic!(),
+                };
             assert_eq!(*decoded_body_bytes, p.payload_len);
             assert_eq!(*total_subrecords, expected.len());
             assert_eq!(fields.raw_fields().len(), expected.len());
-            assert!(
-                matches!(&win.payload,TypedInspectionPayload::AddnV131{fields:w,..} if w==fields)
-            );
+            match (&win.payload, p.internal_version) {
+                (TypedInspectionPayload::AddnV131 { fields: w, .. }, 131) => assert_eq!(w, fields),
+                (TypedInspectionPayload::AddnLegacy { fields: w, .. }, v) if v != 131 => {
+                    assert_eq!(w, fields)
+                }
+                _ => panic!(),
+            }
+            let present = TAGS.map(|t| expected.iter().any(|f| f.0.as_bytes() == t));
             for (i, ((f, b), (tag, offset, bytes))) in fields.raw_fields().zip(expected).enumerate()
             {
                 assert_eq!(f.tag.0, tag.as_bytes());
@@ -346,8 +375,19 @@ fn installed_addn_catalog_read_only() {
                 assert_eq!(f.data_len, bytes.len() as u64);
                 assert!(!f.extended_size && b == bytes);
             }
-            assert!(
-                matches!(cmp.outcome,TypedVersionCompareOutcome::AddnV131(d) if !d.any_known_field_different)
+            let diff = match (cmp.outcome, p.internal_version) {
+                (TypedVersionCompareOutcome::AddnV131(d), 131) => d,
+                (TypedVersionCompareOutcome::AddnLegacy(d), v) if v != 131 => d,
+                _ => panic!(),
+            };
+            assert!(!diff.any_known_field_different);
+            assert_eq!(
+                statuses(diff.fields),
+                present.map(|yes| if yes {
+                    TypedFieldDifference::Same
+                } else {
+                    TypedFieldDifference::BothAbsent
+                })
             );
             available += 1;
         }
@@ -373,13 +413,15 @@ fn installed_addn_catalog_read_only() {
                 (72, 1)
             ])
         );
+        assert_eq!(matrix, legacy_evidence::expected());
         assert!(identities.iter().all(HashSet::is_empty));
         assert_eq!(
-            (count, available, unsupported),
+            (count, available, count - available),
             match slots.len() {
-                1 => (255, 29, 226),
-                7 => (369, 143, 226),
-                2 => (262, 36, 226),
+                1 => (255, 255, 0),
+                7 => (369, 369, 0),
+                2 => (262, 262, 0),
+                8 => (376, 376, 0),
                 _ => panic!(),
             }
         );

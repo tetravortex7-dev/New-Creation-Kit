@@ -91,7 +91,7 @@ fn addn_cli_version_and_malformed_layout() {
         group(
             b"ADDN",
             &[
-                record(b"ADDN", 0x810, 0, 130, &[]),
+                record(b"ADDN", 0x810, 0, 125, &[]),
                 record(b"ADDN", 0x811, 0, 131, &sub(b"EDID", b"x")),
             ],
         ),
@@ -109,7 +109,7 @@ fn addn_cli_version_and_malformed_layout() {
             &tokens(&["inspect-typed-version", "Base.esm:810", "0"]),
         ),
     ] {
-        assert!(lines.unwrap().unwrap().iter().any(|s|s.ends_with("kind=unsupported_version type=ADDN version=130 supported_version=131 reason=typed_inspection_verified_only_for_internal_version_131")));
+        assert!(lines.unwrap().unwrap().iter().any(|s|s.ends_with("kind=unsupported_version type=ADDN version=125 supported_versions=72,96,99,109,111,112,116,118,119,120,122,124,126,127,128,129,130,131 reason=addn_internal_version_not_observed")));
     }
     let err = dispatch(
         &doc,
@@ -128,4 +128,67 @@ fn addn_cli_version_and_malformed_layout() {
             ..
         })
     ));
+}
+
+#[test]
+fn addn_legacy_cli_exact_presence_in_both_directions() {
+    let (base, _) = plugin(false);
+    let order = [
+        (b"EDID", b"Y\0".as_slice()),
+        (b"OBND", &[1; 12]),
+        (b"DATA", &[3; 4]),
+        (b"DNAM", &[6; 4]),
+    ];
+    let body = order
+        .iter()
+        .flat_map(|(tag, raw)| sub(tag, raw))
+        .collect::<Vec<_>>();
+    let tes = tes4(0, 1, &[b"Base.esm\0"]);
+    let mut offset = tes.len() + 54;
+    let expected=order.iter().enumerate().map(|(i,(tag,raw))|{
+        let hex=raw.iter().map(|b|format!("{b:02X}")).collect::<String>();
+        let s=format!("cmd=typed_field tag={} index={i} space=file offset={offset} len={} extended=false raw_hex={hex}",std::str::from_utf8(*tag).unwrap(),raw.len());
+        offset+=6+raw.len();s
+    }).collect::<Vec<_>>();
+    let patch = [
+        tes,
+        group(b"ADDN", &[record(b"ADDN", 0x810, 0, 128, &body)]),
+    ]
+    .concat();
+    let mut doc = Document::new(DocumentConfig::default());
+    doc.open(
+        OpenRequest::new(vec![
+            PluginInput::from_memory("Base.esm", base, false),
+            PluginInput::from_memory("Patch.esp", patch, true),
+        ]),
+        CancelControl::none(),
+    )
+    .unwrap();
+    for out in [
+        crate::typed_inspect_cli::dispatch(&doc, &tokens(&["inspect-typed", "Base.esm:810"])),
+        dispatch(
+            &doc,
+            &tokens(&["inspect-typed-version", "Base.esm:810", "1"]),
+        ),
+    ] {
+        let lines = out.unwrap().unwrap();
+        assert!(lines.iter().any(|l| l.contains("internal_version=128 ")));
+        assert_eq!(
+            lines
+                .iter()
+                .filter(|l| l.starts_with("cmd=typed_field "))
+                .collect::<Vec<_>>(),
+            expected.iter().collect::<Vec<_>>()
+        );
+    }
+    for (left, right, change) in [("0", "1", "removed_on_right"), ("1", "0", "added_on_right")] {
+        let lines = dispatch(
+            &doc,
+            &tokens(&["compare-typed-versions", "Base.esm:810", left, right]),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(lines.contains(&format!("cmd=typed_version_diff kind=addn_legacy any_known_field_different=true edid=different_value obnd=same modl={change} modt={change} data=same snam={change} lnam={change} dnam=same left_opaque_fields=0 right_opaque_fields=0 opaque_fields_compared=false")));
+    }
+    assert!(!doc.is_dirty());
 }

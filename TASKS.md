@@ -16,6 +16,7 @@ An issue is the live coordination record. To claim a task, open or comment on an
 
 | ID | Status | Scope | Claim |
 |---|---|---|---|
+| NCK-55 | 🟡 In progress | Read-only legacy ADDN; exact version/layout/MODT matrix | Maintainer, `feat/nck-addn-legacy`, [Issue #15](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/15). |
 
 ## Ready for contributors
 
@@ -326,3 +327,7 @@ cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --release --locked --of
 ```
 
 Acceptance: independent Astra 6.3 High GO; four exact Windows Release gates passed in 50.79 s on `040f996`. P3 installed CLI sequence checked independently at physical offset 0x13603425 (sequence 1515947); test-only correction `2859696` passed formatting and the exact installed CLI Release test. All 16 original/cache hashes remained unchanged; full regression deferred to stage 60.
+
+### NCK-55 verification gates
+
+From base `d4ecff82553377e420241504b97a63931b30b30b`: exercise every attested legacy tuple, disallowed intersections, shared storage limits and v131 compatibility in ck-fields, ck-document and ck-cli. Use the stage 54 focused selections and all four exact Windows Release commands above. The installed document gate checks 376 physical identities across eight plugins, exact raw sequences, offsets, independent payload hashes, ordered bytes, per-version layout counts and winner/side comparisons. The installed CLI gate covers its historical v131 anchor plus v72, v122 and v128. Check original and cache manifests before/after. Full regression remains due at stage 60 unless a critical shared change intervenes. Acceptance requires independent review and actual Windows checks.

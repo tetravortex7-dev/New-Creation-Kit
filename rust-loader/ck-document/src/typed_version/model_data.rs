@@ -190,9 +190,13 @@ pub(super) fn compare(
     budget: &mut ResultBudget,
 ) -> Result<Option<TypedVersionCompareOutcome>, Error> {
     use TypedVersionPayload::{
-        AddnV131, DebrV131, GrasV131, MsttLegacy, MsttV131, TreeV126, TxstV131,
+        AddnLegacy, AddnV131, DebrV131, GrasV131, MsttLegacy, MsttV131, TreeV126, TxstV131,
     };
-    if let (AddnV131 { fields: l, .. }, AddnV131 { fields: r, .. }) = (left, right) {
+    if let (
+        AddnV131 { fields: l, .. } | AddnLegacy { fields: l, .. },
+        AddnV131 { fields: r, .. } | AddnLegacy { fields: r, .. },
+    ) = (left, right)
+    {
         budget.charge(size_of::<AddnVersionDiff>())?;
         let compare = |tag| super::compare::diff_value(l.raw(tag), r.raw(tag));
         let fields = AddnFieldDiffs {
@@ -205,15 +209,18 @@ pub(super) fn compare(
             lnam: compare(b"LNAM"),
             dnam: compare(b"DNAM"),
         };
-        return Ok(Some(TypedVersionCompareOutcome::AddnV131(Box::new(
-            AddnVersionDiff {
-                fields,
-                any_known_field_different: fields.any_known_field_different(),
-                left_opaque_fields: 0,
-                right_opaque_fields: 0,
-                opaque_fields_compared: false,
-            },
-        ))));
+        let variant = if matches!((left, right), (AddnV131 { .. }, AddnV131 { .. })) {
+            TypedVersionCompareOutcome::AddnV131
+        } else {
+            TypedVersionCompareOutcome::AddnLegacy
+        };
+        return Ok(Some(variant(Box::new(AddnVersionDiff {
+            fields,
+            any_known_field_different: fields.any_known_field_different(),
+            left_opaque_fields: 0,
+            right_opaque_fields: 0,
+            opaque_fields_compared: false,
+        }))));
     }
     if let (TxstV131 { fields: l, .. }, TxstV131 { fields: r, .. }) = (left, right) {
         budget.charge(size_of::<TxstVersionDiff>())?;

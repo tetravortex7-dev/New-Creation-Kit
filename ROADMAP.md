@@ -6,7 +6,7 @@ The detailed evidence and all 213 observed menu positions are in [the functional
 
 ## In progress
 
-No active maintainer task.
+🟡 NCK-55: legacy ADDN read/compare. Maintainer on `feat/nck-addn-legacy`, [Issue #15](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/15); see [observed scope](reverse.md#addn-legacy). Not yet accepted.
 
 ## Where the project is today
 
@@ -18,7 +18,7 @@ No active maintainer task.
 
 ## Accepted implementation inventory (do not reimplement)
 
-The accepted source baseline is [`132610a`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/132610a6cdcaa6334751e62be8068ea6dd1a49b9) (stage 52, implementation `ae67a0d`: 152 focused cloud checks passed, 4 correction checks, 3 exact Windows Release checks; 156 independent focused review checks across original and correction; 16 fixture/original hashes unchanged per Windows test; independent GO). Full regression remains at stage 51 pending stage 55 or an applicable checkpoint. This inventory describes implemented capabilities, not full completion of the corresponding CK blocks.
+The accepted source baseline is [`132610a`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/132610a6cdcaa6334751e62be8068ea6dd1a49b9) (stage 52, implementation `ae67a0d`: 152 focused cloud checks passed, 4 correction checks, 3 exact Windows Release checks; 156 independent focused review checks across original and correction; 16 fixture/original hashes unchanged per Windows test; independent GO). The next scheduled full regression is stage 60; earlier gates apply as described in [TESTING.md](TESTING.md). This inventory describes implemented capabilities, not full completion of the corresponding CK blocks.
 
 | Area | Existing implementation |
 |---|---|

@@ -57,28 +57,33 @@ use TypedInspectErrorKind::*;
 #[test]
 fn addn_dispatch_and_header_precedence() {
     assert!(is_supported_typed_record_type(FOURCC_ADDN));
-    assert_eq!(supported_internal_versions(FOURCC_ADDN), [131]);
+    let versions = [
+        72, 96, 99, 109, 111, 112, 116, 118, 119, 120, 122, 124, 126, 127, 128, 129, 130, 131,
+    ];
+    assert_eq!(supported_internal_versions(FOURCC_ADDN), versions);
     for v in 0..=u16::MAX {
         assert_eq!(
             unsupported_version_reason(FOURCC_ADDN, v),
-            (v != 131).then_some("typed_inspection_verified_only_for_internal_version_131")
+            (!versions.contains(&v)).then_some("addn_internal_version_not_observed")
         );
     }
-    for v in [0, 125, 127, 130, 126, 132, u16::MAX] {
+    for v in [0, 71, 97, 121, 123, 125, 132, u16::MAX] {
         assert!(
-            matches!(inspect_addn(build_record(1,RECORD_FLAG_COMPRESSED,v,&[]),Default::default()).unwrap_err().kind,UnsupportedInternalVersion{record_type:FOURCC_ADDN,internal_version,supported_version:131,supported_versions} if internal_version==v && supported_versions==[131])
+            matches!(inspect_addn(build_record(1,RECORD_FLAG_COMPRESSED,v,&[]),Default::default()).unwrap_err().kind,UnsupportedInternalVersion{record_type:FOURCC_ADDN,internal_version,supported_version:131,supported_versions} if internal_version==v && supported_versions==versions)
         );
     }
-    for bit in 0..32 {
-        let flags = 1u32 << bit;
-        let expected = if flags == RECORD_FLAG_COMPRESSED {
-            "compressed_addn_not_supported"
-        } else {
-            "unobserved_addn_flags"
-        };
-        assert!(
-            matches!(inspect_addn(build_record(1,flags,131,&[]),Default::default()).unwrap_err().kind,UnsupportedAddnLayout{tag:FOURCC_ADDN,subrecord_index:None,offset:None,reason} if reason==expected)
-        );
+    for version in versions {
+        for bit in 0..32 {
+            let flags = 1u32 << bit;
+            let expected = if flags == RECORD_FLAG_COMPRESSED {
+                "compressed_addn_not_supported"
+            } else {
+                "unobserved_addn_flags"
+            };
+            assert!(
+                matches!(inspect_addn(build_record(1,flags,version,&[]),Default::default()).unwrap_err().kind,UnsupportedAddnLayout{tag:FOURCC_ADDN,subrecord_index:None,offset:None,reason} if reason==expected)
+            );
+        }
     }
 }
 
@@ -288,4 +293,113 @@ fn addn_exact_input_and_result_limits() {
     assert!(
         matches!(run(TypedInspectLimits{max_result_bytes:n-1,..exact}).unwrap_err().kind,ResultBudgetExceeded{requested_bytes,budget_bytes} if requested_bytes==n && budget_bytes==n-1)
     );
+}
+
+#[path = "addn_legacy_evidence.rs"]
+mod legacy_evidence;
+
+#[test]
+fn addn_legacy_only_attested_tuples() {
+    let matrix = legacy_evidence::expected();
+    for version in [
+        72, 96, 99, 109, 111, 112, 116, 118, 119, 120, 122, 124, 126, 127, 128, 129, 130,
+    ] {
+        for (letter, order) in [
+            ('A', LAYOUTS[0]),
+            ('B', LAYOUTS[1]),
+            ('C', LAYOUTS[2]),
+            ('D', LAYOUTS[3]),
+            ('E', "EDID OBND DATA DNAM"),
+            ('F', LAYOUTS[4]),
+        ] {
+            for width in 0..=104 {
+                if !order.contains("MODT") && width != 0 {
+                    continue;
+                }
+                let mut pieces = parts(order);
+                if order.contains("MODT") {
+                    pieces[3] = sub(b"MODT", &vec![0x80; width]);
+                }
+                let actual = inspect_addn(
+                    build_record(1, 0, version, &pieces.concat()),
+                    Default::default(),
+                );
+                if matrix.contains_key(&(version, letter, width)) {
+                    let out = actual.unwrap();
+                    assert_eq!(out.internal_version, version);
+                    let TypedRecordKind::AddnLegacy(fields) = out.fields else {
+                        panic!()
+                    };
+                    let mut offset = 30;
+                    assert_eq!(fields.raw_fields().len(), pieces.len());
+                    for ((frame, raw), piece) in fields.raw_fields().zip(pieces) {
+                        assert_eq!(frame.offset, TypedFieldOffset::SourceFile(offset));
+                        assert_eq!(raw, &piece[6..]);
+                        offset += piece.len() as u64;
+                    }
+                } else {
+                    assert!(
+                        matches!(actual.unwrap_err().kind, UnsupportedAddnLayout { .. }),
+                        "{version}/{letter}/{width}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn addn_legacy_bad_width_termination_duplicate_truncation_and_xxxx() {
+    let p = parts("EDID OBND DATA DNAM");
+    let test = |pieces: &[Vec<u8>]| {
+        inspect_addn(
+            build_record(1, 0, 128, &pieces.concat()),
+            Default::default(),
+        )
+        .unwrap_err()
+        .kind
+    };
+    for i in 0..p.len() {
+        let t: &[u8; 4] = p[i][..4].try_into().unwrap();
+        let mut bad = p.clone();
+        bad[i] = xxxx_sub(t, &p[i][6..]);
+        assert!(matches!(
+            test(&bad),
+            UnsupportedAddnLayout {
+                reason: "extended_size_not_supported",
+                ..
+            }
+        ));
+        let mut bad = p.clone();
+        bad.insert(i, p[i].clone());
+        assert!(matches!(test(&bad), DuplicateField { .. }));
+        let mut bad = p.clone();
+        bad[i] = sub(t, &[0, 1]);
+        if i == 0 {
+            assert!(matches!(
+                test(&bad),
+                UnsupportedAddnLayout {
+                    reason: "invalid_edid_termination",
+                    ..
+                }
+            ));
+        } else {
+            assert!(matches!(test(&bad), WrongFieldWidth { .. }));
+        }
+    }
+    assert!(matches!(
+        test(&p[..3]),
+        UnsupportedAddnLayout {
+            reason: "missing_required_field",
+            ..
+        }
+    ));
+    let mut broken = p.concat();
+    broken.pop();
+    assert!(matches!(
+        inspect_addn(build_record(1, 0, 128, &broken), Default::default())
+            .unwrap_err()
+            .kind,
+        MalformedSubrecordFraming { .. }
+    ));
 }

@@ -95,6 +95,11 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
             fields,
             decoded_body_bytes,
             ..
+        }
+        | TypedInspectionPayload::AddnLegacy {
+            fields,
+            decoded_body_bytes,
+            ..
         } => crate::typed_version_cli::append_addn(&mut lines, "", fields, *decoded_body_bytes),
         TypedInspectionPayload::TxstV131 {
             fields,
@@ -710,16 +715,7 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
                 supported_versions,
                 reason,
             } => {
-                if record_type.0 == *b"NPC_"
-                    || record_type.0 == *b"MISC"
-                    || record_type.0 == *b"STAT"
-                    || record_type.0 == *b"DOOR"
-                    || record_type.0 == *b"ACTI"
-                    || record_type.0 == *b"CONT"
-                    || record_type.0 == *b"FURN"
-                    || record_type.0 == *b"MSTT"
-                    || record_type.0 == *b"SCOL"
-                {
+                if crate::typed_version_cli::lists_observed_versions(&record_type.0) {
                     lines.push(format!(
                         "cmd=typed_unavailable kind=unsupported_version type={record_type} version={internal_version} supported_versions={} reason={reason}",
                         crate::typed_version_cli::format_supported_versions(supported_versions)

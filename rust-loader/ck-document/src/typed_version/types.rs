@@ -87,6 +87,14 @@ pub enum TypedVersionPayload {
         total_opaque_fields: usize,
         opaque_fields_truncated: bool,
     },
+    AddnLegacy {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: AddnV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
     TxstV131 {
         decoded_body_bytes: u64,
         total_subrecords: usize,
@@ -460,6 +468,7 @@ pub struct ActiVersionDiff {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedVersionCompareOutcome {
     AddnV131(Box<AddnVersionDiff>),
+    AddnLegacy(Box<AddnVersionDiff>),
     TxstV131(Box<TxstVersionDiff>),
     TreeV126(Box<TreeVersionDiff>),
     DebrV131(Box<DebrVersionDiff>),

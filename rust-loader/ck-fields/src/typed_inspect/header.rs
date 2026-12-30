@@ -138,7 +138,10 @@ pub(super) fn check_supported_header(header: RecordHeader) -> Result<(), TypedIn
                 offset: None,
                 reason,
             },
-            format!("ADDN v131 flags {:#010x}: {reason}", header.flags),
+            format!(
+                "ADDN v{} flags {:#010x}: {reason}",
+                header.internal_version, header.flags
+            ),
         ));
     }
     if header.record_type == crate::FOURCC_TXST && header.flags != 0 {
