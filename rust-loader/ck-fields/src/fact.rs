@@ -14,7 +14,9 @@ const FACT_SUPPORTED_INTERNAL_VERSIONS: [u16; 56] = [
 const V131_ONLY_INTERNAL_VERSIONS: [u16; 1] = [FALLOUT4_INTERNAL_VERSION];
 
 pub fn supported_internal_versions(record_type: FourCc) -> &'static [u16] {
-    if record_type == crate::FOURCC_ADDN {
+    if record_type == crate::FOURCC_SOUN {
+        crate::soun::VERSIONS
+    } else if record_type == crate::FOURCC_ADDN {
         crate::addn::VERSIONS
     } else if record_type == crate::FOURCC_TXST {
         crate::txst::VERSIONS
@@ -48,6 +50,10 @@ pub fn supported_internal_versions(record_type: FourCc) -> &'static [u16] {
 }
 
 pub fn unsupported_version_reason(record_type: FourCc, version: u16) -> Option<&'static str> {
+    if record_type == crate::FOURCC_SOUN {
+        return (!crate::soun::VERSIONS.contains(&version))
+            .then_some("soun_internal_version_not_observed");
+    }
     if record_type == crate::FOURCC_ADDN {
         return (!crate::addn::VERSIONS.contains(&version))
             .then_some("addn_internal_version_not_observed");

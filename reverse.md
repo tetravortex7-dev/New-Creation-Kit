@@ -1129,3 +1129,28 @@ The non-base files list only Fallout4.esm as master. No duplicate canonical keys
 The [independent installed oracle](rust-loader/ck-document/src/soun_tests/installed.rs) enumerates source headers, pins six body hashes, and verifies FormIDs, TES4-inclusive sequences, record offsets and lengths, field offsets, widths and raw bytes. SDSC and REPT do not constitute a sound resolver, playback, or an editing schema.
 
 Stage 57 accepted after independent runtime review and documentation delta GO of `829f781`. Four required exact Windows Release gates and an additional sparse pagination gate passed; 16 original/cache hashes unchanged before and after each; all 340 physical SOUN records accounted for, 123 supported and 217 legacy rejected.
+
+## SOUN legacy
+
+The same read-only inventory of Fallout4.esm (SHA-256 `a3fa1e66d75f80f33f864bf471d25b27f48c1cdbb97acb55c4df83b64ccee1d9`) contains all 217 legacy SOUN records across 26 internal versions and 34 distinct `(version, layout)` tuples. Together with the 123 [v131 records](#soun-v131-raw-metadata-only), the deduplicated physical union across all eight verified ESMs is 340 SOUN records (base 221, base + six DLCs 339, base + SimSettlements 222; no all-eight simultaneous session required).
+
+All 217 legacy records have zero flags, no compression, and ordinary non-`XXXX` singleton subrecords in exact order: `EDID` (single terminal NUL, no interior NUL), `OBND` (12 bytes), `SDSC` (4 bytes), and optional/required `REPT` strictly per observed `(version, layout)` tuple. Bare `EDID OBND SDSC` occurs in 25 versions (177 records); `REPT` width 8 occurs only in v112 (3 records); `REPT` width 9 occurs in 8 legacy versions (37 records), and v113 has only `REPT9` (no bare records). No audio files, generation, resolution, playback, editing, or inferred semantics follow from these observations.
+
+| Layout / REPT width | Observed legacy version:count pairs | Total |
+|---|---|---:|
+| Bare (`EDID OBND SDSC`) | 57:1, 59:1, 63:2, 64:1, 76:3, 83:2, 84:1, 90:3, 95:2, 97:9, 98:7, 105:2, 106:4, 109:9, 111:14, 112:2, 116:1, 118:7, 119:4, 120:2, 126:62, 127:5, 128:3, 129:13, 130:17 | 177 |
+| `EDID OBND SDSC REPT` (REPT8) | 112:3 | 3 |
+| `EDID OBND SDSC REPT` (REPT9) | 113:4 (no bare), 116:7, 118:1, 126:5, 127:1, 128:3, 129:14, 130:2 | 37 |
+
+Seven raw legacy record anchors in Fallout4.esm (TES4-inclusive zero-based record sequence, physical header offset, body length, body SHA-256, and body-relative field data offset/width pairs):
+
+| Version | Layout | Raw FormID | Sequence | Header offset | Body bytes | Body SHA-256 | Body-relative field spans |
+|---:|---|---|---:|---:|---:|---|---|
+| 57 | bare | `0003EC20` | 10554 | 2686122 | 64 | `3e54b0b1f5c19e2cd64770fa7bad5d0db84ad175070935df4de86e3ac56102cb` | EDID 6/30, OBND 42/12, SDSC 60/4 |
+| 112 | bare | `0003FBA1` | 10454 | 2676831 | 52 | `4fc4ef9f1a8efb62d36df3997b17fafeb9ed7011ff7e20e12b197a02a0c0f075` | EDID 6/18, OBND 30/12, SDSC 48/4 |
+| 112 | REPT8 | `0003FBA9` | 10452 | 2676623 | 80 | `e211a218c54aeda94042a28af38f3e6c1449b8be95a63604d6c7fb7dbc855b0c` | EDID 6/32, OBND 44/12, SDSC 62/4, REPT 72/8 |
+| 113 | REPT9 | `000422C1` | 10451 | 2676513 | 86 | `e12bea95d8db51a1151a41362625b647787e0978b2e795539a68d5ab85232a77` | EDID 6/37, OBND 49/12, SDSC 67/4, REPT 77/9 |
+| 126 | bare | `001F2671` | 10394 | 2670846 | 70 | `124de3df3f1a6ccca0655feeed69ac8dc9d339490aad8e71483af4303c8f4808` | EDID 6/36, OBND 48/12, SDSC 66/4 |
+| 126 | REPT9 | `001EF467` | 10402 | 2671601 | 85 | `90a55c3b47b5a22fff863a2ec3f6151397df56ee1ef52a2d8900d2e0dd85a0b9` | EDID 6/36, OBND 48/12, SDSC 66/4, REPT 76/9 |
+| 130 | REPT9 | `00238EF1` | 10350 | 2666381 | 83 | `84fff489e6fc36094c20034f0af21899332ea1b44815a14fd5e48592cfe05486` | EDID 6/34, OBND 46/12, SDSC 64/4, REPT 74/9 |
+

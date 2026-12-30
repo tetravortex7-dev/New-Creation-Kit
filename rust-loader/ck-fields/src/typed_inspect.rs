@@ -248,6 +248,7 @@ fn inspect_view(
                 raw_bytes,
             )?),
             crate::FOURCC_SOUN => Some(soun.push(
+                header.internal_version,
                 framing,
                 sub.header_span.offset,
                 sub.data_span.offset,
@@ -448,7 +449,7 @@ fn inspect_view(
                 total_opaque_fields,
             );
         }
-        crate::FOURCC_SOUN => return soun.finish(limits, body_len),
+        crate::FOURCC_SOUN => return soun.finish(header.internal_version, limits, body_len),
         crate::FOURCC_ADDN => return addn.finish(header.internal_version, limits, body_len),
         crate::FOURCC_TXST => return txst.finish(header.internal_version, limits, body_len),
         crate::FOURCC_TREE => return tree.finish(limits, body_len),

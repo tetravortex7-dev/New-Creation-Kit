@@ -16,6 +16,7 @@ An issue is the live coordination record. To claim a task, open or comment on an
 
 | ID | Status | Scope | Claim |
 |---|---|---|---|
+| NCK-58 | 🟡 In progress | Observed legacy SOUN raw metadata inspection and cross-version comparison (26 legacy versions, 34 exact tuples; no audio/edits) | [Issue #18](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/18), branch `feat/nck-soun-legacy` |
 
 ## Ready for contributors
 
@@ -356,3 +357,19 @@ Windows Release: verify original and reusable cache SHA-256 manifests before and
 Acceptance also requires independent review. Keep the installed profile limit: use base only, base + six DLCs and base + SimSettlements separately.
 
 Acceptance: runtime candidate `815a361` GO, documentation `829f781` delta GO; all four required Windows Release gates plus sparse catalog passed (five total). 16 source/cache SHA-256 values unchanged before and after each. Full regression due at stage 60.
+
+### NCK-58 verification gates
+
+Candidate base: `7778d4180c3b8317f3420a4d3f720e9c87bbe16a`, branch `feat/nck-soun-legacy`, [Issue #18](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/18) (**In progress**). Cloud: run formatting, check, and focused Debug + Release locked tests for `ck-fields`, `ck-document`, and `ck-cli`, covering all 34 observed legacy SOUN tuples + 2 v131 layouts, negative malformed/order/width/XXXX/flags/repeats/unsupported-pair checks, legacy/legacy and legacy/v131 comparisons in both directions, and preserved GMST/STAT budget regressions. Linux file-backed storage trust refusals are expected and not counted as functional passes.
+
+Pending Windows Release gates (supervisor run; verify all 16 original and reusable `CK_CLI_DATA` cache SHA-256 manifests before and after each check, `--locked --offline --test-threads=1`, one executed test apiece):
+
+| Crate / target | Exact test | Mode |
+|---|---|---|
+| ck-document / lib | `soun_tests::installed::installed_soun_catalog_read_only` | installed, `--ignored` (verifies all 340 physical SOUN records across base 221, base+DLC 339, base+Sim 222; 123 v131 + 217 legacy across 34 tuples; 6 v131 + 7 legacy anchors) |
+| ck-document / lib | `soun_tests::installed::sparse_soun_between_empty_catalog_pages` | synthetic pagination |
+| ck-cli / gmst_cli | `soun::installed_soun_read_only` | installed, `--ignored` (v131 anchor + 7 legacy anchors) |
+| ck-cli / gmst_cli | `soun::soun_script_read_only` | synthetic file (v131, v112 REPT8, v113 REPT9, v57 bare) |
+| ck-cli / bin ck-cli | `typed_version_cli::tests::cli_document_script_scenario_runs_typed_version_commands` | document script |
+
+Independent review, Windows Release E2E, and publication remain pending. Full regression remains due at stage 60.

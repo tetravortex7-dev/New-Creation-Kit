@@ -114,6 +114,11 @@ fn append_version_payload(
             fields,
             decoded_body_bytes,
             ..
+        }
+        | TypedVersionPayload::SounLegacy {
+            fields,
+            decoded_body_bytes,
+            ..
         } => crate::typed_version_cli::append_soun(lines, &prefix, fields, *decoded_body_bytes),
         TypedVersionPayload::AddnV131 {
             fields,

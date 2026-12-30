@@ -3,7 +3,9 @@ use crate::test_sha256::sha256_hex;
 use std::collections::HashSet;
 #[path = "evidence.rs"]
 mod evidence;
-use evidence::{installed_fields, HEADER};
+use evidence::{installed_fields, HEADER, LEGACY_ANCHORS};
+#[path = "../../../ck-fields/src/soun_legacy_evidence.rs"]
+pub(super) mod legacy;
 const ESM: [&str; 8] = [
     "Fallout4.esm",
     "DLCRobot.esm",
@@ -95,7 +97,7 @@ fn soun_scan_counts_records_inside_groups() {
     let header = tes4(1, 1, &[]).len() + 24;
     assert_eq!(raw_masters(&raw), Vec::<String>::new());
     assert_eq!(
-        evidence::framing(&raw[header + 24..], header as u64).len(),
+        evidence::framing(&raw[header + 24..], header as u64, 131).len(),
         3
     );
     assert_eq!(win.winner_record_seq, Some(1));
@@ -167,8 +169,10 @@ fn sparse_soun_between_empty_catalog_pages() {
 fn installed_soun_catalog_read_only() {
     let root = std::path::PathBuf::from(std::env::var_os("CK_CLI_DATA").unwrap());
     let mut layouts = std::collections::BTreeMap::new();
+    let mut legacy_counts = std::collections::BTreeMap::new();
     let mut union = HashSet::new();
-    let mut supported_union = HashSet::new();
+    let mut v131_union = HashSet::new();
+    let mut legacy_union = HashSet::new();
     for slots in [&[0][..], &[0, 1, 2, 3, 4, 5, 6], &[0, 7]] {
         let inputs = slots
             .iter()
@@ -265,7 +269,7 @@ fn installed_soun_catalog_read_only() {
                     continue;
                 }
                 assert!(ids.contains(&(seq, h as u64)));
-                let spans = evidence::framing(&raw[h + 24..h + 24 + len], h as u64)
+                let spans = evidence::framing(&raw[h + 24..h + 24 + len], h as u64, 131)
                     .into_iter()
                     .map(|(_, o, b)| ((o as usize) - h - 24, b.len()))
                     .collect::<Vec<_>>();
@@ -278,6 +282,23 @@ fn installed_soun_catalog_read_only() {
                     installed_fields(&raw[h..h + 24 + len]);
                 }
             }
+            if slot == 0 {
+                for &(version, id, seq, header_off, len, hash, offsets) in LEGACY_ANCHORS {
+                    assert!(ids.contains(&(seq, header_off)));
+                    let h = header_off as usize;
+                    assert_eq!(&raw[h..h + 4], b"SOUN");
+                    assert_eq!(&raw[h + 4..h + 8], &(len as u32).to_le_bytes());
+                    assert_eq!(&raw[h + 8..h + 12], &[0; 4]);
+                    assert_eq!(&raw[h + 12..h + 16], &id.to_le_bytes());
+                    assert_eq!(&raw[h + 20..h + 22], &version.to_le_bytes());
+                    assert_eq!(sha256_hex(&raw[h + 24..h + 24 + len]), hash);
+                    let spans = evidence::framing(&raw[h + 24..h + 24 + len], header_off, version)
+                        .into_iter()
+                        .map(|(_, o, b)| ((o as usize) - h - 24, b.len()))
+                        .collect::<Vec<_>>();
+                    assert_eq!(spans, offsets);
+                }
+            }
             identities.push(ids);
         }
         let query = CatalogQuery::new()
@@ -287,8 +308,7 @@ fn installed_soun_catalog_read_only() {
         assert!(pages > 1);
         let count = rows.len();
         let mut available = 0;
-        let mut unsupported = 0;
-        let mut legacy = std::collections::BTreeMap::new();
+        let mut legacy_available = 0;
         for row in rows {
             assert_eq!(row.version_count, 1);
             let sel = doc
@@ -299,9 +319,13 @@ fn installed_soun_catalog_read_only() {
             let info = doc.inspect_typed_version(&rev, &sel, v).unwrap();
             let p = &info.version.provenance;
             let identity = (slots[p.plugin_index], p.record_seq, p.header_offset);
-            union.insert(identity);
+            let first_seen = union.insert(identity);
             if p.internal_version == 131 {
-                supported_union.insert(identity);
+                v131_union.insert(identity);
+            } else {
+                assert_eq!(p.plugin_index, 0);
+                legacy_union.insert(identity);
+                legacy_available += 1;
             }
             assert!(identities[p.plugin_index].remove(&(p.record_seq, p.header_offset)));
             assert!(p
@@ -328,66 +352,54 @@ fn installed_soun_catalog_read_only() {
             for side in cmp.sides {
                 assert_eq!(side, info.version);
             }
-            if p.internal_version != 131 {
-                assert_eq!(p.plugin_index, 0);
-                assert!(matches!(
-                    win.payload,
-                    TypedInspectionPayload::Unavailable(
-                        TypedInspectionUnavailable::UnsupportedInternalVersion {
-                            supported_version: 131,
-                            ..
-                        }
-                    )
-                ));
-                assert!(matches!(
-                    info.version.payload,
-                    TypedVersionPayload::Unavailable(
-                        TypedVersionUnavailable::UnsupportedInternalVersion {
-                            supported_version: 131,
-                            ..
-                        }
-                    )
-                ));
-                assert!(matches!(
-                    cmp.outcome,
-                    TypedVersionCompareOutcome::Unavailable(
-                        TypedVersionCompareUnavailable::SideUnavailable {
-                            left_available: false,
-                            right_available: false,
-                            ..
-                        }
-                    )
-                ));
-                *legacy.entry(p.internal_version).or_insert(0usize) += 1;
-                unsupported += 1;
-                continue;
-            }
             assert_eq!(p.flags.raw, 0);
             assert!(!p.is_compressed);
             let expected = evidence::framing(
                 &raw[h + 24..h + 24 + p.payload_len as usize],
                 p.header_offset,
+                p.internal_version,
             );
-            if slots.len() == 7 || slots[p.plugin_index] == 7 {
-                let order = expected.iter().map(|f| f.0).collect::<Vec<_>>().join(" ");
-                *layouts.entry(order).or_insert(0usize) += 1;
+            if first_seen {
+                if p.internal_version == 131 {
+                    let order = expected.iter().map(|f| f.0).collect::<Vec<_>>().join(" ");
+                    *layouts.entry(order).or_insert(0usize) += 1;
+                } else {
+                    let rept = expected
+                        .iter()
+                        .find(|f| f.0 == "REPT")
+                        .map(|f| f.2.len() as u64);
+                    *legacy_counts
+                        .entry((p.internal_version, rept))
+                        .or_insert(0usize) += 1;
+                }
             }
-            let TypedVersionPayload::SounV131 {
-                fields,
-                total_subrecords,
-                total_opaque_fields: 0,
-                decoded_body_bytes,
-                ..
-            } = &info.version.payload
-            else {
-                panic!()
+            let (fields, total_subrecords, decoded_body_bytes) = match &info.version.payload {
+                TypedVersionPayload::SounV131 {
+                    fields,
+                    total_subrecords,
+                    total_opaque_fields: 0,
+                    decoded_body_bytes,
+                    ..
+                } if p.internal_version == 131 => (fields, total_subrecords, decoded_body_bytes),
+                TypedVersionPayload::SounLegacy {
+                    fields,
+                    total_subrecords,
+                    total_opaque_fields: 0,
+                    decoded_body_bytes,
+                    ..
+                } if p.internal_version != 131 => (fields, total_subrecords, decoded_body_bytes),
+                _ => panic!(),
             };
             assert_eq!(*decoded_body_bytes, p.payload_len);
             assert_eq!(*total_subrecords, expected.len());
             assert_eq!(fields.raw_fields().len(), expected.len());
-            assert!(
-                matches!(&win.payload,TypedInspectionPayload::SounV131{fields:w,..} if w==fields)
-            );
+            assert!(match &win.payload {
+                TypedInspectionPayload::SounV131 { fields: w, .. } =>
+                    p.internal_version == 131 && w == fields,
+                TypedInspectionPayload::SounLegacy { fields: w, .. } =>
+                    p.internal_version != 131 && w == fields,
+                _ => false,
+            });
             for (i, ((f, b), (tag, offset, bytes))) in fields.raw_fields().zip(expected).enumerate()
             {
                 assert_eq!(f.tag.0, tag.as_bytes());
@@ -396,19 +408,22 @@ fn installed_soun_catalog_read_only() {
                 assert_eq!(f.data_len, bytes.len() as u64);
                 assert!(!f.extended_size && b == bytes);
             }
-            assert!(
-                matches!(cmp.outcome,TypedVersionCompareOutcome::SounV131(d) if !d.any_known_field_different)
-            );
+            assert!(match cmp.outcome {
+                TypedVersionCompareOutcome::SounV131(d) =>
+                    p.internal_version == 131 && !d.any_known_field_different,
+                TypedVersionCompareOutcome::SounLegacy(d) =>
+                    p.internal_version != 131 && !d.any_known_field_different,
+                _ => false,
+            });
             available += 1;
         }
-        assert_eq!(legacy.values().sum::<usize>(), 217);
         assert!(identities.iter().all(HashSet::is_empty));
         assert_eq!(
-            (count, available, unsupported),
+            (count, available, legacy_available),
             match slots.len() {
-                1 => (221, 4, 217),
-                7 => (339, 122, 217),
-                2 => (222, 5, 217),
+                1 => (221, 221, 217),
+                7 => (339, 339, 217),
+                2 => (222, 222, 217),
                 _ => panic!(),
             }
         );
@@ -419,5 +434,13 @@ fn installed_soun_catalog_read_only() {
         assert_eq!(layouts.remove(order), Some(count));
     }
     assert!(layouts.is_empty());
-    assert_eq!((union.len(), supported_union.len()), (340, 123));
+    assert_eq!(legacy_counts.len(), 34);
+    for &(version, rept, count) in legacy::MATRIX {
+        assert_eq!(legacy_counts.remove(&(version, rept)), Some(count));
+    }
+    assert!(legacy_counts.is_empty());
+    assert_eq!(
+        (union.len(), v131_union.len(), legacy_union.len()),
+        (340, 123, 217)
+    );
 }

@@ -776,5 +776,6 @@ pub(crate) fn lists_observed_versions(tag: &[u8; 4]) -> bool {
             | b"SCOL"
             | b"ADDN"
             | b"TXST"
+            | b"SOUN"
     )
 }

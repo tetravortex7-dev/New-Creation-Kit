@@ -6,7 +6,7 @@ The detailed evidence and all 213 observed menu positions are in [the functional
 
 ## In progress
 
-No active maintainer claim in main. See the live issue queue.
+Stage 58 ([Issue #18](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/18), branch `feat/nck-soun-legacy`): observed legacy `SOUN` raw metadata inspection and cross-version comparison (26 legacy versions, 34 exact tuples; no audio resolution/playback or editing). Candidate implementation pending independent review and Windows Release E2E verification.
 
 ## Where the project is today
 

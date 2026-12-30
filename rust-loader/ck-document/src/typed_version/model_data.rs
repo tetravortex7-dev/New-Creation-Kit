@@ -215,10 +215,14 @@ pub(super) fn compare(
     budget: &mut ResultBudget,
 ) -> Result<Option<TypedVersionCompareOutcome>, Error> {
     use TypedVersionPayload::{
-        AddnLegacy, AddnV131, DebrV131, GrasV131, MsttLegacy, MsttV131, SounV131, TreeV126,
-        TxstLegacy, TxstV131,
+        AddnLegacy, AddnV131, DebrV131, GrasV131, MsttLegacy, MsttV131, SounLegacy, SounV131,
+        TreeV126, TxstLegacy, TxstV131,
     };
-    if let (SounV131 { fields: l, .. }, SounV131 { fields: r, .. }) = (left, right) {
+    if let (
+        SounV131 { fields: l, .. } | SounLegacy { fields: l, .. },
+        SounV131 { fields: r, .. } | SounLegacy { fields: r, .. },
+    ) = (left, right)
+    {
         budget.charge(size_of::<SounVersionDiff>())?;
         let compare = |tag| super::compare::diff_value(l.raw(tag), r.raw(tag));
         let fields = SounFieldDiffs {
@@ -227,15 +231,18 @@ pub(super) fn compare(
             sdsc: compare(b"SDSC"),
             rept: compare(b"REPT"),
         };
-        return Ok(Some(TypedVersionCompareOutcome::SounV131(Box::new(
-            SounVersionDiff {
-                fields,
-                any_known_field_different: fields.any_known_field_different(),
-                left_opaque_fields: 0,
-                right_opaque_fields: 0,
-                opaque_fields_compared: false,
-            },
-        ))));
+        let variant = if matches!((left, right), (SounV131 { .. }, SounV131 { .. })) {
+            TypedVersionCompareOutcome::SounV131
+        } else {
+            TypedVersionCompareOutcome::SounLegacy
+        };
+        return Ok(Some(variant(Box::new(SounVersionDiff {
+            fields,
+            any_known_field_different: fields.any_known_field_different(),
+            left_opaque_fields: 0,
+            right_opaque_fields: 0,
+            opaque_fields_compared: false,
+        }))));
     }
     if let (
         AddnV131 { fields: l, .. } | AddnLegacy { fields: l, .. },

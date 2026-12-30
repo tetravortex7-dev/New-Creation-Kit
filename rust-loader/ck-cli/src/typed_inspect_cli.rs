@@ -95,6 +95,11 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
             fields,
             decoded_body_bytes,
             ..
+        }
+        | TypedInspectionPayload::SounLegacy {
+            fields,
+            decoded_body_bytes,
+            ..
         } => crate::typed_version_cli::append_soun(&mut lines, "", fields, *decoded_body_bytes),
         TypedInspectionPayload::AddnV131 {
             fields,
@@ -133,9 +138,7 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
                 *total_opaque_fields,
                 *opaque_fields_truncated,
             );
-            opaque_fields
-                .iter()
-                .for_each(|o| lines.push(format_opaque(o)));
+            push_opaque(&mut lines, opaque_fields);
         }
         TypedInspectionPayload::DebrV131 {
             decoded_body_bytes,
@@ -154,9 +157,7 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
                 *total_opaque_fields,
                 *opaque_fields_truncated,
             );
-            opaque_fields
-                .iter()
-                .for_each(|o| lines.push(format_opaque(o)));
+            push_opaque(&mut lines, opaque_fields);
         }
         TypedInspectionPayload::StatV131 {
             decoded_body_bytes,
@@ -175,9 +176,7 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
                 *total_opaque_fields,
                 *opaque_fields_truncated,
             );
-            for opaque in opaque_fields {
-                lines.push(format_opaque(opaque));
-            }
+            push_opaque(&mut lines, opaque_fields);
         }
         TypedInspectionPayload::StatLegacy {
             decoded_body_bytes,
@@ -196,9 +195,7 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
                 *total_opaque_fields,
                 *opaque_fields_truncated,
             );
-            for opaque in opaque_fields {
-                lines.push(format_opaque(opaque));
-            }
+            push_opaque(&mut lines, opaque_fields);
         }
         TypedInspectionPayload::FlorV131 {
             decoded_body_bytes,
@@ -792,6 +789,10 @@ fn format_raw_u32(tag: &str, field: &ck_document::TypedRawU32) -> String {
 
 fn format_opaque(opaque: &ck_document::TypedOpaqueField) -> String {
     crate::typed_version_cli::format_opaque("", opaque)
+}
+
+fn push_opaque(lines: &mut Vec<String>, opaque: &[ck_document::TypedOpaqueField]) {
+    lines.extend(opaque.iter().map(format_opaque));
 }
 
 #[cfg(test)]

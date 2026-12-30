@@ -83,6 +83,7 @@ pub struct KywdV131Fields {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedRecordKind {
     SounV131(crate::SounV131Fields),
+    SounLegacy(crate::SounV131Fields),
     AddnV131(crate::AddnV131Fields),
     AddnLegacy(crate::AddnV131Fields),
     TxstV131(crate::TxstV131Fields),
