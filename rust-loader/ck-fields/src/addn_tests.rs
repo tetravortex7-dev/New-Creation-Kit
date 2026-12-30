@@ -394,6 +394,18 @@ fn addn_legacy_bad_width_termination_duplicate_truncation_and_xxxx() {
             ..
         }
     ));
+    assert!(matches!(
+        inspect_addn(
+            build_record(1, 0, 96, &parts("EDID OBND MODL").concat()),
+            Default::default()
+        )
+        .unwrap_err()
+        .kind,
+        UnsupportedAddnLayout {
+            reason: "unobserved_version_layout_width",
+            ..
+        }
+    ));
     let mut broken = p.concat();
     broken.pop();
     assert!(matches!(

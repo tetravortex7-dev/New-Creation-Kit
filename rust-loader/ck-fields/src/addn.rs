@@ -188,9 +188,21 @@ impl<'a> AddnAccumulator<'a> {
                         }
                 })
                 .and_then(|(_, order)| order.get(total_subrecords))
-                .copied()
-                .unwrap_or(DNAM);
-            return Err(layout(version, missing, None, "missing_required_field"));
+                .copied();
+            if version != 131 && missing.is_none() {
+                return Err(layout(
+                    version,
+                    FOURCC_ADDN,
+                    None,
+                    "unobserved_version_layout_width",
+                ));
+            }
+            return Err(layout(
+                version,
+                missing.unwrap_or(DNAM),
+                None,
+                "missing_required_field",
+            ));
         };
         let width = modt_width.unwrap_or(0);
         if !widths(version, index).contains(&width) {

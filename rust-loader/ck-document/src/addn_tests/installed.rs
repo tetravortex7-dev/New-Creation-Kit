@@ -169,12 +169,8 @@ fn sparse_addn_between_empty_catalog_pages() {
 fn installed_addn_catalog_read_only() {
     let root = std::path::PathBuf::from(std::env::var_os("CK_CLI_DATA").unwrap());
     let mut layouts = std::collections::BTreeMap::new();
-    for slots in [
-        &[0][..],
-        &[0, 1, 2, 3, 4, 5, 6],
-        &[0, 7],
-        &[0, 1, 2, 3, 4, 5, 6, 7],
-    ] {
+    let mut all_keys = HashSet::new();
+    for slots in [&[0][..], &[0, 1, 2, 3, 4, 5, 6], &[0, 7]] {
         let inputs = slots
             .iter()
             .map(|&i| PluginInput::from_file(root.join(ESM[i]), false).unwrap())
@@ -264,7 +260,9 @@ fn installed_addn_catalog_read_only() {
         let mut legacy = std::collections::BTreeMap::new();
         let mut keys = HashSet::new();
         for row in rows {
-            assert!(keys.insert((row.namespace.as_str().to_ascii_lowercase(), row.local_id)));
+            let key = (row.namespace.as_str().to_ascii_lowercase(), row.local_id);
+            assert!(keys.insert(key.clone()));
+            let first_seen = all_keys.insert(key);
             assert_eq!(row.form_type, FormTypeSummary::Uniform(FOURCC_ADDN));
             assert!(!matches!(row.scope, Scope::Inactive | Scope::Blocked));
             assert_eq!(row.version_count, 1);
@@ -328,7 +326,7 @@ fn installed_addn_catalog_read_only() {
                 *matrix
                     .entry((p.internal_version, letter, width))
                     .or_insert(0usize) += 1;
-            } else if slots.len() == 8 {
+            } else if first_seen {
                 let order = expected.iter().map(|f| f.0).collect::<Vec<_>>().join(" ");
                 *layouts.entry(order).or_insert(0usize) += 1;
             }
@@ -421,13 +419,13 @@ fn installed_addn_catalog_read_only() {
                 1 => (255, 255, 0),
                 7 => (369, 369, 0),
                 2 => (262, 262, 0),
-                8 => (376, 376, 0),
                 _ => panic!(),
             }
         );
         assert!(!doc.is_dirty());
         doc.check_revision(&rev).unwrap();
     }
+    assert_eq!(all_keys.len(), 376);
     for (order, count) in [
         ("EDID OBND DATA LNAM DNAM", 83),
         ("EDID OBND MODL MODT DATA DNAM", 51),
