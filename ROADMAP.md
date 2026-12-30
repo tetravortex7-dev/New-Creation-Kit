@@ -2,11 +2,11 @@
 
 New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creation Kit workflow. The goal is a responsive editor, parallel processing where measurements justify it, lower memory use, and a shared command/API layer for both a Rust GUI and Model Context Protocol (MCP) clients. The GUI, its visual design, a complete editing workflow and MCP are planned, not implemented. No finalized UI design exists.
 
-The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 57 numbered engineering stages are individual implementation slices, not 53 of 54 complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
+The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 58 numbered engineering stages are individual implementation slices, not 53 of 54 complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
 
-## In progress
+## Latest accepted stage
 
-Stage 58 ([Issue #18](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/18), branch `feat/nck-soun-legacy`): observed legacy `SOUN` raw metadata inspection and cross-version comparison (26 legacy versions, 34 exact tuples; no audio resolution/playback or editing). Candidate implementation pending independent review and Windows Release E2E verification.
+Stage 58 ([Issue #18](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/18), branch `feat/nck-soun-legacy`): observed legacy `SOUN` raw metadata inspection and cross-version comparison (26 legacy versions, 34 exact tuples; no audio resolution/playback or editing). Done: independent source review GO, 5/5 exact Windows Release E2E PASS, published as `5f3ab89`.
 
 ## Where the project is today
 
@@ -182,6 +182,7 @@ For each PR: create a branch from current main, preserve existing tests and unkn
 
 A block is not complete just because a menu item exists or a record can be read. It requires an independently verified workflow, including supported error paths, mutation safety where applicable, and real E2E validation.
 
+- Stage 58 SOUN observed legacy raw metadata is Done (`5f3ab89`; independent GO, five exact Windows gates passed, 217 legacy + 123 v131 physical records in the supported selections): [Issue #18](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/18).
 - Stage 57 SOUN v131 raw metadata is Done (`815a361`, documentation delta `829f781`; individual cloud and Windows gates passed; 123 supported records in two layouts, 217 legacy unavailable): [Issue #17](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/17), [scope](reverse.md#soun-v131-raw-metadata-only).
 - Stage 56 TXST observed legacy is Done (`7fa5038`, correction `d03fc08`; independent GO and four exact Windows gates passed; 512 physical records verified across the union of three supported selections, 351 legacy and 161 v131): [Issue #16](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/16), [scope](reverse.md#txst-legacy).
 - Stage 55 ADDN observed legacy is Done (`465ef5b`, correction `fce7f71`; independent GO and four exact Windows gates passed; 376 physical records verified across the union of three supported selections, 226 legacy and 150 v131): [Issue #15](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/15), [scope](reverse.md#addn-legacy).
