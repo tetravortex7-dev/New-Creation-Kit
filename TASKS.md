@@ -16,6 +16,7 @@ An issue is the live coordination record. To claim a task, open or comment on an
 
 | ID | Status | Scope | Branch / base |
 |---|---|---|---|
+| NCK-63 ([Issue #24](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/24)) | 🟡 In progress | R07D optional GNU/Linux SHA-256 for immutable memory | `feat/nck-unix-fingerprint-provider` at `5c3101e` from `b27b457`, integrated onto `2a36907` for [review](PORTABILITY.md#nck-63-gnulinux-fingerprint-candidate) |
 | NCK-62 ([Issue #23](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/23)) | ✅ Done | R07B subset for stale Unix resource previews | `feat/nck-unix-preview-identity` at `b27b457` from `d5fe19e`, reconciled onto `1c09292`. [Verification](PORTABILITY.md#nck-62-unix-preview-identity) |
 | NCK-61 ([Issue #22](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/22)) | ✅ Done | R07C bounded synthetic resource fixture portability and path policy checks, no runtime changes | `feat/nck-resource-path-portability` from `bc8722b`; exact tested candidate `d5fe19e`, independent review, 32 Windows Release PASS |
 | NCK-60 ([Issue #21](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/21)) | ✅ Done | Observed legacy SNDR selected raw metadata inspection and comparison; 3,164 legacy and 4,440 v131 physical records; no audio semantics or edits | `feat/nck-sndr-legacy` from `153289e`; accepted source `11d9227`, independent GO, 1,379 regression checks PASS |
@@ -32,7 +33,7 @@ An issue is the live coordination record. To claim a task, open or comment on an
 | NCK-R07A | 🟢 Ready | Linux port: reproduce file-backed failure | Record OS/filesystem, exact first failure and refusal regression; preserve Windows success assertions. |
 | NCK-R07B | 🟢 Ready | Linux port: source proofs | NCK-62 covers weak previews only. After R07A, establish strong identity, storage locality, writer exclusion and verified coherence. Keep strict requests closed without proof. |
 | NCK-R07C | ✅ Done (NCK-61 bounded fixture scope) | Linux port: synthetic resource paths | Test fixture path construction and path/case policy checked; Linux source proofs and strict reads remain separate work. |
-| NCK-R07D | 🟢 Ready | Linux port: fingerprint provider | Known SHA-256 vectors, snapshot binding, refusal and exact profile detection. |
+| NCK-R07D | 🟢 Ready | Linux port: fingerprint provider | NCK-63 covers synthetic vectors, snapshot binding and refusal. Installed exact-profile verification remains open pending coherent file input. |
 | NCK-R07E | 🟢 Ready | Linux port: verified export and reopen | Synthetic export first, then verified file-backed save/reopen after source proof. |
 | NCK-R08 | 🟢 Ready | Shared GUI/MCP command design | Propose a bounded command and response contract over the existing document API, including revisions, error handling and allowed mutation operations. No production GUI or MCP endpoint until the contract is reviewed. |
 

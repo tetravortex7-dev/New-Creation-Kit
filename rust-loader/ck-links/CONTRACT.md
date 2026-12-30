@@ -22,3 +22,7 @@ Optimization hypotheses (unmeasured): for large mostly static catalogs, measure 
 ## Targeted checks
 
 Run from this crate: cargo fmt --check, cargo check --locked --offline --tests, cargo test --locked --offline. Tests generate TES4/GRUP bytes, run the real prep/fields/keys/store chain, and inspect public graph queries. Real mods, native CK E2E, usage event replay and integration benchmarks are outside this module.
+
+## CK 1.11.246 base verification
+
+The optional native profile compares the registry-bound concrete immutable base snapshot, exactly 330776576 bytes, against the pinned SHA-256 before admitting its known builtins. A prepared fingerprint can only be reused for the same snapshot object. An unavailable provider or incorrect length/digest does not grant a match. Digest calculation neither opens a file nor certifies disk coherence; cancellation during preparation still precedes reporting a links error. See the [platform provider](../ck-pal/CONTRACT.md#fingerprinting-immutable-bytes).

@@ -21,7 +21,12 @@ pub use fallback::{inspect_file_handle, inspect_path, open_read_only, read_at_on
 
 #[cfg(windows)]
 pub use win32::sha256;
-#[cfg(not(windows))]
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+mod linux_digest;
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+pub use linux_digest::sha256;
+
+#[cfg(not(any(windows, all(target_os = "linux", target_env = "gnu"))))]
 pub fn sha256(_: &[u8]) -> Option<[u8; 32]> {
     None
 }

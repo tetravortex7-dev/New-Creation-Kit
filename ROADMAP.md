@@ -4,6 +4,16 @@ New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creati
 
 The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 62 numbered engineering stages are individual implementation slices, not complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
 
+## Development priorities
+
+After the prepared stages 63–65, prioritize a minimal Windows CLI that can create and verify a small Fallout 4 mod.
+
+1. Create an ESP with a TES4 header, manage masters and allocate FormIDs. Support creating, duplicating and overriding records for explicitly supported structures.
+2. Serialize variable-length changes safely while preserving opaque data and references. Apply edits through validated transactions with undo and redo.
+3. Save, reopen and verify a real small mod on Windows, checking the intended edits and unchanged data.
+
+Then expand backend feature parity incrementally. Expose the shared commands through MCP first and build the GUI after MCP.
+
 ## Latest accepted stage
 
 Stage 62 ([Issue #23](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/23), branch `feat/nck-unix-preview-identity`): bounded weak Unix identity for stale resource previews. Exact tested source `b27b457`; 61 Windows Release PASS and Linux synthetic 60 PASS / 4 existing strict refusals per profile. No verified strict Linux source support. See [portability evidence](PORTABILITY.md#nck-62-unix-preview-identity).

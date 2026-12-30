@@ -2,6 +2,8 @@
 
 This reference describes the existing `ck_document::Error` envelope and the edit/save causes that a caller can receive. No MCP error-code transport is implemented yet. Every operation returning Result must be checked. Treat unknown or unsupported semantics as unavailable, not as an empty or successful result.
 
+For `FullCompatibleCk111246`, a links-stage `IncompatibleNative("base fingerprint mismatch")` does not distinguish a different base from an unavailable digest. Check the exact base and immutable source binding; on GNU/Linux verify that the system OpenSSL 3 library and its SHA256 provider are available. Do not substitute a prior digest or retry by relaxing file-coherence checks. An earlier cancellation or file-source refusal remains authoritative.
+
 ## Document errors
 
 | Error variant | Cause / detail | Caller action |

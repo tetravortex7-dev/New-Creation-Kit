@@ -111,6 +111,10 @@ impl<'a> BaseFingerprint<'a> {
         }
     }
 
+    fn matches_expected(source: &ck_io::MemorySource, proof: Option<Self>) -> bool {
+        source.as_slice().len() == BASE_BYTES && Self::digest_for(source, proof) == Some(BASE_HASH)
+    }
+
     fn digest_for(source: &ck_io::MemorySource, proof: Option<Self>) -> Option<[u8; 32]> {
         if let Some(p) = proof.filter(|p| std::ptr::eq(p.source, source)) {
             p.digest
@@ -139,11 +143,9 @@ impl Profile {
             .ok_or(bad("missing base"))?;
         let source = ck_io::concrete_memory_source(source)
             .ok_or(bad("concrete immutable snapshot required"))?;
-        let bytes = source.as_slice();
         if ck_io::ByteSource::identity(source) != &base.source_identity
             || registry.concrete_base_source() != Some(&base.source_identity)
-            || bytes.len() != BASE_BYTES
-            || BaseFingerprint::digest_for(source, fingerprint) != Some(BASE_HASH)
+            || !BaseFingerprint::matches_expected(source, fingerprint)
         {
             return Err(bad("base fingerprint mismatch"));
         }
@@ -253,7 +255,7 @@ fn hc_signature(iter: impl Iterator<Item = (usize, usize, u32)>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(windows)]
+    #[cfg(any(windows, all(target_os = "linux", target_env = "gnu")))]
     #[test]
     fn fingerprint_is_bound_to_exact_snapshot_not_name_size_or_generation() {
         use ck_io::{MemorySource, SourceGeneration};
@@ -280,6 +282,27 @@ mod tests {
         };
         assert_eq!(BaseFingerprint::digest_for(&a, Some(failed)), None);
         assert_eq!(BaseFingerprint::digest_for(&a, None), Some(digest_a));
+    }
+
+    #[cfg(any(windows, all(target_os = "linux", target_env = "gnu")))]
+    #[test]
+    fn exact_size_wrong_bytes_and_missing_provider_do_not_match_profile() {
+        use ck_io::{MemorySource, SourceGeneration};
+        let source = MemorySource::from_vec(vec![0; BASE_BYTES], SourceGeneration::new(1));
+        let computed = BaseFingerprint::compute(&source);
+        assert!(computed.digest.is_some());
+        assert!(!BaseFingerprint::matches_expected(&source, Some(computed)));
+        let no_digest = BaseFingerprint {
+            source: &source,
+            digest: None,
+        };
+        assert!(!BaseFingerprint::matches_expected(&source, Some(no_digest)));
+        let short = MemorySource::from_vec(vec![0], SourceGeneration::new(1));
+        let wrong_size = BaseFingerprint {
+            source: &short,
+            digest: Some(BASE_HASH),
+        };
+        assert!(!BaseFingerprint::matches_expected(&short, Some(wrong_size)));
     }
 
     #[test]

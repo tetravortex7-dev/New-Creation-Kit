@@ -10,6 +10,8 @@ A `DocumentRevision` belongs to one document, and contains generation and edit s
 
 Use canonical namespace and local ID for stable form identity (CLI: `namespace:local_hex`). A regular local ID is 24-bit; a light local ID is 12-bit. The full runtime FormID is not a stable key. A `FormHandle` is session/generation-scoped. Resolve again after opening a new generation.
 
+For `FullCompatibleCk111246` the native profile requires a verified concrete immutable base, exact size and its pinned digest. GNU/Linux can fingerprint memory through the optional system OpenSSL 3 provider (see [ck-pal](rust-loader/ck-pal/CONTRACT.md#fingerprinting-immutable-bytes)). This does not make Unix file-backed `Document::open` supported or change limits, cancellation, or publication requirements.
+
 ## Lifecycle
 
 | Operation | Input | Returns / behavior |
