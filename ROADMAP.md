@@ -2,7 +2,7 @@
 
 New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creation Kit workflow. The goal is a responsive editor, parallel processing where measurements justify it, lower memory use, and a shared command/API layer for both a Rust GUI and Model Context Protocol (MCP) clients. The GUI, its visual design, a complete editing workflow and MCP are planned, not implemented. No finalized UI design exists.
 
-The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 53 numbered engineering stages are individual implementation slices, not 53 of 54 complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
+The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 54 numbered engineering stages are individual implementation slices, not 53 of 54 complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
 
 ## In progress
 
@@ -65,6 +65,7 @@ The accepted source baseline is [`132610a`](https://github.com/tetravortex7-dev/
 | 51 | DEBR v131 leading EDID and ordered raw DATA/MODT pairs, read-only inspection and comparison | `3b66fab` |
 | 52 | TREE v126 six ordered raw fields, read-only inspection and comparison | `132610a` |
 | 53 | TXST v131 exact 16 ordered raw layouts, read-only inspection and comparison | `1f7d850` |
+| 54 | ADDN v131 five ordered raw layouts, read-only inspection and comparison | `040f996`, test correction `2859696` |
 
 Stages 01–20 established the loaders, command/history foundation and earlier typed operations described above. These paths are already implemented within their documented bounds; read [API.md](API.md), [API_ERRORS.md](API_ERRORS.md) and the applicable crate contract before extending them.
 
@@ -179,6 +180,6 @@ For each PR: create a branch from current main, preserve existing tests and unkn
 
 A block is not complete just because a menu item exists or a record can be read. It requires an independently verified workflow, including supported error paths, mutation safety where applicable, and real E2E validation.
 
-- Stage 54 ADDN v131 read-only is **In progress**, not accepted: [claim #14](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/14), [scope and evidence](reverse.md#addn-v131).
+- Stage 54 ADDN v131 read-only is Done (`040f996`, test correction `2859696`; independent GO, focused cloud and Windows gates passed; 150 supported physical records, 226 legacy unsupported): [Issue #14](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/14), [scope and evidence](reverse.md#addn-v131).
 - Stage 53 TXST v131 read-only inspection is Done (`1f7d850`, targeted cloud and Windows gates passed; 161 supported physical records and 351 legacy unsupported, no edits): [Issue #13](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/13), [evidence](reverse.md#txst-v131).
 - Stage 52 TREE v126 read-only inspection is Done (`132610a`, targeted cloud and Windows gates passed; one available per selection, zero blocked, no edits): [Issue #12](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/12), [independently observed evidence](TASKS.md#nck-52-independently-observed-tree-v126-evidence).
