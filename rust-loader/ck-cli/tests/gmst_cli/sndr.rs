@@ -152,7 +152,9 @@ fn scan_sndr_records(raw: &[u8]) -> (usize, Vec<RawSndrRecord>, usize) {
             }
             tag => {
                 assert!(h + 24 + size <= end);
-                if tag == b"SNDR" {
+                if tag == b"SNDR"
+                    && u16::from_le_bytes(raw[h + 20..h + 22].try_into().unwrap()) == 131
+                {
                     total += 1;
                     let flags = u32::from_le_bytes(raw[h + 8..h + 12].try_into().unwrap());
                     let form_id = u32::from_le_bytes(raw[h + 12..h + 16].try_into().unwrap());
@@ -289,6 +291,19 @@ fn verify_cli_record(
         )
     );
     assert!(line(&out, "line=5 cmd=status ").contains("edit_sequence=0 dirty=false changes=0"));
+}
+
+#[test]
+fn sndr_scan_filters_legacy_physical_versions() {
+    let body = [sub(b"EDID", b"Synth\0"), sub(b"CNAM", &[1, 2, 3, 4])].concat();
+    let current = record(b"SNDR", 0x810, 0, &body);
+    let mut legacy = record(b"SNDR", 0x811, 0, &body);
+    legacy[20..22].copy_from_slice(&130u16.to_le_bytes());
+    let raw = group(b"SNDR", &[legacy, current]);
+    let (count, records, outliers) = scan_sndr_records(&raw);
+    assert_eq!((count, records.len(), outliers), (1, 1, 0));
+    assert_eq!(records[0].form_id, 0x810);
+    assert_eq!(records[0].seq, 1);
 }
 
 #[test]
