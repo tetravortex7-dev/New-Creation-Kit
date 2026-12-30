@@ -16,7 +16,7 @@ An issue is the live coordination record. To claim a task, open or comment on an
 
 | ID | Status | Scope | Branch / base |
 |---|---|---|---|
-| NCK-59 ([Issue #20](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/20)) | 🟡 In progress | SNDR v131 read-only raw metadata inspection and comparison (`EDID`, `CNAM`, optional `GNAM`/`ONAM`/`LNAM`, preserved physical order and opaque subrecords; no audio decoding/playback, semantics, legacy versions, or edits) | `feat/nck-sndr-v131` from `a261e52` (pending independent review and Windows Release E2E) |
+| NCK-59 ([Issue #20](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/20)) | ✅ Done | SNDR v131 read-only raw metadata inspection and comparison (`EDID`, `CNAM`, optional `GNAM`/`ONAM`/`LNAM`, preserved physical order and opaque subrecords; no audio decoding/playback, semantics, legacy versions, or edits) | `feat/nck-sndr-v131` from `a261e52`; accepted source `da7eb76`, independent GO, 5/5 Windows Release gates |
 
 ## Ready for contributors
 
@@ -394,18 +394,18 @@ Independent source review GO (16 Debug + 16 Release PASS); author 30 Debug + 30 
 
 ### NCK-59 verification gates
 
-Candidate base: `a261e52dfdac6a12066541cb690b4bf05249327b`, branch `feat/nck-sndr-v131`, [Issue #20](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/20) (**In progress**). Scope: Fallout 4 `SNDR` form version 131 read-only raw metadata inspection and comparison across `ck-fields`, `ck-document`, and `ck-cli` (`EDID`, `CNAM`, individually optional `GNAM`/`ONAM`/`LNAM`, preserved physical order and bounded opaque subrecords including `ANAM`, `DNAM`, mixed-width `BNAM`, `CTDA`; no audio decoding/playback, semantics, legacy versions, or editing). See [aggregate evidence and limitations](reverse.md#sndr-v131-raw-metadata-only).
+Candidate base: `a261e52dfdac6a12066541cb690b4bf05249327b`, branch `feat/nck-sndr-v131`, [Issue #20](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/20) (**Done**; accepted source `da7eb76e8851fea83c42ca5f2eec467a84dde315`). Scope: Fallout 4 `SNDR` form version 131 read-only raw metadata inspection and comparison across `ck-fields`, `ck-document`, and `ck-cli` (`EDID`, `CNAM`, individually optional `GNAM`/`ONAM`/`LNAM`, preserved physical order and bounded opaque subrecords including `ANAM`, `DNAM`, mixed-width `BNAM`, `CTDA`; no audio decoding/playback, semantics, legacy versions, or editing). See [aggregate evidence and limitations](reverse.md#sndr-v131-raw-metadata-only).
 
 Cloud: run formatting (`cargo fmt -- --check`), compilation check (`cargo check --locked --offline --tests`), and focused locked offline Debug + Release tests for `ck-fields`, `ck-document`, and `ck-cli`, covering `SNDR`, adjacent typed families, earlier typed API regressions, and exact GMST/STAT shared-budget gates. Linux file-backed storage trust refusals are reported separately and never counted as functional passes.
 
-Pending Windows Release gates (supervisor run; verify all 16 original and reusable `CK_CLI_DATA` cache SHA-256 manifests before and after each check, `--locked --offline --test-threads=1`, one executed test apiece):
+Passed Windows Release gates (supervisor run; verify all 16 original and reusable `CK_CLI_DATA` cache SHA-256 manifests before and after each check, `--locked --offline --test-threads=1`, one executed test apiece):
 
 | Crate / target | Exact test | Mode |
 |---|---|---|
-| ck-document / lib | `sndr_tests::installed::installed_sndr_catalog_read_only` | installed, `--ignored` (verifies all 4,440 physical v131 SNDR records across base 2,311, base+6 DLCs 4,263, base+SimSettlements 2,488; independent framing, cardinality, aggregate counts, and explicit outlier check) |
+| ck-document / lib | `sndr_tests::installed::installed_sndr_catalog_read_only` | installed, `--ignored` (verifies all 4,440 physical v131 SNDR records across base 2,311, base+6 DLCs 4,263, base+SimSettlements 2,488; independent framing, cardinality, aggregate counts, explicit outlier check, and 3,164 legacy physical versions unavailable) |
 | ck-document / lib | `sndr_tests::installed::sparse_sndr_between_empty_catalog_pages` | synthetic pagination |
 | ck-cli / gmst_cli | `sndr::installed_sndr_read_only` | installed, `--ignored` (independently selected Fallout4.esm, DLCRobot.esm, and SimSettlements.esm SNDR v131 records via CLI) |
 | ck-cli / gmst_cli | `sndr::sndr_script_read_only` | synthetic file |
 | ck-cli / bin ck-cli | `typed_version_cli::tests::cli_document_script_scenario_runs_typed_version_commands` | document script |
 
-Independent review, Windows Release E2E, and publication remain pending. Full regression remains due at stage 60.
+Author (Neon High): 154 Debug + 154 Release PASS, two Linux file-backed trust refusals per profile excluded. Independent source review: 38 + 38 PASS, NO-GO for test-oracle defects only; test-only correction `9f8b281` got delta GO (8 + 8 PASS), then Windows found a v131-versus-legacy oracle count mismatch. Test-only correction `da7eb76` got delta GO (6 + 6 PASS), four root regression runs per correction also passed. Final Windows: all five gates PASS, 16 original/cache hashes unchanged before and after each. 7,604 unique physical SNDR records: 4,440 v131 supported within declared fields, 3,164 legacy explicitly unavailable (all in base). Full regression remains due at stage 60.
