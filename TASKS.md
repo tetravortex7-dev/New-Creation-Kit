@@ -14,7 +14,9 @@ An issue is the live coordination record. To claim a task, open or comment on an
 
 ## In progress
 
-No active numbered implementation task.
+| ID | Status | Scope | Claim |
+|---|---|---|---|
+| NCK-R05 | 🟡 In progress | Bounded localization resource conflict evidence (blocks 48–50): synthetic invented strings in loose source plus two general BA2 archives at the same localized table path, standalone precedence/order provenance, staleness, and no implicit fallback. Real BA2 samples and native CK precedence remain open. | [Issue #19](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/19), branch `feat/nck-r05-localization-conflicts` |
 
 ## Ready for contributors
 
@@ -23,7 +25,6 @@ No active numbered implementation task.
 | NCK-R02 | 🟢 Ready | LVLI/LVLN schema evidence (block 19) | Document observed version/field patterns and bounded raw item/actor lists, repeated entries and malformed boundaries. Do not redistribute ESMs or implement unresolved semantics. |
 | NCK-R03 | 🟢 Ready | BOOK/MESG evidence (block 21) | Identify observed versions and string-reference layouts, distinguish localized IDs from inline text, document widths and test fixtures without copying game text. |
 | NCK-R04 | 🟢 Ready | Object Window behavior (block 07) | Record original CK behavior for filtering, sort, duplicate names, absent EDID and selection; provide reusable synthetic tests/specification. |
-| NCK-R05 | 🟢 Ready | Resource precedence (blocks 48–50) | Build independent synthetic archive/loose-file and localization conflict fixtures with exact expected provenance; document unsupported cases. |
 | NCK-R06 | 🟢 Ready | Benchmark reproduction | Re-run a documented benchmark on another machine with hashes, settings, complete timings, output counters and no omitted runs. Report differences; do not claim the original CK was timed. |
 | NCK-R07A | 🟢 Ready | Linux port: reproduce file-backed failure | Record OS/filesystem, exact first failure and refusal regression; preserve Windows success assertions. |
 | NCK-R07B | 🟢 Ready | Linux port: source proofs | After R07A, design verified source coherence, identity and writer exclusion; no unproven fallback. |
@@ -371,3 +372,20 @@ Passed Windows Release gates (supervisor run; verified all 16 original and reusa
 | ck-cli / bin ck-cli | `typed_version_cli::tests::cli_document_script_scenario_runs_typed_version_commands` | document script |
 
 Independent source review GO, 5/5 Windows Release E2E PASS, and verified publication in main/feature at `5f3ab89`. Full regression remains due at stage 60.
+
+### NCK-R05 verification gates
+
+Candidate base: `25f503a2cf39672c1955a812babeaee1622c9d3c`, branch `feat/nck-r05-localization-conflicts`, [Issue #19](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/19) (**In progress**). Scope: bounded synthetic localization resource conflict integration tests in `ck-strings` (`tests/localization_conflicts/`) covering loose source plus two synthetic general BA2 archives (`GNRL` v1 uncompressed and v8 zlib-compressed) at the same localized table path (`STRINGS`/`DLSTRINGS`/`ILSTRINGS`), ambiguity without explicit precedence, distinct winning bytes/source identity/provenance across standalone precedence policies and attachment orderings (including filename vs attachment-order distinction), stale table/bind/lookup invalidation after selection and language changes, and no implicit alternate language or family fallback. No production source or external API changes (`API.md`, `API_ERRORS.md`, `ck-resources/CONTRACT.md`, and `ck-strings/CONTRACT.md` verified unchanged).
+
+Cloud: run formatting, check, and focused locked offline Debug + Release tests on `ck-strings`, `ck-resources` (non-Windows-storage synthetic suites; report known Linux storage/path refusals separately per `PORTABILITY.md`), and directly affected localization dependents (`ck-session` `tables`, `ck-document` `gmst_string_tests`).
+
+Applicable Windows Release gates (supervisor run; `--locked --offline --test-threads=1`):
+
+| Crate / target | Exact test / target | Mode |
+|---|---|---|
+| ck-strings / localization_conflicts | `--test localization_conflicts` | synthetic (3 tests, Windows parity) |
+| ck-strings / strings_contract | `--test strings_contract` | synthetic (13 tests, Windows parity) |
+| ck-resources / full synthetic suite | `cargo test --release --locked --offline --manifest-path rust-loader/ck-resources/Cargo.toml` | synthetic file-backed + locality/case checks not runnable on Linux |
+| ck-strings / installed_tables (optional parity if real BA2 corpus mounted) | `installed_base_and_far_harbor_tables` | installed, `--ignored` (`CK_STRINGS_FO4_DATA`; verify archive hashes before/after; no production change) |
+
+Independent review and acceptance remain pending. Full regression remains due at stage 60.
