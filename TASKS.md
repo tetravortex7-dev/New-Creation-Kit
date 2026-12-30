@@ -16,6 +16,7 @@ An issue is the live coordination record. To claim a task, open or comment on an
 
 | ID | Status | Scope | Claim |
 |---|---|---|---|
+| NCK-56 | 🟡 In progress | TXST legacy read-only: 351 legacy records, 43 observed version/layout pairs. | [Issue #16](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/16), tetravortex7-dev, `feat/nck-txst-legacy`. |
 
 ## Ready for contributors
 
@@ -332,3 +333,7 @@ Acceptance: independent Astra 6.3 High GO; four exact Windows Release gates pass
 From base `d4ecff82553377e420241504b97a63931b30b30b`: exercise every attested legacy tuple, disallowed intersections, shared storage limits and v131 compatibility in ck-fields, ck-document and ck-cli. Use the stage 54 focused selections and all four exact Windows Release commands above. The installed document gate checks 376 unique identities across eight plugins through the union of three supported selections (base, base + six DLCs, base + SimSettlements); the combined eight-plugin session exceeds the existing 2,200,000-form profile limit. It checks exact raw sequences, offsets, independent payload hashes, ordered bytes, per-version layout counts and winner/side comparisons. The installed CLI gate covers its historical v131 anchor plus v72, v122 and v128. Check original and cache manifests before/after. Full regression remains due at stage 60 unless a critical shared change intervenes. Acceptance requires independent review and actual Windows checks.
 
 Acceptance: original candidate `465ef5b` received independent GO; Windows opening all eight plugins simultaneously exceeded the existing 2,200,000-form profile limit. Final correction `fce7f71` preserves the limit, tests the three supported selections and verifies their exact union, corrects both P3 findings. Independent delta GO, four exact Windows Release tests PASS in 57.04 s; all 16 original/cache hashes unchanged. Full regression due at stage 60.
+
+### NCK-56 verification gates
+
+Base `3f08b1eb6f4b3ef113678529b33f728f89be2afa`; tested surface: ck-fields version/header/layout dispatch, ck-document winner/physical inspection and cross-version comparison, ck-cli script and rendering. Preserve v131 layout/error behavior and established raw GMST/STAT budgets. Expect 382/511/383 available in the three supported Windows selections, exact union 512; compare every physical field with independent source framing, check per-version/per-order counts and six legacy digest anchors. Run the same four exact Windows Release commands as stage 53, with all original/cache hashes checked before and after each. Independent review, Windows and publication are separate gates. Full regression remains due at stage 60.

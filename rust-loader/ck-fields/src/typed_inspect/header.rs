@@ -157,7 +157,10 @@ pub(super) fn check_supported_header(header: RecordHeader) -> Result<(), TypedIn
                 offset: None,
                 reason,
             },
-            format!("TXST v131 flags {:#010x}: {reason}", header.flags),
+            format!(
+                "TXST v{} flags {:#010x}: {reason}",
+                header.internal_version, header.flags
+            ),
         ));
     }
     if header.record_type == crate::FOURCC_TREE && header.flags != 0 {

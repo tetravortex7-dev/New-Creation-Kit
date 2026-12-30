@@ -1,6 +1,6 @@
 use super::*;
 
-fn plugin(patch: bool) -> (Vec<u8>, Vec<String>) {
+fn plugin(patch: bool, version: u16) -> (Vec<u8>, Vec<String>) {
     let tes = if patch {
         tes4(0, 1, &[b"Base.esm\0"])
     } else {
@@ -31,7 +31,7 @@ fn plugin(patch: bool) -> (Vec<u8>, Vec<String>) {
     (
         [
             tes,
-            group(b"TXST", &[record(b"TXST", 0x810, 0, 131, &body)]),
+            group(b"TXST", &[record(b"TXST", 0x810, 0, version, &body)]),
         ]
         .concat(),
         expected,
@@ -39,48 +39,51 @@ fn plugin(patch: bool) -> (Vec<u8>, Vec<String>) {
 }
 #[test]
 fn txst_cli_exact_raw_winner_physical_and_both_sides() {
-    let (base, left) = plugin(false);
-    let (patch, right) = plugin(true);
-    let mut doc = Document::new(DocumentConfig::default());
-    doc.open(
-        OpenRequest::new(vec![
-            PluginInput::from_memory("Base.esm", base, false),
-            PluginInput::from_memory("Patch.esp", patch, true),
-        ]),
-        CancelControl::none(),
-    )
-    .unwrap();
-    let win = crate::typed_inspect_cli::dispatch(&doc, &tokens(&["inspect-typed", "Base.esm:810"]))
+    for (version, kind) in [(131, "txst_v131"), (126, "txst_legacy")] {
+        let (base, left) = plugin(false, 131);
+        let (patch, right) = plugin(true, version);
+        let mut doc = Document::new(DocumentConfig::default());
+        doc.open(
+            OpenRequest::new(vec![
+                PluginInput::from_memory("Base.esm", base, false),
+                PluginInput::from_memory("Patch.esp", patch, true),
+            ]),
+            CancelControl::none(),
+        )
+        .unwrap();
+        let win =
+            crate::typed_inspect_cli::dispatch(&doc, &tokens(&["inspect-typed", "Base.esm:810"]))
+                .unwrap()
+                .unwrap();
+        let physical = dispatch(
+            &doc,
+            &tokens(&["inspect-typed-version", "Base.esm:810", "0"]),
+        )
         .unwrap()
         .unwrap();
-    let physical = dispatch(
-        &doc,
-        &tokens(&["inspect-typed-version", "Base.esm:810", "0"]),
-    )
-    .unwrap()
-    .unwrap();
-    let cmp = dispatch(
-        &doc,
-        &tokens(&["compare-typed-versions", "Base.esm:810", "0", "1"]),
-    )
-    .unwrap()
-    .unwrap();
-    let fields = |lines: &[String]| {
-        lines
+        let cmp = dispatch(
+            &doc,
+            &tokens(&["compare-typed-versions", "Base.esm:810", "0", "1"]),
+        )
+        .unwrap()
+        .unwrap();
+        let fields = |lines: &[String]| {
+            lines
+                .iter()
+                .filter_map(|s| s.strip_prefix("cmd=typed_field ").map(str::to_owned))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(fields(&win), right);
+        assert_eq!(fields(&physical), left);
+        let both = left
             .iter()
-            .filter_map(|s| s.strip_prefix("cmd=typed_field ").map(str::to_owned))
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(fields(&win), right);
-    assert_eq!(fields(&physical), left);
-    let both = left
-        .iter()
-        .map(|s| format!("side=left {s}"))
-        .chain(right.iter().map(|s| format!("side=right {s}")))
-        .collect::<Vec<_>>();
-    assert_eq!(fields(&cmp), both);
-    assert!(cmp.iter().any(|s|s=="cmd=typed_version_diff kind=txst_v131 any_known_field_different=true edid=different_value obnd=same tx00=same tx01=same tx02=same tx03=both_absent tx04=same tx05=both_absent tx07=same dodt=both_absent dnam=same mnam=both_absent left_opaque_fields=0 right_opaque_fields=0 opaque_fields_compared=false"));
-    assert!(!doc.is_dirty());
+            .map(|s| format!("side=left {s}"))
+            .chain(right.iter().map(|s| format!("side=right {s}")))
+            .collect::<Vec<_>>();
+        assert_eq!(fields(&cmp), both);
+        assert!(cmp.iter().any(|s|s==&format!("cmd=typed_version_diff kind={kind} any_known_field_different=true edid=different_value obnd=same tx00=same tx01=same tx02=same tx03=both_absent tx04=same tx05=both_absent tx07=same dodt=both_absent dnam=same mnam=both_absent left_opaque_fields=0 right_opaque_fields=0 opaque_fields_compared=false")));
+        assert!(!doc.is_dirty());
+    }
 }
 
 #[test]
@@ -91,7 +94,7 @@ fn txst_cli_version_and_malformed_layout() {
         group(
             b"TXST",
             &[
-                record(b"TXST", 0x810, 0, 130, &[]),
+                record(b"TXST", 0x810, 0, 125, &[]),
                 record(b"TXST", 0x811, 0, 131, &sub(b"EDID", b"x")),
             ],
         ),
@@ -109,7 +112,7 @@ fn txst_cli_version_and_malformed_layout() {
             &tokens(&["inspect-typed-version", "Base.esm:810", "0"]),
         ),
     ] {
-        assert!(lines.unwrap().unwrap().iter().any(|s|s.ends_with("kind=unsupported_version type=TXST version=130 supported_version=131 reason=typed_inspection_verified_only_for_internal_version_131")));
+        assert!(lines.unwrap().unwrap().iter().any(|s|s.ends_with("kind=unsupported_version type=TXST version=125 supported_versions=60,64,98,105,109,111,112,117,118,119,122,124,126,127,128,129,130,131 reason=txst_internal_version_not_observed")));
     }
     let err = dispatch(
         &doc,

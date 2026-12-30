@@ -943,7 +943,7 @@ The boxed `DebrV131Fields` payload (8 bytes) and `TypedVersionCompareOutcome::De
 
 ## TXST v131
 
-The independent read-only scan of eight SHA-256-matched installed ESMs found 512 physical TXST records. All 351 legacy records are in Fallout4.esm and remain unsupported. The 161 v131 records have zero flags, no compression, ordinary singleton fields and bodies of 62–378 bytes. Canonical MAST mapping across all signatures showed no TXST overrides, duplicate keys or cross-signature conflicts.
+The independent read-only scan of eight SHA-256-matched installed ESMs found 512 physical TXST records. All 351 legacy records are in Fallout4.esm; these were outside stage 53 and are characterized [separately](#txst-legacy). The 161 v131 records have zero flags, no compression, ordinary singleton fields and bodies of 62–378 bytes. Canonical MAST mapping across all signatures showed no TXST overrides, duplicate keys or cross-signature conflicts.
 
 | Source in load order | v131 |
 |---|---:|
@@ -1052,3 +1052,57 @@ Each cell is layout plus MODT bytes (0 = absent), followed by physical count.
 | 00217862 | 128 | 1516008 | 0x1360581a | 68 | 50c783e1064eb6f0f2860146ec890a67aec4bd276255880b40adda9b9dcfde67 |
 
 Expected installed physical/available/unsupported counts: base 255/255/0, base + six DLCs 369/369/0, base + SimSettlements 262/262/0. Across all eight files: 376 distinct canonical keys (226 legacy + 150 v131); no conflicts, duplicates or overrides observed. Working readers must not generalize these observations to unobserved versions or use FormIDs or hashes as decoding conditions.
+
+## TXST legacy
+
+The read-only scan of Fallout4.esm (SHA-256 `a3fa1e66d75f80f33f864bf471d25b27f48c1cdbb97acb55c4df83b64ccee1d9`, 1,549,277 physical records including TES4) found 351 legacy TXST records. In addition to the 161 [v131 records](#txst-v131), these occupy 17 versions and 43 distinct version/order pairs. No editing, texture resolution, text transcoding or field semantics follow from this evidence.
+
+Each row below starts with EDID OBND. Suffixes are complete sequences, not independently combinable options. All fields are ordinary singletons; flags zero, no compression or XXXX. OBND is 12 bytes, DODT 36, DNAM 2. EDID, MNAM and each TX field have exactly one trailing NUL and no interior NUL. TX06 is unobserved; TX04 can precede TX02. Only one v126 sequence reaches nine fields.
+
+| Version | Observed suffix | Count |
+|---:|---|---:|
+| 60 | `TX00 TX01 DODT DNAM` | 22 |
+| 64 | `TX00 DNAM MNAM` | 1 |
+| 98 | `DODT DNAM MNAM` | 1 |
+| 98 | `TX00 TX01 TX07 DODT DNAM` | 2 |
+| 105 | `TX00 TX01 DODT DNAM` | 5 |
+| 109 | `DODT DNAM MNAM` | 2 |
+| 111 | `TX00 TX01 TX07 DODT DNAM` | 3 |
+| 112 | `TX00 TX01 DODT DNAM` | 2 |
+| 112 | `TX00 TX01 TX07 DODT DNAM` | 2 |
+| 117 | `TX00 TX01 TX07 DODT DNAM` | 1 |
+| 118 | `DODT DNAM MNAM` | 29 |
+| 119 | `TX00 TX01 DODT DNAM` | 1 |
+| 122 | `DODT DNAM MNAM` | 2 |
+| 124 | `TX00 TX01 TX05 DODT DNAM` | 1 |
+| 126 | `DNAM` | 3 |
+| 126 | `DNAM MNAM` | 43 |
+| 126 | `DODT DNAM MNAM` | 4 |
+| 126 | `TX00 DODT DNAM` | 1 |
+| 126 | `TX00 TX01 DNAM` | 19 |
+| 126 | `TX00 TX01 DODT DNAM` | 5 |
+| 126 | `TX00 TX01 TX03 TX04 TX05 TX07 DNAM` | 1 |
+| 126 | `TX00 TX01 TX03 TX07 DNAM` | 1 |
+| 126 | `TX00 TX01 TX04 TX02 TX07 DNAM` | 8 |
+| 126 | `TX00 TX01 TX04 TX05 TX07 DNAM` | 4 |
+| 126 | `TX00 TX01 TX04 TX07 DNAM` | 2 |
+| 126 | `TX00 TX01 TX05 TX07 DNAM` | 2 |
+| 126 | `TX00 TX01 TX07 DNAM` | 85 |
+| 126 | `TX00 TX01 TX07 DODT DNAM` | 1 |
+| 127 | `DODT DNAM MNAM` | 8 |
+| 127 | `TX00 TX01 TX07 DNAM` | 2 |
+| 128 | `DODT DNAM MNAM` | 16 |
+| 128 | `TX00 TX01 TX07 DNAM` | 2 |
+| 128 | `TX00 TX01 TX07 DODT DNAM` | 5 |
+| 129 | `DODT DNAM MNAM` | 10 |
+| 129 | `TX00 TX01 TX07 DODT DNAM` | 9 |
+| 129 | `TX00 TX07 DODT DNAM` | 2 |
+| 130 | `DNAM MNAM` | 1 |
+| 130 | `DODT DNAM MNAM` | 17 |
+| 130 | `TX00 TX01 DODT DNAM` | 4 |
+| 130 | `TX00 TX01 TX03 DODT DNAM` | 4 |
+| 130 | `TX00 TX01 TX05 TX07 DODT DNAM` | 4 |
+| 130 | `TX00 TX01 TX07 DNAM` | 2 |
+| 130 | `TX00 TX01 TX07 DODT DNAM` | 12 |
+
+The three independently supported selections have 382 (base), 511 (base + six DLCs) and 383 (base + SimSettlements) unique keys. Deduplicating physical records by source and sequence yields 512, not 1,276; no all-eight simultaneous session is required. All 351 legacy records are in the base plugin. The [physical test oracles](rust-loader/ck-document/src/txst_tests/evidence.rs) additionally pin six legacy FormIDs, TES4-inclusive sequences, lengths and body SHA-256 values: v60 `00046e60`, v64 `0006ab32`, v124 `001cf45f`, v126 `000a96c1` (nine fields), v126 `0009bf1e` (TX04 then TX02), v130 `00239951`.

@@ -4,6 +4,8 @@ use std::collections::HashSet;
 #[path = "evidence.rs"]
 mod evidence;
 use evidence::{installed_fields, HEADER};
+#[path = "../../../ck-fields/src/txst_legacy_evidence.rs"]
+pub(super) mod legacy;
 const ESM: [&str; 8] = [
     "Fallout4.esm",
     "DLCRobot.esm",
@@ -167,6 +169,8 @@ fn sparse_txst_between_empty_catalog_pages() {
 fn installed_txst_catalog_read_only() {
     let root = std::path::PathBuf::from(std::env::var_os("CK_CLI_DATA").unwrap());
     let mut layouts = std::collections::BTreeMap::new();
+    let mut legacy_counts = std::collections::BTreeMap::new();
+    let mut union = HashSet::new();
     for slots in [&[0][..], &[0, 1, 2, 3, 4, 5, 6], &[0, 7]] {
         let inputs = slots
             .iter()
@@ -252,6 +256,16 @@ fn installed_txst_catalog_read_only() {
                     installed_fields(&raw[h..h + 24 + len]);
                 }
             }
+            if slot == 0 {
+                for &(version, id, seq, len, hash) in evidence::LEGACY_DIGESTS {
+                    let (_, h) = ids.iter().find(|(s, _)| *s == seq).unwrap();
+                    let h = *h as usize;
+                    assert_eq!(&raw[h + 12..h + 16], &id.to_le_bytes());
+                    assert_eq!(&raw[h + 20..h + 22], &version.to_le_bytes());
+                    assert_eq!(&raw[h + 4..h + 8], &(len as u32).to_le_bytes());
+                    assert_eq!(sha256_hex(&raw[h + 24..h + 24 + len]), hash);
+                }
+            }
             identities.push(ids);
         }
         let query = CatalogQuery::new()
@@ -261,7 +275,7 @@ fn installed_txst_catalog_read_only() {
         assert!(pages > 1);
         let count = rows.len();
         let mut available = 0;
-        let mut unsupported = 0;
+        let mut legacy_available = 0;
         for row in rows {
             assert_eq!(row.version_count, 1);
             let sel = doc
@@ -298,63 +312,54 @@ fn installed_txst_catalog_read_only() {
             }
             if p.internal_version != 131 {
                 assert_eq!(p.plugin_index, 0);
-                assert!(matches!(
-                    win.payload,
-                    TypedInspectionPayload::Unavailable(
-                        TypedInspectionUnavailable::UnsupportedInternalVersion {
-                            supported_version: 131,
-                            ..
-                        }
-                    )
-                ));
-                assert!(matches!(
-                    info.version.payload,
-                    TypedVersionPayload::Unavailable(
-                        TypedVersionUnavailable::UnsupportedInternalVersion {
-                            supported_version: 131,
-                            ..
-                        }
-                    )
-                ));
-                assert!(matches!(
-                    cmp.outcome,
-                    TypedVersionCompareOutcome::Unavailable(
-                        TypedVersionCompareUnavailable::SideUnavailable {
-                            left_available: false,
-                            right_available: false,
-                            ..
-                        }
-                    )
-                ));
-                unsupported += 1;
-                continue;
+                legacy_available += 1;
+            } else {
+                assert!((62..=378).contains(&p.payload_len));
             }
             assert_eq!(p.flags.raw, 0);
-            assert!(!p.is_compressed && (62..=378).contains(&p.payload_len));
+            assert!(!p.is_compressed);
+            union.insert((slots[p.plugin_index], p.record_seq, p.header_offset));
             let expected = evidence::framing(
                 &raw[h + 24..h + 24 + p.payload_len as usize],
                 p.header_offset,
             );
             if slots.len() == 7 || slots[p.plugin_index] == 7 {
                 let order = expected.iter().map(|f| f.0).collect::<Vec<_>>().join(" ");
-                *layouts.entry(order).or_insert(0usize) += 1;
+                if p.internal_version == 131 {
+                    *layouts.entry(order).or_insert(0usize) += 1;
+                } else {
+                    *legacy_counts
+                        .entry((p.internal_version, order))
+                        .or_insert(0usize) += 1;
+                }
             }
-            let TypedVersionPayload::TxstV131 {
-                fields,
-                total_subrecords,
-                total_opaque_fields: 0,
-                decoded_body_bytes,
-                ..
-            } = &info.version.payload
-            else {
-                panic!()
+            let (fields, total_subrecords, decoded_body_bytes) = match &info.version.payload {
+                TypedVersionPayload::TxstV131 {
+                    fields,
+                    total_subrecords,
+                    total_opaque_fields: 0,
+                    decoded_body_bytes,
+                    ..
+                } if p.internal_version == 131 => (fields, total_subrecords, decoded_body_bytes),
+                TypedVersionPayload::TxstLegacy {
+                    fields,
+                    total_subrecords,
+                    total_opaque_fields: 0,
+                    decoded_body_bytes,
+                    ..
+                } if p.internal_version != 131 => (fields, total_subrecords, decoded_body_bytes),
+                _ => panic!(),
             };
             assert_eq!(*decoded_body_bytes, p.payload_len);
             assert_eq!(*total_subrecords, expected.len());
             assert_eq!(fields.raw_fields().len(), expected.len());
-            assert!(
-                matches!(&win.payload,TypedInspectionPayload::TxstV131{fields:w,..} if w==fields)
-            );
+            assert!(match &win.payload {
+                TypedInspectionPayload::TxstV131 { fields: w, .. } =>
+                    p.internal_version == 131 && w == fields,
+                TypedInspectionPayload::TxstLegacy { fields: w, .. } =>
+                    p.internal_version != 131 && w == fields,
+                _ => false,
+            });
             for (i, ((f, b), (tag, offset, bytes))) in fields.raw_fields().zip(expected).enumerate()
             {
                 assert_eq!(f.tag.0, tag.as_bytes());
@@ -363,18 +368,22 @@ fn installed_txst_catalog_read_only() {
                 assert_eq!(f.data_len, bytes.len() as u64);
                 assert!(!f.extended_size && b == bytes);
             }
-            assert!(
-                matches!(cmp.outcome,TypedVersionCompareOutcome::TxstV131(d) if !d.any_known_field_different)
-            );
+            assert!(match cmp.outcome {
+                TypedVersionCompareOutcome::TxstV131(d) =>
+                    p.internal_version == 131 && !d.any_known_field_different,
+                TypedVersionCompareOutcome::TxstLegacy(d) =>
+                    p.internal_version != 131 && !d.any_known_field_different,
+                _ => false,
+            });
             available += 1;
         }
         assert!(identities.iter().all(HashSet::is_empty));
         assert_eq!(
-            (count, available, unsupported),
+            (count, available, legacy_available),
             match slots.len() {
-                1 => (382, 31, 351),
-                7 => (511, 160, 351),
-                2 => (383, 32, 351),
+                1 => (382, 382, 351),
+                7 => (511, 511, 351),
+                2 => (383, 383, 351),
                 _ => panic!(),
             }
         );
@@ -402,4 +411,13 @@ fn installed_txst_catalog_read_only() {
         assert_eq!(layouts.remove(order), Some(count));
     }
     assert!(layouts.is_empty());
+    assert_eq!(union.len(), 512);
+    assert_eq!(legacy_counts.len(), 43);
+    for &(version, suffix, count) in legacy::MATRIX {
+        assert_eq!(
+            legacy_counts.remove(&(version, format!("EDID OBND {suffix}"))),
+            Some(count)
+        );
+    }
+    assert!(legacy_counts.is_empty());
 }

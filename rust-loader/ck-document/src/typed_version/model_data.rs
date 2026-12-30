@@ -190,7 +190,8 @@ pub(super) fn compare(
     budget: &mut ResultBudget,
 ) -> Result<Option<TypedVersionCompareOutcome>, Error> {
     use TypedVersionPayload::{
-        AddnLegacy, AddnV131, DebrV131, GrasV131, MsttLegacy, MsttV131, TreeV126, TxstV131,
+        AddnLegacy, AddnV131, DebrV131, GrasV131, MsttLegacy, MsttV131, TreeV126, TxstLegacy,
+        TxstV131,
     };
     if let (
         AddnV131 { fields: l, .. } | AddnLegacy { fields: l, .. },
@@ -222,7 +223,11 @@ pub(super) fn compare(
             opaque_fields_compared: false,
         }))));
     }
-    if let (TxstV131 { fields: l, .. }, TxstV131 { fields: r, .. }) = (left, right) {
+    if let (
+        TxstV131 { fields: l, .. } | TxstLegacy { fields: l, .. },
+        TxstV131 { fields: r, .. } | TxstLegacy { fields: r, .. },
+    ) = (left, right)
+    {
         budget.charge(size_of::<TxstVersionDiff>())?;
         let compare = |tag| super::compare::diff_value(l.raw(tag), r.raw(tag));
         let fields = TxstFieldDiffs {
@@ -239,15 +244,18 @@ pub(super) fn compare(
             dnam: compare(b"DNAM"),
             mnam: compare(b"MNAM"),
         };
-        return Ok(Some(TypedVersionCompareOutcome::TxstV131(Box::new(
-            TxstVersionDiff {
-                fields,
-                any_known_field_different: fields.any_known_field_different(),
-                left_opaque_fields: 0,
-                right_opaque_fields: 0,
-                opaque_fields_compared: false,
-            },
-        ))));
+        let variant = if matches!((left, right), (TxstV131 { .. }, TxstV131 { .. })) {
+            TypedVersionCompareOutcome::TxstV131
+        } else {
+            TypedVersionCompareOutcome::TxstLegacy
+        };
+        return Ok(Some(variant(Box::new(TxstVersionDiff {
+            fields,
+            any_known_field_different: fields.any_known_field_different(),
+            left_opaque_fields: 0,
+            right_opaque_fields: 0,
+            opaque_fields_compared: false,
+        }))));
     }
     if let (TreeV126 { fields: l, .. }, TreeV126 { fields: r, .. }) = (left, right) {
         budget.charge(size_of::<TreeVersionDiff>())?;

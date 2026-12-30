@@ -14,13 +14,15 @@ fn verify(
     header: u64,
     seq: u64,
     fields: &[(&str, u64, &[u8])],
+    id: u32,
+    version: u16,
 ) {
-    let script=format!("open \"{}\"\ninspect-typed Fallout4.esm:10742F\ninspect-typed-version Fallout4.esm:10742F 0\ncompare-typed-versions Fallout4.esm:10742F 0 0\nstatus",file.display());
+    let script=format!("open \"{}\"\ninspect-typed Fallout4.esm:{id:06X}\ninspect-typed-version Fallout4.esm:{id:06X} 0\ncompare-typed-versions Fallout4.esm:{id:06X} 0 0\nstatus",file.display());
     let out = run(dir, profile, &script, &[]);
     let len: usize = fields.iter().map(|(_, _, b)| 6 + b.len()).sum();
-    let provenance=format!("internal_version=131 flags=00000000 compressed=false record_seq={seq} header_offset={header} payload_len={len}");
+    let provenance=format!("internal_version={version} flags=00000000 compressed=false record_seq={seq} header_offset={header} payload_len={len}");
     assert!(
-        line(&out, "line=2 cmd=inspect-typed ").contains(&format!("raw_id=0010742F {provenance}"))
+        line(&out, "line=2 cmd=inspect-typed ").contains(&format!("raw_id={id:08X} {provenance}"))
     );
     for prefix in [
         "line=3 cmd=inspect-typed-version ",
@@ -28,7 +30,7 @@ fn verify(
         "line=4 cmd=typed_version_side side=right ",
     ] {
         assert!(
-            line(&out, prefix).contains(&format!("raw_id=0010742F record_type=TXST {provenance}"))
+            line(&out, prefix).contains(&format!("raw_id={id:08X} record_type=TXST {provenance}"))
         );
     }
     let mut expected = vec![];
@@ -50,7 +52,28 @@ fn verify(
         actual == expected,
         "TXST raw field sequence or provenance mismatch"
     );
-    assert_eq!(line(&out,"line=4 cmd=typed_version_diff "),"line=4 cmd=typed_version_diff kind=txst_v131 any_known_field_different=false edid=same obnd=same tx00=same tx01=same tx02=same tx03=both_absent tx04=same tx05=both_absent tx07=same dodt=both_absent dnam=same mnam=both_absent left_opaque_fields=0 right_opaque_fields=0 opaque_fields_compared=false");
+    if version == 131 {
+        assert_eq!(line(&out,"line=4 cmd=typed_version_diff "),"line=4 cmd=typed_version_diff kind=txst_v131 any_known_field_different=false edid=same obnd=same tx00=same tx01=same tx02=same tx03=both_absent tx04=same tx05=both_absent tx07=same dodt=both_absent dnam=same mnam=both_absent left_opaque_fields=0 right_opaque_fields=0 opaque_fields_compared=false");
+    } else {
+        let tags = [
+            "EDID", "OBND", "TX00", "TX01", "TX02", "TX03", "TX04", "TX05", "TX07", "DODT", "DNAM",
+            "MNAM",
+        ];
+        let diffs = tags
+            .map(|t| {
+                format!(
+                    "{}={}",
+                    t.to_ascii_lowercase(),
+                    if fields.iter().any(|x| x.0 == t) {
+                        "same"
+                    } else {
+                        "both_absent"
+                    }
+                )
+            })
+            .join(" ");
+        assert_eq!(line(&out,"line=4 cmd=typed_version_diff "),format!("line=4 cmd=typed_version_diff kind=txst_legacy any_known_field_different=false {diffs} left_opaque_fields=0 right_opaque_fields=0 opaque_fields_compared=false"));
+    }
     assert!(line(&out, "line=5 cmd=status ").contains("edit_sequence=0 dirty=false changes=0"));
 }
 
@@ -91,8 +114,13 @@ fn txst_script_read_only() {
     let txst = record(b"TXST", 0x10742f, 0, &body);
     let bytes = [tes, group(b"TXST", &[txst])].concat();
     fs::write(&file, &bytes).unwrap();
-    verify("strict", &dir, &file, header, 1, &fields);
-    assert_eq!(fs::read(file).unwrap(), bytes);
+    verify("strict", &dir, &file, header, 1, &fields, 0x10742f, 131);
+    assert_eq!(fs::read(&file).unwrap(), bytes);
+    let mut legacy = bytes;
+    legacy[header as usize + 20..header as usize + 22].copy_from_slice(&126u16.to_le_bytes());
+    fs::write(&file, &legacy).unwrap();
+    verify("strict", &dir, &file, header, 1, &fields, 0x10742f, 126);
+    assert_eq!(fs::read(&file).unwrap(), legacy);
 }
 
 #[test]
@@ -112,5 +140,47 @@ fn installed_txst_read_only() {
         HEADER,
         7663,
         &installed_fields(&record),
+        0x10742f,
+        131,
+    );
+    let (version, id, seq, len, digest) = evidence::LEGACY_DIGESTS[3];
+    let mut input = fs::File::open(&file).unwrap();
+    let mut h = 0x926de_u64;
+    let mut index = 7436_u64;
+    let mut hdr = [0u8; 24];
+    loop {
+        input.seek(SeekFrom::Start(h)).unwrap();
+        input.read_exact(&mut hdr).unwrap();
+        if index == 7436 {
+            assert_eq!(&hdr[..4], b"TXST");
+            assert_eq!(&hdr[12..16], &0x247abeu32.to_le_bytes());
+        }
+        if &hdr[..4] == b"GRUP" {
+            h += 24;
+            continue;
+        }
+        if index == seq {
+            break;
+        }
+        h += 24 + u32::from_le_bytes(hdr[4..8].try_into().unwrap()) as u64;
+        index += 1;
+    }
+    assert_eq!(&hdr[..4], b"TXST");
+    assert_eq!(&hdr[12..16], &id.to_le_bytes());
+    assert_eq!(&hdr[20..22], &version.to_le_bytes());
+    assert_eq!(&hdr[4..8], &(len as u32).to_le_bytes());
+    let mut body = vec![0; len];
+    input.read_exact(&mut body).unwrap();
+    drop(input);
+    assert_eq!(sha256_hex(&body), digest);
+    verify(
+        "full-ck-1.11.246",
+        &dir,
+        &file,
+        h,
+        seq,
+        &evidence::framing(&body, h),
+        id,
+        version,
     );
 }

@@ -149,6 +149,11 @@ fn append_version_payload(
             fields,
             decoded_body_bytes,
             ..
+        }
+        | TypedVersionPayload::TxstLegacy {
+            fields,
+            decoded_body_bytes,
+            ..
         } => crate::typed_version_cli::append_txst(lines, &prefix, fields, *decoded_body_bytes),
         TypedVersionPayload::TreeV126 {
             decoded_body_bytes,

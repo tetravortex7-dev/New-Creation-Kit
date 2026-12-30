@@ -269,7 +269,7 @@ inspect-typed-version Fallout4.esm:10742F 0
 compare-typed-versions Fallout4.esm:10742F 0 0
 ```
 
-Expect `typed_txst edid_present=true` and raw uppercase hex with file offsets in order EDID OBND TX00 TX01 TX04 TX02 TX07 DNAM on the winner, selected version and both comparison sides. The `kind=txst_v131` diff reports eight same and four both_absent. Only the [observed layouts](../../reverse.md#txst-v131) are supported. No edits or path interpretation. See [diagnostics](../../API_ERRORS.md#txst-v131).
+Expect `typed_txst edid_present=true` and raw uppercase hex with file offsets in order EDID OBND TX00 TX01 TX04 TX02 TX07 DNAM on the winner, selected version and both comparison sides. The `kind=txst_v131` diff reports eight same and four both_absent. Only the [observed v131 layouts](../../reverse.md#txst-v131) and [version-specific legacy layouts](../../reverse.md#txst-legacy) are supported. For the nine-field v126 example substitute `Fallout4.esm:0A96C1` in the same commands; the diff kind is `txst_legacy` when either eligible contribution is legacy. No edits or path interpretation. See [diagnostics](../../API_ERRORS.md#txst-v131).
 
 ### ADDN v131
 

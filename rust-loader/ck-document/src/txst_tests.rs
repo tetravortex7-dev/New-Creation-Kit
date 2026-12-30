@@ -33,12 +33,15 @@ fn body(order: &[usize], changed: usize) -> Vec<u8> {
     bytes
 }
 fn pair(left: Vec<u8>, right: Vec<u8>) -> Document {
+    pair_version(131, left, right)
+}
+fn pair_version(v: u16, left: Vec<u8>, right: Vec<u8>) -> Document {
     open_doc(vec![
         PluginInput::from_memory(
             "Base.esm",
             [
                 tes4(1, 1, &[]),
-                group(b"TXST", &[record_ver(b"TXST", 0x810, 0, 131, &left)]),
+                group(b"TXST", &[record_ver(b"TXST", 0x810, 0, v, &left)]),
             ]
             .concat(),
             false,
@@ -209,9 +212,10 @@ fn txst_presence_both_directions() {
     }
 }
 #[test]
-fn txst_rejects_legacy_and_preserves_availability_and_malformed_provenance() {
+fn txst_rejects_unobserved_version_and_preserves_availability_and_malformed_provenance() {
     let v = VersionSelector::Index;
     for (flags, version) in [
+        (0, 125),
         (0, 130),
         (0x20, 131),
         (0x1000, 131),
@@ -236,12 +240,12 @@ fn txst_rejects_legacy_and_preserves_availability_and_malformed_provenance() {
         let winner = doc.inspect_typed_form(&rev, sel.handle());
         let side = doc.inspect_typed_version(&rev, &sel, v(1));
         let cmp = doc.compare_typed_versions(&rev, &sel, [v(0), v(1)]);
-        if version == 130 {
+        if version == 125 {
             assert!(
-                matches!(winner.unwrap().payload,TypedInspectionPayload::Unavailable(TypedInspectionUnavailable::UnsupportedInternalVersion{supported_version:131,supported_versions,reason:"typed_inspection_verified_only_for_internal_version_131",..}) if supported_versions==[131])
+                matches!(winner.unwrap().payload,TypedInspectionPayload::Unavailable(TypedInspectionUnavailable::UnsupportedInternalVersion{supported_version:131,supported_versions,reason:"txst_internal_version_not_observed",..}) if supported_versions==installed::legacy::VERSIONS)
             );
             assert!(
-                matches!(side.unwrap().version.payload,TypedVersionPayload::Unavailable(TypedVersionUnavailable::UnsupportedInternalVersion{supported_version:131,supported_versions,..}) if supported_versions==[131])
+                matches!(side.unwrap().version.payload,TypedVersionPayload::Unavailable(TypedVersionUnavailable::UnsupportedInternalVersion{supported_version:131,supported_versions,..}) if supported_versions==installed::legacy::VERSIONS)
             );
         } else if flags == 0x20 {
             assert!(matches!(
@@ -315,4 +319,121 @@ fn txst_owned_record_rejects_scalar_edits() {
     ));
     assert!(!doc.is_dirty());
     doc.check_revision(&rev).unwrap();
+}
+
+#[test]
+fn txst_cross_version_comparisons_keep_raw_values_and_budget() {
+    for &(version, suffix, _) in installed::legacy::MATRIX {
+        let order = format!("EDID OBND {suffix}")
+            .split_whitespace()
+            .map(|s| TAGS.iter().position(|t| s.as_bytes() == *t).unwrap())
+            .collect::<Vec<_>>();
+        let doc = pair(
+            body(ORDERS[0], 12),
+            record_ver(b"TXST", 0x810, 0, version, &body(&order, 0)),
+        );
+        let rev = doc.revision();
+        let sel = doc
+            .resolve_selection_by_key(&rev, "Base.esm", 0x810)
+            .unwrap();
+        let v = VersionSelector::Index;
+        let left = doc.inspect_typed_version(&rev, &sel, v(0)).unwrap();
+        let right = doc.inspect_typed_version(&rev, &sel, v(1)).unwrap();
+        let TypedVersionPayload::TxstV131 { fields: l, .. } = left.version.payload else {
+            panic!()
+        };
+        let TypedVersionPayload::TxstLegacy { fields: r, .. } = right.version.payload else {
+            panic!()
+        };
+        assert_eq!(right.version.provenance.internal_version, version);
+        let win = doc.inspect_typed_form(&rev, sel.handle()).unwrap();
+        assert!(matches!(&win.payload,TypedInspectionPayload::TxstLegacy{fields:f,..} if f==&r));
+        assert_eq!(
+            win.result_bytes,
+            size_of::<TypedFormInspector>() + r.allocated_bytes()
+        );
+        for (selectors, a, b) in [
+            ([v(0), v(1)], &l, &r),
+            ([v(1), v(0)], &r, &l),
+            ([v(1), v(1)], &r, &r),
+        ] {
+            let cmp = doc.compare_typed_versions(&rev, &sel, selectors).unwrap();
+            let TypedVersionCompareOutcome::TxstLegacy(d) = cmp.outcome else {
+                panic!()
+            };
+            for (tag, status) in TAGS.iter().zip(statuses(d.fields)) {
+                use TypedFieldDifference::*;
+                assert_eq!(
+                    status,
+                    match (a.raw(tag), b.raw(tag)) {
+                        (None, None) => BothAbsent,
+                        (Some(_), None) => RemovedOnRight,
+                        (None, Some(_)) => AddedOnRight,
+                        (Some(x), Some(y)) if x == y => Same,
+                        _ => DifferentValue,
+                    }
+                );
+            }
+            assert_eq!(
+                d.any_known_field_different,
+                a.raw(b"EDID") != b.raw(b"EDID")
+            );
+            assert!(
+                cmp.read_only && !cmp.full_record_equality_claimed && !d.opaque_fields_compared
+            );
+            let n = size_of::<TypedVersionComparison>()
+                + a.allocated_bytes()
+                + b.allocated_bytes()
+                + size_of::<TxstVersionDiff>();
+            assert_eq!(cmp.result_bytes, n);
+            doc.compare_typed_versions_with_budget(&rev, &sel, selectors, n)
+                .unwrap();
+            budget_failure(
+                doc.compare_typed_versions_with_budget(&rev, &sel, selectors, n - 1)
+                    .unwrap_err(),
+                n,
+            );
+        }
+        assert!(!doc.is_dirty());
+        doc.check_revision(&rev).unwrap();
+    }
+}
+
+#[test]
+fn txst_compares_different_legacy_versions_without_inferring_semantics() {
+    let doc = pair_version(
+        64,
+        body(&[0, 1, 2, 10, 11], 12),
+        record_ver(b"TXST", 0x810, 0, 60, &body(&[0, 1, 2, 3, 9, 10], 12)),
+    );
+    let rev = doc.revision();
+    let sel = doc
+        .resolve_selection_by_key(&rev, "Base.esm", 0x810)
+        .unwrap();
+    let v = VersionSelector::Index;
+    use TypedFieldDifference::*;
+    for (a, b, new, gone) in [
+        (0, 1, AddedOnRight, RemovedOnRight),
+        (1, 0, RemovedOnRight, AddedOnRight),
+    ] {
+        let cmp = doc
+            .compare_typed_versions(&rev, &sel, [v(a), v(b)])
+            .unwrap();
+        assert!(
+            cmp.metadata_differences.internal_version
+                && cmp.read_only
+                && !cmp.full_record_equality_claimed
+        );
+        let TypedVersionCompareOutcome::TxstLegacy(d) = cmp.outcome else {
+            panic!()
+        };
+        assert_eq!(
+            statuses(d.fields),
+            [
+                Same, Same, Same, new, BothAbsent, BothAbsent, BothAbsent, BothAbsent, BothAbsent,
+                new, Same, gone
+            ]
+        );
+        assert!(d.any_known_field_different);
+    }
 }

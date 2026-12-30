@@ -126,7 +126,7 @@ Return `TypedRecordKind::DebrV131(DebrV131Fields)` only for ordinary uncompresse
 
 ### TXST v131
 
-`FOURCC_TXST` accepts only uncompressed v131 with zero flags and the [16 exact ordinary singleton orders](../../reverse.md#txst-v131). Require EDID, OBND12 and DNAM2. Validate DODT36 and the sole terminal NUL on EDID, MNAM and TX strings. Keep variable lengths under ordinary u16 framing and existing EDID, body and count caps. `TxstV131Fields::raw_fields()` preserves all source framing and payload bytes. `raw(tag)` returns optional exact bytes. Charge the boxed slice and retained capacities against the result cap. Reject unknown, repeated, extended or reordered fields using [TXST diagnostics](../../API_ERRORS.md#txst-v131).
+`FOURCC_TXST` accepts only uncompressed records with zero flags matching either the [16 exact v131 singleton orders](../../reverse.md#txst-v131) or a [verified legacy version/order pair](../../reverse.md#txst-legacy). The result variant is `TxstV131` or `TxstLegacy`, respectively. Require EDID, OBND12 and DNAM2. Validate DODT36 and the sole terminal NUL on EDID, MNAM and TX strings. Keep variable lengths under ordinary u16 framing and existing EDID, body and count caps. `TxstV131Fields::raw_fields()` preserves all source framing and payload bytes. `raw(tag)` returns optional exact bytes. Charge the boxed slice and retained capacities against the result cap. Reject unknown, repeated, extended or reordered fields using [TXST diagnostics](../../API_ERRORS.md#txst-v131).
 
 ### ADDN v131
 

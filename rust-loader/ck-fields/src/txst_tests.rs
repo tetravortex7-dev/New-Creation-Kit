@@ -53,32 +53,37 @@ fn inspect_txst(
 }
 
 use TypedInspectErrorKind::*;
+#[path = "txst_legacy_evidence.rs"]
+mod evidence;
+use evidence::{MATRIX, VERSIONS};
 
 #[test]
 fn txst_dispatch_and_header_precedence() {
     assert!(is_supported_typed_record_type(FOURCC_TXST));
-    assert_eq!(supported_internal_versions(FOURCC_TXST), [131]);
+    assert_eq!(supported_internal_versions(FOURCC_TXST), VERSIONS);
     for v in 0..=u16::MAX {
         assert_eq!(
             unsupported_version_reason(FOURCC_TXST, v),
-            (v != 131).then_some("typed_inspection_verified_only_for_internal_version_131")
+            (!VERSIONS.contains(&v)).then_some("txst_internal_version_not_observed")
         );
     }
-    for v in [0, 125, 127, 130, 126, 132, u16::MAX] {
+    for v in [0, 59, 61, 65, 125, 132, u16::MAX] {
         assert!(
-            matches!(inspect_txst(build_record(1,RECORD_FLAG_COMPRESSED,v,&[]),Default::default()).unwrap_err().kind,UnsupportedInternalVersion{record_type:FOURCC_TXST,internal_version,supported_version:131,supported_versions} if internal_version==v && supported_versions==[131])
+            matches!(inspect_txst(build_record(1,RECORD_FLAG_COMPRESSED,v,&[]),Default::default()).unwrap_err().kind,UnsupportedInternalVersion{record_type:FOURCC_TXST,internal_version,supported_version:131,supported_versions} if internal_version==v && supported_versions==VERSIONS)
         );
     }
-    for bit in 0..32 {
-        let flags = 1u32 << bit;
-        let expected = if flags == RECORD_FLAG_COMPRESSED {
-            "compressed_txst_not_supported"
-        } else {
-            "unobserved_txst_flags"
-        };
-        assert!(
-            matches!(inspect_txst(build_record(1,flags,131,&[]),Default::default()).unwrap_err().kind,UnsupportedTxstLayout{tag:FOURCC_TXST,subrecord_index:None,offset:None,reason} if reason==expected)
-        );
+    for v in VERSIONS {
+        for bit in 0..32 {
+            let flags = 1u32 << bit;
+            let expected = if flags == RECORD_FLAG_COMPRESSED {
+                "compressed_txst_not_supported"
+            } else {
+                "unobserved_txst_flags"
+            };
+            assert!(
+                matches!(inspect_txst(build_record(1,flags,v,&[]),Default::default()).unwrap_err().kind,UnsupportedTxstLayout{tag:FOURCC_TXST,subrecord_index:None,offset:None,reason} if reason==expected)
+            );
+        }
     }
 }
 
@@ -123,8 +128,8 @@ fn reject(body: &[u8]) -> TypedInspectErrorKind {
 }
 #[test]
 fn txst_layouts_and_absolute_framing() {
-    for order in LAYOUTS {
-        let p = parts(order);
+    for (version, order) in verified_layouts() {
+        let p = parts(&order);
         for len in [1, 2, 65535] {
             let mut fields = p.clone();
             for field in &mut fields {
@@ -136,7 +141,7 @@ fn txst_layouts_and_absolute_framing() {
                 }
             }
             let out = inspect_txst(
-                build_record(1, 0, 131, &fields.concat()),
+                build_record(1, 0, version, &fields.concat()),
                 Default::default(),
             )
             .unwrap();
@@ -144,9 +149,12 @@ fn txst_layouts_and_absolute_framing() {
                 (out.total_subrecords, out.total_opaque_fields),
                 (p.len(), 0)
             );
-            let TypedRecordKind::TxstV131(f) = out.fields else {
-                panic!()
+            let f = match out.fields {
+                TypedRecordKind::TxstV131(f) if version == 131 => f,
+                TypedRecordKind::TxstLegacy(f) if version != 131 => f,
+                _ => panic!(),
             };
+            assert_eq!(out.internal_version, version);
             assert_eq!(f.raw_fields().len(), p.len());
             let mut offset = 30;
             for (i, (frame, b)) in f.raw_fields().enumerate() {
@@ -203,8 +211,13 @@ fn txst_rejects_non_observed_order_missing_and_bad_framing() {
 }
 #[test]
 fn txst_repeats_extensions_widths_and_termination() {
-    for order in LAYOUTS {
-        let p = parts(order);
+    for (version, order) in verified_layouts() {
+        let p = parts(&order);
+        let reject = |b: &[u8]| {
+            inspect_txst(build_record(1, 0, version, b), Default::default())
+                .unwrap_err()
+                .kind
+        };
         for (i, field) in p.iter().enumerate() {
             let t: &[u8; 4] = field[..4].try_into().unwrap();
             let h = 24 + p[..i].concat().len() as u64;
@@ -288,4 +301,113 @@ fn txst_exact_input_and_result_limits() {
     assert!(
         matches!(run(TypedInspectLimits{max_result_bytes:n-1,..exact}).unwrap_err().kind,ResultBudgetExceeded{requested_bytes,budget_bytes} if requested_bytes==n && budget_bytes==n-1)
     );
+}
+
+fn verified_layouts() -> impl Iterator<Item = (u16, String)> {
+    LAYOUTS.into_iter().map(|s| (131, s.to_owned())).chain(
+        MATRIX
+            .iter()
+            .map(|&(v, s, _)| (v, format!("EDID OBND {s}"))),
+    )
+}
+#[test]
+fn txst_rejects_all_unobserved_version_layout_combinations() {
+    let all: std::collections::BTreeSet<_> = verified_layouts().collect();
+    assert_eq!(all.len(), 16 + 43);
+    for version in VERSIONS {
+        for (_, order) in &all {
+            let input = parts(order).concat();
+            let out = inspect_txst(build_record(1, 0, version, &input), Default::default());
+            if all.contains(&(version, order.clone())) {
+                assert!(out.is_ok(), "{version} {order}");
+            } else {
+                assert!(
+                    matches!(out.unwrap_err().kind, UnsupportedTxstLayout { .. }),
+                    "{version} {order}"
+                );
+            }
+        }
+    }
+}
+#[test]
+fn txst_nine_field_legacy_exact_result_budget() {
+    let b = parts("EDID OBND TX00 TX01 TX03 TX04 TX05 TX07 DNAM").concat();
+    let run = |limits| inspect_txst(build_record(1, 0, 126, &b), limits);
+    let TypedRecordKind::TxstLegacy(fields) = run(Default::default()).unwrap().fields else {
+        panic!()
+    };
+    let needed = 9 * std::mem::size_of::<(TypedFieldFraming, Vec<u8>)>() + 28;
+    assert_eq!(fields.allocated_bytes(), needed);
+    let exact = TypedInspectLimits {
+        max_result_bytes: needed,
+        max_subrecords: 9,
+        ..Default::default()
+    };
+    run(exact).unwrap();
+    assert!(
+        matches!(run(TypedInspectLimits{max_result_bytes:needed-1,..exact}).unwrap_err().kind,ResultBudgetExceeded{requested_bytes,budget_bytes} if requested_bytes==needed && budget_bytes==needed-1)
+    );
+    assert!(matches!(
+        run(TypedInspectLimits {
+            max_subrecords: 8,
+            ..exact
+        })
+        .unwrap_err()
+        .kind,
+        SubrecordCountLimitExceeded { limit: 8, .. }
+    ));
+}
+
+#[test]
+fn txst_legacy_incomplete_and_corrupt_payloads() {
+    for &(version, suffix, _) in MATRIX {
+        let order = format!("EDID OBND {suffix}");
+        let parts = parts(&order);
+        let complete = parts.concat();
+        assert!(matches!(
+            inspect_txst(
+                build_record(1, 0, version, &complete[..complete.len() - 1]),
+                Default::default()
+            )
+            .unwrap_err()
+            .kind,
+            MalformedSubrecordFraming { .. }
+        ));
+        for len in 0..parts.len() {
+            let prefix = order
+                .split_whitespace()
+                .take(len)
+                .collect::<Vec<_>>()
+                .join(" ");
+            if MATRIX
+                .iter()
+                .any(|&(v, s, _)| v == version && format!("EDID OBND {s}") == prefix)
+            {
+                continue;
+            }
+            let e = inspect_txst(
+                build_record(1, 0, version, &parts[..len].concat()),
+                Default::default(),
+            )
+            .unwrap_err();
+            let UnsupportedTxstLayout {
+                tag,
+                subrecord_index: None,
+                offset: None,
+                reason: "missing_required_field",
+            } = e.kind
+            else {
+                panic!("{e:?}")
+            };
+            assert!(MATRIX
+                .iter()
+                .filter(|&&(v, _, _)| v == version)
+                .any(|&(_, s, _)| {
+                    let order = format!("EDID OBND {s}");
+                    let tags = order.split_whitespace().collect::<Vec<_>>();
+                    tags.iter().take(len).copied().collect::<Vec<_>>().join(" ") == prefix
+                        && tags.get(len).is_some_and(|t| t.as_bytes() == tag.0)
+                }));
+        }
+    }
 }

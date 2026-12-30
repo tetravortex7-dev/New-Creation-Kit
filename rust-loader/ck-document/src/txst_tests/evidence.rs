@@ -60,3 +60,48 @@ pub fn framing(body: &[u8], header: u64) -> Vec<(&str, u64, &[u8])> {
     }
     fields
 }
+
+pub const LEGACY_DIGESTS: &[(u16, u32, u64, usize, &str)] = &[
+    (
+        60,
+        0x00046e60,
+        7727,
+        192,
+        "5e9b4176fa38ebc12a17fb8749e35cb230231de57af35f6c7044cab1dffa924b",
+    ),
+    (
+        64,
+        0x0006ab32,
+        7722,
+        171,
+        "ec99c0f839ee5b6392b92a399d6b739cd6de8836341dd28f28de88d8aec2a976",
+    ),
+    (
+        124,
+        0x001cf45f,
+        7521,
+        211,
+        "de5f480ba1775bd4b7093e9837a9b66dfdf27476c44763175e10da1fdaed4016",
+    ),
+    (
+        126,
+        0x000a96c1,
+        7541,
+        246,
+        "24cd5c47333adfb22a8f8a6b6c82102ab48f50b06cb4b81211f63f8d914423b4",
+    ),
+    (
+        126,
+        0x0009bf1e,
+        7543,
+        355,
+        "b7c26ded4e9ff883a38ec33c06d9e1c524d5415c45a9e0e9f1e453962a7a2ae8",
+    ),
+    (
+        130,
+        0x00239951,
+        7443,
+        237,
+        "8975fc87bc6369707803fba5148a63a4eaa48b12d7b7d92c421dcbb869046dab",
+    ),
+];

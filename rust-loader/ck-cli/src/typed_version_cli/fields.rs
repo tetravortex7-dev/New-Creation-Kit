@@ -762,5 +762,6 @@ pub(crate) fn lists_observed_versions(tag: &[u8; 4]) -> bool {
             | b"MSTT"
             | b"SCOL"
             | b"ADDN"
+            | b"TXST"
     )
 }

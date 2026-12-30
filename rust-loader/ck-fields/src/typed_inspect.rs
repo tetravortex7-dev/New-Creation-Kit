@@ -253,6 +253,7 @@ fn inspect_view(
                 raw_bytes,
             )?),
             crate::FOURCC_TXST => Some(txst.push(
+                header.internal_version,
                 framing,
                 sub.header_span.offset,
                 sub.data_span.offset,
@@ -440,7 +441,7 @@ fn inspect_view(
             );
         }
         crate::FOURCC_ADDN => return addn.finish(header.internal_version, limits, body_len),
-        crate::FOURCC_TXST => return txst.finish(limits, body_len),
+        crate::FOURCC_TXST => return txst.finish(header.internal_version, limits, body_len),
         crate::FOURCC_TREE => return tree.finish(limits, body_len),
         crate::FOURCC_DEBR => {
             return debr.finish(

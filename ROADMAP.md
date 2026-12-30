@@ -6,7 +6,7 @@ The detailed evidence and all 213 observed menu positions are in [the functional
 
 ## In progress
 
-No active maintainer claim in main. See the live issue queue.
+[NCK-56: legacy TXST inspection and comparison](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/16), 351 legacy texture sets in 17 versions. Candidate, not accepted; independent review and Windows fixture gates pending.
 
 ## Where the project is today
 
