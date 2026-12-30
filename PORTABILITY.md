@@ -1,8 +1,8 @@
 # Windows and Linux portability map
 
-**Audit baseline** — `main` at `825c2f93fad3068f6550b801585fd4f7bfee993e`, accepted stage 40 source `37a7fc1`. [ROADMAP.md at the audit baseline](https://github.com/tetravortex7-dev/New-Creation-Kit/blob/825c2f93fad3068f6550b801585fd4f7bfee993e/ROADMAP.md) records 384 Debug, 384 Release and 50 installed E2E checks, with 19 source/copy hashes unchanged. Installed evidence is from Windows. Linux builds and many synthetic tests have been reported successful, alongside a file-backed CLI failure with `ImmutabilityUnproven`. Linux file-backed operation remains unverified. This map is a static review. No builds or tests were rerun.
+**Audit baseline** — `main` at `825c2f93fad3068f6550b801585fd4f7bfee993e`, accepted stage 40 source `37a7fc1`. [ROADMAP.md at the audit baseline](https://github.com/tetravortex7-dev/New-Creation-Kit/blob/825c2f93fad3068f6550b801585fd4f7bfee993e/ROADMAP.md) records 384 Debug, 384 Release and 50 installed E2E checks, with 19 source/copy hashes unchanged. Installed evidence is from Windows. Linux builds and many synthetic tests have been reported successful, alongside a file-backed CLI failure with `ImmutabilityUnproven`. Linux file-backed operation remains unverified. The baseline audit was a static review. Later test evidence appears below.
 
-[NCK-R07 and its bounded work items](TASKS.md) remain **Ready** for community investigation and design. GUI and MCP are planned under NCK-R08. The experimental CLI and `ck-document` command API exist. There is no production GUI, finalized UI design or MCP server.
+The [task queue](TASKS.md) tracks the status of NCK-R07 and each bounded work item. GUI and MCP are planned under NCK-R08. The experimental CLI and `ck-document` command API exist. There is no production GUI, finalized UI design or MCP server.
 
 Paths below are relative to `rust-loader/`.
 
@@ -20,7 +20,7 @@ Paths below are relative to `rust-loader/`.
 
 ## Independent contributor work
 
-1. **NCK-R07A — Reproduce the failure first.** Run `cargo test --locked --offline --manifest-path rust-loader/ck-cli/Cargo.toml --test entry cli_no_op_save_is_an_exclusive_verified_copy -- --exact` from the repository root on both systems. Record SHA, Rust target, filesystem, mount characteristics and first error. Preserve the original success assertion. Add a separate unsupported-source regression proving refusal and absence of output.
+1. **NCK-R07A — Reproduce the failure first.** NCK-64 records the tested Linux target, filesystem, first error and regressions for refusal and absence of output. The original save-success assertion is the focused Windows gate. [Reproduction and commands](#r07a-linux-source-refusal).
 2. **NCK-R07B — Design Linux source proofs after reproduction.** Separate proven writer exclusion, storage locality and stable identity from the requested share mode. Evaluate descriptor identity, link count, symlink traversal, mount changes, inode reuse and concurrent writers. Advisory locks, read-only permissions, metadata, hashes and unverified copies alone cannot certify coherence. Keep unknown cases closed. Review `ck-pal/src/types.rs::PalError::from_io_error`, which interprets raw codes 32/33 as Windows sharing violations on every target.
 3. **NCK-R07C — Test resource paths independently.** `ck-resources/tests/common/mod.rs::write_file` joins raw strings such as `Meshes\\Box.nif` as one Unix filename, while production splits segments. Build host paths component by component. Keep logical resource strings unchanged. Cover mixed case, collisions, Unicode parent directories, invalid basenames, stale identical-size replacements, loose/BA2 ambiguity and strict versus preview reads. Case-insensitive disk resolution on case-sensitive volumes needs evidence and a reviewed policy.
 4. **NCK-R07D — Verify the fingerprint provider independently.** Compare known SHA-256 vectors and snapshot binding on both targets. Preserve missing-provider refusal, wrong-base rejection and cancellation ordering. Successful installed-profile testing also requires coherent file input.
@@ -71,3 +71,33 @@ A matching digest cannot establish disk coherence, writer exclusion, strict Linu
 Run `cargo test --locked --offline --manifest-path rust-loader/ck-pal/Cargo.toml` for ck-pal, ck-io and ck-links, substituting the crate directory. For ck-session append `--test profile`. Repeat with `--release`. These checks cover known vectors, provider failures, exact-size synthetic wrong bytes, snapshot binding, cancellation and admission limits.
 
 GNU/Linux x86_64 integration results matched the original candidate. Debug and Release each passed 10 ck-pal, 26 ck-io, 15 ck-links and 7 ck-session profile tests (58 per profile, zero failed or ignored). All formatting, locked offline compilation checks with tests and targeted test commands exited 0. Neither fingerprint executable listed libcrypto in ELF NEEDED entries. Standalone Windows Release on exact original source `5c3101e` passed 5 ck-pal, 26 ck-io, 15 ck-links and 22 ck-session tests (68 PASS, 0 failed, one installed test intentionally ignored). The later chain’s Windows installed E2E evidence above is separate; the installed test and full regression were not repeated for this narrow integration. The Linux provider limitation remains unchanged.
+
+## R07A Linux source refusal
+
+NCK-64 ([Issue #25](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/25)) integrates original `cf4a2ce` (parent `5c3101e`) onto accepted NCK-63 `4e3867ca41fc1e7687c4a3b591ef587b4fd31990`. The integration adds synthetic tests and documentation. `git diff --exit-code cf4a2ce -- rust-loader` confirms identical Rust trees.
+
+The reproduction used Debian 13.7, Linux 6.18.64 x86_64, Rust 1.100.1 (`x86_64-unknown-linux-gnu`) and OpenSSL 3.5.10. The scratch filesystem was ext4 mounted `rw,nosuid,nodev,relatime`. PAL reported `Unknown` storage locality.
+
+From the repository root, set `TMPDIR` to a fresh scratch directory on the filesystem being tested. Run each command with and without `--release`.
+
+```sh
+cargo test --locked --offline --manifest-path rust-loader/ck-cli/Cargo.toml --test linux_source_refusal
+cargo test --locked --offline --manifest-path rust-loader/ck-cli/Cargo.toml --test entry cli_no_op_save_is_an_exclusive_verified_copy -- --exact
+```
+
+The five [Linux refusal tests](rust-loader/ck-cli/tests/linux_source_refusal.rs) passed in each profile (5 passed, 0 failed, 0 ignored, exit 0). The `cargo fmt --manifest-path rust-loader/ck-cli/Cargo.toml --check` command also exited 0. The tests cover:
+
+- Ordinary CLI load and `--save-copy` each exit at input. The input bytes stay intact and the scratch workspace contains only the input.
+- A first file-backed `Document::open` reports `Error::SourceLoad`, leaves the reader empty and causes `save_as` to return `NoDocument` without creating output.
+- A refused mixed memory/file replacement preserves the prior memory document's status, published generation and revision token.
+- On GNU/Linux with OpenSSL 3, an autonomous reader and a write-capable handle can identify the same device/inode, and the preview digest matches the fixture. Strict publication rejects both the file source and preview with their respective generations. The test opens the write-capable handle without writing through it.
+
+The existing `cli_no_op_save_is_an_exclusive_verified_copy` test remains enabled and reports 0 passed, 1 failed, 0 ignored and 1 filtered out (Cargo exit 101) in each Linux profile. The CLI exits 1 before framing, publication or save. Stdout contains startup and partial-coverage messages. Stderr includes the following diagnostic.
+
+```text
+phase=Input file="<input>" reason=snapshot ImmutabilityUnproven { reason: NonLocalOrUnknownStorage { locality: Unknown }, generation: SourceGeneration(1) }
+```
+
+The old test leaves its 42-byte synthetic input in scratch when the assertion fails. This run found only that input in each failed test's scratch directory and removed the disposable files. The evidence covers this synthetic Linux run. Strict file-backed load, save and reopen on Linux remain unverified.
+
+The focused Windows gate is the existing `entry` command above with `--release`, expecting one passing test. Its assertions verify `phase=Save status=verified` and byte equality for both the input and the saved copy. `linux_source_refusal` is Linux-only. The earlier full Windows chain through NCK-65 passed as recorded above. The focused Windows gate, installed E2E and full regression were outside this Linux integration run. Independent review is pending.

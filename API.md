@@ -436,3 +436,7 @@ See [error reference](API_ERRORS.md) for the result/error contract. The future M
 ## Unix resource preview (library clients)
 
 `ResourceCatalog::verify_resolution(&resolution, false)` returns `()` if the catalog and observable source checks pass. `read_resolved(&resolution, ReadOptions::default(), None)` returns the selected payload bytes for preview. For disk-backed sources a different observed device/inode pair invalidates the old target, even at equal size and modification time. Disabling the optional catalog stamp check does not disable source identity checking. Discard stale results and resolve again (reattach a changed archive); check the [error reference](API_ERRORS.md#unix-resource-preview). Neither call establishes snapshot coherence or makes strict publication, save or reopen available on Linux. No CLI command or document signature changed.
+
+## Strict file-backed input on Linux
+
+An ordinary file passed to `ck-cli`, including with `--save-copy`, or selected through `PluginInput::from_file` for `Document::open` requires source coherence before publication. Linux reports unknown storage locality in the [synthetic reproduction](PORTABILITY.md#r07a-linux-source-refusal). An observed device/inode pair and a matching preview digest still leave the origin unproven. The GNU/Linux fingerprint provider is scoped to trusted, unprivileged deployments described in the [PAL contract](rust-loader/ck-pal/CONTRACT.md#fingerprinting-immutable-bytes).

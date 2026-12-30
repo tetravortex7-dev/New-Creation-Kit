@@ -16,6 +16,7 @@ An issue is the live coordination record. To claim a task, open or comment on an
 
 | ID | Status | Scope | Branch / base |
 |---|---|---|---|
+| NCK-64 ([Issue #25](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/25)) | 🟡 In progress, integrated candidate | R07A synthetic Linux strict-source refusal at CLI and document publication boundaries | Original `cf4a2ce` from `5c3101e`, integrated onto accepted `4e3867c`. [Linux results and Windows gate](PORTABILITY.md#r07a-linux-source-refusal) |
 | NCK-63 ([Issue #24](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/24)) | ✅ Done | R07D optional GNU/Linux SHA-256 for immutable memory | `feat/nck-unix-fingerprint-provider` at `5c3101e` from `b27b457`, reconciled onto `2a36907`; 116 Linux and 68 Windows focused PASS. [Verification](PORTABILITY.md#nck-63-gnulinux-fingerprint-candidate) |
 | NCK-62 ([Issue #23](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/23)) | ✅ Done | R07B subset for stale Unix resource previews | `feat/nck-unix-preview-identity` at `b27b457` from `d5fe19e`, reconciled onto `1c09292`. [Verification](PORTABILITY.md#nck-62-unix-preview-identity) |
 | NCK-61 ([Issue #22](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/22)) | ✅ Done | R07C bounded synthetic resource fixture portability and path policy checks, no runtime changes | `feat/nck-resource-path-portability` from `bc8722b`; exact tested candidate `d5fe19e`, independent review, 32 Windows Release PASS |
@@ -30,7 +31,7 @@ An issue is the live coordination record. To claim a task, open or comment on an
 | NCK-R03 | 🟢 Ready | BOOK/MESG evidence (block 21) | Identify observed versions and string-reference layouts, distinguish localized IDs from inline text, document widths and test fixtures without copying game text. |
 | NCK-R04 | 🟢 Ready | Object Window behavior (block 07) | Record original CK behavior for filtering, sort, duplicate names, absent EDID and selection; provide reusable synthetic tests/specification. |
 | NCK-R06 | 🟢 Ready | Benchmark reproduction | Re-run a documented benchmark on another machine with hashes, settings, complete timings, output counters and no omitted runs. Report differences; do not claim the original CK was timed. |
-| NCK-R07A | 🟢 Ready | Linux port: reproduce file-backed failure | Record OS/filesystem, exact first failure and refusal regression; preserve Windows success assertions. |
+| NCK-R07A | 🟡 In progress (NCK-64) | Linux port: reproduce file-backed failure | Synthetic Linux refusal reproduced in Debug and Release. The existing Windows Release save-success check and independent review are acceptance gates. |
 | NCK-R07B | 🟢 Ready | Linux port: source proofs | NCK-62 covers weak previews only. After R07A, establish strong identity, storage locality, writer exclusion and verified coherence. Keep strict requests closed without proof. |
 | NCK-R07C | ✅ Done (NCK-61 bounded fixture scope) | Linux port: synthetic resource paths | Test fixture path construction and path/case policy checked; Linux source proofs and strict reads remain separate work. |
 | NCK-R07D | 🟢 Ready | Linux port: fingerprint provider | NCK-63 covers synthetic vectors, snapshot binding and refusal. Installed exact-profile verification remains open pending coherent file input. |

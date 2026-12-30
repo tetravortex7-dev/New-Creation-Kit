@@ -170,7 +170,7 @@ Each result is limited to the recorded machine, inputs and configuration. We ret
 
 ## Windows/Linux portability
 
-The [portability map](PORTABILITY.md) identifies confirmed Windows-specific file access, source coherence, fingerprint, paths/resources and verified export boundaries. [NCK-62](PORTABILITY.md#nck-62-unix-preview-identity) detects changed Unix device/inode pairs in previews. Strong identity, locality and writer exclusion remain open under R07B. Linux file-backed E2E remains unverified; contributors can claim bounded R07A–R07E tasks without weakening Windows guarantees.
+The [portability map](PORTABILITY.md) identifies confirmed Windows-specific file access, source coherence, fingerprint, paths/resources and verified export boundaries. [NCK-62](PORTABILITY.md#nck-62-unix-preview-identity) detects changed Unix device/inode pairs in previews. The NCK-64 candidate reproduces strict Linux input refusal at the CLI and document boundaries. [R07A test evidence](PORTABILITY.md#r07a-linux-source-refusal). Strong identity, locality and writer exclusion remain open under R07B. Linux file-backed E2E remains unverified. The [task queue](TASKS.md) tracks bounded R07A–R07E work.
 
 ## Planned / assigned work
 
