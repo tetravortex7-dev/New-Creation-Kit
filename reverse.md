@@ -1090,7 +1090,7 @@ Each row below starts with EDID OBND. Suffixes are complete sequences, not indep
 | 126 | `TX00 TX01 TX07 DNAM` | 85 |
 | 126 | `TX00 TX01 TX07 DODT DNAM` | 1 |
 | 127 | `DODT DNAM MNAM` | 8 |
-| 127 | `TX00 TX01 TX07 DNAM` | 2 |
+| 127 | `TX00 TX01 TX07 DODT DNAM` | 2 |
 | 128 | `DODT DNAM MNAM` | 16 |
 | 128 | `TX00 TX01 TX07 DNAM` | 2 |
 | 128 | `TX00 TX01 TX07 DODT DNAM` | 5 |
@@ -1105,4 +1105,4 @@ Each row below starts with EDID OBND. Suffixes are complete sequences, not indep
 | 130 | `TX00 TX01 TX07 DNAM` | 2 |
 | 130 | `TX00 TX01 TX07 DODT DNAM` | 12 |
 
-The three independently supported selections have 382 (base), 511 (base + six DLCs) and 383 (base + SimSettlements) unique keys. Deduplicating physical records by source and sequence yields 512, not 1,276; no all-eight simultaneous session is required. All 351 legacy records are in the base plugin. The [physical test oracles](rust-loader/ck-document/src/txst_tests/evidence.rs) additionally pin six legacy FormIDs, TES4-inclusive sequences, lengths and body SHA-256 values: v60 `00046e60`, v64 `0006ab32`, v124 `001cf45f`, v126 `000a96c1` (nine fields), v126 `0009bf1e` (TX04 then TX02), v130 `00239951`.
+The three independently supported selections have 382 (base), 511 (base + six DLCs) and 383 (base + SimSettlements) unique keys. Deduplicating physical records by source and sequence yields 512, not 1,276; no all-eight simultaneous session is required. All 351 legacy records are in the base plugin. The [physical test oracles](rust-loader/ck-document/src/txst_tests/evidence.rs) additionally pin seven legacy FormIDs, TES4-inclusive sequences, lengths and body SHA-256 values: v60 `00046e60`, v64 `0006ab32`, v124 `001cf45f`, v126 `000a96c1` (nine fields), v126 `0009bf1e` (TX04 then TX02), v127 `0001ad63` (sequence 7584, header offset 626092, DODT present), v130 `00239951`.

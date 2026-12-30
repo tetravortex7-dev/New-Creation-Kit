@@ -330,6 +330,60 @@ fn txst_rejects_all_unobserved_version_layout_combinations() {
     }
 }
 #[test]
+fn txst_dodt_presence_is_version_specific() {
+    let string = |n: usize, byte: u8| {
+        let mut bytes = vec![byte; n];
+        bytes[n - 1] = 0;
+        bytes
+    };
+    let fields = [
+        sub(b"EDID", &string(18, b'e')),
+        sub(b"OBND", &[1; 12]),
+        sub(b"TX00", &string(28, b'a')),
+        sub(b"TX01", &string(29, b'b')),
+        sub(b"TX07", &string(27, b'c')),
+        sub(b"DODT", &[2; 36]),
+        sub(b"DNAM", &[0; 2]),
+    ];
+    let complete = fields.concat();
+    assert_eq!(complete.len(), 194);
+    let mut short = fields.to_vec();
+    short.remove(5);
+    let short = short.concat();
+    for version in [127, 128, 129, 130] {
+        let inspect = |b: &[u8]| inspect_txst(build_record(1, 0, version, b), Default::default());
+        let TypedRecordKind::TxstLegacy(decoded) = inspect(&complete).unwrap().fields else {
+            panic!()
+        };
+        let mut offset = 24;
+        assert_eq!(decoded.raw_fields().len(), 7);
+        for ((framing, raw), field) in decoded.raw_fields().zip(&fields) {
+            assert_eq!(framing.tag.0.as_slice(), &field[..4]);
+            assert_eq!(framing.offset, TypedFieldOffset::SourceFile(offset + 6));
+            assert_eq!(raw, &field[6..]);
+            offset += field.len() as u64;
+        }
+        assert_eq!(decoded.raw(b"DODT"), Some([2; 36].as_slice()));
+        if matches!(version, 127 | 129) {
+            assert!(matches!(
+                inspect(&short).unwrap_err().kind,
+                UnsupportedTxstLayout {
+                    tag: FOURCC_DNAM,
+                    subrecord_index: Some(5),
+                    reason: "unexpected_subrecord_order",
+                    ..
+                }
+            ));
+        } else {
+            let TypedRecordKind::TxstLegacy(decoded) = inspect(&short).unwrap().fields else {
+                panic!()
+            };
+            assert_eq!(decoded.raw_fields().len(), 6);
+            assert_eq!(decoded.raw(b"DODT"), None);
+        }
+    }
+}
+#[test]
 fn txst_nine_field_legacy_exact_result_budget() {
     let b = parts("EDID OBND TX00 TX01 TX03 TX04 TX05 TX07 DNAM").concat();
     let run = |limits| inspect_txst(build_record(1, 0, 126, &b), limits);

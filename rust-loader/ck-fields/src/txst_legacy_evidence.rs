@@ -31,7 +31,7 @@ pub const MATRIX: &[(u16, &str, usize)] = &[
     (126, "TX00 TX01 TX07 DNAM", 85),
     (126, "TX00 TX01 TX07 DODT DNAM", 1),
     (127, "DODT DNAM MNAM", 8),
-    (127, "TX00 TX01 TX07 DNAM", 2),
+    (127, "TX00 TX01 TX07 DODT DNAM", 2),
     (128, "DODT DNAM MNAM", 16),
     (128, "TX00 TX01 TX07 DNAM", 2),
     (128, "TX00 TX01 TX07 DODT DNAM", 5),

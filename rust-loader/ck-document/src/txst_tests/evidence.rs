@@ -98,6 +98,13 @@ pub const LEGACY_DIGESTS: &[(u16, u32, u64, usize, &str)] = &[
         "b7c26ded4e9ff883a38ec33c06d9e1c524d5415c45a9e0e9f1e453962a7a2ae8",
     ),
     (
+        127,
+        0x0001ad63,
+        7584,
+        194,
+        "a47119471ba157016ddc0607854fbe939f3aa61d5dcc5785330e8d1db4b38e8b",
+    ),
+    (
         130,
         0x00239951,
         7443,
