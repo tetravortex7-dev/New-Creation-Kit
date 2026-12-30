@@ -16,6 +16,7 @@ An issue is the live coordination record. To claim a task, open or comment on an
 
 | ID | Status | Scope | Claim |
 |---|---|---|---|
+| NCK-52 | 🟡 In progress | TREE v126 read-only inspection and comparison (block 22) | [Issue #12](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/12) |
 
 ## Ready for contributors
 
@@ -218,3 +219,18 @@ Read-only scan of eight SHA-256-matched installed ESMs (Fallout4.esm, six DLC ES
 | 0003E24C | 1514242 | 0x1352BF83 | 522 | 16 | 4 | 33/80 | `09bc912d29c7bbe304343b33fa9f2e498bed16625dc8ac2bdb6086ec21cbb6f1` |
 
 Baseline Fallout4.esm SHA-256: `A3FA1E66D75F80F33F864BF471D25B27F48C1CDBB97ACB55C4DF83B64CCEE1D9`. All direct fixtures are legally installed and are not redistributed. Require independent review, preservation of existing tests and contracts, negative and exact/one-byte-over budget tests, and installed E2E across verified read-only/copy fixtures before accepting.
+
+## NCK-52 independently observed TREE v126 evidence
+
+Independent read-only scan of eight SHA-256-matched installed ESMs: one physical TREE, canonical Fallout4.esm:004D13, no overrides or type conflicts. Version 126, flags 0, uncompressed, zero-based sequence 46446, header offset 0x13732D7, body 174 bytes, SHA-256 `dc1831828059ed893b8644c7779c2ac15558fab957e6dd787b19a893b69209a3`. Exact ordered singleton normal fields: EDID12 (one terminal NUL), OBND12 (all zero), MODL46 (one terminal NUL), MODT16, PFPC4, CNAM48; no XXXX. EDID and MODL use the existing bounded terminal-NUL contract; observed string lengths are evidence, not new fixed-width rules. Keep all selected fields raw; no semantics, unsupported versions, editing or width inference.
+
+| Field | Observed bytes | SHA-256 |
+|---|---:|---|
+| EDID | 12 | `818c4980715692e399e58bfe16ac4822dc0d32af63efbed716ed8b4d46cf12d7` |
+| OBND | 12 | `15ec7bf0b50732b49f8228e07d24365338f9e3ab994b00af08e5a3bffe55fd8b` |
+| MODL | 46 | `d57381676550833be57fd58ac487be4648ddf14c027dbeaa0c0a8b51ac406c40` |
+| MODT | 16 | `59d5966c96af7ecad5c9d2918d6582d102b2c67f6b765ea28ac24371ab4f93be` |
+| PFPC | 4 | `df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119` |
+| CNAM | 48 | `1d580f6cc080dcf710522f246c71dd4c7c99b6757acbc6a5b65df5d2ec1a421e` |
+
+Require one available and zero blocked in each of three fixture selections, verified independent provenance and raw bytes, strict unsupported version/flags/framing/order/width/NUL/budget negatives, preserved prior diagnostic and test contracts. Follow TESTING.md: focused cloud Debug/Release synthetic checks and affected Windows Release catalog/CLI E2E using the verified immutable ESM cache. No game assets distributed.

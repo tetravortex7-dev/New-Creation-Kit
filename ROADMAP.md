@@ -172,3 +172,5 @@ External PRs are welcome. Core functionality takes priority; external PR review 
 For each PR: create a branch from current main, preserve existing tests and unknown bytes, include negative and edge cases, update [API.md](API.md) and [API_ERRORS.md](API_ERRORS.md) for external contract changes, and document evidence in [reverse.md](reverse.md). See [AGENTS.md](AGENTS.md). Use individual Cargo manifests and targeted tests. Never commit game files, proprietary binaries, credentials, private logs or local build artifacts.
 
 A block is not complete just because a menu item exists or a record can be read. It requires an independently verified workflow, including supported error paths, mutation safety where applicable, and real E2E validation.
+
+- Stage 52 TREE v126 read-only inspection is In progress: [Issue #12](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/12), [independently observed evidence](TASKS.md#nck-52-independently-observed-tree-v126-evidence).
