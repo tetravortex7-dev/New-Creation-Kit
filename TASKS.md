@@ -16,6 +16,7 @@ An issue is the live coordination record. To claim a task, open or comment on an
 
 | ID | Status | Scope | Claim |
 |---|---|---|---|
+| NCK-53 | 🟡 In progress | Read-only TXST v131 inspection and comparison, [scan evidence](reverse.md#txst-v131) | Maintainer, [#13](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/13), `feat/nck-txst-v131` |
 
 ## Ready for contributors
 
@@ -233,3 +234,81 @@ Independent read-only scan of eight SHA-256-matched installed ESMs: one physical
 | CNAM | 48 | `1d580f6cc080dcf710522f246c71dd4c7c99b6757acbc6a5b65df5d2ec1a421e` |
 
 Require one available and zero blocked in each of three fixture selections, verified independent provenance and raw bytes, strict unsupported version/flags/framing/order/width/NUL/budget negatives, preserved prior diagnostic and test contracts. Follow TESTING.md: focused cloud Debug/Release synthetic checks and affected Windows Release catalog/CLI E2E using the verified immutable ESM cache. No game assets distributed.
+
+### NCK-53 verification plan
+
+Base `063badc2548ac11957fb1fb8a932bffa63f3f6da`. Issue #13 assigned to the maintainer with no overlapping issue or PR at claim. Test ck-fields dispatch, ck-document winner/physical inspection and comparison, and dependent ck-cli rendering and scripts. Run locked offline checks and focused Debug and Release txst, tree, debr, scol, stat, typed inspection/version and GMST raw budget regressions. Preserve shared outcome sizes, exact errors and read-only state. Require Windows Release file-backed script, installed CLI and exhaustive paged catalog on verified single-link ESM copies, with originals and cache hashes checked before and after. Expected physical/available/unsupported totals are 382/31/351 base, 511/160/351 with DLC and 383/32/351 with SimSettlements.
+
+## TXST v131
+
+The independent read-only scan of eight SHA-256-matched installed ESMs found 512 physical TXST records. All 351 legacy records are in Fallout4.esm and remain unsupported. The 161 v131 records have zero flags, no compression, ordinary singleton fields and bodies of 62–378 bytes. Canonical MAST mapping across all signatures showed no TXST overrides, duplicate keys or cross-signature conflicts.
+
+| Source in load order | v131 |
+|---|---:|
+| Fallout4 | 31 |
+| DLCRobot | 1 |
+| DLCworkshop01 | 0 |
+| DLCCoast | 37 |
+| DLCworkshop02 | 17 |
+| DLCworkshop03 | 1 |
+| DLCNukaWorld | 73 |
+| SimSettlements | 1 |
+
+Physical / available / unsupported totals are 382 / 31 / 351 for base, 511 / 160 / 351 for base with DLC and 383 / 32 / 351 for base with SimSettlements. These are scan expectations for Windows verification.
+
+EDID and OBND (12 bytes) lead every layout. DNAM (2 bytes) is mandatory. DODT (36 bytes) occurs 141 times and MNAM occurs 52 times. The counts for TX00, TX01, TX02, TX03, TX04, TX05 and TX07 are 106, 98, 1, 6, 4, 1 and 79 respectively. EDID, MNAM and TX strings have one terminal NUL and no embedded NUL. No fixed string widths or body range are inferred. Preserve physical order and raw bytes without path interpretation. Exclude TX06, XXXX, edits, semantic decoding, other versions and all other layouts.
+
+| Suffix after EDID OBND | Observations |
+|---|---:|
+| `TX00 TX01 TX07 DODT DNAM` | 52 |
+| `DODT DNAM MNAM` | 49 |
+| `TX00 TX01 DODT DNAM` | 22 |
+| `TX00 TX01 TX07 DNAM` | 13 |
+| `TX00 TX07 DODT DNAM` | 7 |
+| `TX00 TX01 TX03 TX07 DODT DNAM` | 3 |
+| `DNAM MNAM` | 3 |
+| `TX00 TX01 TX03 DODT DNAM` | 2 |
+| `TX00 TX01 TX04 DODT DNAM` | 2 |
+| `DNAM` | 2 |
+| `TX00 TX01 TX04 TX07 DODT DNAM` | 1 |
+| `TX00 TX01 TX04 TX02 TX07 DNAM` | 1 |
+| `TX00 DODT DNAM` | 1 |
+| `DODT DNAM` | 1 |
+| `TX00 TX01 TX05 TX07 DODT DNAM` | 1 |
+| `TX00 TX01 TX03 TX07 DNAM` | 1 |
+
+Sequence numbers include TES4 at index zero. Hashes cover body bytes only.
+
+| File | Raw ID | Sequence | Header | Bytes | SHA-256 |
+|---|---|---:|---|---:|---|
+| Fallout4 | `00247ABE` | 7436 | `0x926de` | 117 | `51e81ffd340620f8899deae228af8a6ff8322746754ff508d802002e4673f835` |
+| Fallout4 | `002402D0` | 7437 | `0x9276b` | 181 | `3b1a3f548e4a644a386c0c191d410d8e38c8a89a08aebd19a0eb1bb9c9323b79` |
+| Fallout4 | `0010742F` | 7663 | `0x9caf7` | 279 | `c3ab4429865c211db62b3287f7fe48167aa587cbd019151062da7d936c6442be` |
+| DLCNukaWorld | `010383B0` | 449 | `0xc168` | 62 | `93ac3c7826cfe5d9d3584fbba6e229405c28ab597aff908e8bbeee604a4e3453` |
+| SimSettlements | `0101170F` | 630 | `0x1049d` | 222 | `a5fa6fddc502cf182e8e653e0861453be9f4f1289bce676dbe84d0166840c14e` |
+
+Fallout4 sequences 7436 and 7437 use suffixes DODT DNAM MNAM and TX00 TX01 DODT DNAM respectively. DLCNukaWorld sequence 449 has only DNAM after OBND. Fallout4 sequence 7663 preserves EDID14 OBND12 TX00/35 TX01/35 TX04/48 TX02/50 TX07/35 DNAM2. TX04 precedes TX02. Their payload SHA-256 values are `fef47bf3602a81911eff66c9ae9268a560d1ef3d56f81f2b8cc973a5c9d57e37` and `e957ee2cb78aec1311bd34afadfd2f171f2bbebdd0a15a3e6b2e618db040cf9d` respectively.
+
+### NCK-53 candidate checks
+
+Focused cloud runs from `rust-loader` on this branch. Formatting (`cargo fmt --manifest-path <crate>/Cargo.toml -- --check`) and `cargo check --manifest-path <crate>/Cargo.toml --locked --offline --tests` passed for all three crates. Commands below show Debug. Repeat with `--release` immediately after `cargo test` for Release.
+
+```sh
+cargo test --manifest-path ck-fields/Cargo.toml --locked --offline --lib -- txst tree_tests debr scol stat_tests typed_inspect
+cargo test --manifest-path ck-document/Cargo.toml --locked --offline --lib -- txst tree_tests debr_tests scol_tests stat_tests typed_inspector typed_version raw_data_public_budget_boundary
+cargo test --manifest-path ck-cli/Cargo.toml --locked --offline --bin ck-cli -- typed_version_cli typed_inspect_cli
+cargo test --manifest-path ck-cli/Cargo.toml --locked --offline --test gmst_cli -- --exact txst::txst_script_read_only
+```
+
+Per profile, passed/failed/ignored counts were 38/0/0, 40/0/7, 20/1/0 and 0/1/0 respectively. Both file-backed failures stopped at open with `ImmutabilityUnproven` and `NonLocalOrUnknownStorage` (Unknown). The three existing tests `gmst_string_tests::raw_data_public_budget_boundary`, `stat_tests::stat_preserves_gmst_raw_limits` and `typed_version_regression_tests::gmst_raw_data_shared_budget_and_presence` also passed separately with `--exact` in each profile. No full regression or installed ESM run in cloud.
+
+Pending Windows Release commands from repository root, one pass required per command. Use the verified eight-file `CK_CLI_DATA` cache sequentially per [TESTING.md](TESTING.md). Check cache and original SHA-256 manifests before and after each installed run.
+
+```powershell
+cargo test --manifest-path rust-loader/ck-document/Cargo.toml --release --locked --offline --lib -- --ignored --exact txst_tests::installed::installed_txst_catalog_read_only --test-threads=1
+cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --release --locked --offline --test gmst_cli -- --ignored --exact txst::installed_txst_read_only --test-threads=1
+cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --release --locked --offline --test gmst_cli -- --exact txst::txst_script_read_only --test-threads=1
+cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --release --locked --offline --bin ck-cli -- --exact typed_version_cli::tests::cli_document_script_scenario_runs_typed_version_commands --test-threads=1
+```
+
+Independent review and successful Windows checks remain required before acceptance.

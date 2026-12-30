@@ -940,3 +940,53 @@ All five physical oracles in `Fallout4.esm` (raw FormID / zero-based record sequ
 - `0003E24C` / `1514242` / `0x1352BF83` / `522` / `16` / `4` / `33/80` / `09bc912d29c7bbe304343b33fa9f2e498bed16625dc8ac2bdb6086ec21cbb6f1`
 
 The boxed `DebrV131Fields` payload (8 bytes) and `TypedVersionCompareOutcome::DebrV131(Box<DebrVersionDiff>)` preserve all shared enum/struct sizes (`TypedRecordKind = 280`, `TypedInspectErrorKind = 56`, `TypedRecordErrorKind = 56`, `TypedInspectionPayload = 328`, `TypedVersionPayload = 328`, `TypedVersionCompareOutcome = 32`, `TypedFormInspector = 728`, `TypedVersionInspector = 752`, `TypedVersionComparison = 1344`) and raw GMST/STAT budget boundaries. The ignored `installed_debr_catalog_read_only` and `installed_debr_read_only` tests validate all five keys, zero blocked, three sessions, independent raw framing/MAST mapping, body SHA-256 digests, and CLI inspection/comparison on authorized local Windows ESM copies under `CK_CLI_DATA`.
+
+## TXST v131
+
+The independent read-only scan of eight SHA-256-matched installed ESMs found 512 physical TXST records. All 351 legacy records are in Fallout4.esm and remain unsupported. The 161 v131 records have zero flags, no compression, ordinary singleton fields and bodies of 62–378 bytes. Canonical MAST mapping across all signatures showed no TXST overrides, duplicate keys or cross-signature conflicts.
+
+| Source in load order | v131 |
+|---|---:|
+| Fallout4 | 31 |
+| DLCRobot | 1 |
+| DLCworkshop01 | 0 |
+| DLCCoast | 37 |
+| DLCworkshop02 | 17 |
+| DLCworkshop03 | 1 |
+| DLCNukaWorld | 73 |
+| SimSettlements | 1 |
+
+Physical / available / unsupported totals are 382 / 31 / 351 for base, 511 / 160 / 351 for base with DLC and 383 / 32 / 351 for base with SimSettlements. These are scan expectations for Windows verification.
+
+EDID and OBND (12 bytes) lead every layout. DNAM (2 bytes) is mandatory. DODT (36 bytes) occurs 141 times and MNAM occurs 52 times. The counts for TX00, TX01, TX02, TX03, TX04, TX05 and TX07 are 106, 98, 1, 6, 4, 1 and 79 respectively. EDID, MNAM and TX strings have one terminal NUL and no embedded NUL. No fixed string widths or body range are inferred. Preserve physical order and raw bytes without path interpretation. Exclude TX06, XXXX, edits, semantic decoding, other versions and all other layouts.
+
+| Suffix after EDID OBND | Observations |
+|---|---:|
+| `TX00 TX01 TX07 DODT DNAM` | 52 |
+| `DODT DNAM MNAM` | 49 |
+| `TX00 TX01 DODT DNAM` | 22 |
+| `TX00 TX01 TX07 DNAM` | 13 |
+| `TX00 TX07 DODT DNAM` | 7 |
+| `TX00 TX01 TX03 TX07 DODT DNAM` | 3 |
+| `DNAM MNAM` | 3 |
+| `TX00 TX01 TX03 DODT DNAM` | 2 |
+| `TX00 TX01 TX04 DODT DNAM` | 2 |
+| `DNAM` | 2 |
+| `TX00 TX01 TX04 TX07 DODT DNAM` | 1 |
+| `TX00 TX01 TX04 TX02 TX07 DNAM` | 1 |
+| `TX00 DODT DNAM` | 1 |
+| `DODT DNAM` | 1 |
+| `TX00 TX01 TX05 TX07 DODT DNAM` | 1 |
+| `TX00 TX01 TX03 TX07 DNAM` | 1 |
+
+Sequence numbers include TES4 at index zero. Hashes cover body bytes only.
+
+| File | Raw ID | Sequence | Header | Bytes | SHA-256 |
+|---|---|---:|---|---:|---|
+| Fallout4 | `00247ABE` | 7436 | `0x926de` | 117 | `51e81ffd340620f8899deae228af8a6ff8322746754ff508d802002e4673f835` |
+| Fallout4 | `002402D0` | 7437 | `0x9276b` | 181 | `3b1a3f548e4a644a386c0c191d410d8e38c8a89a08aebd19a0eb1bb9c9323b79` |
+| Fallout4 | `0010742F` | 7663 | `0x9caf7` | 279 | `c3ab4429865c211db62b3287f7fe48167aa587cbd019151062da7d936c6442be` |
+| DLCNukaWorld | `010383B0` | 449 | `0xc168` | 62 | `93ac3c7826cfe5d9d3584fbba6e229405c28ab597aff908e8bbeee604a4e3453` |
+| SimSettlements | `0101170F` | 630 | `0x1049d` | 222 | `a5fa6fddc502cf182e8e653e0861453be9f4f1289bce676dbe84d0166840c14e` |
+
+Fallout4 sequences 7436 and 7437 use suffixes DODT DNAM MNAM and TX00 TX01 DODT DNAM respectively. DLCNukaWorld sequence 449 has only DNAM after OBND. Fallout4 sequence 7663 preserves EDID14 OBND12 TX00/35 TX01/35 TX04/48 TX02/50 TX07/35 DNAM2. TX04 precedes TX02. Their payload SHA-256 values are `fef47bf3602a81911eff66c9ae9268a560d1ef3d56f81f2b8cc973a5c9d57e37` and `e957ee2cb78aec1311bd34afadfd2f171f2bbebdd0a15a3e6b2e618db040cf9d` respectively.

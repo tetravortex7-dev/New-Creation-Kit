@@ -91,6 +91,11 @@ fn format_typed_inspector(info: &TypedFormInspector) -> Vec<String> {
     ));
 
     match &info.payload {
+        TypedInspectionPayload::TxstV131 {
+            fields,
+            decoded_body_bytes,
+            ..
+        } => crate::typed_version_cli::append_txst(&mut lines, "", fields, *decoded_body_bytes),
         TypedInspectionPayload::TreeV126 {
             decoded_body_bytes,
             total_subrecords,

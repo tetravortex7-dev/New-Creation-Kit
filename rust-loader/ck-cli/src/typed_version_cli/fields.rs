@@ -720,3 +720,17 @@ pub(crate) fn append_tree(
         lines.push(format_raw_hex(prefix, framing.tag, framing, bytes));
     }
 }
+
+pub(crate) fn append_txst(
+    lines: &mut Vec<String>,
+    prefix: &str,
+    fields: &ck_fields::TxstV131Fields,
+    decoded: u64,
+) {
+    let total = fields.raw_fields().len();
+    lines.push(format!("cmd=typed_meta {prefix}decoded_bytes={decoded} total_subrecords={total} opaque_fields=0 opaque_truncated=false"));
+    lines.push(format!("cmd=typed_txst {prefix}edid_present=true"));
+    for (framing, bytes) in fields.raw_fields() {
+        lines.push(format_raw_hex(prefix, framing.tag, framing, bytes));
+    }
+}

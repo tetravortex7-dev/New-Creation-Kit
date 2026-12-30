@@ -64,6 +64,7 @@ pub const fn is_supported_typed_record_type(record_type: FourCc) -> bool {
             | FOURCC_FLOR
             | FOURCC_GRAS
             | crate::FOURCC_SCOL
+            | crate::FOURCC_TXST
             | crate::FOURCC_TREE
             | crate::FOURCC_DEBR
             | FOURCC_MSTT
@@ -145,6 +146,7 @@ fn inspect_view(
     let mut flor = FlorAccumulator::default();
     let mut model_data = ModelAccumulator::default();
     let mut scol = crate::scol::ScolAccumulator::default();
+    let mut txst = crate::txst::TxstAccumulator::default();
     let mut tree = crate::tree::TreeAccumulator::default();
     let mut debr = crate::debr::DebrAccumulator::default();
     let mut furn = FurnAccumulator::default();
@@ -236,6 +238,12 @@ fn inspect_view(
             )?),
             crate::FOURCC_SCOL => Some(scol.push(
                 header.internal_version,
+                framing,
+                sub.header_span.offset,
+                sub.data_span.offset,
+                raw_bytes,
+            )?),
+            crate::FOURCC_TXST => Some(txst.push(
                 framing,
                 sub.header_span.offset,
                 sub.data_span.offset,
@@ -422,6 +430,7 @@ fn inspect_view(
                 total_opaque_fields,
             );
         }
+        crate::FOURCC_TXST => return txst.finish(limits, body_len),
         crate::FOURCC_TREE => return tree.finish(limits, body_len),
         crate::FOURCC_DEBR => {
             return debr.finish(

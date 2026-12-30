@@ -247,3 +247,7 @@ Winner and physical calls return `DebrV131` with boxed `DebrV131Fields` for unco
 ### Read-only TREE v126
 
 After normal availability checks, winner and selected versions use the [TREE contract](../ck-fields/CONTRACT.md#tree-v126). Only 126 is available. The `TreeV126` payload preserves six raw fields and zero opaque summaries. Comparing two eligible sides charges both allocations and the boxed `TreeVersionDiff` to one result budget and compares each raw value independently, including terminal NULs. Coverage remains `KnownFieldsOnly`. Retain existing unavailable and malformed-side behavior, immutable provenance and edit restrictions. See [diagnostics](../../API_ERRORS.md#tree-v126).
+
+### TXST v131
+
+Apply existing availability checks before the [TXST field contract](../ck-fields/CONTRACT.md#txst-v131). Winner and physical `TxstV131` payloads retain source order and zero opaque fields. Compare each tag’s raw bytes and presence independently in `TxstFieldDiffs`. Charge both retained arrays and byte capacities plus the boxed `TxstVersionDiff` to one result budget. No full-record equality claim, editing or path semantics. Preserve source provenance and [diagnostics](../../API_ERRORS.md#txst-v131).

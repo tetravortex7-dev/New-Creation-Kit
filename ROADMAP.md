@@ -4,6 +4,10 @@ New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creati
 
 The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 52 numbered engineering stages are individual implementation slices, not 52 of 54 complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
 
+## In progress
+
+NCK-53 · [#13](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/13) · TXST v131 read-only inspection and comparison on `feat/nck-txst-v131`. [Evidence and limits](reverse.md#txst-v131). Independent review and Windows Release verification pending.
+
 ## Where the project is today
 
 - Modular Rust plugin loading, physical record provenance, master resolution, version selection, bounded memory and diagnostics, immutable published snapshots, and an experimental standalone CLI.

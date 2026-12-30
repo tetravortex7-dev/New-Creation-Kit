@@ -23,6 +23,8 @@ pub use clas::{
 };
 mod flor;
 pub use flor::{FlorRaw, FlorV131Fields, FOURCC_FLOR, FOURCC_PFIG};
+mod txst;
+pub use txst::{TxstV131Fields, FOURCC_TXST};
 mod tree;
 pub use tree::{TreeRaw, TreeV126Fields, FOURCC_PFPC, FOURCC_TREE};
 mod debr;
@@ -116,6 +118,8 @@ mod scol_tests;
 mod stat_tests;
 #[cfg(test)]
 mod tree_tests;
+#[cfg(test)]
+mod txst_tests;
 #[cfg(test)]
 mod typed_inspect_tests;
 

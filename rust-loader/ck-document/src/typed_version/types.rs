@@ -7,7 +7,7 @@ pub use super::diffs::{
 pub use super::flor::{FlorFieldDiffs, FlorVersionDiff};
 pub use super::model_data::{
     DebrFieldDiffs, DebrVersionDiff, GrasFieldDiffs, GrasVersionDiff, ScolFieldDiffs,
-    ScolVersionDiff, TreeFieldDiffs, TreeVersionDiff,
+    ScolVersionDiff, TreeFieldDiffs, TreeVersionDiff, TxstFieldDiffs, TxstVersionDiff,
 };
 pub use super::model_data::{MsttFieldDiffs, MsttVersionDiff};
 use crate::inspector::{RecordFlagsDetail, UsageEvidenceStatus};
@@ -20,7 +20,7 @@ use ck_fields::{
     DoorFields, FactV131Fields, FlorV131Fields, FurnLegacyFields, FurnV131Fields, GlobV131Fields,
     GmstV131Fields, GrasV131Fields, KywdV131Fields, MiscFields, MiscV131Fields, MsttFields,
     MsttV131Fields, NpcFields, NpcV131Fields, RaceV131Fields, ScolV131Fields, StatLegacyFields,
-    StatV131Fields, TreeV126Fields, TypedOpaqueField,
+    StatV131Fields, TreeV126Fields, TxstV131Fields, TypedOpaqueField,
 };
 use ck_format::FourCc;
 use ck_keys::FormNamespaceClass;
@@ -78,6 +78,14 @@ pub enum TypedVersionUnavailable {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedVersionPayload {
+    TxstV131 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: TxstV131Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
     TreeV126 {
         decoded_body_bytes: u64,
         total_subrecords: usize,
@@ -442,6 +450,7 @@ pub struct ActiVersionDiff {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedVersionCompareOutcome {
+    TxstV131(Box<TxstVersionDiff>),
     TreeV126(Box<TreeVersionDiff>),
     DebrV131(Box<DebrVersionDiff>),
     FlorV131(Box<FlorVersionDiff>),

@@ -135,6 +135,11 @@ fn append_version_payload(
 ) {
     let prefix = side.map_or_else(String::new, |s| format!("side={s} "));
     match payload {
+        TypedVersionPayload::TxstV131 {
+            fields,
+            decoded_body_bytes,
+            ..
+        } => crate::typed_version_cli::append_txst(lines, &prefix, fields, *decoded_body_bytes),
         TypedVersionPayload::TreeV126 {
             decoded_body_bytes,
             total_subrecords,
@@ -780,7 +785,8 @@ pub(crate) use fields::{
     append_acti, append_avif, append_clas, append_cont, append_debr, append_dobj, append_door,
     append_fact, append_flor, append_furn, append_furn_legacy, append_misc, append_model_data,
     append_npc, append_race, append_scol, append_stat, append_stat_legacy, append_tree,
-    format_edid, format_fltv, format_opaque, format_raw_u32, format_supported_versions,
+    append_txst, format_edid, format_fltv, format_opaque, format_raw_u32,
+    format_supported_versions,
 };
 use fields::{format_compare_coverage, format_coverage, format_field_diff};
 

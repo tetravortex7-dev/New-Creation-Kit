@@ -125,6 +125,22 @@ pub(super) fn check_supported_header(header: RecordHeader) -> Result<(), TypedIn
             ),
         ));
     }
+    if header.record_type == crate::FOURCC_TXST && header.flags != 0 {
+        let reason = if header.is_compressed() {
+            "compressed_txst_not_supported"
+        } else {
+            "unobserved_txst_flags"
+        };
+        return Err(TypedInspectError::new(
+            TypedInspectErrorKind::UnsupportedTxstLayout {
+                tag: crate::FOURCC_TXST,
+                subrecord_index: None,
+                offset: None,
+                reason,
+            },
+            format!("TXST v131 flags {:#010x}: {reason}", header.flags),
+        ));
+    }
     if header.record_type == crate::FOURCC_TREE && header.flags != 0 {
         let reason = if header.is_compressed() {
             "compressed_tree_not_supported"

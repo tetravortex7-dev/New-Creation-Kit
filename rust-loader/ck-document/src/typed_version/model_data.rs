@@ -3,6 +3,48 @@ pub type MsttFieldDiffs = GrasFieldDiffs;
 pub type MsttVersionDiff = GrasVersionDiff;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TxstFieldDiffs {
+    pub edid: TypedFieldDifference,
+    pub obnd: TypedFieldDifference,
+    pub tx00: TypedFieldDifference,
+    pub tx01: TypedFieldDifference,
+    pub tx02: TypedFieldDifference,
+    pub tx03: TypedFieldDifference,
+    pub tx04: TypedFieldDifference,
+    pub tx05: TypedFieldDifference,
+    pub tx07: TypedFieldDifference,
+    pub dodt: TypedFieldDifference,
+    pub dnam: TypedFieldDifference,
+    pub mnam: TypedFieldDifference,
+}
+
+impl TxstFieldDiffs {
+    pub const fn any_known_field_different(self) -> bool {
+        self.edid.is_different()
+            || self.obnd.is_different()
+            || self.tx00.is_different()
+            || self.tx01.is_different()
+            || self.tx02.is_different()
+            || self.tx03.is_different()
+            || self.tx04.is_different()
+            || self.tx05.is_different()
+            || self.tx07.is_different()
+            || self.dodt.is_different()
+            || self.dnam.is_different()
+            || self.mnam.is_different()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TxstVersionDiff {
+    pub fields: TxstFieldDiffs,
+    pub any_known_field_different: bool,
+    pub left_opaque_fields: usize,
+    pub right_opaque_fields: usize,
+    pub opaque_fields_compared: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TreeFieldDiffs {
     pub edid: TypedFieldDifference,
     pub obnd: TypedFieldDifference,
@@ -113,7 +155,34 @@ pub(super) fn compare(
     right: &TypedVersionPayload,
     budget: &mut ResultBudget,
 ) -> Result<Option<TypedVersionCompareOutcome>, Error> {
-    use TypedVersionPayload::{DebrV131, GrasV131, MsttLegacy, MsttV131, TreeV126};
+    use TypedVersionPayload::{DebrV131, GrasV131, MsttLegacy, MsttV131, TreeV126, TxstV131};
+    if let (TxstV131 { fields: l, .. }, TxstV131 { fields: r, .. }) = (left, right) {
+        budget.charge(size_of::<TxstVersionDiff>())?;
+        let compare = |tag| super::compare::diff_value(l.raw(tag), r.raw(tag));
+        let fields = TxstFieldDiffs {
+            edid: compare(b"EDID"),
+            obnd: compare(b"OBND"),
+            tx00: compare(b"TX00"),
+            tx01: compare(b"TX01"),
+            tx02: compare(b"TX02"),
+            tx03: compare(b"TX03"),
+            tx04: compare(b"TX04"),
+            tx05: compare(b"TX05"),
+            tx07: compare(b"TX07"),
+            dodt: compare(b"DODT"),
+            dnam: compare(b"DNAM"),
+            mnam: compare(b"MNAM"),
+        };
+        return Ok(Some(TypedVersionCompareOutcome::TxstV131(Box::new(
+            TxstVersionDiff {
+                fields,
+                any_known_field_different: fields.any_known_field_different(),
+                left_opaque_fields: 0,
+                right_opaque_fields: 0,
+                opaque_fields_compared: false,
+            },
+        ))));
+    }
     if let (TreeV126 { fields: l, .. }, TreeV126 { fields: r, .. }) = (left, right) {
         budget.charge(size_of::<TreeVersionDiff>())?;
         let raw = |a: &[u8], b: &[u8]| {

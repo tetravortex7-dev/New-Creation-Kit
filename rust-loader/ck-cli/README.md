@@ -258,3 +258,15 @@ compare-typed-versions Fallout4.esm:004D13 0 0
 ```
 
 Expect `typed_tree edid_present=true` and six ordinary raw fields in order EDID, OBND, MODL, MODT, PFPC, CNAM. Check uppercase `raw_hex` including both terminal NULs and absolute file offsets. Self-comparison emits `kind=tree_v126` with six `same` results and both labeled sides. Only uncompressed v126 with flags zero is supported. For unavailable or malformed records see [TREE diagnostics](../../API_ERRORS.md#tree-v126). No TREE edits.
+
+### TXST v131
+
+On a verified Fallout4.esm copy with the full-ck-1.11.246 profile, use
+
+```text
+inspect-typed Fallout4.esm:10742F
+inspect-typed-version Fallout4.esm:10742F 0
+compare-typed-versions Fallout4.esm:10742F 0 0
+```
+
+Expect `typed_txst edid_present=true` and raw uppercase hex with file offsets in order EDID OBND TX00 TX01 TX04 TX02 TX07 DNAM on the winner, selected version and both comparison sides. The `kind=txst_v131` diff reports eight same and four both_absent. Only the [observed layouts](../../reverse.md#txst-v131) are supported. No edits or path interpretation. See [diagnostics](../../API_ERRORS.md#txst-v131).
