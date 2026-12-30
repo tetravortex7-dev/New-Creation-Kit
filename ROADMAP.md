@@ -2,19 +2,19 @@
 
 New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creation Kit workflow. The goal is a responsive editor, parallel processing where measurements justify it, lower memory use, and a shared command/API layer for both a Rust GUI and Model Context Protocol (MCP) clients. The GUI, its visual design, a complete editing workflow and MCP are planned, not implemented. No finalized UI design exists.
 
-The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 51 numbered engineering stages are individual implementation slices, not 51 of 54 complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
+The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 52 numbered engineering stages are individual implementation slices, not 52 of 54 complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
 
 ## Where the project is today
 
 - Modular Rust plugin loading, physical record provenance, master resolution, version selection, bounded memory and diagnostics, immutable published snapshots, and an experimental standalone CLI.
-- Verified partial readers and comparison operations for selected fields of FLST, KYWD, GLOB, GMST, DOBJ, AVIF, FACT, RACE, CLAS, NPC_, MISC, STAT, DOOR, ACTI, CONT, FURN, FLOR, GRAS, MSTT, SCOL and DEBR. See the [API reference](API.md) for the exact accepted types, versions and fields. The remaining fields are opaque, and their behavior is not inferred.
+- Verified partial readers and comparison operations for selected fields of FLST, KYWD, GLOB, GMST, DOBJ, AVIF, FACT, RACE, CLAS, NPC_, MISC, STAT, DOOR, ACTI, CONT, FURN, FLOR, GRAS, MSTT, SCOL, DEBR and TREE. See the [API reference](API.md) for the exact accepted types, versions and fields. The remaining fields are opaque, and their behavior is not inferred.
 - Restricted transactional edits and byte-checked SaveAs/reopen for supported forms, with undo/redo/revert. General editing, creating arbitrary forms, scene editing, and resource round trips remain open.
 - Reader support for selected BA2 general archives and string tables. Resource production, complete localization and graphics are open.
 - The project is not a fork of Bethesda's proprietary editor code and does not distribute game binaries or ESM/BA2 files. Tests that need the game use a legally installed local copy. The inherited LGPL-3.0 license is preserved; see [LICENSE](LICENSE).
 
 ## Accepted implementation inventory (do not reimplement)
 
-The accepted source baseline is [`3b66fab`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/3b66fab84332e91b442ab5fc033bf9b22af82699) (stage 51, implementation `7f38f46`: 518 Debug + 518 Release + 64 installed E2E = 1100 checks passed; final test-only strengthening: two focused Release CLI checks passed; 29 source/copied/evidence hashes unchanged; independent GO). This inventory describes implemented capabilities, not full completion of the corresponding CK blocks.
+The accepted source baseline is [`132610a`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/132610a6cdcaa6334751e62be8068ea6dd1a49b9) (stage 52, implementation `ae67a0d`: 152 focused cloud checks passed, 4 correction checks, 3 exact Windows Release checks; 156 independent focused review checks across original and correction; 16 fixture/original hashes unchanged per Windows test; independent GO). Full regression remains at stage 51 pending stage 55 or an applicable checkpoint. This inventory describes implemented capabilities, not full completion of the corresponding CK blocks.
 
 | Area | Existing implementation |
 |---|---|
@@ -59,6 +59,7 @@ The accepted source baseline is [`3b66fab`](https://github.com/tetravortex7-dev/
 | 49 | SCOL v131 EDID/OBND/MODL and ordered raw ONAM/DATA pairs, read-only physical inspection and comparison | `22e85a9` |
 | 50 | SCOL observed v71/v126: pairless raw inspection and cross-version comparison, v71 absent MODL | `9adccbc` |
 | 51 | DEBR v131 leading EDID and ordered raw DATA/MODT pairs, read-only inspection and comparison | `3b66fab` |
+| 52 | TREE v126 six ordered raw fields, read-only inspection and comparison | `132610a` |
 
 Stages 01–20 established the loaders, command/history foundation and earlier typed operations described above. These paths are already implemented within their documented bounds; read [API.md](API.md), [API_ERRORS.md](API_ERRORS.md) and the applicable crate contract before extending them.
 
@@ -173,4 +174,4 @@ For each PR: create a branch from current main, preserve existing tests and unkn
 
 A block is not complete just because a menu item exists or a record can be read. It requires an independently verified workflow, including supported error paths, mutation safety where applicable, and real E2E validation.
 
-- Stage 52 TREE v126 read-only inspection is In progress: [Issue #12](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/12), [independently observed evidence](TASKS.md#nck-52-independently-observed-tree-v126-evidence).
+- Stage 52 TREE v126 read-only inspection is Done (`132610a`, targeted cloud and Windows gates passed; one available per selection, zero blocked, no edits): [Issue #12](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/12), [independently observed evidence](TASKS.md#nck-52-independently-observed-tree-v126-evidence).
