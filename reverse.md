@@ -993,7 +993,7 @@ Fallout4 sequences 7436 and 7437 use suffixes DODT DNAM MNAM and TX00 TX01 DODT 
 
 ## ADDN v131
 
-Read-only scan of eight SHA-256-verified fixture ESMs: 376 physical ADDN records, 150 v131, 226 legacy (all Fallout4.esm). No canonical duplicates, overrides or cross-signature conflicts observed. v131 counts: Fallout4 29, DLCRobot 10, DLCworkshop01 29, DLCCoast 25, DLCworkshop02 16, DLCworkshop03 2, DLCNukaWorld 32, SimSettlements 7. Legacy version:count: 72:1, 96:1, 99:1, 109:1, 111:1, 112:2, 116:1, 118:3, 119:11, 120:8, 122:19, 124:1, 126:110, 127:13, 128:21, 129:8, 130:24. Stage 54 excluded legacy. The stage 55 candidate is specified [below](#addn-legacy).
+Read-only scan of eight SHA-256-verified fixture ESMs: 376 physical ADDN records, 150 v131, 226 legacy (all Fallout4.esm). No canonical duplicates, overrides or cross-signature conflicts observed. v131 counts: Fallout4 29, DLCRobot 10, DLCworkshop01 29, DLCCoast 25, DLCworkshop02 16, DLCworkshop03 2, DLCNukaWorld 32, SimSettlements 7. Legacy version:count: 72:1, 96:1, 99:1, 109:1, 111:1, 112:2, 116:1, 118:3, 119:11, 120:8, 122:19, 124:1, 126:110, 127:13, 128:21, 129:8, 130:24. Stage 54 excluded legacy. Stage 55 legacy support is specified [below](#addn-legacy).
 
 | Physical order (all uncompressed v131, flags zero, ordinary singletons) | Count |
 |---|---:|
