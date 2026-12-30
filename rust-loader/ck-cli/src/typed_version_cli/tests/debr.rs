@@ -63,6 +63,36 @@ fn debr_cli_checks_both_sides_pairs_order_and_diff() {
         .iter()
         .any(|s| s.contains("tag=MODT index=4 ") && s.ends_with(&"02".repeat(68))));
 
+    let ordered_raw = |lines: &[String]| {
+        lines
+            .iter()
+            .filter(|s| {
+                s.starts_with("cmd=typed_field ")
+                    && (s.contains("tag=DATA ") || s.contains("tag=MODT "))
+            })
+            .map(|s| {
+                let tag = s
+                    .split_once("tag=")
+                    .unwrap()
+                    .1
+                    .split_once(" space=")
+                    .unwrap()
+                    .0;
+                let raw = s.split_once("raw_hex=").unwrap().1;
+                (tag.to_owned(), raw.to_owned())
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        ordered_raw(&w),
+        [
+            ("DATA index=1".to_owned(), "03".repeat(33)),
+            ("MODT index=2".to_owned(), "04".repeat(80)),
+            ("DATA index=3".to_owned(), "01".repeat(40)),
+            ("MODT index=4".to_owned(), "02".repeat(68)),
+        ]
+    );
+
     let v = dispatch(
         &doc,
         &tokens(&["inspect-typed-version", "Base.esm:810", "0"]),
@@ -71,6 +101,15 @@ fn debr_cli_checks_both_sides_pairs_order_and_diff() {
     .unwrap();
     assert!(v.iter().any(|s| s.contains("tag=DATA index=2 ")));
     assert!(v.iter().any(|s| s.contains("cmd=typed_opaque tag=FULL ")));
+    assert_eq!(
+        ordered_raw(&v),
+        [
+            ("DATA index=2".to_owned(), "01".repeat(40)),
+            ("MODT index=3".to_owned(), "02".repeat(68)),
+            ("DATA index=4".to_owned(), "03".repeat(33)),
+            ("MODT index=5".to_owned(), "04".repeat(80)),
+        ]
+    );
 
     let c = dispatch(
         &doc,
