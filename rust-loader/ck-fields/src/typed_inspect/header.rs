@@ -19,7 +19,11 @@ pub(super) fn check_supported_header(header: RecordHeader) -> Result<(), TypedIn
             TypedInspectErrorKind::UnsupportedInternalVersion {
                 record_type: header.record_type,
                 internal_version: header.internal_version,
-                supported_version: FALLOUT4_INTERNAL_VERSION,
+                supported_version: if header.record_type == crate::FOURCC_TREE {
+                    126
+                } else {
+                    FALLOUT4_INTERNAL_VERSION
+                },
                 supported_versions: crate::supported_internal_versions(header.record_type),
             },
             format!(
@@ -119,6 +123,22 @@ pub(super) fn check_supported_header(header: RecordHeader) -> Result<(), TypedIn
                 "SCOL v{} flags {:#010x}: {reason}",
                 header.internal_version, header.flags
             ),
+        ));
+    }
+    if header.record_type == crate::FOURCC_TREE && header.flags != 0 {
+        let reason = if header.is_compressed() {
+            "compressed_tree_not_supported"
+        } else {
+            "unobserved_tree_flags"
+        };
+        return Err(TypedInspectError::new(
+            TypedInspectErrorKind::UnsupportedTreeLayout {
+                tag: crate::FOURCC_TREE,
+                subrecord_index: None,
+                offset: None,
+                reason,
+            },
+            format!("TREE v126 flags {:#010x}: {reason}", header.flags),
         ));
     }
     if header.record_type == crate::FOURCC_DEBR && header.flags != 0 {

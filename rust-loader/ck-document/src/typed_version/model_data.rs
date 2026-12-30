@@ -3,6 +3,36 @@ pub type MsttFieldDiffs = GrasFieldDiffs;
 pub type MsttVersionDiff = GrasVersionDiff;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TreeFieldDiffs {
+    pub edid: TypedFieldDifference,
+    pub obnd: TypedFieldDifference,
+    pub modl: TypedFieldDifference,
+    pub modt: TypedFieldDifference,
+    pub pfpc: TypedFieldDifference,
+    pub cnam: TypedFieldDifference,
+}
+
+impl TreeFieldDiffs {
+    pub const fn any_known_field_different(self) -> bool {
+        self.edid.is_different()
+            || self.obnd.is_different()
+            || self.modl.is_different()
+            || self.modt.is_different()
+            || self.pfpc.is_different()
+            || self.cnam.is_different()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TreeVersionDiff {
+    pub fields: TreeFieldDiffs,
+    pub any_known_field_different: bool,
+    pub left_opaque_fields: usize,
+    pub right_opaque_fields: usize,
+    pub opaque_fields_compared: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DebrFieldDiffs {
     pub edid: TypedFieldDifference,
     pub pairs: TypedFieldDifference,
@@ -83,7 +113,34 @@ pub(super) fn compare(
     right: &TypedVersionPayload,
     budget: &mut ResultBudget,
 ) -> Result<Option<TypedVersionCompareOutcome>, Error> {
-    use TypedVersionPayload::{DebrV131, GrasV131, MsttLegacy, MsttV131};
+    use TypedVersionPayload::{DebrV131, GrasV131, MsttLegacy, MsttV131, TreeV126};
+    if let (TreeV126 { fields: l, .. }, TreeV126 { fields: r, .. }) = (left, right) {
+        budget.charge(size_of::<TreeVersionDiff>())?;
+        let raw = |a: &[u8], b: &[u8]| {
+            if a == b {
+                TypedFieldDifference::Same
+            } else {
+                TypedFieldDifference::DifferentValue
+            }
+        };
+        let fields = TreeFieldDiffs {
+            edid: raw(l.edid().raw_bytes(), r.edid().raw_bytes()),
+            obnd: raw(l.obnd().raw_bytes(), r.obnd().raw_bytes()),
+            modl: raw(l.modl().raw_bytes(), r.modl().raw_bytes()),
+            modt: raw(l.modt().raw_bytes(), r.modt().raw_bytes()),
+            pfpc: raw(l.pfpc().raw_bytes(), r.pfpc().raw_bytes()),
+            cnam: raw(l.cnam().raw_bytes(), r.cnam().raw_bytes()),
+        };
+        return Ok(Some(TypedVersionCompareOutcome::TreeV126(Box::new(
+            TreeVersionDiff {
+                fields,
+                any_known_field_different: fields.any_known_field_different(),
+                left_opaque_fields: 0,
+                right_opaque_fields: 0,
+                opaque_fields_compared: false,
+            },
+        ))));
+    }
     if let (
         DebrV131 {
             fields: l,

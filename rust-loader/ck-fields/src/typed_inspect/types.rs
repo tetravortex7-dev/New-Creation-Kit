@@ -82,6 +82,7 @@ pub struct KywdV131Fields {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedRecordKind {
+    TreeV126(crate::TreeV126Fields),
     DebrV131(crate::DebrV131Fields),
     FlorV131(crate::FlorV131Fields),
     MsttV131(crate::MsttV131Fields),
@@ -129,6 +130,12 @@ pub struct TypedRecordInspectOutput {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedInspectErrorKind {
+    UnsupportedTreeLayout {
+        tag: FourCc,
+        subrecord_index: Option<usize>,
+        offset: Option<u64>,
+        reason: &'static str,
+    },
     UnsupportedDebrLayout {
         tag: FourCc,
         subrecord_index: Option<usize>,

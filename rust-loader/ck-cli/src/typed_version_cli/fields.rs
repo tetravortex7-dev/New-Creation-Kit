@@ -704,3 +704,19 @@ pub(crate) fn append_debr(
         ));
     }
 }
+
+pub(crate) fn append_tree(
+    lines: &mut Vec<String>,
+    prefix: &str,
+    decoded: u64,
+    total: usize,
+    fields: &ck_fields::TreeV126Fields,
+    opaque: usize,
+    truncated: bool,
+) {
+    lines.push(format!("cmd=typed_meta {prefix}decoded_bytes={decoded} total_subrecords={total} opaque_fields={opaque} opaque_truncated={truncated}"));
+    lines.push(format!("cmd=typed_tree {prefix}edid_present=true"));
+    for (framing, bytes) in fields.raw_fields() {
+        lines.push(format_raw_hex(prefix, framing.tag, framing, bytes));
+    }
+}

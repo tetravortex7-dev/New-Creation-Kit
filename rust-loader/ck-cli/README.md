@@ -246,3 +246,15 @@ Try `inspect-typed Fallout4.esm:854A0` for v71 (`modl_present=false`, no MODL li
 ### Inspect DEBR v131
 
 After opening Fallout4.esm, run `inspect-typed Fallout4.esm:C1C14`, `inspect-typed-version Fallout4.esm:C1C14 0`, and `compare-typed-versions Fallout4.esm:C1C14 0 0` for a 40/68 debris record (`typed_debr edid_present=true pair_count=7`, `EDID` `len=15`, seven ordered `DATA` 40-byte / `MODT` 68-byte pairs, `kind=debr_v131 edid=same pairs=same`), or `Fallout4.esm:3E252` for a 33/80 record (`pair_count=4`, `EDID` `len=20`, four ordered `DATA` 33-byte / `MODT` 80-byte pairs). Only uncompressed v131 with flags 0 and matching width pairs `(40, 68)` or `(33, 80)` is supported; non-131 versions report `supported_version=131 reason=typed_inspection_verified_only_for_internal_version_131` before decoding. No DEBR edits or inferred semantics. See [limits](../../API.md) and [recovery](../../API_ERRORS.md#debr-v131).
+
+### Inspect TREE v126
+
+With a verified copy of Fallout4.esm open, run
+
+```text
+inspect-typed Fallout4.esm:004D13
+inspect-typed-version Fallout4.esm:004D13 0
+compare-typed-versions Fallout4.esm:004D13 0 0
+```
+
+Expect `typed_tree edid_present=true` and six ordinary raw fields in order EDID, OBND, MODL, MODT, PFPC, CNAM. Check uppercase `raw_hex` including both terminal NULs and absolute file offsets. Self-comparison emits `kind=tree_v126` with six `same` results and both labeled sides. Only uncompressed v126 with flags zero is supported. For unavailable or malformed records see [TREE diagnostics](../../API_ERRORS.md#tree-v126). No TREE edits.

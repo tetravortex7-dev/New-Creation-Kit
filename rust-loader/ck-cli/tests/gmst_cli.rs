@@ -792,3 +792,5 @@ mod scol;
 
 #[path = "gmst_cli/debr.rs"]
 mod debr;
+#[path = "gmst_cli/tree.rs"]
+mod tree;

@@ -7,7 +7,7 @@ use ck_fields::{
     DoorFields, FactV131Fields, FlorV131Fields, FurnLegacyFields, FurnV131Fields, GlobV131Fields,
     GmstV131Fields, GrasV131Fields, KywdV131Fields, MiscFields, MiscV131Fields, MsttFields,
     MsttV131Fields, NpcFields, NpcV131Fields, RaceV131Fields, ScolV131Fields, StatLegacyFields,
-    StatV131Fields, TypedInspectError, TypedInspectErrorKind, TypedOpaqueField,
+    StatV131Fields, TreeV126Fields, TypedInspectError, TypedInspectErrorKind, TypedOpaqueField,
 };
 use ck_format::FourCc;
 use ck_keys::FormNamespaceClass;
@@ -16,6 +16,12 @@ use ck_validate::Scope;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedRecordErrorKind {
+    UnsupportedTreeLayout {
+        tag: FourCc,
+        subrecord_index: Option<usize>,
+        offset: Option<u64>,
+        reason: &'static str,
+    },
     UnsupportedDebrLayout {
         tag: FourCc,
         subrecord_index: Option<usize>,
@@ -165,6 +171,14 @@ pub enum TypedInspectionUnavailable {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedInspectionPayload {
+    TreeV126 {
+        decoded_body_bytes: u64,
+        total_subrecords: usize,
+        fields: TreeV126Fields,
+        opaque_fields: Vec<TypedOpaqueField>,
+        total_opaque_fields: usize,
+        opaque_fields_truncated: bool,
+    },
     DebrV131 {
         decoded_body_bytes: u64,
         total_subrecords: usize,
@@ -463,6 +477,17 @@ pub(super) fn map_typed_inspect_error(
         },
         other => {
             let kind = match other {
+                TypedInspectErrorKind::UnsupportedTreeLayout {
+                    tag,
+                    subrecord_index,
+                    offset,
+                    reason,
+                } => TypedRecordErrorKind::UnsupportedTreeLayout {
+                    tag,
+                    subrecord_index,
+                    offset,
+                    reason,
+                },
                 TypedInspectErrorKind::UnsupportedDebrLayout {
                     tag,
                     subrecord_index,
