@@ -63,12 +63,20 @@ fn reject(body: &[u8]) -> TypedInspectErrorKind {
 #[test]
 fn sndr_dispatch_version_and_flag_precedence() {
     assert!(is_supported_typed_record_type(FOURCC_SNDR));
-    assert_eq!(supported_internal_versions(FOURCC_SNDR), &[131]);
+    assert_eq!(
+        supported_internal_versions(FOURCC_SNDR),
+        &[
+            35, 37, 39, 40, 44, 45, 53, 54, 55, 56, 57, 58, 59, 60, 62, 63, 64, 66, 67, 70, 71, 72,
+            74, 75, 76, 77, 78, 80, 82, 83, 84, 86, 89, 90, 92, 93, 94, 95, 96, 97, 98, 99, 100,
+            101, 102, 103, 105, 106, 107, 108, 109, 110, 111, 112, 113, 115, 116, 118, 119, 120,
+            121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131
+        ]
+    );
     assert_eq!(unsupported_version_reason(FOURCC_SNDR, 131), None);
-    for v in [0, 57, 112, 126, 130, 132, u16::MAX] {
+    for v in [0, 34, 36, 38, 61, 117, 132, u16::MAX] {
         assert_eq!(
             unsupported_version_reason(FOURCC_SNDR, v),
-            Some("typed_inspection_verified_only_for_internal_version_131")
+            Some("sndr_internal_version_not_observed")
         );
         assert!(matches!(
             inspect_sndr(
@@ -81,8 +89,8 @@ fn sndr_dispatch_version_and_flag_precedence() {
                 record_type: FOURCC_SNDR,
                 internal_version,
                 supported_version: 131,
-                supported_versions: &[131],
-            } if internal_version == v
+                supported_versions,
+            } if internal_version == v && supported_versions == supported_internal_versions(FOURCC_SNDR)
         ));
     }
     for bit in 0..32 {
@@ -428,5 +436,182 @@ fn sndr_budgets_opaque_truncation_and_subrecord_cap() {
         .unwrap_err()
         .kind,
         SubrecordCountLimitExceeded { limit: 261 }
+    ));
+}
+
+#[test]
+fn sndr_observed_legacy_layout_cross_product_and_order() {
+    use std::collections::{BTreeMap, BTreeSet};
+    let mut matrix = BTreeMap::new();
+    let mut versions = BTreeSet::new();
+    for row in include_str!("../../test-data/sndr-legacy-layouts.tsv").lines() {
+        let cols: Vec<_> = row.split_whitespace().collect();
+        let version = cols[0].parse::<u16>().unwrap();
+        let layout = cols[1].parse::<char>().unwrap();
+        let count = cols[2].parse::<usize>().unwrap();
+        assert!(count > 0 && matrix.insert((version, layout), count).is_none());
+        versions.insert(version);
+    }
+    assert_eq!(
+        (versions.len(), matrix.len(), matrix.values().sum::<usize>()),
+        (70, 109, 3164)
+    );
+    for version in versions {
+        for (shape, tags) in [
+            ('F', &[b"EDID", b"CNAM", b"GNAM", b"ONAM", b"LNAM"][..]),
+            ('E', &[b"EDID", b"CNAM"][..]),
+            ('O', &[b"EDID", b"CNAM", b"ONAM", b"LNAM"][..]),
+            ('G', &[b"EDID", b"CNAM", b"GNAM"][..]),
+            ('C', &[b"CNAM"][..]),
+        ] {
+            let body_for = |tags: &[&[u8; 4]]| {
+                let mut body = Vec::new();
+                for (idx, tag) in tags.iter().enumerate() {
+                    body.extend(xxxx_sub(&[0xff, 0, 0x15, 0x80], &[0xa5; 5]));
+                    let raw = if *tag == b"EDID" {
+                        vec![0xf1, 0]
+                    } else {
+                        vec![0, idx as u8, 0xff, 0]
+                    };
+                    body.extend(sub(tag, &raw));
+                }
+                body
+            };
+            let out = inspect_sndr(
+                build_record(8, 0, version, &body_for(tags)),
+                Default::default(),
+            );
+            if matrix.contains_key(&(version, shape)) {
+                let out = out.unwrap();
+                assert_eq!(
+                    (
+                        out.internal_version,
+                        out.total_opaque_fields,
+                        out.is_compressed
+                    ),
+                    (version, tags.len(), false)
+                );
+                let TypedRecordKind::SndrLegacy(fields) = out.fields else {
+                    panic!()
+                };
+                let mut offset = 24u64;
+                for (idx, ((f, bytes), tag)) in fields.raw_fields().zip(tags).enumerate() {
+                    assert_eq!(f.tag.0, **tag);
+                    let raw = if *tag == b"EDID" {
+                        vec![0xf1, 0]
+                    } else {
+                        vec![0, idx as u8, 0xff, 0]
+                    };
+                    assert_eq!(bytes, raw);
+                    assert_eq!(
+                        (f.subrecord_index, f.offset),
+                        (idx * 2 + 1, TypedFieldOffset::SourceFile(offset + 21 + 6))
+                    );
+                    offset += 21 + 6 + raw.len() as u64;
+                }
+                assert_eq!(fields.raw_fields().len(), tags.len());
+                assert_eq!(fields.raw(b"EDID").is_some(), shape != 'C');
+                if tags.len() > 1 {
+                    let mut swapped = tags.to_vec();
+                    swapped.swap(0, 1);
+                    assert!(matches!(
+                        inspect_sndr(
+                            build_record(8, 0, version, &body_for(&swapped)),
+                            Default::default()
+                        )
+                        .unwrap_err()
+                        .kind,
+                        UnsupportedSndrLayout {
+                            reason: "unobserved_legacy_selected_layout",
+                            ..
+                        }
+                    ));
+                }
+            } else {
+                assert!(matches!(
+                    out.unwrap_err().kind,
+                    UnsupportedSndrLayout {
+                        reason: "missing_required_field" | "unobserved_legacy_selected_layout",
+                        ..
+                    }
+                ));
+            }
+        }
+    }
+}
+
+#[test]
+fn sndr_legacy_cnam_only_constraints_and_exact_budget() {
+    let c = sub(b"CNAM", &[0xaf, 0, 0, 1]);
+    let run = |version, flags, body: &[u8], limits| {
+        inspect_sndr(build_record(8, flags, version, body), limits)
+    };
+    let out = run(130, 0, &c, Default::default()).unwrap();
+    let TypedRecordKind::SndrLegacy(fields) = out.fields else {
+        panic!()
+    };
+    let budget = fields.allocated_bytes();
+    let limits = |n| TypedInspectLimits {
+        max_result_bytes: n,
+        max_edid_bytes: 0,
+        ..Default::default()
+    };
+    assert!(run(130, 0, &c, limits(budget)).is_ok());
+    assert!(
+        matches!(run(130,0,&c,limits(budget-1)).unwrap_err().kind, ResultBudgetExceeded{requested_bytes,budget_bytes} if requested_bytes==budget && budget_bytes==budget-1)
+    );
+    for (v, flags, body, kind) in [
+        (129, 0, c.clone(), "missing_required_field"),
+        (131, 0, c.clone(), "missing_required_field"),
+        (130, 1, c.clone(), "unobserved_sndr_flags"),
+        (
+            130,
+            RECORD_FLAG_COMPRESSED,
+            c.clone(),
+            "compressed_sndr_not_supported",
+        ),
+        (
+            130,
+            0,
+            xxxx_sub(b"CNAM", &[0; 4]),
+            "extended_size_not_supported",
+        ),
+        (
+            130,
+            0,
+            [sub(b"EDID", b"x\0y\0"), c.clone()].concat(),
+            "invalid_edid_termination",
+        ),
+    ] {
+        assert!(
+            matches!(run(v,flags,&body,Default::default()).unwrap_err().kind,UnsupportedSndrLayout{reason,..} if reason==kind)
+        );
+    }
+    assert!(matches!(
+        run(130, 0, &[c.clone(), c.clone()].concat(), Default::default())
+            .unwrap_err()
+            .kind,
+        DuplicateField {
+            tag: FOURCC_CNAM,
+            subrecord_index: 1,
+            ..
+        }
+    ));
+    assert!(matches!(
+        run(130, 0, &sub(b"CNAM", &[0; 3]), Default::default())
+            .unwrap_err()
+            .kind,
+        WrongFieldWidth {
+            tag: FOURCC_CNAM,
+            actual: 3,
+            expected: 4,
+            ..
+        }
+    ));
+    assert!(matches!(
+        run(130, 0, &c[..c.len() - 1], Default::default())
+            .unwrap_err()
+            .kind,
+        MalformedSubrecordFraming { .. }
     ));
 }

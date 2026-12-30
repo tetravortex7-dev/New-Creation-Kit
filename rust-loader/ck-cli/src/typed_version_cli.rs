@@ -116,6 +116,14 @@ fn append_version_payload(
             opaque_fields,
             total_opaque_fields,
             opaque_fields_truncated,
+        }
+        | TypedVersionPayload::SndrLegacy {
+            decoded_body_bytes,
+            total_subrecords,
+            fields,
+            opaque_fields,
+            total_opaque_fields,
+            opaque_fields_truncated,
         } => {
             crate::typed_version_cli::append_sndr(
                 lines,

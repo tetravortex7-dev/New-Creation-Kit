@@ -12,6 +12,7 @@ struct RawSub {
 
 #[derive(Debug, Clone)]
 struct RawSndrRecord {
+    version: u16,
     form_id: u32,
     seq: u64,
     header_offset: u64,
@@ -46,7 +47,7 @@ fn sndr_oracle_preserves_non_utf8_opaque_tag() {
         sub(&tag, &[5, 6]),
     ]
     .concat();
-    let (selected, opaque, count) = parse_raw_sndr_body(&body, 0).unwrap();
+    let (selected, opaque, count) = parse_raw_sndr_body(131, &body, 0).unwrap();
     assert_eq!((selected.len(), opaque.len(), count), (2, 1, 3));
     assert_eq!(opaque[0].tag, tag);
     assert_eq!(opaque[0].data, [5, 6]);
@@ -54,6 +55,7 @@ fn sndr_oracle_preserves_non_utf8_opaque_tag() {
 }
 
 fn parse_raw_sndr_body(
+    version: u16,
     body: &[u8],
     header_offset: u64,
 ) -> Option<(Vec<RawSub>, Vec<RawSub>, usize)> {
@@ -124,13 +126,16 @@ fn parse_raw_sndr_body(
         }
         index += 1;
     }
-    if !selected.iter().any(|s| s.tag == *b"EDID") || !selected.iter().any(|s| s.tag == *b"CNAM") {
+    if (!selected.iter().any(|s| s.tag == *b"EDID")
+        && !(version == 130 && selected.len() == 1 && selected[0].tag == *b"CNAM"))
+        || !selected.iter().any(|s| s.tag == *b"CNAM")
+    {
         return None;
     }
     Some((selected, opaque, index))
 }
 
-fn scan_sndr_records(raw: &[u8]) -> (usize, Vec<RawSndrRecord>, usize) {
+fn scan_sndr_records(raw: &[u8], legacy: bool) -> (usize, Vec<RawSndrRecord>, usize) {
     let mut total = 0usize;
     let mut outliers = 0usize;
     let mut out = Vec::new();
@@ -153,17 +158,20 @@ fn scan_sndr_records(raw: &[u8]) -> (usize, Vec<RawSndrRecord>, usize) {
             tag => {
                 assert!(h + 24 + size <= end);
                 if tag == b"SNDR"
-                    && u16::from_le_bytes(raw[h + 20..h + 22].try_into().unwrap()) == 131
+                    && (u16::from_le_bytes(raw[h + 20..h + 22].try_into().unwrap()) != 131)
+                        == legacy
                 {
                     total += 1;
                     let flags = u32::from_le_bytes(raw[h + 8..h + 12].try_into().unwrap());
                     let form_id = u32::from_le_bytes(raw[h + 12..h + 16].try_into().unwrap());
                     let version = u16::from_le_bytes(raw[h + 20..h + 22].try_into().unwrap());
-                    assert_eq!((flags, version), (0, 131));
+                    assert_eq!(flags, 0);
+                    assert_eq!(version != 131, legacy);
                     if let Some((selected, opaque, total_subrecords)) =
-                        parse_raw_sndr_body(&raw[h + 24..h + 24 + size], h as u64)
+                        parse_raw_sndr_body(version, &raw[h + 24..h + 24 + size], h as u64)
                     {
                         out.push(RawSndrRecord {
+                            version,
                             form_id,
                             seq,
                             header_offset: h as u64,
@@ -202,8 +210,8 @@ fn verify_cli_record(
     );
     let out = run(dir, profile, &script, &[]);
     let provenance = format!(
-        "internal_version=131 flags=00000000 compressed=false record_seq={} header_offset={} payload_len={}",
-        rec.seq, rec.header_offset, rec.payload_len
+        "internal_version={} flags=00000000 compressed=false record_seq={} header_offset={} payload_len={}",
+        rec.version,rec.seq, rec.header_offset, rec.payload_len
     );
     assert!(line(&out, "line=2 cmd=inspect-typed ")
         .contains(&format!("raw_id={:08X} {provenance}", rec.form_id)));
@@ -226,7 +234,8 @@ fn verify_cli_record(
         rec.opaque.len() > 256
     );
     let expected_sndr_tail = format!(
-        "edid_present=true cnam_present=true gnam_present={} onam_present={} lnam_present={}",
+        "edid_present={} cnam_present=true gnam_present={} onam_present={} lnam_present={}",
+        has(b"EDID"),
         has(b"GNAM"),
         has(b"ONAM"),
         has(b"LNAM")
@@ -282,8 +291,8 @@ fn verify_cli_record(
     assert_eq!(
         line(&out, "line=4 cmd=typed_version_diff "),
         format!(
-            "line=4 cmd=typed_version_diff kind=sndr_v131 any_known_field_different=false edid=same cnam=same gnam={} onam={} lnam={} left_opaque_fields={} right_opaque_fields={} opaque_fields_compared=false",
-            diff_state(b"GNAM"),
+            "line=4 cmd=typed_version_diff kind={} any_known_field_different=false edid={} cnam=same gnam={} onam={} lnam={} left_opaque_fields={} right_opaque_fields={} opaque_fields_compared=false",
+            if rec.version==131 {"sndr_v131"} else {"sndr_legacy"},diff_state(b"EDID"),diff_state(b"GNAM"),
             diff_state(b"ONAM"),
             diff_state(b"LNAM"),
             rec.opaque.len(),
@@ -300,7 +309,7 @@ fn sndr_scan_filters_legacy_physical_versions() {
     let mut legacy = record(b"SNDR", 0x811, 0, &body);
     legacy[20..22].copy_from_slice(&130u16.to_le_bytes());
     let raw = group(b"SNDR", &[legacy, current]);
-    let (count, records, outliers) = scan_sndr_records(&raw);
+    let (count, records, outliers) = scan_sndr_records(&raw, false);
     assert_eq!((count, records.len(), outliers), (1, 1, 0));
     assert_eq!(records[0].form_id, 0x810);
     assert_eq!(records[0].seq, 1);
@@ -357,7 +366,7 @@ fn sndr_script_read_only() {
         let sndr = record(b"SNDR", 0x810, 0, &body);
         let bytes = [tes.clone(), group(b"SNDR", &[sndr])].concat();
         fs::write(&file, &bytes).unwrap();
-        let (total, scanned, outliers) = scan_sndr_records(&bytes);
+        let (total, scanned, outliers) = scan_sndr_records(&bytes, false);
         assert_eq!((total, scanned.len(), outliers), (1, 1, 0));
         verify_cli_record("strict", &dir, &[&file], "Fallout4.esm", &scanned[0]);
         assert_eq!(fs::read(&file).unwrap(), bytes);
@@ -371,7 +380,7 @@ fn installed_sndr_read_only() {
     let data = PathBuf::from(std::env::var_os("CK_CLI_DATA").unwrap());
     let base_path = data.join("Fallout4.esm");
     let base_raw = fs::read(&base_path).unwrap();
-    let (base_total, base_records, base_outliers) = scan_sndr_records(&base_raw);
+    let (base_total, base_records, base_outliers) = scan_sndr_records(&base_raw, false);
     assert_eq!(base_total, 2311);
     assert_eq!(
         base_outliers, 0,
@@ -401,9 +410,29 @@ fn installed_sndr_read_only() {
         partial_sample,
     );
 
+    let (legacy_total, legacy_records, legacy_outliers) = scan_sndr_records(&base_raw, true);
+    assert_eq!(
+        (legacy_total, legacy_records.len(), legacy_outliers),
+        (3164, 3164, 0)
+    );
+    for (version, tags) in [
+        (35, &[b"EDID", b"CNAM", b"GNAM", b"ONAM", b"LNAM"][..]),
+        (40, &[b"EDID", b"CNAM", b"ONAM", b"LNAM"][..]),
+        (60, &[b"EDID", b"CNAM"][..]),
+        (83, &[b"EDID", b"CNAM", b"GNAM"][..]),
+        (130, &[b"CNAM"][..]),
+    ] {
+        let rec = legacy_records
+            .iter()
+            .find(|r| {
+                r.version == version && r.selected.iter().map(|s| &s.tag).eq(tags.iter().copied())
+            })
+            .unwrap();
+        verify_cli_record("full-ck-1.11.246", &dir, &[&base_path], "Fallout4.esm", rec);
+    }
     let robot_path = data.join("DLCRobot.esm");
     let robot_raw = fs::read(&robot_path).unwrap();
-    let (robot_total, robot_records, robot_outliers) = scan_sndr_records(&robot_raw);
+    let (robot_total, robot_records, robot_outliers) = scan_sndr_records(&robot_raw, false);
     assert_eq!(robot_total, 476);
     assert_eq!(
         robot_outliers, 0,
@@ -423,7 +452,7 @@ fn installed_sndr_read_only() {
 
     let sim_path = data.join("SimSettlements.esm");
     let sim_raw = fs::read(&sim_path).unwrap();
-    let (sim_total, sim_records, sim_outliers) = scan_sndr_records(&sim_raw);
+    let (sim_total, sim_records, sim_outliers) = scan_sndr_records(&sim_raw, false);
     assert_eq!(sim_total, 177);
     assert_eq!(
         sim_outliers, 0,

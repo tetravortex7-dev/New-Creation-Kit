@@ -243,16 +243,26 @@ pub(super) fn compare(
     budget: &mut ResultBudget,
 ) -> Result<Option<TypedVersionCompareOutcome>, Error> {
     use TypedVersionPayload::{
-        AddnLegacy, AddnV131, DebrV131, GrasV131, MsttLegacy, MsttV131, SndrV131, SounLegacy,
-        SounV131, TreeV126, TxstLegacy, TxstV131,
+        AddnLegacy, AddnV131, DebrV131, GrasV131, MsttLegacy, MsttV131, SndrLegacy, SndrV131,
+        SounLegacy, SounV131, TreeV126, TxstLegacy, TxstV131,
     };
     if let (
         SndrV131 {
             fields: l,
             total_opaque_fields: lo,
             ..
+        }
+        | SndrLegacy {
+            fields: l,
+            total_opaque_fields: lo,
+            ..
         },
         SndrV131 {
+            fields: r,
+            total_opaque_fields: ro,
+            ..
+        }
+        | SndrLegacy {
             fields: r,
             total_opaque_fields: ro,
             ..
@@ -268,15 +278,18 @@ pub(super) fn compare(
             onam: compare(b"ONAM"),
             lnam: compare(b"LNAM"),
         };
-        return Ok(Some(TypedVersionCompareOutcome::SndrV131(Box::new(
-            SndrVersionDiff {
-                fields,
-                any_known_field_different: fields.any_known_field_different(),
-                left_opaque_fields: *lo,
-                right_opaque_fields: *ro,
-                opaque_fields_compared: false,
-            },
-        ))));
+        let variant = if matches!((left, right), (SndrV131 { .. }, SndrV131 { .. })) {
+            TypedVersionCompareOutcome::SndrV131
+        } else {
+            TypedVersionCompareOutcome::SndrLegacy
+        };
+        return Ok(Some(variant(Box::new(SndrVersionDiff {
+            fields,
+            any_known_field_different: fields.any_known_field_different(),
+            left_opaque_fields: *lo,
+            right_opaque_fields: *ro,
+            opaque_fields_compared: false,
+        }))));
     }
     if let (
         SounV131 { fields: l, .. } | SounLegacy { fields: l, .. },

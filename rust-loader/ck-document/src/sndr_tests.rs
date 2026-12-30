@@ -332,10 +332,10 @@ fn sndr_presence_both_directions_and_order_independence() {
 fn sndr_availability_unsupported_versions_flags_and_malformed() {
     let v = VersionSelector::Index;
     for (flags, version) in [
-        (0u32, 57u16),
-        (0, 112),
-        (0, 126),
-        (0, 130),
+        (0u32, 34u16),
+        (0, 36),
+        (0, 61),
+        (0, 117),
         (0, 132),
         (0x20, 131),
         (0x1000, 131),
@@ -367,10 +367,10 @@ fn sndr_availability_unsupported_versions_flags_and_malformed() {
                         record_type: FOURCC_SNDR,
                         internal_version,
                         supported_version: 131,
-                        supported_versions: &[131],
-                        reason: "typed_inspection_verified_only_for_internal_version_131",
+                        supported_versions,
+                        reason: "sndr_internal_version_not_observed",
                     }
-                ) if internal_version == version
+                ) if internal_version == version && supported_versions == ck_fields::supported_internal_versions(FOURCC_SNDR)
             ));
             assert!(matches!(
                 side.unwrap().version.payload,
@@ -379,10 +379,10 @@ fn sndr_availability_unsupported_versions_flags_and_malformed() {
                         record_type: FOURCC_SNDR,
                         internal_version,
                         supported_version: 131,
-                        supported_versions: &[131],
-                        reason: "typed_inspection_verified_only_for_internal_version_131",
+                        supported_versions,
+                        reason: "sndr_internal_version_not_observed",
                     }
-                ) if internal_version == version
+                ) if internal_version == version && supported_versions == ck_fields::supported_internal_versions(FOURCC_SNDR)
             ));
             assert!(matches!(
                 cmp.unwrap().outcome,
@@ -619,4 +619,69 @@ fn sndr_opaque_truncation_and_exact_budget() {
             .unwrap_err(),
         exact,
     );
+}
+
+#[test]
+fn sndr_legacy_both_directions_absence_and_v131_compatibility() {
+    let v = VersionSelector::Index;
+    let bare = sub(b"CNAM", &[0x53, 0x54, 0x44, 0x53]);
+    for other in [35, 131] {
+        let doc = pair_version(
+            130,
+            bare.clone(),
+            record_ver(b"SNDR", 0x810, 0, other, &body_with_mask(7, 99, 0)),
+        );
+        let rev = doc.revision();
+        let sel = doc
+            .resolve_selection_by_key(&rev, "Base.esm", 0x810)
+            .unwrap();
+        for (index, version) in [(0, 130), (1, other)] {
+            let side = doc.inspect_typed_version(&rev, &sel, v(index)).unwrap();
+            assert_eq!(side.version.provenance.internal_version, version);
+            match side.version.payload {
+                TypedVersionPayload::SndrLegacy { fields, .. } if version == 130 => {
+                    assert_eq!(fields.raw(b"EDID"), None)
+                }
+                TypedVersionPayload::SndrLegacy { fields, .. } if version == 35 => {
+                    assert_eq!(fields.raw(b"EDID"), Some(b"SynthSndr\0".as_slice()))
+                }
+                TypedVersionPayload::SndrV131 { fields, .. } if version == 131 => {
+                    assert_eq!(fields.raw(b"EDID"), Some(b"SynthSndr\0".as_slice()))
+                }
+                _ => panic!(),
+            }
+        }
+        for (a, b, presence) in [
+            (0, 1, TypedFieldDifference::AddedOnRight),
+            (1, 0, TypedFieldDifference::RemovedOnRight),
+        ] {
+            let cmp = doc
+                .compare_typed_versions(&rev, &sel, [v(a), v(b)])
+                .unwrap();
+            assert!(
+                cmp.read_only
+                    && !cmp.full_record_equality_claimed
+                    && cmp.metadata_differences.internal_version
+            );
+            let TypedVersionCompareOutcome::SndrLegacy(diff) = cmp.outcome else {
+                panic!()
+            };
+            assert_eq!(
+                statuses(diff.fields),
+                [
+                    presence,
+                    TypedFieldDifference::Same,
+                    presence,
+                    presence,
+                    presence
+                ]
+            );
+            assert!(diff.any_known_field_different && !diff.opaque_fields_compared);
+            assert_eq!(
+                (diff.left_opaque_fields, diff.right_opaque_fields),
+                if a == 0 { (0, 5) } else { (5, 0) }
+            );
+        }
+        assert!(!doc.is_dirty());
+    }
 }

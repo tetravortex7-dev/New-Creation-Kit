@@ -48,7 +48,12 @@ pub(crate) struct SndrAccumulator<'a> {
     count: usize,
 }
 
-fn layout(tag: FourCc, at: Option<(usize, u64)>, reason: &'static str) -> TypedInspectError {
+fn layout(
+    version: u16,
+    tag: FourCc,
+    at: Option<(usize, u64)>,
+    reason: &'static str,
+) -> TypedInspectError {
     TypedInspectError::new(
         TypedInspectErrorKind::UnsupportedSndrLayout {
             tag,
@@ -56,13 +61,14 @@ fn layout(tag: FourCc, at: Option<(usize, u64)>, reason: &'static str) -> TypedI
             offset: at.map(|a| a.1),
             reason,
         },
-        format!("SNDR v131 {tag} {at:?}: {reason}"),
+        format!("SNDR v{version} {tag} {at:?}: {reason}"),
     )
 }
 
 impl<'a> SndrAccumulator<'a> {
     pub(crate) fn push(
         &mut self,
+        version: u16,
         f: TypedFieldFraming,
         h: u64,
         d: u64,
@@ -73,7 +79,7 @@ impl<'a> SndrAccumulator<'a> {
             return Ok(false);
         }
         let subrecord_index = f.subrecord_index;
-        let bad = |why| layout(tag, Some((subrecord_index, h)), why);
+        let bad = |why| layout(version, tag, Some((subrecord_index, h)), why);
         if f.extended_size {
             return Err(bad("extended_size_not_supported"));
         }
@@ -115,6 +121,7 @@ impl<'a> SndrAccumulator<'a> {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn finish(
         self,
+        version: u16,
         opaque_pending: [Option<TypedOpaqueField>; MAX_TYPED_OPAQUE_FIELDS],
         opaque_count: usize,
         total_opaque_fields: usize,
@@ -123,22 +130,38 @@ impl<'a> SndrAccumulator<'a> {
         total_subrecords: usize,
         limits: TypedInspectLimits,
     ) -> Result<TypedRecordInspectOutput, TypedInspectError> {
-        let Some((_, edid)) = self.selected[..self.count]
+        let mut tags = [FOURCC_SNDR; 5];
+        for (slot, (frame, _)) in tags
+            .iter_mut()
+            .zip(self.selected[..self.count].iter().flatten())
+        {
+            *slot = frame.tag;
+        }
+        let edid = self.selected[..self.count]
             .iter()
             .flatten()
             .find(|(f, _)| f.tag == EDID)
-        else {
-            return Err(layout(EDID, None, "missing_required_field"));
-        };
-        if !self.selected[..self.count]
-            .iter()
-            .flatten()
-            .any(|(f, _)| f.tag == CNAM)
-        {
-            return Err(layout(CNAM, None, "missing_required_field"));
+            .map(|(_, bytes)| *bytes);
+        if edid.is_none() && !(version == 130 && tags[..self.count] == [CNAM]) {
+            return Err(layout(version, EDID, None, "missing_required_field"));
         }
-        if edid.len() > limits.max_edid_bytes {
-            return Err(edid_budget_error(edid.len(), limits.max_edid_bytes));
+        if !tags[..self.count].contains(&CNAM) {
+            return Err(layout(version, CNAM, None, "missing_required_field"));
+        }
+        if version != crate::FALLOUT4_INTERNAL_VERSION
+            && !crate::sndr_legacy::observed(version, &tags[..self.count])
+        {
+            return Err(layout(
+                version,
+                FOURCC_SNDR,
+                None,
+                "unobserved_legacy_selected_layout",
+            ));
+        }
+        if let Some(edid) = edid {
+            if edid.len() > limits.max_edid_bytes {
+                return Err(edid_budget_error(edid.len(), limits.max_edid_bytes));
+            }
         }
         let limit = limits.max_result_bytes;
         let selected_count = self.count;
@@ -201,11 +224,15 @@ impl<'a> SndrAccumulator<'a> {
         let fields = SndrV131Fields(fields.into_boxed_slice());
         Ok(TypedRecordInspectOutput {
             record_type: FOURCC_SNDR,
-            internal_version: crate::FALLOUT4_INTERNAL_VERSION,
+            internal_version: version,
             is_compressed: false,
             decoded_body_bytes,
             total_subrecords,
-            fields: TypedRecordKind::SndrV131(fields),
+            fields: if version == crate::FALLOUT4_INTERNAL_VERSION {
+                TypedRecordKind::SndrV131(fields)
+            } else {
+                TypedRecordKind::SndrLegacy(fields)
+            },
             opaque_fields,
             total_opaque_fields,
             opaque_fields_truncated,

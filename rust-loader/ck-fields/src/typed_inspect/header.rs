@@ -138,7 +138,10 @@ pub(super) fn check_supported_header(header: RecordHeader) -> Result<(), TypedIn
                 offset: None,
                 reason,
             },
-            format!("SNDR v131 flags {:#010x}: {reason}", header.flags),
+            format!(
+                "SNDR v{} flags {:#010x}: {reason}",
+                header.internal_version, header.flags
+            ),
         ));
     }
     if header.record_type == crate::FOURCC_SOUN && header.flags != 0 {

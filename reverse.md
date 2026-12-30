@@ -1156,7 +1156,7 @@ Seven raw legacy record anchors in Fallout4.esm (TES4-inclusive zero-based recor
 
 ## SNDR v131: raw metadata only
 
-An independent read-only scan on Windows of eight SHA-256-matched immutable ESMs (all eight cache hashes matched the prior manifest, with no game assets, strings, or audio extracted or redistributed) observed 7,604 unique physical `SNDR` records: 4,440 internal version 131 (flags zero, uncompressed) and 3,164 legacy records in Fallout4.esm. The legacy records are explicitly unavailable to typed inspection.
+An independent read-only scan on Windows of eight SHA-256-matched immutable ESMs (all eight cache hashes matched the prior manifest, with no game assets, strings, or audio extracted or redistributed) observed 7,604 unique physical `SNDR` records: 4,440 internal version 131 (flags zero, uncompressed) and 3,164 legacy records in Fallout4.esm. At stage 59 these legacy records were explicitly unavailable to typed inspection.
 
 | File | Physical SNDR v131 |
 |---|---:|
@@ -1180,3 +1180,11 @@ Aggregate subrecord observations across the 4,440 records:
 - Other subrecords (`ANAM`, `DNAM`, mixed-width `BNAM`, `CTDA`, etc.) remain opaque.
 
 These aggregate observations were confirmed by the installed Windows Release catalog gate at `da7eb76`; the four observed selected-field arrangements and exact EDID extrema were checked, without treating aggregates as a universal file-format rule. Accordingly, the `SNDR` v131 contract enforces zero flags, uncompressed v131, singleton ordinary non-`XXXX` `EDID` (strict single terminal NUL, no interior NUL) and 4-byte `CNAM`, individually optional singleton ordinary non-`XXXX` 4-byte `GNAM`/`ONAM`/`LNAM`, exact physical order preservation in `SndrV131Fields`, and bounded opaque retention for all other subrecords, failing closed on duplicates, wrong widths, missing required fields, selected `XXXX`, nonzero flags, non-131 versions, or malformed framing without guessing unobserved combinations. Installed Windows E2E across all three profiles (`installed_sndr_catalog_read_only` and `installed_sndr_read_only`) passed: all 4,440 v131 records met the bounded framing/cardinality contract, and the 3,164 legacy records returned typed unsupported-version outcomes; no audio decoding, playback, semantic inference, legacy versions, or editing are implemented.
+
+<a id="sndr-legacy"></a>
+
+## SNDR observed legacy: selected raw metadata
+
+An independent, read-only Windows structural scan of the same eight verified ESMs found 3,164 legacy physical records, all in Fallout4.esm, alongside 4,440 v131 records in the union. All legacy flags were zero and none of the selected fields used extended framing. EDID appeared in 3,163 records; its 7–53 bytes include the sole terminal NUL, without interior NUL. CNAM (3,164), GNAM (2,794), ONAM (2,793) and LNAM (2,793) were each four bytes where present. These are observations, not meanings. No game asset, audio, filename or EDID contents are reproduced.
+
+The [per-version structural counts](rust-loader/test-data/sndr-legacy-layouts.tsv) are tab-separated version, shape key, physical count. There are 70 distinct older versions and 109 nonempty pairs. F = EDID CNAM GNAM ONAM LNAM (2,790); E = EDID CNAM (366); O = EDID CNAM ONAM LNAM (3, v40 only); G = EDID CNAM GNAM (4, v83 and v119); C = CNAM (1, v130 only). Keys describe selected-field order only; intervening opaque fields retain bounded source framing. Other version/layout intersections are not established. Do not infer format semantics, audio, editability or general support for missing EDID. v131 retains its existing distinct rules and 8–66-byte observed EDID range.

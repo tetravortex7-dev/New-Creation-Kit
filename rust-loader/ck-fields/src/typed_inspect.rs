@@ -250,6 +250,7 @@ fn inspect_view(
                 raw_bytes,
             )?),
             crate::FOURCC_SNDR => Some(sndr.push(
+                header.internal_version,
                 framing,
                 sub.header_span.offset,
                 sub.data_span.offset,
@@ -459,6 +460,7 @@ fn inspect_view(
         }
         crate::FOURCC_SNDR => {
             return sndr.finish(
+                header.internal_version,
                 opaque_pending,
                 opaque_count,
                 total_opaque_fields,

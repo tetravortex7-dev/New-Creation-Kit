@@ -777,5 +777,6 @@ pub(crate) fn lists_observed_versions(tag: &[u8; 4]) -> bool {
             | b"ADDN"
             | b"TXST"
             | b"SOUN"
+            | b"SNDR"
     )
 }

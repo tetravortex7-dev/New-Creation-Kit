@@ -1,4 +1,6 @@
 use super::*;
+mod legacy;
+use legacy::{expected_diff_variant, expected_legacy_counts, legacy_shape};
 use std::collections::{BTreeMap, HashSet};
 
 const ESM: [&str; 8] = [
@@ -142,7 +144,7 @@ fn is_selected_tag(tag: &[u8; 4]) -> bool {
     matches!(tag, b"EDID" | b"CNAM" | b"GNAM" | b"ONAM" | b"LNAM")
 }
 
-fn classify_raw_sndr(subs: &[RawSub]) -> RawSndrClassification {
+fn classify_raw_sndr(version: u16, subs: &[RawSub]) -> RawSndrClassification {
     let mut selected: Vec<RawSub> = Vec::new();
     let mut opaque: Vec<RawSub> = Vec::new();
     for s in subs {
@@ -188,7 +190,9 @@ fn classify_raw_sndr(subs: &[RawSub]) -> RawSndrClassification {
         }
         selected.push(s.clone());
     }
-    if !selected.iter().any(|s| &s.tag == b"EDID") {
+    if !selected.iter().any(|s| &s.tag == b"EDID")
+        && !(version == 130 && selected.len() == 1 && selected[0].tag == *b"CNAM")
+    {
         return RawSndrClassification::Outlier(TypedRecordErrorKind::UnsupportedSndrLayout {
             tag: FOURCC_EDID,
             subrecord_index: None,
@@ -227,7 +231,7 @@ fn sndr_oracle_accepts_opaque_extended_with_nonzero_short_len() {
         (*b"ANAM", 2, true)
     );
     assert_eq!(subs[2].data, [8, 9]);
-    assert!(matches!(classify_raw_sndr(&subs),
+    assert!(matches!(classify_raw_sndr(131,&subs),
         RawSndrClassification::Supported {selected, opaque, total_subrecords: 3}
         if selected.len() == 2 && opaque.len() == 1));
 }
@@ -258,7 +262,7 @@ fn sndr_scan_and_independent_framing_synthetic() {
     let first_len = u32::from_le_bytes(raw[first_h + 4..first_h + 8].try_into().unwrap()) as usize;
     let subs = parse_raw_subrecords(&raw[first_h + 24..first_h + 24 + first_len], first_h as u64);
     assert!(matches!(
-        classify_raw_sndr(&subs),
+        classify_raw_sndr(131,&subs),
         RawSndrClassification::Supported {
             selected,
             opaque,
@@ -274,7 +278,7 @@ fn sndr_scan_and_independent_framing_synthetic() {
         second_h as u64,
     );
     assert!(matches!(
-        classify_raw_sndr(&subs2),
+        classify_raw_sndr(131, &subs2),
         RawSndrClassification::Outlier(TypedRecordErrorKind::UnsupportedSndrLayout {
             tag: FOURCC_CNAM,
             reason: "missing_required_field",
@@ -290,14 +294,14 @@ fn sndr_scan_and_independent_framing_synthetic() {
 }
 
 #[test]
-fn sndr_mixed_physical_versions_preserve_legacy_unavailable() {
+fn sndr_mixed_physical_versions_preserve_unobserved_unavailable() {
     let body = body_with_mask(0, 99, 0);
     let raw = [
         tes4(1, 2, &[]),
         group(
             b"SNDR",
             &[
-                record_ver(b"SNDR", 0x810, 0, 130, &body),
+                record_ver(b"SNDR", 0x810, 0, 117, &body),
                 record_ver(b"SNDR", 0x811, 0, 131, &body),
             ],
         ),
@@ -311,7 +315,7 @@ fn sndr_mixed_physical_versions_preserve_legacy_unavailable() {
             u16::from_le_bytes(raw[h as usize + 20..h as usize + 22].try_into().unwrap())
         })
         .collect();
-    assert_eq!(versions, HashSet::from([130, 131]));
+    assert_eq!(versions, HashSet::from([117, 131]));
     let doc = open_doc(vec![PluginInput::from_memory("Base.esm", raw, false)]);
     let rev = doc.revision();
     let old = doc
@@ -327,11 +331,11 @@ fn sndr_mixed_physical_versions_preserve_legacy_unavailable() {
             .payload,
         TypedVersionPayload::Unavailable(TypedVersionUnavailable::UnsupportedInternalVersion {
             record_type: FOURCC_SNDR,
-            internal_version: 130,
+            internal_version: 117,
             supported_version: 131,
-            supported_versions: &[131],
+            supported_versions,
             ..
-        })
+        }) if supported_versions == ck_fields::supported_internal_versions(FOURCC_SNDR)
     ));
     assert!(matches!(
         doc.inspect_typed_version(&rev, &current, VersionSelector::Index(0))
@@ -395,6 +399,8 @@ fn installed_sndr_catalog_read_only() {
     let root = std::path::PathBuf::from(std::env::var_os("CK_CLI_DATA").unwrap());
     let mut union = HashSet::new();
     let mut legacy_union = HashSet::new();
+    let mut legacy_counts = BTreeMap::new();
+    let mut legacy_edid = (usize::MAX, 0usize);
     let mut supported_union = HashSet::new();
     let mut outlier_union = HashSet::new();
     let mut cnam4_union = 0usize;
@@ -469,7 +475,8 @@ fn installed_sndr_catalog_read_only() {
             let sel = doc
                 .resolve_selection_by_key(&rev, &row.namespace, row.local_id)
                 .unwrap();
-            let mut first_supported: Option<(usize, Vec<RawSub>)> = None;
+            let mut first_supported: Option<(usize, u16, Vec<RawSub>)> = None;
+            let mut first_v131: Option<(usize, u16, Vec<RawSub>)> = None;
 
             for version_index in 0..row.version_count {
                 let v = VersionSelector::Index(version_index);
@@ -533,37 +540,23 @@ fn installed_sndr_catalog_read_only() {
                 assert_eq!(&raw[h + 8..h + 12], &[0u8; 4]);
                 assert_eq!(&raw[h + 12..h + 16], &raw_form_id.to_le_bytes());
                 let version = u16::from_le_bytes(raw[h + 20..h + 22].try_into().unwrap());
-                if version != 131 {
-                    legacy_union.insert((slots[plugin_idx], record_seq, header_offset));
-                    let info = res.unwrap();
-                    assert_eq!(info.version.provenance.internal_version, version);
-                    assert!(matches!(info.version.payload,
-                        TypedVersionPayload::Unavailable(TypedVersionUnavailable::UnsupportedInternalVersion {
-                            record_type: FOURCC_SNDR, internal_version, supported_version: 131,
-                            supported_versions: &[131], reason: "typed_inspection_verified_only_for_internal_version_131",
-                        }) if internal_version == version));
-                    if is_winner {
-                        let winner = doc.inspect_typed_form(&rev, sel.handle()).unwrap();
-                        assert!(matches!(winner.payload,
-                            TypedInspectionPayload::Unavailable(TypedInspectionUnavailable::UnsupportedInternalVersion {
-                                record_type: FOURCC_SNDR, internal_version, supported_version: 131,
-                                supported_versions: &[131], reason: "typed_inspection_verified_only_for_internal_version_131",
-                            }) if internal_version == version));
-                    }
-                    continue;
+                if version == 131 {
+                    seen_physical_in_profile += 1;
                 }
-                seen_physical_in_profile += 1;
                 if let Ok(info) = &res {
-                    assert_eq!(info.version.provenance.internal_version, 131);
+                    assert_eq!(info.version.provenance.internal_version, version);
                 }
-
                 let subs = parse_raw_subrecords(
                     &raw[h + 24..h + 24 + payload_len as usize],
                     header_offset,
                 );
                 let identity = (slots[plugin_idx], record_seq, header_offset);
-                let first_seen = union.insert(identity);
-                if first_seen {
+                let first_seen = if version == 131 {
+                    union.insert(identity)
+                } else {
+                    legacy_union.insert(identity)
+                };
+                if first_seen && version == 131 {
                     for s in &subs {
                         match (&s.tag, s.data.len()) {
                             (b"CNAM", 4) => cnam4_union += 1,
@@ -579,24 +572,45 @@ fn installed_sndr_catalog_read_only() {
                     }
                 }
 
-                match classify_raw_sndr(&subs) {
+                match classify_raw_sndr(version, &subs) {
                     RawSndrClassification::Supported {
                         selected,
                         opaque,
                         total_subrecords,
                     } => {
-                        if first_seen {
+                        if first_seen && version != 131 {
+                            assert_eq!(slots[plugin_idx], 0);
+                            let order = legacy_shape(&selected);
+                            *legacy_counts.entry((version, order)).or_insert(0usize) += 1;
+                            if let Some(edid) = selected.iter().find(|s| &s.tag == b"EDID") {
+                                legacy_edid.0 = legacy_edid.0.min(edid.data.len());
+                                legacy_edid.1 = legacy_edid.1.max(edid.data.len());
+                            }
+                        }
+                        if first_seen && version == 131 {
                             supported_union.insert(identity);
                         }
                         let info = res.unwrap();
-                        let TypedVersionPayload::SndrV131 {
+                        assert_eq!(
+                            matches!(&info.version.payload, TypedVersionPayload::SndrV131 { .. }),
+                            version == 131
+                        );
+                        let (TypedVersionPayload::SndrV131 {
                             decoded_body_bytes,
                             total_subrecords: got_subrecords,
                             fields,
                             opaque_fields,
                             total_opaque_fields,
                             opaque_fields_truncated,
-                        } = &info.version.payload
+                        }
+                        | TypedVersionPayload::SndrLegacy {
+                            decoded_body_bytes,
+                            total_subrecords: got_subrecords,
+                            fields,
+                            opaque_fields,
+                            total_opaque_fields,
+                            opaque_fields_truncated,
+                        }) = &info.version.payload
                         else {
                             panic!()
                         };
@@ -634,13 +648,24 @@ fn installed_sndr_catalog_read_only() {
                             let win = doc.inspect_typed_form(&rev, sel.handle()).unwrap();
                             assert!(win.read_only);
                             assert_eq!(win.winner_version, Some(info.version.provenance.handle));
-                            let TypedInspectionPayload::SndrV131 {
+                            assert_eq!(
+                                matches!(&win.payload, TypedInspectionPayload::SndrV131 { .. }),
+                                version == 131
+                            );
+                            let (TypedInspectionPayload::SndrV131 {
                                 fields: wf,
                                 opaque_fields: wo,
                                 total_opaque_fields: wto,
                                 opaque_fields_truncated: wt,
                                 ..
-                            } = &win.payload
+                            }
+                            | TypedInspectionPayload::SndrLegacy {
+                                fields: wf,
+                                opaque_fields: wo,
+                                total_opaque_fields: wto,
+                                opaque_fields_truncated: wt,
+                                ..
+                            }) = &win.payload
                             else {
                                 panic!()
                             };
@@ -656,26 +681,31 @@ fn installed_sndr_catalog_read_only() {
                         }
                         let cmp = doc.compare_typed_versions(&rev, &sel, [v, v]).unwrap();
                         assert!(cmp.read_only && !cmp.full_record_equality_claimed);
-                        let TypedVersionCompareOutcome::SndrV131(diff) = cmp.outcome else {
-                            panic!()
-                        };
+                        let diff = expected_diff_variant(cmp.outcome, version == 131);
                         assert!(!diff.any_known_field_different);
                         assert!(!diff.opaque_fields_compared);
                         assert_eq!(
                             (diff.left_opaque_fields, diff.right_opaque_fields),
                             (opaque.len(), opaque.len())
                         );
-                        if let Some((prev_idx, ref prev_sel)) = first_supported {
+                        let distinct_first_v131 = first_v131.as_ref().filter(|p| {
+                            version == 131
+                                && first_supported.as_ref().is_some_and(|first| first.0 != p.0)
+                        });
+                        for (prev_idx, prev_version, prev_sel) in
+                            first_supported.iter().chain(distinct_first_v131)
+                        {
                             let cross = doc
                                 .compare_typed_versions(
                                     &rev,
                                     &sel,
-                                    [VersionSelector::Index(prev_idx), v],
+                                    [VersionSelector::Index(*prev_idx), v],
                                 )
                                 .unwrap();
-                            let TypedVersionCompareOutcome::SndrV131(cdiff) = cross.outcome else {
-                                panic!()
-                            };
+                            let cdiff = expected_diff_variant(
+                                cross.outcome,
+                                *prev_version == 131 && version == 131,
+                            );
                             assert!(!cdiff.opaque_fields_compared);
                             for (tag, status) in TAGS.into_iter().zip(statuses(cdiff.fields)) {
                                 let l = prev_sel
@@ -695,8 +725,12 @@ fn installed_sndr_catalog_read_only() {
                                 };
                                 assert_eq!(status, expected_diff);
                             }
-                        } else {
-                            first_supported = Some((version_index, selected));
+                        }
+                        if version == 131 && first_v131.is_none() {
+                            first_v131 = Some((version_index, version, selected.clone()));
+                        }
+                        if first_supported.is_none() {
+                            first_supported = Some((version_index, version, selected));
                         }
                     }
                     RawSndrClassification::Outlier(expected_kind) => {
@@ -731,6 +765,8 @@ fn installed_sndr_catalog_read_only() {
 
     assert_eq!(union.len(), 4440);
     assert_eq!(legacy_union.len(), 3164);
+    assert_eq!(legacy_counts, expected_legacy_counts());
+    assert_eq!(legacy_edid, (7, 53));
     assert_eq!(supported_union.len() + outlier_union.len(), 4440);
     assert_eq!(cnam4_union, 4440);
     assert_eq!(gnam4_union, 4095);

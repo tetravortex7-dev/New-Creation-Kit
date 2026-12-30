@@ -246,6 +246,14 @@ fn decode_winner_typed_payload(
             total_opaque_fields: output.total_opaque_fields,
             opaque_fields_truncated: output.opaque_fields_truncated,
         },
+        TypedRecordKind::SndrLegacy(fields) => TypedInspectionPayload::SndrLegacy {
+            decoded_body_bytes: output.decoded_body_bytes,
+            total_subrecords: output.total_subrecords,
+            fields,
+            opaque_fields: output.opaque_fields,
+            total_opaque_fields: output.total_opaque_fields,
+            opaque_fields_truncated: output.opaque_fields_truncated,
+        },
         TypedRecordKind::SounV131(fields) => TypedInspectionPayload::SounV131 {
             decoded_body_bytes: output.decoded_body_bytes,
             total_subrecords: output.total_subrecords,
@@ -647,7 +655,7 @@ pub(crate) fn decode_version_typed_output(
         }
     }
     let field_bytes = match &output.fields {
-        TypedRecordKind::SndrV131(f) => f.allocated_bytes(),
+        TypedRecordKind::SndrV131(f) | TypedRecordKind::SndrLegacy(f) => f.allocated_bytes(),
         TypedRecordKind::SounV131(f) | TypedRecordKind::SounLegacy(f) => f.allocated_bytes(),
         TypedRecordKind::AddnV131(f) | TypedRecordKind::AddnLegacy(f) => f.allocated_bytes(),
         TypedRecordKind::TxstV131(f) | TypedRecordKind::TxstLegacy(f) => f.allocated_bytes(),

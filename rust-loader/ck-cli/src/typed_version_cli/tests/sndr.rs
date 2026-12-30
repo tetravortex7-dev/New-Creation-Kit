@@ -2,6 +2,7 @@ use super::*;
 
 fn sndr_plugin(
     patch: bool,
+    version: u16,
     sections: &[(&[u8; 4], &[u8], bool)],
 ) -> (Vec<u8>, Vec<String>, Vec<String>) {
     let tes = if patch {
@@ -32,7 +33,7 @@ fn sndr_plugin(
     (
         [
             tes,
-            group(b"SNDR", &[record(b"SNDR", 0x810, 0, 131, &body)]),
+            group(b"SNDR", &[record(b"SNDR", 0x810, 0, version, &body)]),
         ]
         .concat(),
         selected_lines,
@@ -59,8 +60,8 @@ fn sndr_cli_exact_raw_winner_physical_opaque_and_both_sides() {
         (b"ONAM", &[0x44, 0x55, 0x66, 0x00], true),
         (b"BNAM", &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10], false),
     ];
-    let (base, left_fields, left_opaques) = sndr_plugin(false, &left_sections);
-    let (patch, right_fields, right_opaques) = sndr_plugin(true, &right_sections);
+    let (base, left_fields, left_opaques) = sndr_plugin(false, 131, &left_sections);
+    let (patch, right_fields, right_opaques) = sndr_plugin(true, 131, &right_sections);
     let mut doc = Document::new(DocumentConfig::default());
     doc.open(
         OpenRequest::new(vec![
@@ -137,7 +138,7 @@ fn sndr_cli_unsupported_version_and_malformed_layout() {
         group(
             b"SNDR",
             &[
-                record(b"SNDR", 0x810, 0, 130, &[]),
+                record(b"SNDR", 0x810, 0, 117, &[]),
                 record(b"SNDR", 0x811, 0, 131, &sub(b"EDID", b"x")),
                 record(b"SNDR", 0x812, 0, 131, &sub(b"EDID", b"x\0")),
                 record(
@@ -165,7 +166,7 @@ fn sndr_cli_unsupported_version_and_malformed_layout() {
             &tokens(&["inspect-typed-version", "Base.esm:810", "0"]),
         ),
     ] {
-        assert!(lines.unwrap().unwrap().iter().any(|s| s.ends_with("kind=unsupported_version type=SNDR version=130 supported_version=131 reason=typed_inspection_verified_only_for_internal_version_131")));
+        assert!(lines.unwrap().unwrap().iter().any(|s| s.ends_with("kind=unsupported_version type=SNDR version=117 supported_versions=35,37,39,40,44,45,53,54,55,56,57,58,59,60,62,63,64,66,67,70,71,72,74,75,76,77,78,80,82,83,84,86,89,90,92,93,94,95,96,97,98,99,100,101,102,103,105,106,107,108,109,110,111,112,113,115,116,118,119,120,121,122,123,124,125,126,127,128,129,130,131 reason=sndr_internal_version_not_observed")));
     }
 
     let err_term =
@@ -228,4 +229,45 @@ fn sndr_cli_unsupported_version_and_malformed_layout() {
             ..
         })
     ));
+}
+
+#[test]
+fn sndr_cli_legacy_missing_edid_compare_both_directions() {
+    let left = sndr_plugin(
+        false,
+        131,
+        &[(b"EDID", b"Raw\0", true), (b"CNAM", &[0, 2, 3, 4], true)],
+    )
+    .0;
+    let right = sndr_plugin(
+        true,
+        130,
+        &[(b"CNAM", &[0, 2, 3, 4], true), (b"ANAM", &[0xff], false)],
+    )
+    .0;
+    let mut doc = Document::new(DocumentConfig::default());
+    doc.open(
+        OpenRequest::new(vec![
+            PluginInput::from_memory("Base.esm", left, false),
+            PluginInput::from_memory("Patch.esp", right, true),
+        ]),
+        CancelControl::none(),
+    )
+    .unwrap();
+    let win = crate::typed_inspect_cli::dispatch(&doc, &tokens(&["inspect-typed", "Base.esm:810"]))
+        .unwrap()
+        .unwrap();
+    assert!(win.iter().any(|s|s=="cmd=typed_sndr edid_present=false cnam_present=true gnam_present=false onam_present=false lnam_present=false"));
+    for (l, r, edid, lo, ro) in [
+        ("0", "1", "removed_on_right", 0, 1),
+        ("1", "0", "added_on_right", 1, 0),
+    ] {
+        let lines = dispatch(
+            &doc,
+            &tokens(&["compare-typed-versions", "Base.esm:810", l, r]),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(lines.contains(&format!("cmd=typed_version_diff kind=sndr_legacy any_known_field_different=true edid={edid} cnam=same gnam=both_absent onam=both_absent lnam=both_absent left_opaque_fields={lo} right_opaque_fields={ro} opaque_fields_compared=false")));
+    }
 }
