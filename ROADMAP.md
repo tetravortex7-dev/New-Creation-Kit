@@ -8,9 +8,9 @@ The detailed evidence and all 213 observed menu positions are in [the functional
 
 Stage 58 ([Issue #18](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/18), branch `feat/nck-soun-legacy`): observed legacy `SOUN` raw metadata inspection and cross-version comparison (26 legacy versions, 34 exact tuples; no audio resolution/playback or editing). Done: independent source review GO, 5/5 exact Windows Release E2E PASS, published as `5f3ab89`.
 
-## In progress
+## Accepted contributor evidence
 
-🟡 NCK-R05 ([Issue #19](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/19), branch `feat/nck-r05-localization-conflicts`): bounded synthetic localization resource conflict evidence (blocks 48–50) covering loose source plus two synthetic general BA2 archives at the same localized table path, ambiguity without explicit precedence, standalone policy/attachment-order provenance, stale table/bind/lookup invalidation, and no implicit language or family fallback. Candidate pending independent review and acceptance; real BA2 samples and native CK precedence remain open.
+NCK-R05 ([Issue #19](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/19), branch `feat/nck-r05-localization-conflicts`): Done, source `2efea78`. Synthetic localization resource conflicts (blocks 48-50), explicit precedence/order provenance, staleness and no implicit language or family fallback. Independent GO; 43 Windows Release PASS. Real BA2 samples and native CK precedence remain open. This evidence item does not add a numbered stage.
 
 ## Where the project is today
 
