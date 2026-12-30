@@ -121,7 +121,7 @@ fn installed_addn_read_only() {
         &dir,
         &file,
         HEADER,
-        None,
+        Some(1_515_947),
         &installed_fields(&record),
     );
 }
