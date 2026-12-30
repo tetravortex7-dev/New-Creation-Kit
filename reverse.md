@@ -1127,3 +1127,5 @@ The source inventory covers eight SHA-verified ESMs, without distributing record
 The non-base files list only Fallout4.esm as master. No duplicate canonical keys or cross-signature collisions were observed for this inventory. Base only, base + six DLCs and base + SimSettlements yield 4/221, 122/339 and 5/222 supported/total records. Their physical union is 123/340, not the sum. No all-eight session or budget increase is needed.
 
 The [independent installed oracle](rust-loader/ck-document/src/soun_tests/installed.rs) enumerates source headers, pins six body hashes, and verifies FormIDs, TES4-inclusive sequences, record offsets and lengths, field offsets, widths and raw bytes. SDSC and REPT do not constitute a sound resolver, playback, or an editing schema.
+
+Stage 57 accepted after independent runtime review and documentation delta GO of `829f781`. Four required exact Windows Release gates and an additional sparse pagination gate passed; 16 original/cache hashes unchanged before and after each; all 340 physical SOUN records accounted for, 123 supported and 217 legacy rejected.

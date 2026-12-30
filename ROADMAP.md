@@ -2,16 +2,16 @@
 
 New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creation Kit workflow. The goal is a responsive editor, parallel processing where measurements justify it, lower memory use, and a shared command/API layer for both a Rust GUI and Model Context Protocol (MCP) clients. The GUI, its visual design, a complete editing workflow and MCP are planned, not implemented. No finalized UI design exists.
 
-The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 56 numbered engineering stages are individual implementation slices, not 53 of 54 complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
+The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 57 numbered engineering stages are individual implementation slices, not 53 of 54 complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
 
 ## In progress
 
-🟡 [NCK-57 / Issue #17](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/17): raw SOUN v131 inspection and comparison. Not accepted; legacy SOUN, audio and editing remain out of scope.
+No active maintainer claim in main. See the live issue queue.
 
 ## Where the project is today
 
 - Modular Rust plugin loading, physical record provenance, master resolution, version selection, bounded memory and diagnostics, immutable published snapshots, and an experimental standalone CLI.
-- Verified partial readers and comparison operations for selected fields of FLST, KYWD, GLOB, GMST, DOBJ, AVIF, FACT, RACE, CLAS, NPC_, MISC, STAT, DOOR, ACTI, CONT, FURN, FLOR, GRAS, MSTT, SCOL, DEBR, TREE and TXST. See the [API reference](API.md) for the exact accepted types, versions and fields. The remaining fields are opaque, and their behavior is not inferred.
+- Verified partial readers and comparison operations for selected fields of FLST, KYWD, GLOB, GMST, DOBJ, AVIF, FACT, RACE, CLAS, NPC_, MISC, STAT, DOOR, ACTI, CONT, FURN, FLOR, GRAS, MSTT, SCOL, DEBR, TREE, TXST and SOUN. See the [API reference](API.md) for the exact accepted types, versions and fields. The remaining fields are opaque, and their behavior is not inferred.
 - Restricted transactional edits and byte-checked SaveAs/reopen for supported forms, with undo/redo/revert. General editing, creating arbitrary forms, scene editing, and resource round trips remain open.
 - Reader support for selected BA2 general archives and string tables. Resource production, complete localization and graphics are open.
 - The project is not a fork of Bethesda's proprietary editor code and does not distribute game binaries or ESM/BA2 files. Tests that need the game use a legally installed local copy. The inherited LGPL-3.0 license is preserved; see [LICENSE](LICENSE).
@@ -182,6 +182,7 @@ For each PR: create a branch from current main, preserve existing tests and unkn
 
 A block is not complete just because a menu item exists or a record can be read. It requires an independently verified workflow, including supported error paths, mutation safety where applicable, and real E2E validation.
 
+- Stage 57 SOUN v131 raw metadata is Done (`815a361`, documentation delta `829f781`; individual cloud and Windows gates passed; 123 supported records in two layouts, 217 legacy unavailable): [Issue #17](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/17), [scope](reverse.md#soun-v131-raw-metadata-only).
 - Stage 56 TXST observed legacy is Done (`7fa5038`, correction `d03fc08`; independent GO and four exact Windows gates passed; 512 physical records verified across the union of three supported selections, 351 legacy and 161 v131): [Issue #16](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/16), [scope](reverse.md#txst-legacy).
 - Stage 55 ADDN observed legacy is Done (`465ef5b`, correction `fce7f71`; independent GO and four exact Windows gates passed; 376 physical records verified across the union of three supported selections, 226 legacy and 150 v131): [Issue #15](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/15), [scope](reverse.md#addn-legacy).
 - Stage 54 ADDN v131 read-only is Done (`040f996`, test correction `2859696`; independent GO, focused cloud and Windows gates passed; 150 supported physical records, 226 legacy unsupported): [Issue #14](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/14), [scope and evidence](reverse.md#addn-v131).
