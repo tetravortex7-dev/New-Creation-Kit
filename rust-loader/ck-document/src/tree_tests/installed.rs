@@ -72,6 +72,56 @@ fn tree_scan_counts_records_inside_groups() {
     );
 }
 
+fn single_tree(doc: &Document, max_candidates: usize) -> CatalogRow {
+    let query = CatalogQuery::new()
+        .with_record_type(FOURCC_TREE)
+        .with_max_candidates(max_candidates);
+    let (mut rows, _, _) = crate::catalog_tests::collect_all_pages(doc, &query);
+    assert_eq!(rows.len(), 1);
+    let row = rows.pop().unwrap();
+    assert_ne!(row.scope, Scope::Blocked);
+    assert_ne!(row.scope, Scope::Inactive);
+    assert_eq!((row.local_id, row.version_count), (0x4d13, 1));
+    row
+}
+
+#[test]
+fn sparse_tree_between_empty_catalog_pages() {
+    let raw = [
+        tes4(1, 3, &[]),
+        group(b"STAT", &[record_ver(b"STAT", 0x810, 0, 131, &[])]),
+        group(b"TREE", &[record_ver(b"TREE", 0x4d13, 0, 126, &body(6))]),
+        group(b"WEAP", &[record_ver(b"WEAP", 0x5000, 0, 131, &[])]),
+    ]
+    .concat();
+    let doc = open_doc(vec![PluginInput::from_memory("Base.esm", raw, false)]);
+    let rev = doc.revision();
+    let query = CatalogQuery::new()
+        .with_record_type(FOURCC_TREE)
+        .with_max_candidates(1);
+    let first = doc.catalog_page(&rev, &query, None).unwrap();
+    assert!(first.rows.is_empty());
+    assert_eq!(first.next_cursor.as_ref().unwrap().next_position(), 1);
+    let middle = doc
+        .catalog_page(&rev, &query, first.next_cursor.as_ref())
+        .unwrap();
+    assert_eq!(middle.rows.len(), 1);
+    assert_eq!(middle.next_cursor.as_ref().unwrap().next_position(), 2);
+    let last = doc
+        .catalog_page(&rev, &query, middle.next_cursor.as_ref())
+        .unwrap();
+    assert!(last.rows.is_empty() && last.exhausted && last.next_cursor.is_none());
+    assert_eq!(last.cumulative_returned, 1);
+    let row = single_tree(&doc, 1);
+    let winner = doc
+        .inspect_typed_by_key(&rev, &row.namespace, row.local_id)
+        .unwrap();
+    assert!(matches!(
+        winner.payload,
+        TypedInspectionPayload::TreeV126 { .. }
+    ));
+}
+
 #[test]
 #[ignore = "requires CK_CLI_DATA with eight verified single-link ESM copies"]
 fn installed_tree_catalog_read_only() {
@@ -99,21 +149,7 @@ fn installed_tree_catalog_read_only() {
                 assert!(ids.is_empty());
             }
         }
-        let page = doc
-            .catalog_page(
-                &rev,
-                &CatalogQuery {
-                    record_type: Some(FOURCC_TREE),
-                    ..Default::default()
-                },
-                None,
-            )
-            .unwrap();
-        assert!(page.next_cursor.is_none());
-        assert_eq!(page.rows.len(), 1);
-        let row = &page.rows[0];
-        assert_ne!(row.scope, Scope::Blocked);
-        assert_eq!((row.local_id, row.version_count), (0x4d13, 1));
+        let row = single_tree(&doc, MAX_CATALOG_CANDIDATES_PER_CALL);
         assert!(row.namespace.as_str().eq_ignore_ascii_case(ESM[0]));
         let sel = doc.resolve_selection_by_key(&rev, ESM[0], 0x4d13).unwrap();
         let win = doc.inspect_typed_form(&rev, sel.handle()).unwrap();
