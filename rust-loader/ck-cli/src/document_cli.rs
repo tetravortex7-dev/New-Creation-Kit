@@ -180,6 +180,20 @@ fn dispatch(
                 s.redo_depth
             )])
         }
+        "active-masters" => {
+            let [_, rev] = tokens else {
+                return Err(Error::InvalidSelection(
+                    "usage: active-masters <gen>:<seq>".into(),
+                ));
+            };
+            let list = doc.active_master_list(&parse_revision(doc, rev)?)?;
+            let selected: Vec<_> = list.selected.iter().map(|p| p.raw_name.as_str()).collect();
+            let active = list.active.map(|p| p.raw_name.as_str());
+            Ok(vec![format!(
+                "cmd=active-masters selected={selected:?} active={active:?} masters={:?}",
+                list.declared_masters
+            )])
+        }
         "open" => run_open(doc, &tokens[1..], None),
         "reload" => {
             let text = tokens.get(1).ok_or_else(|| {

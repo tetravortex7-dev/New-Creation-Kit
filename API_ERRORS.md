@@ -621,3 +621,20 @@ The [staged session methods](API.md#staged-incremental-load-and-reload-c07) retu
 | `StaleHandle`, `StaleCursor`, `StaleRevision` after success | Obtain the new revision, resolve stable names and local IDs again and start pagination afresh. A close leaves no published document. |
 
 The [observed session method](API.md#revision-bound-reload-c14) shares [C07 session errors](#staged-incremental-load-and-reload-c07). A callback declining Prepared, Linked, Strings or Validated reports PrepareStore, Links, Strings or Validate respectively. No replacement view is published on failure. Source disappearance does not guarantee that the old pinned bytes still match a live path. Normal save-time verification remains mandatory.
+
+### C15 / A04: active master list
+
+- No open document: `NoDocument`. Wrong owner, generation or edit sequence:
+  `StaleRevision`; obtain the current revision and query again.
+- An open document **without** an active file is a successful read-only result,
+  not an error. For an already accepted but nonordinary active role (e.g. a
+  light ESP), the query returns `Unsupported(ActiveMasterListRole)`. For
+  absent or unreadable retained TES4/MAST facts: `InvalidQuery("active TES4
+  master metadata unavailable")`. Neither error is an empty master list.
+- Selection/open/reload errors are unchanged: `InvalidSelection` for multiple
+  actives or an absent named active; `OpenFailed` with phase `Masters` for
+  missing, malformed or cyclic MAST names, a prohibited base/ESM active role,
+  or wrong supplied reload order. Correct the selection/header or order before
+  retrying. A refused reload, including a failed `discard` candidate, does not
+  replace the published revision or discard its history. Strict file source
+  checks still run first; `SourceLoad` is **not** a master-policy result.

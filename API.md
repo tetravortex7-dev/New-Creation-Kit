@@ -605,3 +605,23 @@ Use `Document::reload(&mut self, revision: &DocumentRevision, request: OpenReque
 `Session::stage_reload_observed(&mut self, base: &View, plugins: &[Plugin<'_>], proceed: impl FnMut(Progress<'_>) -> bool)` returns the same fallible, writer-borrowing `StagedReload` as `stage_reload`. It exposes synchronous Begin, Prepared, Linked, Strings and Validated events as reached. Borrowed progress data describes a private candidate. Returning false stops staging, returning true through Publish leaves explicit commit pending. The original phase-only methods still call their callbacks only at Begin. Document performs the commit internally. File-origin checks retain the [session limitations](rust-loader/ck-session/CONTRACT.md#staged-incremental-load-and-reload-c07).
 
 Reload does not save. Existing open, close and verified Save As/reopen keep their own contracts. See [refusals and recovery](API_ERRORS.md#revision-bound-reload-c14).
+
+### C15 / A04: active ordinary ESP and declared masters
+
+`Document::active_master_list(&DocumentRevision) -> Result<ActiveMasterList<'_>, Error>`
+borrows the current open document. `selected` is its existing slice of plugin
+summaries in **published load order**, with original and canonical identities,
+plan indices and roles. `active` points into that slice, or is `None`.
+`declared_masters` lists the active ESP's direct TES4/MAST names in **physical
+declaration order** and original header spelling (without the NUL terminator).
+These are neither an alphabetic sort nor a transitive closure. No active file
+means `None, []`; a masterless active ESP means `Some(plugin), []`.
+
+The open/reload paths still own validation. Open resolves the supplied catalog;
+C14 reload requires its supplied order to match the resolved plan. Supply all
+files explicitly; this API does not discover masters on disk. The query reads
+already retained, validated registry TES4 fields; it neither reopens source
+files nor selects, edits or saves anything. Returned names borrow the document;
+the list allocates one reference per declared master, bounded by the existing
+resolver limit. Only the ordinary regular non-master ESP role is covered. This
+does not authorize master editing, promote other active roles, or imply CK parity.

@@ -7,6 +7,7 @@ use ck_store::FormHandle;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UnsupportedFeature {
+    ActiveMasterListRole,
     SaveInPlace,
     VersionControl,
     CompactFormIds,

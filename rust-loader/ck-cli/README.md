@@ -479,3 +479,34 @@ try {
 ```
 
 Require exactly 2,126,076 forms in each order and zero blocked forms and diagnostics in the supported partial projection. Missing base must fail at Links, dependent-first order at Masters. Inspect HC_Rules slot zero before and after successful reorder for the physical Fallout4.esm GLOB 00080D. Missing files, missing authorization, hash mismatch, ignored or zero-match execution do not establish installed support.
+
+### C15: inspect an active file and its masters
+
+In a document script, provide the actual paths to all three files:
+
+```text
+open NckC15ZParent.esm NckC15AParent.esm NckC15Active.esp active=NckC15Active.esp
+active-masters 1:0
+```
+
+The query prints `cmd=active-masters`, followed by the ordered published
+`selected` names, the ordinary ESP `active=Some("NckC15Active.esp")`, and
+`masters=["NckC15ZParent.esm", "NckC15AParent.esm"]` in declared order. An
+open selection with no active file returns `active=None masters=[]`. It does
+not search for dependencies, modify the files, or change the document revision.
+
+Windows acceptance on verified local storage (run from the checkout root):
+set `NCK_C15_FIXTURES` to the directory containing the same three disposable
+files observed in stock CK. Run these separately and check nonzero PASS counts:
+
+```powershell
+cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --release --locked --offline --test register_c15
+cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --release --locked --offline --test register_c15 windows_stock_observed_selection_cli -- --exact --ignored
+```
+
+The opt-in test compares all bytes of the three files to independent synthetic
+fixtures before and after the real CLI run and checks the roles and three GLOB
+values. The Windows control test uses its own disposable directory. No game
+installation writes are needed; keep the independent before/after hash
+manifest of the native inputs. Linux synthetic success does not substitute
+for this Windows acceptance.

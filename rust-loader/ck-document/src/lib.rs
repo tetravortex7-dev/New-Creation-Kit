@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+mod active_masters;
+pub use active_masters::ActiveMasterList;
 mod batch;
 mod scalar;
 #[cfg(test)]

@@ -1200,3 +1200,19 @@ Synthetic provenance only. At base `125a14f4827e459b264bbf83bba1ec0ef66b87ba`, [
 One maintainer read-only observation at 12:06 local covered a retired 63,471-byte ESP with two masters, zero TES4 flags, internal version 131 and HEDR version 1.0. Its SHA-256 was unchanged before and after inspection. The declared count of 380 matched 263 non-TES4 records plus 117 groups. Among 259 own records the largest own local was 0x993 and HEDR next ID was 0x994.
 
 This single aggregate observation supports a synthetic convention for the [new masterless case](rust-loader/ck-fields/tests/single_glob_esp.rs). The [empty header profile](#nck-66-empty-esp-evidence) supplies the explicit 0x800 cursor. At offsets 34 and 38 the new little-endian u32 fields hold 2 (one group and one child) and 0x801 (own local plus one). The observation establishes no general allocation rule, native minimum, masterless sample provenance or CK/game acceptance.
+
+### C15 / A04: ordinary active ESP and two declared masters
+
+Two independent stock Fallout 4 CK 1.11.246.0 Data-dialog observations
+(PIDs 12416 and 10836) on disposable synthetic files: only
+`NckC15Active.esp` was checked and marked Active File. Its declared parents
+`NckC15ZParent.esm`, then `NckC15AParent.esm`, auto-loaded in that order.
+Globals in the loaded editor: Z `00000800 = 11.25`, A `01000800 = 22.5`,
+active `02000800 = 33.75`; only the active-owned global was starred.
+All 20 original files and all three test plugins were unchanged after the
+observations. These are native **positive** observations; invalid order,
+cycles, missing masters, invalid names, and unsupported active roles are NCK
+controls, not native observations. No editing, save, compact role, GUI or
+other CK version is certified. NCK's explicit selection differs from native
+automatic master discovery; compare the published identities and roles, not
+checkboxes or physical record IDs with the runtime load-order prefix.
