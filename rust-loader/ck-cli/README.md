@@ -331,3 +331,98 @@ line=3 cmd=validate-glob status=ok generation=1 edit_sequence=0 form=probe.esp:0
 ```
 
 Linux with unknown storage locality refused both file opens at line 1 with `error=SourceLoad` and `ImmutabilityUnproven`. Keep this [strict gate](../../API_ERRORS.md#headless-glob-workflow-c06). Run `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test register_c06` and repeat with `--release`. Actual Fallout 4 lookup, control without the plugin, profile restoration and hash checks remain a separate [runtime gate](../../tasks/core.md#c06).
+
+## C08 installed combinations
+
+[register_c08](tests/register_c08.rs) exercises [C07 staging](../../API.md#staged-incremental-load-and-reload-c07) and the public document-script executable. It adds no production operations. Only the private 116-byte masterless Probe.esp is editable. Installed selections are read-only. There is no Document reload command, general mod compatibility, localized edit, original replacement, native execution or timing claim.
+
+### Cloud controls
+
+From the repository root run the following on Linux. Record each status separately. Both catalog_e2e cases require successful file opening on Windows when Linux reports SourceLoad / ImmutabilityUnproven / NonLocalOrUnknownStorage. Record that refusal as a failed functional test. Keep the strict source checks enabled.
+
+```bash
+cli=rust-loader/ck-cli/Cargo.toml
+cargo fmt --manifest-path "$cli" --check
+for mode in debug release; do
+    flag=
+    if [ "$mode" = release ]; then flag=--release; fi
+    cargo check --manifest-path "$cli" --locked --offline $flag --tests
+    for target in register_c08 catalog_e2e register_c06 native linux_source_refusal; do
+        cargo test --manifest-path "$cli" --locked --offline $flag --test "$target"
+    done
+    cargo test --manifest-path rust-loader/ck-session/Cargo.toml --locked --offline $flag --test register_c07
+done
+```
+
+Expect two ordinary C08 tests and two explicitly ignored Windows cases per profile. The synthetic root, East and West all define KYWD local 800. The optional fourth input Extra.esm explicitly masters all three. Its FLST local 900 must keep ordered raw slots 00000800, 01000800, 02000800 and physical targets Root, East, West across the East/West swap. Removing Root must report Masters / MissingMaster with its original NUL-terminated MAST name. All original memory inputs must match byte for byte. The memory CLI case checks the independently encoded output below. It cannot establish file reopen.
+
+### Mandatory Windows Release runs
+
+Use the [verified cache policy](../../TESTING.md#windows-fixture-and-build-footprint) and the four SHA-256 values in the File / Bytes table above. Run sequentially on a machine with capacity for two full generations and transient preparation work. The session uses the documented full-ck-1.11.246 profile, 5 GiB retained budget and 512 MiB total source budget. Use independent local single-link immutable copies with exact filenames. No archives or external tables are needed. Keep originals outside the cache and use a trusted local private TEMP for disposable files.
+
+Set CK_CLI_DATA to the absolute verified cache directory and NCK_C08_ORIGINAL_DATA to the absolute original data directory for Fallout4.esm, DLCCoast.esm and DLCNukaWorld.esm. Only with separate permission, set CK_CLI_SIM_COPY and NCK_C08_ORIGINAL_SIM to the absolute copy and original file paths for SimSettlements.esm (the recorded kinggath 4.2.9b sample). Never supply a deployed hard link as the test copy. Do not substitute other releases or distribute files or private paths.
+
+The coordinator verifies the full cache manifest and originals before and after each real run, even on failure. The following additional per-selection gate checks the exact required hashes and requires one passing test. Use it from the repository root with the above environment. Record the candidate SHA, actual filenames, sizes, hashes, profile, counts and diagnostics in private evidence. The opt-in variable only acknowledges external verification. The Rust test checks filename, size, platform and coherent snapshots. It does not replace external original-file verification.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$cli = 'rust-loader/ck-cli/Cargo.toml'
+$expected = @{
+    'Fallout4.esm' = 'A3FA1E66D75F80F33F864BF471D25B27F48C1CDBB97ACB55C4DF83B64CCEE1D9'
+    'DLCCoast.esm' = 'B8817779595F3576F6268E46B8295C85BC682D1C60C199191B5600CF5941680A'
+    'DLCNukaWorld.esm' = '8ADB27458D10B1F09C5CD5C564AF995A9D5A2E45B664418445B8063D3C8F7FB9'
+    'SimSettlements.esm' = 'F6E72114DA0A8745E5491075A7BCF42CD268A22F6CDBF485BFA64ADCFA9FC796'
+}
+function Test-C08Inputs([bool]$WithMod) {
+    foreach ($name in $expected.Keys) {
+        if ($name -eq 'SimSettlements.esm') {
+            if (!$WithMod) { continue }
+            $pair = @($env:NCK_C08_ORIGINAL_SIM, $env:CK_CLI_SIM_COPY)
+        } else {
+            $pair = @((Join-Path $env:NCK_C08_ORIGINAL_DATA $name), (Join-Path $env:CK_CLI_DATA $name))
+        }
+        if (!$pair[0] -or !$pair[1] -or $pair[0] -eq $pair[1]) { throw "Missing or reused path for $name" }
+        foreach ($path in $pair) {
+            $item = Get-Item -LiteralPath $path
+            $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+            if ($item.Name -cne $name -or $hash -ne $expected[$name]) { throw "Wrong fixture $name" }
+            Write-Output "$name $($item.Length) $hash"
+        }
+    }
+}
+function Invoke-C08Selection([bool]$WithMod) {
+    Test-C08Inputs $WithMod
+    try {
+        $case = if ($WithMod) { 'installed_authorized_mod' } else { 'installed_official' }
+        $env:NCK_C08_VERIFIED = if ($WithMod) { 'authorized-mod' } else { 'dlc' }
+        $lines = cargo test --manifest-path $cli --release --locked --offline --test register_c08 -- --ignored --exact $case --nocapture --test-threads=1
+        $exit = $LASTEXITCODE
+        $lines
+        if ($exit -ne 0 -or !($lines -match 'test result: ok\. 1 passed; 0 failed; 0 ignored;')) { throw "C08 failed or empty $case" }
+    } finally {
+        Remove-Item Env:NCK_C08_VERIFIED -ErrorAction SilentlyContinue
+        Test-C08Inputs $WithMod
+    }
+}
+Invoke-C08Selection $false
+```
+
+Run the following separately only with mod authorization. Missing permission, missing data, a hash difference, failed locality, a zero-match filter, an ignored case or an unexecuted mandatory run blocks acceptance. Report exactly which fixture or gate was unavailable. Never count the DLC-only result as mod coverage.
+
+```powershell
+Invoke-C08Selection $true
+```
+
+Also run the existing two file-backed catalog cases and the exact installed base catalog test with the same verified base cache. Check each exit status, nonzero count and post-run hashes.
+
+```powershell
+cargo test --manifest-path $cli --release --locked --offline --test catalog_e2e
+cargo test --manifest-path $cli --release --locked --offline --test catalog_installed -- --ignored --exact installed_fallout4_cli_catalog_select_and_inspect_hc_rules --test-threads=1
+```
+
+### Required observations
+
+- Start with Fallout4.esm alone at generation 1 and 1,549,276 forms. Append Coast then NukaWorld, plus SimSettlements last only in the separately authorized run. Check exact plugin names, source identities and revisions at generation 2. Removing Fallout4.esm must return Links / missing base because the compatibility profile requires its fingerprint before master resolution. Moving Coast before its master must fail at Masters with the order mismatch diagnostic.
+- Cancel at Keys and separately discard a fully prepared reload. Both refusals and both cancellations retain the published registry generation and reader contents. Swap Coast and NukaWorld on retry. Only commit publishes generation 3. Retained old views remain readable and their handles are invalid in the new registry.
+- Compare [recorded GRAS identities](tests/gmst_cli/gras.rs) in each applicable view, including base raw 0023AD22, Coast 0100D821 and NukaWorld 0100B8FE. Match the [independent observed lists](NATIVE-FLST.md) by canonical owner, index, raw LNAM, target namespace, local ID and type. HC_Rules 000876 has nine physical GLOB targets. The authorized kgSIM_AVTester 006349 has 523 AVIF slots including 164 built-in bindings from the observed pre-load inventory. These checks cover selected records and partial FLST references only.
+- In isolated scratch, reject stale revision 1:1 before writing. Edit C08_Probe raw 00000800 at revision 1:0 from BF800000 to 422A0000 and Save As to a new directory. Compare every output byte with the independently constructed v131 TES4, HEDR count 2, cursor 801 hex, one GLOB group, EDID and FLTV. The seed stays unchanged. A new CLI process must validate the saved file as clean at 1:0. Another process opens the swapped installed selection with the saved ESP read-only, catalogs and inspects HC_Rules, confirms the probe winner and 42.5 value, and inspects the mod list when present. Only disposable test directories are removed.
