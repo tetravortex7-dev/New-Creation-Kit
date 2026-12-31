@@ -2,6 +2,8 @@
 
 Scope: current Rust document interface and its command-line adapter in the current checkout. The GUI and MCP transport are not implemented. This is the contract to use when designing them, not a list of internal crate APIs. All edits apply to a draft in memory; installed plugins are not modified.
 
+[R08 local document command proposal](R08.md) is design evidence only.
+
 ## Session and identity
 
 Use one `ck_document::Document` per editing session. Calls that change the document require exclusive mutable access; do not race edits. Use `Document::new(DocumentConfig)`; the default is strict. Select `DocumentConfig::from_profile(LoadProfile)` for FullStandalone or FullCompatibleCk111246 when required. Stage overrides accept optional compatibility, worker count (1, 2, 4, 6) and batch size (1, 8, 32, 64, 128, 256). Invalid stage overrides return an error before opening. with_session_budget accepts 1–7168 MiB (in bytes); with_max_generations accepts 1–4 (default 2). Strict default source and retained-session budgets are each 512 MiB; the full profiles default to 5120 MiB retained session. The compatible profile defaults to 4 workers / 128 batch.
