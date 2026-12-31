@@ -54,3 +54,7 @@ Controlling architecture specification: `ASTRA-FINAL-PLAN.md` (§3.2, §4.2, §8
 7. **Session generation uniqueness contract**:
    - `KeySession::build` is pure and stateless and does not maintain a global generation counter.
    - Callers MUST supply a strictly unique, monotonically increasing `SessionGeneration` (e.g., via `SessionGeneration::checked_next()`, failing closed on `KeyError::SessionGenerationExhausted`) for each distinct load session. Reusing the same `SessionGeneration` across two distinct `KeySession` instances violates this contract and prevents generation-mismatch rejection between those sessions.
+
+## Fresh ordinary ESP proposal
+
+`propose_fresh_form_key` uses the active ESP eligibility retained from the validated load plan and a caller-attested `CompleteFormOccupancy`. It returns one stable identity without changing the session or reserving the result. All own active, deleted and reserved keys block selection. Repeated identities fail validation, including across categories. This is independent of the capacity report and its optional deleted-ID reuse policy. See the [snapshot and cursor contract](../../API.md#fresh-ordinary-esp-formid-proposal-nck-67) and [errors](../../API_ERRORS.md#fresh-ordinary-esp-formid-errors).

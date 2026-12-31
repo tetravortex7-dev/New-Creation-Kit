@@ -473,3 +473,19 @@ When storage locality is unknown, `ck-cli` exits 1 in `phase=Input` with `Immuta
 | `SelfMaster`, `DuplicateMaster` | A folded identity matches the destination or a previous entry. Correct the indicated indices and confirm the intended order and DATA. |
 | `OutputLimit` | Required bytes exceed the supplied limit. Increase the budget to at least `required` if permitted. |
 | `SizeOverflow`, `ReservationFailed` | Report a size invariant failure under current bounds. For failed output reservation, release memory before retrying. |
+
+## Fresh ordinary ESP FormID errors
+
+`ck_keys::propose_fresh_form_key` returns `FreshFormError` directly. Every error leaves the session and snapshot unchanged.
+
+| Variant | Cause | Caller action |
+|---|---|---|
+| `Key(PolicyMismatch)`, `Key(PluginNotInSession)` | The requested plugin or an entry uses a different name policy or an unknown namespace. | Resolve every key again using the current session and its policy. Never discard an alias as foreign. |
+| `NotEditableEsp` | Active selection is absent or inconsistent, the target is inactive, implicit, base, master, light or non-ESP, or another plugin depends on it. | Rebuild a validated plan with a single eligible active ordinary ESP. |
+| `UnconfirmedRange` | The profile supplies no confirmed allocatable range. Current validated regular profiles supply one. | Stop until a supported profile establishes a range. |
+| `InvalidCursor { start, min, max }` | The explicit start is outside the inclusive nonzero range. | Check the local cursor and supply an intentional in-range value. Never mask a raw or runtime ID. |
+| `Key(LocalIdZeroNotAllowed)`, `Key(LocalIdBelowNamespaceMin)`, `Key(LocalIdExceedsNamespaceWidth)`, `Key(UnconfirmedLightLowerBound)` | An entry is zero or invalid or unconfirmed for its target profile. | Recheck the source definition, target class and profile evidence. Rebuild the complete snapshot without truncating IDs. |
+| `Key(TargetPluginNotInMasterTable)` | A foreign definition targets a loaded plugin outside the ESP's MAST table. | Verify source and ordered masters before resolving overrides again. |
+| `ForeignReservation(key)` | A reservation belongs to another namespace. | Rebuild reservations from the active ESP's own ledger. |
+| `DuplicateOccupancy(key)` | An identity repeats within or across categories, including policy-equivalent names. | Reconcile conflicting source, deletion and reservation state before retrying. |
+| `Exhausted` | Every local from the cursor through the maximum is occupied. Earlier gaps may exist. | Stop selection. Review the cursor and inventory explicitly before any new request. Never reclaim deleted or reserved IDs automatically. |

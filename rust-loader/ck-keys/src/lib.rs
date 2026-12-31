@@ -4,6 +4,7 @@ pub mod capacity;
 pub mod error;
 pub mod profile;
 mod resolver;
+mod selection;
 pub mod session;
 pub mod types;
 
@@ -16,6 +17,7 @@ pub use profile::{
     FormNamespaceClass, KeyProfile, KeyProfileVersion, LightLowerBoundPolicy,
     RuntimeEncodingPolicy, RuntimeOrderAuthority, ZeroLocalPolicy,
 };
+pub use selection::{propose_fresh_form_key, CompleteFormOccupancy, FreshFormError};
 pub use session::{KeySession, PluginKeyResolver, PluginNamespace};
 pub use types::{
     FormProvenance, LocalFormNumber, MastTableVersion, NamespaceRelation, ProvenanceKind,
