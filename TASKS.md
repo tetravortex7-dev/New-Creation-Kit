@@ -16,7 +16,7 @@ An issue is the live coordination record. To claim a task, open or comment on an
 
 | ID | Status | Scope | Branch / base |
 |---|---|---|---|
-| NCK-65 ([Issue #26](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/26)) | 🟡 In progress | R07E synthetic export retry, byte equality, memory reopen and destination preservation | `feat/nck-synthetic-export-boundaries` at `60f4f45` from `cf4a2ce`, integrated onto `ede3588`. [Verification](PORTABILITY.md#r07e-synthetic-export-retry-and-destination-preservation) |
+| NCK-65 ([Issue #26](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/26)) | ✅ Done | R07E synthetic export retry, byte equality, memory reopen and destination preservation | `feat/nck-synthetic-export-boundaries` at `60f4f45` from `cf4a2ce`, integrated onto `ede3588`; 30 Linux and 15 Windows focused PASS. [Verification](PORTABILITY.md#r07e-synthetic-export-retry-and-destination-preservation) |
 | NCK-64 ([Issue #25](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/25)) | ✅ Done | R07A synthetic Linux strict-source refusal at CLI and document publication boundaries | Original `cf4a2ce` from `5c3101e`, integrated onto accepted `4e3867c`. 10 Linux refusal checks and one Windows Release positive gate PASS. [Verification](PORTABILITY.md#r07a-linux-source-refusal) |
 | NCK-63 ([Issue #24](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/24)) | ✅ Done | R07D optional GNU/Linux SHA-256 for immutable memory | `feat/nck-unix-fingerprint-provider` at `5c3101e` from `b27b457`, reconciled onto `2a36907`; 116 Linux and 68 Windows focused PASS. [Verification](PORTABILITY.md#nck-63-gnulinux-fingerprint-candidate) |
 | NCK-62 ([Issue #23](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/23)) | ✅ Done | R07B subset for stale Unix resource previews | `feat/nck-unix-preview-identity` at `b27b457` from `d5fe19e`, reconciled onto `1c09292`. [Verification](PORTABILITY.md#nck-62-unix-preview-identity) |
@@ -36,7 +36,7 @@ An issue is the live coordination record. To claim a task, open or comment on an
 | NCK-R07B | 🟢 Ready | Linux port: source proofs | NCK-62 covers weak previews only. After R07A, establish strong identity, storage locality, writer exclusion and verified coherence. Keep strict requests closed without proof. |
 | NCK-R07C | ✅ Done (NCK-61 bounded fixture scope) | Linux port: synthetic resource paths | Test fixture path construction and path/case policy checked; Linux source proofs and strict reads remain separate work. |
 | NCK-R07D | 🟢 Ready | Linux port: fingerprint provider | NCK-63 covers synthetic vectors, snapshot binding and refusal. Installed exact-profile verification remains open pending coherent file input. |
-| NCK-R07E | 🟡 In progress (NCK-65 synthetic subset) | Linux port: verified export and reopen | File-backed save and reopen still require source proof. |
+| NCK-R07E | ✅ Done (NCK-65 synthetic subset) | Linux port: verified export and reopen | Synthetic export retry, memory reopen and preservation verified. File-backed save and reopen still require source proof. |
 | NCK-R08 | 🟢 Ready | Shared GUI/MCP command design | Propose a bounded command and response contract over the existing document API, including revisions, error handling and allowed mutation operations. No production GUI or MCP endpoint until the contract is reviewed. |
 
 NCK-R07 is the portability umbrella; claim one bounded subtask R07A–R07E, not the whole port. See [PORTABILITY.md](PORTABILITY.md) for verified boundaries, dependencies and acceptance gates.

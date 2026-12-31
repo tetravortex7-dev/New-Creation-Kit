@@ -2,7 +2,7 @@
 
 New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creation Kit workflow. The goal is a responsive editor, parallel processing where measurements justify it, lower memory use, and a shared command/API layer for both a Rust GUI and Model Context Protocol (MCP) clients. The GUI, its visual design, a complete editing workflow and MCP are planned, not implemented. No finalized UI design exists.
 
-The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 64 numbered engineering stages are individual implementation slices, not complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
+The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 65 numbered engineering stages are individual implementation slices, not complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
 
 ## Development priorities
 
@@ -15,6 +15,8 @@ After stage 65, prioritize a minimal Windows CLI that can create, edit and verif
 Then expand backend feature parity incrementally. Expose the shared commands through MCP first and build the GUI after MCP.
 
 ## Latest accepted stage
+
+Stage 65 ([Issue #26](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/26), branch `feat/nck-synthetic-export-boundaries`): test-only synthetic export retry, exact bytes, fresh memory reopen and destination preservation. 15 Debug + 15 Release Linux PASS and 15 standalone Windows Release PASS. Strict Linux file-backed save/reopen remains unverified. See [portability evidence](PORTABILITY.md#r07e-synthetic-export-retry-and-destination-preservation).
 
 Stage 64 ([Issue #25](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/25), branch `feat/nck-linux-source-proof-refusals`): test-only Linux strict-source refusal boundary, five synthetic checks PASS per profile and one standalone Windows Release positive-save gate PASS; original Linux positive-save refusal remains enabled. No runtime change. See [portability evidence](PORTABILITY.md#r07a-linux-source-refusal).
 
@@ -172,7 +174,7 @@ Each result is limited to the recorded machine, inputs and configuration. We ret
 
 ## Windows/Linux portability
 
-The [portability map](PORTABILITY.md) identifies confirmed Windows-specific file access, source coherence, fingerprint, paths/resources and verified export boundaries. [NCK-62](PORTABILITY.md#nck-62-unix-preview-identity) detects changed Unix device/inode pairs in previews. NCK-64 reproduces strict Linux input refusal at the CLI and document boundaries. [R07A test evidence](PORTABILITY.md#r07a-linux-source-refusal). [NCK-65](PORTABILITY.md#r07e-synthetic-export-retry-and-destination-preservation) is in progress with synthetic export and memory reopen tests (15 Linux checks passed per profile). Strong identity, locality and writer exclusion remain open under R07B. Linux file-backed E2E remains unverified. The [task queue](TASKS.md) tracks bounded R07A–R07E work.
+The [portability map](PORTABILITY.md) identifies confirmed Windows-specific file access, source coherence, fingerprint, paths/resources and verified export boundaries. [NCK-62](PORTABILITY.md#nck-62-unix-preview-identity) detects changed Unix device/inode pairs in previews. NCK-64 reproduces strict Linux input refusal at the CLI and document boundaries. [R07A test evidence](PORTABILITY.md#r07a-linux-source-refusal). [NCK-65](PORTABILITY.md#r07e-synthetic-export-retry-and-destination-preservation) covers the bounded synthetic export and memory reopen tests (15 Linux checks passed per profile; 15 Windows Release PASS). Strong identity, locality and writer exclusion remain open under R07B. Linux file-backed E2E remains unverified. The [task queue](TASKS.md) tracks bounded R07A–R07E work.
 
 ## Planned / assigned work
 
