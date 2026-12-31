@@ -10,7 +10,7 @@ Paths below are relative to `rust-loader/`.
 
 | Area | Implementation and consequence |
 |---|---|
-| File access | `ck-pal/src/lib.rs` selects `win32.rs` or `fallback.rs`. Windows uses `OpenOptionsExt::share_mode`, `FileExt::seek_read`, `GetFileType`, `GetFileInformationByHandle[Ex]`, `GetFinalPathNameByHandleW` and `GetDriveTypeW`. `AutonomousReadOnly` grants `FILE_SHARE_READ` only. `SharedAll` cannot certify immutability. Unix `FileExt::read_at` supports positional reads. The fallback ignores sharing mode, reports unknown locality, zero identity fields, no 128-bit ID, one link and no reparse point. It establishes neither writer exclusion nor reliable replacement detection. |
+| File access | `ck-pal/src/lib.rs` selects `win32.rs` or `fallback.rs`. Windows uses `OpenOptionsExt::share_mode`, `FileExt::seek_read`, `GetFileType`, `GetFileInformationByHandle[Ex]`, `GetFinalPathNameByHandleW` and `GetDriveTypeW`. `AutonomousReadOnly` grants `FILE_SHARE_READ` only. `SharedAll` cannot certify immutability. Unix `FileExt::read_at` supports positional reads. At the audit baseline the fallback used placeholder identity and link fields. [Current Unix observations](#r07b-linux-source-proof-decision-matrix) distinguish some replacements by device and inode and report live link counts. Locality remains unknown and sharing mode unenforced. |
 | Publication | `ck-io/src/identity.rs` → `ImmutabilityGuarantee::classify_open_file` checks autonomous mode, regular file, local fixed storage, reparse status, link count and strong identity. On an ordinary Linux file, unknown storage fails first. `ck-io/src/source.rs` → `snapshot_coherent_within_budget` rejects the source before copying. `ck-cli/src/main.rs::read` and `ck-document/src/open.rs::load_pinned_sources` require this proof. Document open also pins a canonical absolute path and strong ID. |
 | Snapshot safety | `snapshot_source_within_budget` can return immutable bytes with `SnapshotCoherence::UnprovenOrigin`. Publication still fails. Preserve handle and path checks, generation/instance binding, bounded capacity, cancellation, and `ck-io/src/window.rs::ReadWindow` cache restrictions. `compare_snapshots` checks identity before length and mtime. Equal metadata cannot rule out replacement or a torn copy. |
 | CK 1.11.246 profile | Independently, `ck-pal/src/win32.rs::sha256` uses `bcrypt!BCryptHash`. At the audit baseline the non-Windows implementation returned `None`; see the private GNU/Linux candidate below. `ck-links/src/native.rs::Profile::verify` requires the exact concrete base snapshot, size and digest. Even a valid memory input cannot satisfy this profile without a digest provider. See the updated ck-pal provider contract. |
@@ -155,3 +155,49 @@ On Windows NT 10.0.26300.0 x86_64, Rust/Cargo 1.100.1 (`x86_64-pc-windows-gnu`),
 There were zero failures or filtered tests. The ignored Windows-only `changed_author_byte_fails_at_links_unless_cancelled_earlier` requires installed Fallout4.esm and was not run: R07D verifies the provider and memory binding, not the installed profile. Both executed Windows fingerprint test binaries imported `bcrypt.dll`; both passed the empty, abc, and block-boundary vectors. Python 3.15.2 `_sha2.sha256` independently reproduced all six expected digests twice (12/12). No installed game data was read or modified by this verification.
 
 Fresh independent Linux review of report candidate `e7a3368f7bab5608369f57529314be9bb2c583b5` returned GO with no findings: 58 Debug and 58 Release tests passed again; 40/40 fresh oracle comparisons and 22 ELF dependency checks reproduced. The coordinating reviewer separately verified the Windows logs, provider import and oracle. A naturally missing OpenSSL provider and another Linux distribution were not exercised; strict installed Linux remains blocked on R07B. No production code or test changed.
+
+## R07B Linux source-proof decision matrix
+
+[Issue #36](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/36) evaluates unchanged source `9a5def30c5f9ac3ec880e4a74227b6540f426dd0` on Debian GNU/Linux 13.7, Linux 6.18.64 x86_64, rustc and Cargo 1.100.1 (`x86_64-unknown-linux-gnu`). The disposable fixture directory was on ext4 (`rw,nosuid,nodev,relatime`, observed with `findmnt -T "$TMPDIR" -no FSTYPE,OPTIONS`). **Refuse strict disk input on this deployment.** Acceptance of this evidence establishes no Linux source-integrity guarantee.
+
+| Required proof | Proven observation on this run | Unknown or unsupported property and strict decision |
+|---|---|---|
+| Local fixed storage | The mount reported ext4. [PAL](rust-loader/ck-pal/src/fallback.rs) returned `Unknown` on the opened regular file. | Backing storage and mount stability are unknown. A filesystem name or device number cannot certify locality. Refuse autonomous input with `NonLocalOrUnknownStorage { locality: Unknown }`. |
+| Descriptor continuity | PAL matched the descriptor's device and inode. With the original still named elsewhere, replacing 128 bytes of `0xAA` with 128 of `0xBB` at equal mtime changed the pair. The 256-byte shared-handle control still validated the original after rename. | The pair is weak. Reuse after release and changes to bytes on the same inode remain possible. No 128-bit ID. Reject changed targets as stale and refuse strict reuse even on a match. |
+| Names, links and containment | For `first.esp` containing ASCII `preview`, PAL observed link counts 1 → 2 → 1 → 0 through alias creation and both unlinks. The alias and the detached descriptor matched the original identity. | Neither one link nor a canonical path proves containment. A detached object has no surviving name here. Unix `is_reparse_point = false` does not check symlink traversal. Ancestor swaps, mount changes and alias races remain unproven. Refuse ambiguous or unbound paths. |
+| Writer exclusion | A write-capable open succeeded alongside an autonomous reader on the same pair, without writing. Separately, a shared 256-byte `0xAA` → `0xBB` rewrite with restored mtime returned fresh `0xBB` bytes with zero cache hits or overlap reuse. | The requested mode provides no Unix exclusion. Shared mode returns `NonExclusiveSharing`. Refuse strict use even with matching metadata, read-only permissions or an advisory lock. |
+| Coherent snapshot origin | The bounded preview digest matched the synthetic input. Publication rejected both file (generation 4) and preview (5). A shared-source copy had `OwnedImmutableMemory` and `UnprovenOrigin`. | No evidence that all chunks came from one source state. Neither a digest nor immutable copied bytes supplies that proof. Refuse a coherent snapshot and publication. |
+
+The [classifier](rust-loader/ck-io/src/identity.rs) checks sharing, regular file, locality, reparse status, link count above one and strong ID in that order. Unknown locality masks later checks on ordinary autonomous Linux opens, including two links. No separate Linux `MultipleHardLinks` result was observed. The synthetic local/remote/removable/unknown classifier controls exercise policy only. [PAL error mapping](rust-loader/ck-pal/src/types.rs) also treats raw 32/33 as sharing violations across targets. On this Linux host they mean EPIPE/EDOM, so that diagnostic cannot establish exclusion.
+
+### Reproduction and controls
+
+Set `TMPDIR` to a fresh empty directory on the measured filesystem. From the repository root run each command twice in Debug and twice with `--release`. For each manifest also run `cargo fmt --manifest-path <manifest> --check` once and `cargo check --locked --offline --manifest-path <manifest> --tests` in both profiles.
+
+```sh
+cargo test --locked --offline --manifest-path rust-loader/ck-pal/Cargo.toml
+cargo test --locked --offline --manifest-path rust-loader/ck-io/Cargo.toml
+cargo test --locked --offline --manifest-path rust-loader/ck-resources/Cargo.toml --test resource_path_portability
+cargo test --locked --offline --manifest-path rust-loader/ck-cli/Cargo.toml --test linux_source_refusal
+```
+
+All formatting and compilation checks exited 0. Both runs agreed in each profile. Every row had **0 failed, 0 ignored, 0 filtered, Cargo exit 0** per run.
+
+| Suite | Debug passes (1 / 2) | Release passes (1 / 2) |
+|---|---:|---:|
+| ck-pal (4 unit, 2 fingerprint, 4 pal_contract) | 10 / 10 | 10 / 10 |
+| ck-io (4 format_equivalence, 9 identity_stale_and_races, 6 review_regressions, 7 source_and_window) | 26 / 26 | 26 / 26 |
+| ck-resources resource_path_portability | 6 / 6 | 6 / 6 |
+| ck-cli linux_source_refusal | 5 / 5 | 5 / 5 |
+
+These are harness counts. Empty unit/doc targets contribute zero. The conditional hard-link block and Windows-only assertions in [ck-io](rust-loader/ck-io/tests/identity_stale_and_races.rs) supply no Linux exclusion or alias-refusal evidence. The [Unix PAL test](rust-loader/ck-pal/tests/pal_contract.rs) requires hard-link creation to succeed. The [resource preview test](rust-loader/ck-resources/tests/resource_path_portability.rs) replaced `Meshes/Item.nif` (`one` → `two`, identical length and mtime). Verification of the old lookup and preview reads with both stamp settings returned `PathTargetReplaced`. Fresh preview returned `two`, strict verification returned `HandleReleased`.
+
+All five [CLI/document cases](rust-loader/ck-cli/tests/linux_source_refusal.rs) executed, including the GNU digest control. First open left no view and save returned `NoDocument`. Refusing a mixed replacement preserved the memory view, generation and revision. [Strict snapshot construction](rust-loader/ck-io/src/source.rs) validates before calling the copy routine. The input error returns no coherent snapshot.
+
+For a separate CLI control, reproduce the test's 42-byte TES4/HEDR `Test.esp` (SHA-256 `5fd7b1e2616b925b5ae232fe33248515a867830141e85cde117221b6d220e986`). With that directory as working directory and `TMPDIR`, run the built `ck-cli` with the absolute input path, then with `--save-copy` before the path. Add a hard link named `Alias.esp` and repeat both commands on the original. Twice per profile with fresh fixtures, all 16 processes exited **1** with the [R07A input diagnostic](#r07a-linux-source-refusal) at generation 1. No framing, publish, save or completion marker appeared on stdout. Bytes, directory entries and link counts matched the pre-command state each time. No output workspace remained.
+
+### C10 handoff
+
+[C10](tasks/core.md#c10) must restrict any positive decision to a verified deployment and filesystem class. Require descriptor-bound local fixed backing, strong identity across the required lifetime, trusted path resolution with stable ancestors and mount binding, and a single bound name. Require enforced exclusion of existing and new writers, including writable mappings, through the entire verified copy. Bind coherent bytes to the validated source, generation and instance. Preserve pre/post handle and path checks, cancellation, capacity bounds and refusal on loss of proof. No such positive class was established here.
+
+Inject replacement, truncation, link and mount ambiguity around open and verified copy. Require explicit refusal on unknowns and unchanged integrity guarantees on supported controls. Run `cargo test --locked --offline --manifest-path rust-loader/ck-io/Cargo.toml --test source_and_window` plus a new `register_c10` or equivalent named regression in both profiles. This report did not exercise mount or symlink races, inode reuse, torn copies, other deployments, Windows, installed files, verified export/reopen or native compatibility. Strict Linux publication remains blocked.
