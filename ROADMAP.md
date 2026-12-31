@@ -2,7 +2,7 @@
 
 New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creation Kit workflow. The goal is a responsive editor, parallel processing where measurements justify it, lower memory use, and a shared command/API layer for both a Rust GUI and Model Context Protocol (MCP) clients. The GUI, its visual design, a complete editing workflow and MCP are planned, not implemented. No finalized UI design exists.
 
-The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 78 numbered engineering stages are individual implementation slices, not complete functional blocks. The [development task queue](tasks/TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
+The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 79 numbered engineering stages are individual implementation or evidence slices, not complete functional blocks. The [development task queue](tasks/TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
 
 ## Development priorities
 
@@ -18,7 +18,9 @@ Then expand backend feature parity incrementally. Expose the shared commands thr
 
 ## Latest accepted stage
 
-Stage 78 ([Issue #46](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/46), source `7aedc31`): [C08](tasks/core.md#c08), actual official base+DLC and separately authorized SimSettlements selections; independent GO, Windows Release 7/7 PASS, 16 original/cache SHA-256 and sizes unchanged. Linux 26 PASS / 2 reproduced prior refusals / 3 ignored per profile. 2,126,076 official and 2,169,344 authorized forms; atomic load/reload and isolated ESP edit/save/reopen. [Report](reports/C08.md). Alpha A01 accepted; A02 next.
+Stage 79 ([Issue #47](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/47), reviewed report `a449ba9`): [C13](tasks/core.md#c13), bounded Windows alpha platform matrix and measured standalone baseline; independent delta GO. AC readiness 3,736–3,833 ms (median 3,764) for 2,126,076 forms, two controlled missing-base refusals, all selected fixture hashes unchanged. Linux Release strict refusal 1/1 PASS independently repeated. [Report](reports/C13.md). Alpha 2/40; A03 next. No native comparison or production behavior changes.
+
+Stage 78 ([Issue #46](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/46), source `7aedc31`): [C08](tasks/core.md#c08), actual official base+DLC and separately authorized SimSettlements selections; independent GO, Windows Release 7/7 PASS, 16 original/cache SHA-256 and sizes unchanged. Linux 26 PASS / 2 reproduced prior refusals / 3 ignored per profile. 2,126,076 official and 2,169,344 authorized forms; atomic load/reload and isolated ESP edit/save/reopen. [Report](reports/C08.md). Alpha A01 accepted.
 
 Stage 77 ([Issue #45](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/45), source `03e31cb`): [C07](tasks/core.md#c07), incremental load/reload through the shared session pipeline; cancellation/errors preserve the previous publication. Independent GO, full checkpoint 42 formatting/check PASS, Linux 893 PASS / 81 prior refusals / 81 ignored per profile, Windows 1,221 PASS (749 Release + 394 Debug + 77 installed E2E + 1 independent file-origin reorder); 26/26 hashes unchanged. [Report](reports/C07.md). [C08](tasks/core.md#c08) since accepted.
 

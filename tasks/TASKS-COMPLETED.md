@@ -1,6 +1,6 @@
-# Completed NCK stages (01–73)
+# Completed NCK stages (01–79)
 
-This is the complete historical numbered-stage ledger at the stage-73 checkpoint. Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
+This is the complete historical numbered-stage ledger at the stage-79 checkpoint. Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
 
 Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 
@@ -80,10 +80,11 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 | [NCK-72](#nck-72) | Actual CLI read-back of synthetic GLOB ESP | [`e9ff0e9`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/e9ff0e940172975fb21707e693500bec56b9dc13) | Historical acceptance below |
 | [NCK-73](#nck-73) | Stock CK masterless read observation | [`92f02fc`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/92f02fc17dfbbdd1fb533ce14e34b1fd0446d928) | Historical acceptance below |
 | [NCK-74](#nck-74) | Live revision-bound GLOB creation | [`a5d707c`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/a5d707cb874d29029d9ef81e435e6da0da7c765d) | Historical acceptance below |
-
 | [NCK-75](#nck-75) | GLOB creation history and safe save/reopen | [`8b2fa6b`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/8b2fa6bb186b5bbcbbb19efa1d30861502bfe92e) | Historical acceptance below |
-
 | [NCK-76](#nck-76) | Public CLI GLOB authoring and actual Fallout 4 lookup | [`354a465`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/354a465c7e5f7358485216820eb743270b5866d8) | Historical acceptance below |
+| [NCK-77](#nck-77) | Incremental load and atomic reload | [`03e31cb`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/03e31cb6fe6abbe937ef553de7f7cfab93c5ab83) | Historical acceptance below |
+| [NCK-78](#nck-78) | Installed combinations and original preservation | [`7aedc31`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/7aedc31671a6fd1bf51822335f4c909f7e0aade9) | Historical acceptance below |
+| [NCK-79](#nck-79) | Windows alpha platform and standalone baseline | [`a449ba9`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/a449ba9a26d0cb424359732c91bf40cef8855b2b) | Historical acceptance below |
 
 ## Detailed completed tasks
 
@@ -774,6 +775,14 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** [C08](core.md#c08), alpha A01: existing session and CLI tested with real legal base/DLC and separately authorized mod copies, reorder/refusals/previous generation, actual supported edit/save/reopen of separate masterless ESP. Production and prior assertions unchanged.
 **Actual historical verification:** Author and independent reruns each 26 PASS /2 reproduced prior strict Linux locality refusals /3 ignored per Debug and Release. Windows Release register_c08 synthetic 2, official installed 1, authorized mod 1, catalog_e2e 2, installed catalog 1, total 7 PASS /0 failures; two opt-ins ignored by ordinary run and then separately passed. Official3: 2,126,076 forms; authorized4: 2,169,344 forms; generations 1/2/3, missing and invalid order refused, cancel retained. Sixteen original/cache SHA-256 hashes and sizes matched across all eleven boundary manifests. Actual output independently matched 116 bytes SHA-256 5824f0fdf01f434f3cd54769e3bd1880bff228428e98ce8a611a29887ace2681. [Report](../reports/C08.md).
 **Remaining limits:** Exact selected fixture and form scopes only; no C09 timing, native game/CK test, generalized mod compatibility, new production operations or Linux strict-file success.
+
+<a id="nck-79"></a>
+### NCK-79 - Windows alpha platform and standalone baseline
+
+**Status:** Done. **Public source/acceptance:** [`a449ba9a26d0cb424359732c91bf40cef8855b2b`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/a449ba9a26d0cb424359732c91bf40cef8855b2b). [Issue #47](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/47).
+**Scope and acceptance:** [C13](core.md#c13), alpha A02: report-only platform and route matrix and standalone Windows Release CLI measurements; coded behavior and old tests unchanged.
+**Actual historical verification:** Six actual Windows positive processes (three measured AC, three reported battery) and two missing-master negative controls, exit 1/no publication. AC Publish median 3,764 ms, range 3,736–3,833 ms, median external process wall 4,161.4949 ms, 2,126,076 forms and zero diagnostics in the partial projection. Two sets of eight before/after manifests over six original/cache entries unchanged, nine AC observations. Release Linux strict refusal regression 1 PASS /4 filtered, independently repeated, actual CLI exit 1 prior to framing. Initial independent NO-GO for report reproduction details corrected, delta GO; static register and diff checks passed. [Report](../reports/C13.md).
+**Remaining limits:** Not native A/B, not an optimization claim or full support, no Linux positive strict file-backed behavior. C09/C10/C11/PORT-GATE remain open.
 
 ## Additional evidence and accepted work outside numbered stages
 
