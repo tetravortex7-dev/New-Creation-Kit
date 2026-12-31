@@ -1,4 +1,4 @@
-# NCK Windows alpha — 40 accepted slices after NCK-77
+# NCK Windows alpha — 40 planned acceptance slices after NCK-77
 
 Approved 31 December 2026. Current state: pre-pre-alpha; NCK-77 has been accepted. Target is NCK-117 if each planned acceptance slice fits one numbered stage; numbers below are projections, not reserved task IDs. Do not advance on a failed gate or publish simply because the counter reaches 117.
 
@@ -17,7 +17,7 @@ The [full register](TASKS.md) remains intact. Existing P0 and Bxx cards are refe
 | A07 / 84 | Duplicate and override a supported record; A05–06; B11 subset | New own vs inherited identity correct; duplicate/collision refused; source/master bytes untouched. |
 | A08 / 85 | Supported group insertion and record envelope writer; A06–07; B11 subset | Group and header counts, order, size and opaque preservation verified; unknown structure refused. |
 | A09 / 86 | Variable-length field serialization; A08; B11/B13 subset | Independent byte oracle for grow/shrink, length bounds, encoding and unchanged unknown fields. |
-| A10 / 87 | Atomic validated transaction across selected records; A07–09; B09/B52 subset | Two edits land together or neither; undo/redo restores exact prior content and accepted revision. |
+| A10 / 87 | Atomic validated transaction across selected records; A07–09; B09/B52 subset | Two edits land together or neither; undo/redo restores the corresponding logical content, advances the revision exactly once on each successful operation, and rejects stale requests, selections and cursors. |
 | A11 / 88 | Reference remapping and validation for supported forms; A04, A07–10; B12 subset | Owner-qualified references correct after load order/reorder; unresolved or stale references prevent commit. |
 | A12 / 89 | General bounded Save As/reopen of supported document; A08–11; B02 subset | Byte preservation of unrelated records, fresh process reopen, invalid/cancelled/stale save leaves original and target intact. |
 | A13 / 90 | Failure recovery and save/close safety; A12; B02/B52 subset | Simulated write/rename/validation failure retains previous valid copy; recovery refuses foreign staging, dirty close explicit. |
