@@ -632,22 +632,33 @@ does not authorize master editing, promote other active roles, or imply CK parit
 `OwnFormReservation`. Its `plan()` exposes a stable owner-qualified key,
 original HEDR cursor, persistent raw definition ID and the **published
 session** regular-slot projection (not a claim about native runtime IDs).
-Uses the existing validated selection, pinned sources and ck-keys proposal.
-Ordinary active ESP, flags zero, TES4 version 131, HEDR 0.95 or 1.0, and
-complete registry occupancy are required. Own active and deleted definitions
-both occupy their local IDs; IDs in other namespaces do not. Unkeyed or
-ambiguous own occupancy fails closed. Starting at the cursor, planning may
-skip occupied IDs and may reserve the maximum free ID; it never advances
-HEDR. There is one live reservation per exact document owner, generation and
-edit sequence. `validate_own_form(&ticket)` checks the current revision,
-lease and bound source files; `cancel_own_form(ticket)` releases the lease.
-Dropping the ticket also releases it. Editing/reloading invalidates a ticket.
+Uses the existing validated `FormRegistry` plugin records, retained TES4
+metadata, naming/MAST policies, pinned sources and `ck-keys` proposal without
+re-parsing source headers under separate defaults. Ordinary active ESP, flags
+zero, TES4 version 131, HEDR 0.95 or 1.0, and complete registry occupancy are
+required. Own active and deleted definitions both occupy their local IDs; IDs
+in other namespaces do not. Unkeyed or ambiguous own occupancy fails closed.
+Starting at the cursor, planning may skip occupied IDs and may reserve the
+maximum free ID; it never advances HEDR. There is one live reservation per
+exact document owner, generation and edit sequence. `validate_own_form(&ticket)`
+checks the current revision, lease and bound source files.
+`cancel_own_form(ticket) -> Result<(), (Error, OwnFormReservation)>` consumes
+and releases the lease only on `Ok(())`; any refusal returns the non-cloneable
+ticket intact without dropping the lease. Dropping a ticket also releases it.
+Editing, undo/redo, or reloading invalidates prior tickets; scalar/FLST
+overlays do not change FormIDs or HEDR, and C04/C05 `commit_glob` /
+`create_glob` install the newly published view and updated HEDR cursor so
+subsequent reservations advance cleanly without reusing a created FormID.
 
 `ck_edit::Editor::reserve_own_form(&Revision, &[Plugin])` has the same
-planning behavior but binds the ticket to the editor revision and exact
-published source identities. Its lease is shared with C04 GLOB reservation;
-C04 still requires a clean, masterless supported draft and exact cursor
-(including its existing collision and maximum-cursor refusal).
-`ck_edit::plan_own_form` is the non-leasing proposal operation; no caller
-may infer successful creation from either planning or reservation.
-No arbitrary serialization, master editing or native allocator parity.
+planning behavior and requires `inputs` to match `view.registry().plugins()`
+in exact published load order, raw names, revisions, active flags, trusted
+source identities and publication coherence. Its
+`cancel_own_form(ticket) -> Result<(), (OwnFormError, EditorOwnReservation<'_>)>`
+likewise returns the ticket on refusal without dropping the lease. Its lease
+is shared with C04 GLOB reservation; C04 still requires a clean, masterless
+supported draft and exact cursor (including its existing collision and
+maximum-cursor refusal). `ck_edit::plan_own_form` is the non-leasing proposal
+operation; no caller may infer successful creation from either planning or
+reservation. No arbitrary serialization, master editing or native allocator
+parity.

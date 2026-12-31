@@ -1,6 +1,6 @@
 use ck_document::{
-    CancelControl, Command, Document, DocumentConfig, Error, OpenRequest, OwnFormError,
-    PluginInput, PluginSource,
+    CancelControl, Command, Document, DocumentConfig, Error, LoadProfile, OpenRequest,
+    OwnFormError, PluginInput, PluginSource,
 };
 use std::{fs, path::PathBuf, process::Command as Process};
 
@@ -115,6 +115,13 @@ fn declared_masters_owner_raw_global_and_lease() {
         other.validate_own_form(&t),
         Err(Error::StaleRevision)
     ));
+    let (err, t) = other.cancel_own_form(t).unwrap_err();
+    assert!(matches!(err, Error::StaleRevision));
+    assert!(matches!(
+        d.reserve_own_form(&r),
+        Err(Error::OwnForm(OwnFormError::Reserved))
+    ));
+    assert!(d.validate_own_form(&t).is_ok());
     d.cancel_own_form(t).unwrap();
     let t = d.reserve_own_form(&r).unwrap();
     drop(t);
@@ -142,7 +149,13 @@ fn revision_history_and_retry() {
     drop(t);
     assert!(d.validate_own_form(&t2).is_ok());
     d.undo_steps(&d.revision(), 1).unwrap();
-    assert!(matches!(d.cancel_own_form(t2), Err(Error::StaleRevision)));
+    let (err, stale) = d.cancel_own_form(t2).unwrap_err();
+    assert!(matches!(err, Error::StaleRevision));
+    assert!(matches!(
+        d.validate_own_form(&stale),
+        Err(Error::StaleRevision)
+    ));
+    drop(stale);
     let before = d.status();
     let t = d.reserve_own_form(&d.revision()).unwrap();
     drop(t);
@@ -232,6 +245,27 @@ fn c04_exact_cursor_collision_and_masterless_creation() {
     assert_eq!(t.plan().key.local().raw(), 0x800);
     drop(t);
     d.create_glob(&d.revision(), "Next", 2.).unwrap();
+    assert!(d.is_dirty());
+    assert_eq!(
+        d.reserve_own_form(&d.revision())
+            .unwrap()
+            .plan()
+            .key
+            .local()
+            .raw(),
+        0x801
+    );
+    d.undo_steps(&d.revision(), 1).unwrap();
+    assert_eq!(
+        d.reserve_own_form(&d.revision())
+            .unwrap()
+            .plan()
+            .key
+            .local()
+            .raw(),
+        0x800
+    );
+    d.redo_steps(&d.revision(), 1).unwrap();
     assert_eq!(
         d.reserve_own_form(&d.revision())
             .unwrap()
@@ -424,6 +458,16 @@ fn windows_source_substitution_invalidates_ticket() {
         d.validate_own_form(&t),
         Err(Error::Save(ck_save::Error::Binding))
     ));
+    let (err, t) = d.cancel_own_form(t).unwrap_err();
+    assert!(matches!(err, Error::Save(ck_save::Error::Binding)));
+    assert!(matches!(
+        d.reserve_own_form(&rev),
+        Err(Error::OwnForm(OwnFormError::Reserved))
+    ));
+    assert!(matches!(
+        d.validate_own_form(&t),
+        Err(Error::Save(ck_save::Error::Binding))
+    ));
     assert_eq!(d.status(), prior);
     drop(t);
     assert!(matches!(
@@ -456,4 +500,70 @@ fn strict_file_refusal_preserves_memory_ticket() {
     );
     assert!(d.validate_own_form(&t).is_ok());
     assert_eq!(fs::read(path).unwrap(), data);
+}
+
+#[test]
+fn order_binding_light_slot_and_full_profile() {
+    let mut doc = open(vec![
+        PluginInput::from_memory(
+            "Draft.esp",
+            fixture(
+                0,
+                0x800,
+                &["A.esm", "Z.esm"],
+                &[(0x800, false), (0x801, true)],
+            ),
+            true,
+        ),
+        PluginInput::from_memory("A.esm", fixture(1, 0x800, &[], &[(0x800, false)]), false),
+        PluginInput::from_memory("Z.esm", fixture(1, 0x800, &[], &[(0x800, false)]), false),
+    ]);
+    let ticket = doc.reserve_own_form(&doc.revision()).unwrap();
+    assert_eq!(
+        (
+            ticket.plan().key.local().raw(),
+            ticket.plan().raw_form_id,
+            ticket.plan().published_form_id
+        ),
+        (0x802, 0x02000802, 0x02000802)
+    );
+    doc.cancel_own_form(ticket).unwrap();
+
+    let mut full_doc = Document::new(DocumentConfig::from_profile(LoadProfile::FullStandalone));
+    full_doc
+        .open(OpenRequest::new(inputs()), CancelControl::none())
+        .unwrap();
+    let full_ticket = full_doc.reserve_own_form(&full_doc.revision()).unwrap();
+    assert_eq!(
+        (
+            full_ticket.plan().raw_form_id,
+            full_ticket.plan().published_form_id
+        ),
+        (0x02000802, 0x03000802)
+    );
+    full_doc.cancel_own_form(full_ticket).unwrap();
+
+    let mut light_doc = open(vec![
+        PluginInput::from_memory("Base.esm", fixture(1, 0x800, &[], &[(0x800, false)]), false),
+        PluginInput::from_memory(
+            "Light.esl",
+            fixture(0x200, 0x800, &[], &[(0x800, false)]),
+            false,
+        ),
+        PluginInput::from_memory(
+            "Draft.esp",
+            fixture(0, 0x800, &["Base.esm", "Light.esl"], &[]),
+            true,
+        ),
+    ]);
+    let light_ticket = light_doc.reserve_own_form(&light_doc.revision()).unwrap();
+    assert_eq!(
+        (
+            light_ticket.plan().key.local().raw(),
+            light_ticket.plan().raw_form_id,
+            light_ticket.plan().published_form_id
+        ),
+        (0x800, 0x02000800, 0x01000800)
+    );
+    light_doc.cancel_own_form(light_ticket).unwrap();
 }

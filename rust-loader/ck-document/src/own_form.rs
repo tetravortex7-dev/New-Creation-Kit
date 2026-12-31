@@ -27,7 +27,27 @@ impl Document {
         }
         let state = self.state.as_ref().ok_or(Error::NoDocument)?;
         state.verify_files()?;
-        let inputs: Vec<_> = state.pinned.iter().map(|p| p.as_session_plugin()).collect();
+        let records = state.view.registry().plugins();
+        if state.pinned.len() != records.len() {
+            return Err(Error::OwnForm(OwnFormError::SourceMismatch));
+        }
+        let mut inputs = Vec::new();
+        inputs
+            .try_reserve_exact(records.len())
+            .map_err(|_| Error::OwnForm(OwnFormError::Allocation))?;
+        for record in records {
+            let mut matches = state
+                .pinned
+                .iter()
+                .filter(|p| p.name.as_bytes() == record.key.raw_name().as_bytes());
+            let pinned = matches
+                .next()
+                .ok_or(Error::OwnForm(OwnFormError::SourceMismatch))?;
+            if matches.next().is_some() {
+                return Err(Error::OwnForm(OwnFormError::SourceMismatch));
+            }
+            inputs.push(pinned.as_session_plugin());
+        }
         let plan = ck_edit::plan_own_form(&state.view, &inputs).map_err(Error::OwnForm)?;
         let lease = self.own_reservation.claim(key).map_err(Error::OwnForm)?;
         Ok(OwnFormReservation {
@@ -45,7 +65,14 @@ impl Document {
         self.state.as_ref().ok_or(Error::NoDocument)?.verify_files()
     }
 
-    pub fn cancel_own_form(&self, ticket: OwnFormReservation) -> Result<(), Error> {
-        self.validate_own_form(&ticket)
+    pub fn cancel_own_form(
+        &self,
+        ticket: OwnFormReservation,
+    ) -> Result<(), (Error, OwnFormReservation)> {
+        if let Err(err) = self.validate_own_form(&ticket) {
+            return Err((err, ticket));
+        }
+        drop(ticket);
+        Ok(())
     }
 }

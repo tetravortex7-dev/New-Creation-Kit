@@ -648,15 +648,24 @@ The [observed session method](API.md#revision-bound-reload-c14) shares [C07 sess
 - `OwnForm(UnsupportedPlugin)`: no active file or unsupported flags/header;
   the underlying key proposer can also report `Proposal(NotEditableEsp)`.
 - `OwnForm(SourceMismatch)`: inputs do not match the registry's exact
-  identities, roles or revisions. `Save(Binding)` from document file
-  verification means a pinned source was changed/replaced/unprovable.
+  published load order, raw names, identities, roles, revisions, or
+  publication coherence. `Save(Binding)` from document file verification
+  means a pinned source was changed/replaced/unprovable.
 - `OwnForm(IncompleteOccupancy)`: incomplete ingest, unkeyed records or
   ambiguous own definitions. No identity is promised in these conditions.
-- `OwnForm(Binding)`, `OwnForm(Allocation)`: validated plan reconstruction
-  or bounded storage failed. Reopen a validated selection.
+- `OwnForm(Binding)`, `OwnForm(Allocation)`: registry/TES4/master/slot
+  consistency, validated plan reconstruction, or bounded storage failed.
+  Reopen a validated selection.
 - `OwnForm(Proposal(...))` propagates ck-keys invalid cursor, unconfirmed
   range, namespace exhaustion, or key validation. A maximum free local is
   permitted for a planning-only lease; occupied maximum is exhausted.
+- `Document::cancel_own_form` and `Editor::cancel_own_form` return
+  `Err((error, ticket))` on wrong-owner, stale-revision, or source-drift
+  refusals (`NoDocument`, `StaleRevision`, `Save(Binding)`, or
+  `OwnFormError::SourceMismatch`) without dropping the ticket or releasing
+  the owning lease. Drop the returned ticket explicitly to abandon it after
+  handling the refusal.
 - `EditorOwnReservation` validation rejects foreign/stale editor revisions
-  as `OwnFormError::StaleRevision`. These refusals do not touch source
-  bytes, histories, or the cursor. New revision invalidates previous leases.
+  as `OwnFormError::StaleRevision` and failed source coherence as
+  `OwnFormError::SourceMismatch`. Refusals never touch source bytes,
+  histories, or the cursor. New revisions invalidate previous leases.
