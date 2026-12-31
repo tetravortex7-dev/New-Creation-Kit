@@ -206,3 +206,55 @@ pub fn save_copy(
     }
     result
 }
+
+#[derive(Debug)]
+pub enum SingleGlobExportError {
+    Build(ck_fields::SingleGlobEspError),
+    Load(ck_session::Error),
+    Edit(ck_edit::Error),
+    Mismatch,
+    Save(Error),
+}
+
+pub fn export_single_glob_esp(
+    workspace: &Path,
+    directory: &str,
+    destination: &str,
+    edid: &str,
+    fltv: f32,
+    byte_limit: usize,
+    session_budget: u64,
+) -> Result<Report, SingleGlobExportError> {
+    use SingleGlobExportError::*;
+
+    let esp =
+        ck_fields::build_single_glob_esp(destination, edid, fltv, byte_limit).map_err(Build)?;
+    let source = MemorySource::from_vec(esp.bytes, SourceGeneration::new(1));
+    let input = Input {
+        name: destination.as_bytes(),
+        revision: SourceRevision(1),
+        active: true,
+        source: &source,
+    };
+    let mut session = Session::new(1, session_budget);
+    let view = session.load(&[input.plugin()]).map_err(Load)?;
+    let [form] = view.forms() else {
+        return Err(Mismatch);
+    };
+    let record = view.registry().form(form.handle).map_err(|_| Mismatch)?;
+    let proof =
+        ck_edit::prove_glob(&view, 0, form.handle, &source, input.revision).map_err(Edit)?;
+    if record.stable_key != esp.key || proof.original() != fltv.to_bits() {
+        return Err(Mismatch);
+    }
+    let editor = Editor::new(&mut session, 0).map_err(Edit)?;
+    save_copy(
+        &editor,
+        &[input],
+        workspace,
+        directory,
+        byte_limit,
+        session_budget,
+    )
+    .map_err(Save)
+}

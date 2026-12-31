@@ -523,3 +523,17 @@ After record creation, `GlobCandidateError::SizeOverflow` also covers checked he
 | `UnexpectedLayout`, `SizeOverflow` | Fixed header, single-plugin layout, checked next ID or complete size bounds failed. Stop and report the contract mismatch without patching or truncating. |
 | `OutputLimit { required, limit }` | Complete output exceeds the supplied limit. Retry with at least the required bytes if permitted. |
 | `AllocationFailed` | Final output reservation failed. Release memory and retry. |
+
+## Single GLOB ESP export errors
+
+`ck_save::export_single_glob_esp` returns `SingleGlobExportError`. The first four causes occur before staging.
+
+| Variant | Cause and recovery |
+|---|---|
+| `Build(ck_fields::SingleGlobEspError)` | Follow [builder recovery](#single-glob-esp-errors), including the required complete byte count for a short limit. |
+| `Load(ck_session::Error)` | Initial memory session refused the generated plugin. Check the nested cause and session budget. Increase only for a justified budget error, otherwise report the failed load. |
+| `Edit(ck_edit::Error)` | Active own GLOB proof or editor binding failed. Preserve inputs and report the nested error. |
+| `Mismatch` | Expected exactly one form with the generated key and requested FLTV bits. Stop and report the mismatch. |
+| `Save(ck_save::Error)` | Follow [save causes](#save-causes). Output includes invalid workspace or stricter leaf rejection. Io includes an occupied directory name, permission denial and hard-link failures. Reload concerns the staged bytes. Preserve existing files and retry only with a suitable fresh destination after resolving the cause. |
+
+On failure no final file is published. Cleanup of owned staging files and the new directory is best effort. Inspect the workspace after interruption or cleanup failure. Never remove a pre-existing file to retry.
