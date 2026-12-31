@@ -32,7 +32,17 @@ impl TempTestDir {
     }
 
     pub fn write_file(&self, rel: &str, bytes: &[u8]) -> PathBuf {
-        let full = self.path.join(rel);
+        let mut full = self.path.clone();
+        for part in rel.split(['\\', '/']) {
+            assert!(!part.is_empty() && !part.contains(':'));
+            let mut components = Path::new(part).components();
+            assert!(matches!(
+                components.next(),
+                Some(std::path::Component::Normal(_))
+            ));
+            assert!(components.next().is_none());
+            full.push(part);
+        }
         if let Some(parent) = full.parent() {
             fs::create_dir_all(parent).expect("create parent dirs");
         }

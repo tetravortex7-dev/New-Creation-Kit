@@ -86,7 +86,7 @@ fn disk_loose_file_and_ba2_freshness_detect_same_size_same_mtime_replacement_and
         b"ORIGINAL-16-BYTE"
     );
 
-    let replacement_tmp = dir.path().join("Meshes\\Box.nif.new");
+    let replacement_tmp = loose_disk_path.with_file_name("Box.nif.new");
     {
         let mut f = File::create(&replacement_tmp).expect("create replacement");
         f.write_all(b"REPLACED-16-BYTE").expect("write replacement");

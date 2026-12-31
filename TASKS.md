@@ -16,6 +16,7 @@ An issue is the live coordination record. To claim a task, open or comment on an
 
 | ID | Status | Scope | Branch / base |
 |---|---|---|---|
+| NCK-61 ([Issue #22](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/22)) | ✅ Done | R07C bounded synthetic resource fixture portability and path policy checks, no runtime changes | `feat/nck-resource-path-portability` from `bc8722b`; exact tested candidate `d5fe19e`, independent review, 32 Windows Release PASS |
 | NCK-60 ([Issue #21](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/21)) | ✅ Done | Observed legacy SNDR selected raw metadata inspection and comparison; 3,164 legacy and 4,440 v131 physical records; no audio semantics or edits | `feat/nck-sndr-legacy` from `153289e`; accepted source `11d9227`, independent GO, 1,379 regression checks PASS |
 | NCK-59 ([Issue #20](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/20)) | ✅ Done | SNDR v131 read-only raw metadata inspection and comparison (`EDID`, `CNAM`, optional `GNAM`/`ONAM`/`LNAM`, preserved physical order and opaque subrecords; no audio decoding/playback, semantics, legacy versions, or edits) | `feat/nck-sndr-v131` from `a261e52`; accepted source `da7eb76`, independent GO, 5/5 Windows Release gates |
 
@@ -29,7 +30,7 @@ An issue is the live coordination record. To claim a task, open or comment on an
 | NCK-R06 | 🟢 Ready | Benchmark reproduction | Re-run a documented benchmark on another machine with hashes, settings, complete timings, output counters and no omitted runs. Report differences; do not claim the original CK was timed. |
 | NCK-R07A | 🟢 Ready | Linux port: reproduce file-backed failure | Record OS/filesystem, exact first failure and refusal regression; preserve Windows success assertions. |
 | NCK-R07B | 🟢 Ready | Linux port: source proofs | After R07A, design verified source coherence, identity and writer exclusion; no unproven fallback. |
-| NCK-R07C | 🟢 Ready | Linux port: resource paths | Synthetic paths, case, ambiguity and strict/preview behavior on both OSes. |
+| NCK-R07C | ✅ Done (NCK-61 bounded fixture scope) | Linux port: synthetic resource paths | Test fixture path construction and path/case policy checked; Linux source proofs and strict reads remain separate work. |
 | NCK-R07D | 🟢 Ready | Linux port: fingerprint provider | Known SHA-256 vectors, snapshot binding, refusal and exact profile detection. |
 | NCK-R07E | 🟢 Ready | Linux port: verified export and reopen | Synthetic export first, then verified file-backed save/reopen after source proof. |
 | NCK-R08 | 🟢 Ready | Shared GUI/MCP command design | Propose a bounded command and response contract over the existing document API, including revisions, error handling and allowed mutation operations. No production GUI or MCP endpoint until the contract is reviewed. |
@@ -418,3 +419,9 @@ Base `153289e`, isolated branch `feat/nck-sndr-legacy`. Coordination: [Issue #21
 Run focused Debug/Release SNDR, adjacent SOUN, raw GMST/STAT boundary and shared CLI checks; the full seven-crate regression plus complete installed E2E in TESTING.md is mandatory at stage 60. Retain the five exact stage-59 Windows Release commands above: the installed document gate now checks the 3,164 legacy records, exact 109 structural counts, 4,440 v131 records and their unchanged preexisting oracles. The installed CLI gate additionally samples all five legacy shapes. Hash all originals/cache before and after; retain no proprietary assets in Git. Independent review, Windows validation, full regression and publication are separate gates.
 
 Acceptance: exact source `11d9227` received independent Astra 6.2 High Sub GO. Full regression: 651 Debug + 651 Release + 77 installed E2E = 1,379 PASS; 18 fmt/check gates; 26 original/cache/evidence hashes unchanged. Linux locality/path refusals were covered by corresponding successful Windows tests, not counted as Linux passes. 3,164 legacy physical records in 70 observed versions and 109 exact tuples, with 4,440 v131 records (7,604 total); no audio semantics, playback or editing.
+
+### NCK-61: R07C synthetic resource paths
+
+Coordination: [Issue #22](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/22), registered after private implementation and independent review, before integration. Branch `feat/nck-resource-path-portability` is reconciled onto published stage 60 `bc8722b`. Exact tested candidate `d5fe19e` changes only synthetic fixture paths and tests. Production resource lookup, strict source proofs, APIs and assertions are unchanged. [Reproduction and outstanding Linux boundaries](PORTABILITY.md#nck-61--r07c-synthetic-resource-paths).
+
+Verification: independent Astra 6.2 High Sub review confirmed the five new checks in both profiles and the four outstanding Linux failures; Windows Release `ck-resources` on exact `d5fe19e` passed 32 tests (zero failed or ignored). This scope uses generated test fixtures only and requires no installed game files. The subsequent integrated chain through NCK-65 also passed the full installed Windows regression. The Linux stale preview defect is separate R07B work; strict Linux file-backed guarantees remain unsupported. No production portability claim follows from this fixture-only task.
