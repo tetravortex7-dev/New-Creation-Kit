@@ -546,3 +546,47 @@ Run [the four document scripts](rust-loader/ck-cli/README.md#headless-glob-workf
 - `create-glob <gen>:<seq> <edid> <8hex>` applies [C05](#document-glob-history-and-save-as-c05), including all C04 input, history, provenance and occupancy limits. It prints the new generation and sequence, canonical owner and local FormID, EDID, exact bits and one dirty change. Use the new revision for subsequent operations. Save and reopen before scalar editing. `glob-fltv` reports scalar overlay counts, while `changes-all` also shows structural creation.
 - `validate-glob <gen>:<seq> <ns>:<hex> <edid> <8hex>` is a read-only assertion for the synthetic layout. It requires a single active ordinary ESP up to 16 MiB, TES4 v131 with zero ID and HEDR 1.0, one top-level GLOB group, 1–65,536 children in consecutive physical ID order from 0x800, no unkeyed records, HEDR count equal to children plus one and cursor immediately after the last ID. It checks the named winner through typed inspection and the existing writable GLOB proof for one active own, uncompressed, zero-flag v131 EDID/FLTV definition. It compares the exact raw ID, case-sensitive EDID and effective FLTV including any scalar overlay. Success prints revision, identity, bits, group count, HEDR count, cursor and `coverage=target`. Other bodies, native behavior and arbitrary layouts are outside this assertion. C05 creation can accept inputs beyond this narrow validator.
 - All three commands use 1–255 ASCII letters, digits or underscores for EDID and exactly eight hexadecimal digits for a finite IEEE-754 binary32 pattern. Signed zeros are distinct. Existing raw scalar editing remains unchanged. Use `glob-fltv` for the projected value and `inspect-typed` for physical fields. See [errors](API_ERRORS.md#headless-glob-workflow-c06).
+
+## Staged incremental load and reload (C07)
+
+These are standalone `ck_session` operations. Use `Session::load` for initial publication. It still resolves a standalone selection into master order. Use the returned `View` or a clone from the same session's `Reader::current()` as the base for a staged change. The exact current publication is required, even when another session has the same numeric generation.
+
+| Operation | Contract |
+|---|---|
+| `Session::stage_incremental(&mut self, base: &View, plugins: &[Plugin<'_>], proceed: impl FnMut(Phase) -> bool)` | Supply the entire intended order. Keep the published order as an exact prefix with the same raw names, active flags, source identities and revisions. Append at least one plugin. |
+| `Session::stage_reload(&mut self, base: &View, plugins: &[Plugin<'_>], proceed: impl FnMut(Phase) -> bool)` | Supply the entire replacement order. Reordering, replacing sources, changing active selection, adding plugins and removing plugins are allowed if the resulting selection is valid. |
+| `StagedReload::generation(&self) -> u64` | Read the provisional next publication number. It is consumed only by successful commit. |
+| `StagedReload::commit(self) -> Result<View, Error>` | Recheck identity, publication coherence and applicable origin metadata. Atomically publish the validated candidate and return the new view. |
+| `StagedReload::cancel(self) -> ()` | Discard the private candidate. Dropping the handle has the same effect. |
+
+Both stage methods return `Result<StagedReload<'a>, ck_session::Error>`. The handle borrows the writer exclusively and the plugin slice and sources immutably for its lifetime. Keep a Reader before staging. The phase callback runs synchronously at each phase start, including the final Publish readiness check. Return false at any boundary to cancel during staging. A true return at Publish still requires explicit commit. The callback ends when staging returns. A later cancellation decision must consume or drop the staged handle.
+
+The previous view remains published throughout staging and after any refusal or cancellation. Only commit advances the local publication generation. Old views remain readable and charged. Resolve handles and session keys again after commit. Key-generation tokens allocated during failed or cancelled attempts are never recycled.
+
+### Inputs and bounds
+
+- Start from a plain publication of concrete immutable `ck_io::MemorySource` inputs without a table request or usage collector. Every current and proposed plugin needs an explicit positive `SourceRevision`. Candidate inputs use the same concrete source requirement. Use the supported strict coherent snapshot path for files, preserving absolute file origins. Never promote unproven bytes to caller-owned memory.
+- Compare revisions by canonical plugin name against the current publication. Keep the revision unchanged for the same source identity. A different instance, even with identical bytes, requires a strictly greater revision and source generation. A name absent from the base starts a new binding. There is no history of removed names or global content authentication.
+- Supply 1–4,096 inputs, names of at most 255 bytes and at most 512 MiB total logical source bytes. All existing slot, role, registry, decoder, preparation, session and validation limits still apply. The active publication, held readers and candidate must fit the generation and retained-byte budgets together.
+- Include every master, ordered before its dependents. The [standalone resolver](rust-loader/ck-masters/CONTRACT.md#ordering-modes) must produce exactly the proposed sequence. Independent plugins may change places on reload. Physical MAST order remains intact.
+- Both modes rebuild the selected plan and projection through the [session pipeline](rust-loader/ck-session/CONTRACT.md). Incremental refers to the permitted change in membership. There is no parsed-record reuse or performance claim. This API changes no Document draft, file or game state.
+
+### Example
+
+Given a mutable session, an initial plugin slice and a complete expanded slice with that initial resolved prefix, the following uses only the public API.
+
+```rust
+fn append(
+    writer: &mut ck_session::Session,
+    initial: &[ck_session::Plugin<'_>],
+    expanded: &[ck_session::Plugin<'_>],
+) -> Result<ck_session::View, ck_session::Error> {
+    let base = writer.load(initial)?;
+    let reader = writer.reader();
+    let staged = writer.stage_incremental(&base, expanded, |_| true)?;
+    assert_eq!(reader.current().unwrap().generation(), base.generation());
+    staged.commit()
+}
+```
+
+See the [public regression](rust-loader/ck-session/tests/register_c07.rs) for cancellation, reload, order changes and [error recovery](API_ERRORS.md#staged-incremental-load-and-reload-c07).

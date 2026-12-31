@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod pipeline;
+mod reload;
 pub use ck_init::Target;
 use ck_io::ByteSource;
 use ck_masters::SourceRevision;
@@ -9,6 +10,7 @@ use ck_store::{FormHandle, FormRegistry};
 use ck_strings::TableRequest;
 use ck_usage::Usage;
 use ck_validate::{Scope, UsageEvidence};
+pub use reload::StagedReload;
 use std::ops::{Deref, Range};
 use std::sync::{Arc, RwLock, Weak};
 
@@ -197,8 +199,13 @@ pub enum Progress<'a> {
     Validated(&'a FormRegistry, &'a [ck_validate::FormReport]),
 }
 
+struct Admission {
+    generation: u64,
+    free: u64,
+}
+
 pub struct Session {
-    standalone_memory: bool,
+    plain_memory_count: Option<usize>,
     limits: StageLimits,
     reader: Reader,
     live: Vec<(Weak<Snapshot>, u64)>,
@@ -213,7 +220,7 @@ impl Session {
     pub fn new(max_generations: usize, retained_byte_budget: u64) -> Self {
         Self {
             reader: Reader::default(),
-            standalone_memory: false,
+            plain_memory_count: None,
             limits: StageLimits::default(),
             live: vec![],
             next: Some(1),
@@ -231,7 +238,7 @@ impl Session {
     }
 
     pub fn is_standalone_memory(&self) -> bool {
-        self.standalone_memory
+        self.plain_memory_count == Some(1)
     }
 
     pub fn unpublish(&mut self) -> bool {
@@ -242,7 +249,7 @@ impl Session {
             .unwrap_or_else(|e| e.into_inner())
             .take();
         let cleared = retired.is_some();
-        self.standalone_memory = false;
+        self.plain_memory_count = None;
         drop(retired);
         self.live.retain(|(w, _)| w.strong_count() != 0);
         cleared
@@ -287,6 +294,26 @@ impl Session {
             }
         };
         gate(Progress::Begin(Phase::Admission))?;
+        let admission = self.admit()?;
+        let plain = tables.is_none() && usage.is_none();
+        let snapshot = pipeline::build(
+            admission,
+            pipeline::Order::Resolve,
+            plugins,
+            tables,
+            usage,
+            self.limits,
+            &mut gate,
+        )?;
+        let plain_memory_count = (plain
+            && plugins
+                .iter()
+                .all(|p| ck_io::concrete_memory_source(p.source).is_some()))
+        .then_some(plugins.len());
+        Ok(self.publish(snapshot, plain_memory_count))
+    }
+
+    fn admit(&mut self) -> Result<Admission, Error> {
         self.live.retain(|(w, _)| w.strong_count() != 0);
         let free = self
             .live
@@ -303,18 +330,11 @@ impl Session {
         let generation = self
             .next
             .ok_or_else(|| Error::new(Phase::Admission, "generation space exhausted"))?;
-        let standalone_memory = matches!(plugins, [plugin] if ck_io::concrete_memory_source(plugin.source).is_some())
-            && tables.is_none()
-            && usage.is_none();
-        let snapshot = pipeline::build(
-            generation,
-            free,
-            plugins,
-            tables,
-            usage,
-            self.limits,
-            &mut gate,
-        )?;
+        Ok(Admission { generation, free })
+    }
+
+    fn publish(&mut self, snapshot: Snapshot, plain_memory_count: Option<usize>) -> View {
+        let generation = snapshot.generation;
         let snapshot = Arc::new(snapshot);
         self.live.push((Arc::downgrade(&snapshot), snapshot.charge));
         self.next = generation.checked_add(1);
@@ -325,9 +345,9 @@ impl Session {
             .write()
             .unwrap_or_else(|e| e.into_inner())
             .replace(view.clone());
-        self.standalone_memory = standalone_memory;
+        self.plain_memory_count = plain_memory_count;
         drop(retired);
-        Ok(view)
+        view
     }
 }
 

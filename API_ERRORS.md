@@ -592,3 +592,16 @@ An unhandled [script](API.md#headless-glob-workflow-c06) error exits 1 with `pha
 | `FormNotFound`, `MalformedRecord`, `Edit(IncompleteSchema)`, `Edit(NotActiveOwnDefinition)` | Check the canonical namespace, local ID, active owner and typed framing. Stop on unsupported records. |
 | `InvalidSelection` with `validate-glob` detail | The synthetic group layout, cursor, target EDID, raw ID or effective finite value failed its assertion. Inspect the input and current scalar projection. Do not publish until every expected field matches. |
 | `SourceLoad`, `Save` | Use proven local storage for file input and a trusted writable workspace with a fresh directory for publication. Unknown locality remains a refusal. Synthetic memory commands cannot verify an on-disk plugin. |
+
+## Staged incremental load and reload (C07)
+
+The [staged session methods](API.md#staged-incremental-load-and-reload-c07) return `ck_session::Error { phase, detail }`. Use the structured phase and retain the diagnostic detail. Failure leaves the previous publication, generation and reader contents intact. A failed commit consumes the handle. Stage a fresh request after correcting the cause. Reading the staged generation and cancelling are infallible.
+
+| Phase | Cause and recovery |
+|---|---|
+| Any callback boundary | False cancels staging with `cancelled at phase boundary`. No candidate is returned. Retry from the still-current view when ready. |
+| Admission | No current view, stale or foreign base, non-memory publication, table or usage evidence, no incremental addition, insufficient generation/retained capacity or exhausted local counter. Reacquire the current view, use the full load path for unsupported profiles, release unused views or provision capacity. Never wrap generation counters. |
+| Sources | Empty or oversized selection, invalid name, unproven source, missing absolute file origin, source byte limit, changed incremental prefix, absent or zero revision, stale replacement or reassigned revision on the same source. Check original bindings, preserve the exact prefix or use reload for intentional changes. Supply a new coherent source with advancing counters for a replacement. Never relabel unverified data. |
+| Masters | Missing, cyclic, duplicate or colliding dependencies, invalid roles/slots or proposed order differing from the resolved plan. Inspect the reported dependency path and raw master name. Supply the complete valid order without rewriting MAST entries. |
+| Keys through Validate | Existing [phase diagnostics](#open-phase-diagnostics) apply. Correct the source, limits or unresolved targets before retrying. A rejected build may consume an internal key-generation token. |
+| Publish | Final charge or source check failed during staging, or identity, coherence or file-origin metadata failed at commit. Preserve the old reader, investigate replacement or mutation and obtain fresh trusted sources. The proposed local generation was not published. |

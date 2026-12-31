@@ -66,9 +66,14 @@ fn array_charge<T>(count: usize) -> Option<u64> {
     count.checked_mul(size_of::<T>())?.try_into().ok()
 }
 
-pub(crate) fn build(
-    generation: u64,
-    free: u64,
+pub(super) enum Order {
+    Resolve,
+    Exact,
+}
+
+pub(super) fn build(
+    Admission { generation, free }: Admission,
+    order: Order,
     plugins: &[Plugin<'_>],
     tables: Option<Tables<'_>>,
     usage: Option<UsageCollector<'_>>,
@@ -116,6 +121,18 @@ pub(crate) fn build(
     );
     let policy = MasterPolicy::default();
     let plan = resolve_standalone(&catalog, &selection, &policy).map_err(at(Phase::Masters))?;
+    if matches!(order, Order::Exact)
+        && plan
+            .ordered_plugins
+            .iter()
+            .map(|p| p.catalog_id.0)
+            .ne(0..plugins.len())
+    {
+        return Err(Error::new(
+            Phase::Masters,
+            "requested order differs from master plan",
+        ));
+    }
     gate(Progress::Begin(Phase::Keys))?;
     let keys = KeySession::build(
         &plan,

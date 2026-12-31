@@ -26,3 +26,13 @@ Future measured candidates: transfer the Init-owned slot buffers rather than rec
 ## Standalone source provenance
 
 `Session::is_standalone_memory` tracks the current successful publication of a single concrete memory input without usage or table inputs. It starts false, survives failed loads unchanged and resets on unpublish. A custom ByteSource reporting the same identity does not qualify. The [C04 editor](../../API.md#transactional-glob-creation-in-memory-c04) additionally checks the exact source instance, revision, plugin and physical layout.
+
+## Staged incremental load and reload (C07)
+
+[Public API and example](../../API.md#staged-incremental-load-and-reload-c07) · [Errors and recovery](../../API_ERRORS.md#staged-incremental-load-and-reload-c07)
+
+Initial load retains its standalone order resolution. Both staged methods require the exact current View and an explicit, complete master-first target order. Incremental load extends an unchanged prefix. Reload accepts a new valid selection. Both perform full validation through the same pipeline. A staged handle holds the writer and private candidate until consumed. The shared admission calculation includes all live generations. The shared publication path runs only after final source checks. Readers can access the prior view without holding a stage lock.
+
+This subset uses concrete memory sources without tables or usage providers and compares positive source revisions to the current publication. File-origin snapshots require publication coherence and absolute paths. Origin metadata is rechecked at staging and commit. This check detects observable origin changes within the [ck-io limits](../ck-io/CONTRACT.md). The immutable snapshot is authoritative for its captured bytes. The API neither rereads live file contents nor promises a filesystem transaction or protection from changes after the final check.
+
+Run `cargo test --manifest-path rust-loader/ck-session/Cargo.toml --locked --offline --test publication --test register_c07` from the repository root and repeat with `--release`. The Linux file case verifies locality refusal. The Windows case requires an eligible local filesystem and exercises origin replacement before commit and retry with a fresh snapshot.
