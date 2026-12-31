@@ -510,3 +510,16 @@ values. The Windows control test uses its own disposable directory. No game
 installation writes are needed; keep the independent before/after hash
 manifest of the native inputs. Linux synthetic success does not substitute
 for this Windows acceptance.
+
+### C16 own identity planning
+
+`plan-own-form <generation>:<edit-sequence>` prints owner, HEDR cursor,
+chosen local, persisted raw FormID and published slot projection. The
+CLI drops its reservation on return. Repeated calls without edits return
+the same candidate; no source bytes or history are changed. The result is
+not record creation or evidence of native allocation equivalence.
+
+Windows gate: `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml
+--locked --offline --release --test register_c16`. The real file-backed
+CLI case writes only its own disposable fixture directory, compares
+unchanged bytes, and checks distinct raw and published prefixes.

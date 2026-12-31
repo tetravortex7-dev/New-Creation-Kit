@@ -1216,3 +1216,13 @@ controls, not native observations. No editing, save, compact role, GUI or
 other CK version is certified. NCK's explicit selection differs from native
 automatic master discovery; compare the published identities and roles, not
 checkboxes or physical record IDs with the runtime load-order prefix.
+
+### C16 own identity planning (synthetic)
+
+Synthetic fixture records use TES4 v131 HEDR cursor and ordered MAST/DATA
+pairs; own GLOB definitions use ordinary 24-bit locals. A third independent
+ESM appears in the published selection but not the active ESP master table,
+so own local 0x802 encodes persistent 0x02000802 and published projection
+0x03000802. Deleted own 0x801 and live own 0x800 are occupied, whereas
+0x802 in other namespaces is not an own collision. This is an NCK synthetic
+oracle, not a claim of native allocator equivalence or serialization support.

@@ -8,6 +8,8 @@ mod fact;
 pub use fact::{prove_fact, FactChange, FactProof};
 mod batch;
 mod create_glob;
+mod own_form;
+pub use own_form::{plan_own_form, EditorOwnReservation, LeaseSlot, OwnFormError, OwnFormPlan};
 mod flst;
 mod glob;
 pub use avif::{prove_avif, AvifChange, AvifField, AvifProof};
@@ -241,7 +243,7 @@ enum UndoEntry {
 
 pub struct Editor<'s> {
     _writer: &'s mut Session,
-    reservation: std::sync::Weak<u64>,
+    reservation: LeaseSlot<u64>,
     base: View,
     active: PluginIdx,
     rows: HashMap<FormHandle, usize>,
@@ -311,7 +313,7 @@ impl<'s> Editor<'s> {
             .any(|f| f.usage != UsageEvidence::NotSupplied);
         Ok(Self {
             _writer: writer,
-            reservation: std::sync::Weak::new(),
+            reservation: LeaseSlot::default(),
             base,
             active,
             rows,

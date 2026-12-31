@@ -638,3 +638,25 @@ The [observed session method](API.md#revision-bound-reload-c14) shares [C07 sess
   retrying. A refused reload, including a failed `discard` candidate, does not
   replace the published revision or discard its history. Strict file source
   checks still run first; `SourceLoad` is **not** a master-policy result.
+
+### C16 / A05 identity planning errors
+
+- `NoDocument` / `StaleRevision`: open a document or obtain its current
+  owner-specific revision; old or foreign tickets do not authorize work.
+- `OwnForm(Reserved)`: release the current live ticket or wait for its
+  owner. C04 creation reports its existing `Creation(Reserved)` in this case.
+- `OwnForm(UnsupportedPlugin)`: no active file or unsupported flags/header;
+  the underlying key proposer can also report `Proposal(NotEditableEsp)`.
+- `OwnForm(SourceMismatch)`: inputs do not match the registry's exact
+  identities, roles or revisions. `Save(Binding)` from document file
+  verification means a pinned source was changed/replaced/unprovable.
+- `OwnForm(IncompleteOccupancy)`: incomplete ingest, unkeyed records or
+  ambiguous own definitions. No identity is promised in these conditions.
+- `OwnForm(Binding)`, `OwnForm(Allocation)`: validated plan reconstruction
+  or bounded storage failed. Reopen a validated selection.
+- `OwnForm(Proposal(...))` propagates ck-keys invalid cursor, unconfirmed
+  range, namespace exhaustion, or key validation. A maximum free local is
+  permitted for a planning-only lease; occupied maximum is exhausted.
+- `EditorOwnReservation` validation rejects foreign/stale editor revisions
+  as `OwnFormError::StaleRevision`. These refusals do not touch source
+  bytes, histories, or the cursor. New revision invalidates previous leases.

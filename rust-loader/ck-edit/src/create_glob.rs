@@ -178,11 +178,7 @@ impl Editor<'_> {
         if self.undo_depth() != 0 || self.change_count() != 0 {
             return Err(DraftNotClean);
         }
-        if self
-            .reservation
-            .upgrade()
-            .is_some_and(|lease| *lease == revision.sequence())
-        {
+        if self.reservation.is_live(&revision.sequence()) {
             return Err(Reserved);
         }
         let reg = self.base.registry();
@@ -267,8 +263,10 @@ impl Editor<'_> {
             .num_records
             .checked_add(if existing.is_some() { 1 } else { 2 })
             .ok_or(Limit)?;
-        let lease = Arc::new(revision.sequence());
-        self.reservation = Arc::downgrade(&lease);
+        let lease = self
+            .reservation
+            .claim(revision.sequence())
+            .map_err(|_| Reserved)?;
         Ok(GlobReservation {
             revision: revision.clone(),
             lease,
@@ -294,7 +292,7 @@ impl Editor<'_> {
         minimum_revision: SourceRevision,
     ) -> Result<CreatedGlob, CreateGlobError> {
         self.check(&ticket.revision).map_err(Edit)?;
-        if self.reservation.as_ptr() != Arc::as_ptr(&ticket.lease) {
+        if !self.reservation.owns(&ticket.lease) {
             return Err(Edit(Error::StaleRevision));
         }
         let sequence = self.next().map_err(Edit)?;

@@ -40,6 +40,7 @@ pub(crate) struct OpenState {
 
 pub struct Document {
     owner: Arc<()>,
+    pub(crate) own_reservation: ck_edit::LeaseSlot<(u64, u64)>,
     pub(crate) config: DocumentConfig,
     pub(crate) group_history_budget: usize,
     pub(crate) batch_replay_budget: usize,
@@ -56,6 +57,7 @@ impl Document {
             .with_stage_limits(config.stage_limits);
         Self {
             owner: Arc::new(()),
+            own_reservation: ck_edit::LeaseSlot::default(),
             config,
             group_history_budget: MAX_RESULT_ALLOCATION_BYTES,
             batch_replay_budget: crate::BATCH_REPLAY_BUDGET_BYTES,

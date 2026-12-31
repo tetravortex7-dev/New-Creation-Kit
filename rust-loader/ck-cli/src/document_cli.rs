@@ -180,6 +180,16 @@ fn dispatch(
                 s.redo_depth
             )])
         }
+        "plan-own-form" => {
+            let [_, rev] = tokens else {
+                return Err(Error::InvalidSelection(
+                    "usage: plan-own-form <gen>:<seq>".into(),
+                ));
+            };
+            let ticket = doc.reserve_own_form(&parse_revision(doc, rev)?)?;
+            let p = ticket.plan();
+            Ok(vec![format!("cmd=plan-own-form owner={:?} cursor={:06X} local={:06X} raw={:08X} published={:08X}", p.key.namespace().raw_name(), p.cursor, p.key.local().raw(), p.raw_form_id, p.published_form_id)])
+        }
         "active-masters" => {
             let [_, rev] = tokens else {
                 return Err(Error::InvalidSelection(

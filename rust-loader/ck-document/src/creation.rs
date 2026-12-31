@@ -46,6 +46,12 @@ impl Document {
         fltv: f32,
     ) -> Result<FormHandle, Error> {
         self.check_overlay_revision(revision)?;
+        if self
+            .own_reservation
+            .is_live(&(revision.generation(), revision.edit_sequence()))
+        {
+            return Err(Error::Creation(CreateGlobError::Reserved));
+        }
         let state = self.state.as_mut().unwrap();
         if state.history.undo_depth() != 0 || state.history.is_dirty() {
             return Err(Error::Creation(CreateGlobError::DraftNotClean));
