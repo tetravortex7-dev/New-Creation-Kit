@@ -1,6 +1,6 @@
 # Development task queue
 
-This queue complements the [full functional roadmap](ROADMAP.md). It tracks work items, not whole functional blocks. Please check both this file and [open GitHub Issues](https://github.com/tetravortex7-dev/New-Creation-Kit/issues) before starting. A high-level block can have partial coverage even when an individual work item is done.
+This queue complements the [full functional roadmap](ROADMAP.md). It tracks work items, not whole functional blocks. Start with the [Ready issues](https://github.com/tetravortex7-dev/New-Creation-Kit/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22status%3A%20ready%22). Each issue is a complete bounded assignment: goal, dependencies, scope exclusions, deliverables, acceptance checklist, test commands and expected/actual results. This file is the index; GitHub Issues are authoritative for live status. Check open issues and pull requests before starting. A high-level block can have partial coverage even when an individual work item is done.
 
 ## Statuses
 
@@ -10,9 +10,9 @@ This queue complements the [full functional roadmap](ROADMAP.md). It tracks work
 | 🟡 **In progress** | Claimed by a contributor or maintainer. Do not duplicate the same scope. |
 | ✅ **Done** | The implementation is in main after independent review, relevant tests, real E2E where applicable, and verified publication. |
 
-An issue is the live coordination record. To claim a task, open or comment on an existing issue with the task ID, precise scope, branch/fork and test plan. A maintainer can assign it. The status changes to In progress before implementation begins. If work is abandoned, tell the maintainer and return it to Ready. Close the issue as Done only after acceptance; an unmerged or failing PR is still In progress. External PRs are welcome, with review deferred until core functionality is established; unreviewed contributions are not merged. Use `status: ready`, `status: in progress`, and `status: done` labels when available.
+An issue is the live coordination record. To claim a listed task, comment on its existing issue with the task ID, precise scope, branch/fork, fixture availability and test plan. Do not create a duplicate issue. New proposals can use the development contribution form. A maintainer can assign it. The status changes to In progress before implementation begins. If work is abandoned, tell the maintainer and return it to Ready. Close the issue as Done only after acceptance; an unmerged or failing PR is still In progress. External PRs are welcome, with review deferred until core functionality is established; unreviewed contributions are not merged. Use `status: ready`, `status: in progress`, and `status: done` labels when available.
 
-## In progress
+## Recent accepted maintainer stages
 
 | ID | Status | Scope | Branch / base |
 |---|---|---|---|
@@ -31,18 +31,31 @@ An issue is the live coordination record. To claim a task, open or comment on an
 
 ## Ready for contributors
 
+Open the issue to read the full specification and claim it. The results table must start as **Not run/Pending**, then be updated with measured results from the exact candidate. Existing historical baselines are explicitly labeled; they are not evidence that a new contribution passed.
+
+**Completion report required for each issue/PR:**
+
+| Field | Required evidence |
+|---|---|
+| Source | Base and candidate SHA, branch, scope and changed components |
+| Tests | Exact command/profile/environment; expected result; actual PASS/FAIL/ignored/filtered counts and exit status |
+| Installed E2E | Scenario, actual result, verified pre/post hashes; or explicit reason not applicable |
+| Review | Independent verdict, fixes and remaining limitations |
+| Publication | Merged SHA, verified remote, changed issue status, cleanup |
+
+
 | ID | Status | Scope | What a good PR or evidence report should deliver |
 |---|---|---|---|
-| NCK-R02 | 🟢 Ready | LVLI/LVLN schema evidence (block 19) | Document observed version/field patterns and bounded raw item/actor lists, repeated entries and malformed boundaries. Do not redistribute ESMs or implement unresolved semantics. |
-| NCK-R03 | 🟢 Ready | BOOK/MESG evidence (block 21) | Identify observed versions and string-reference layouts, distinguish localized IDs from inline text, document widths and test fixtures without copying game text. |
-| NCK-R04 | 🟢 Ready | Object Window behavior (block 07) | Record original CK behavior for filtering, sort, duplicate names, absent EDID and selection; provide reusable synthetic tests/specification. |
-| NCK-R06 | 🟢 Ready | Benchmark reproduction | Re-run a documented benchmark on another machine with hashes, settings, complete timings, output counters and no omitted runs. Report differences; do not claim the original CK was timed. |
+| [NCK-R02 / #32](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/32) | 🟢 Ready | LVLI/LVLN physical schema evidence | Independent raw inventory and synthetic boundary fixtures; no production decoder. |
+| [NCK-R03 / #33](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/33) | 🟢 Ready | BOOK/MESG localization evidence | Physical string-reference layouts, full scan and synthetic valid/invalid cases. |
+| [NCK-R04 / #34](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/34) | 🟢 Ready | Object Window behavior | Native Windows observation matrix and repeatable filtering/sort/selection scenarios. |
+| [NCK-R06 / #35](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/35) | 🟢 Ready | OPT-27 independent benchmark | Matched inputs, output equivalence, 32 timed runs and raw metrics. |
 | NCK-R07A | ✅ Done (NCK-64 bounded refusal scope) | Linux port: reproduce file-backed failure | Five synthetic checks per profile PASS; the original Linux positive-save test still refuses at Input. Windows Release positive-save gate PASS; strict file-backed support remains separate. |
-| NCK-R07B | 🟢 Ready | Linux port: source proofs | NCK-62 covers weak previews only. After R07A, establish strong identity, storage locality, writer exclusion and verified coherence. Keep strict requests closed without proof. |
+| [NCK-R07B / #36](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/36) | 🟢 Ready | Linux source-proof design | Decision matrix and conservative synthetic refusal evidence; no strict support claim. |
 | NCK-R07C | ✅ Done (NCK-61 bounded fixture scope) | Linux port: synthetic resource paths | Test fixture path construction and path/case policy checked; Linux source proofs and strict reads remain separate work. |
-| NCK-R07D | 🟢 Ready | Linux port: fingerprint provider | NCK-63 covers synthetic vectors, snapshot binding and refusal. Installed exact-profile verification remains open pending coherent file input. |
+| [NCK-R07D / #37](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/37) | 🟢 Ready | Fingerprint provider verification | Independent platform/provider vector and binding results; installed Linux remains blocked by R07B. |
 | NCK-R07E | ✅ Done (NCK-65 synthetic subset) | Linux port: verified export and reopen | Synthetic export retry, memory reopen and preservation verified. File-backed save and reopen still require source proof. |
-| NCK-R08 | 🟢 Ready | Shared GUI/MCP command design | Propose a bounded command and response contract over the existing document API, including revisions, error handling and allowed mutation operations. No production GUI or MCP endpoint until the contract is reviewed. |
+| [NCK-R08 / #38](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/38) | 🟢 Ready | GUI/MCP shared command contract design | Evidence-backed mapping to existing API and scenario oracles; no runtime GUI/MCP. |
 
 NCK-R07 is the portability umbrella; claim one bounded subtask R07A–R07E, not the whole port. See [PORTABILITY.md](PORTABILITY.md) for verified boundaries, dependencies and acceptance gates.
 
