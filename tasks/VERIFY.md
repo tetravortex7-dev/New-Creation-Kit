@@ -93,6 +93,13 @@ for f in [Path("TASKS.md"),Path("TASKS-BACKLOG.md"),Path("TASKS-COMPLETED.md"),*
         p=((f.parent/unquote(u.path)) if u.path else f).resolve()
         check(p.is_file(),f"{f}: missing {href}")
         if u.fragment:check(unquote(u.fragment) in doc_anchors(p),f"{f}: missing #{u.fragment}")
+old_queue=git("show",base+":TASKS.md")
+for h in re.findall(r'^#{1,6} (.*?)$',old_queue,re.M):
+    oldslug=re.sub(r'[^\w\- ]','',h.lower()).replace(" ","-")
+    check(oldslug in doc_anchors(Path("TASKS.md").resolve()),"old public queue anchor removed: "+oldslug)
+inbound=git("grep","-h","-o","-E",r"TASKS\.md#[a-zA-Z0-9_-]+",base,"--",":!TASKS.md")
+for a in re.findall(r"TASKS\.md#([a-zA-Z0-9_-]+)",inbound):
+    check(a in doc_anchors(Path("TASKS.md").resolve()),"broken original inbound anchor: "+a)
 print(f"PASS: {len(done)} completed, {len(cards)} pending, {len(seen)} DAG nodes, 54 blocks, {len(positions)} exclusive command positions, historical source ancestry, reproduction targets and internal links.")
 print(dict(statuses))
 ```

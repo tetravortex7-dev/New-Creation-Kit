@@ -484,29 +484,65 @@ Non-numbered accepted work: [R01, R05, R07A/C/E and the 21 crate foundations](TA
 
 ## Earlier acceptance notes and verification gates
 
-Historical evidence for the following routes moved here without changing their original contents:
+Legacy links from the old queue are preserved. For the prior working notes use each linked evidence section; for current claims use the live index above.
 
-<a id="nck-42-independently-observed-legacy-cont-evidence"></a>
-- [nck 42 independently observed legacy cont evidence](TASKS-EVIDENCE.md#nck-42-independently-observed-legacy-cont-evidence)
-<a id="nck-43-independently-observed-furn-evidence"></a>
-- [nck 43 independently observed furn evidence](TASKS-EVIDENCE.md#nck-43-independently-observed-furn-evidence)
-<a id="nck-44-independently-observed-legacy-furn-evidence"></a>
-- [nck 44 independently observed legacy furn evidence](TASKS-EVIDENCE.md#nck-44-independently-observed-legacy-furn-evidence)
-<a id="nck-45-independently-observed-flor-evidence"></a>
-- [nck 45 independently observed flor evidence](TASKS-EVIDENCE.md#nck-45-independently-observed-flor-evidence)
-<a id="nck-46-independently-observed-gras-evidence"></a>
-- [nck 46 independently observed gras evidence](TASKS-EVIDENCE.md#nck-46-independently-observed-gras-evidence)
-<a id="nck-47-independently-observed-mstt-evidence"></a>
-- [nck 47 independently observed mstt evidence](TASKS-EVIDENCE.md#nck-47-independently-observed-mstt-evidence)
-<a id="nck-48-independently-observed-mstt-legacy-evidence"></a>
-- [nck 48 independently observed mstt legacy evidence](TASKS-EVIDENCE.md#nck-48-independently-observed-mstt-legacy-evidence)
-<a id="nck-49-independently-observed-scol-v131-evidence"></a>
-- [nck 49 independently observed scol v131 evidence](TASKS-EVIDENCE.md#nck-49-independently-observed-scol-v131-evidence)
-<a id="nck-50-independently-observed-scol-legacy-evidence"></a>
-- [nck 50 independently observed scol legacy evidence](TASKS-EVIDENCE.md#nck-50-independently-observed-scol-legacy-evidence)
-<a id="nck-51-independently-observed-debr-v131-evidence"></a>
-- [nck 51 independently observed debr v131 evidence](TASKS-EVIDENCE.md#nck-51-independently-observed-debr-v131-evidence)
-<a id="nck-52-independently-observed-tree-v126-evidence"></a>
-- [nck 52 independently observed tree v126 evidence](TASKS-EVIDENCE.md#nck-52-independently-observed-tree-v126-evidence)
+<a id="development-task-queue"></a>
+- [Development task queue](#all-future-task-cards)
+<a id="statuses"></a>
+- [Statuses](TASKS-BACKLOG.md#taking-a-task)
+<a id="recent-accepted-maintainer-stages"></a>
+- [Recent accepted maintainer stages](TASKS-COMPLETED.md#detailed-completed-tasks)
+<a id="ready-for-contributors"></a>
+- [Ready for contributors](#p0--published-evidence)
 <a id="nck-41-independently-observed-cont-evidence"></a>
-- [nck 41 independently observed cont evidence](TASKS-EVIDENCE.md#nck-41-independently-observed-cont-evidence)
+- [NCK-41: independently observed CONT evidence](TASKS-EVIDENCE.md#nck-41-independently-observed-cont-evidence)
+<a id="nck-42-independently-observed-legacy-cont-evidence"></a>
+- [NCK-42: independently observed legacy CONT evidence](TASKS-EVIDENCE.md#nck-42-independently-observed-legacy-cont-evidence)
+<a id="nck-43-independently-observed-furn-evidence"></a>
+- [NCK-43: independently observed FURN evidence](TASKS-EVIDENCE.md#nck-43-independently-observed-furn-evidence)
+<a id="nck-44-independently-observed-legacy-furn-evidence"></a>
+- [NCK-44: independently observed legacy FURN evidence](TASKS-EVIDENCE.md#nck-44-independently-observed-legacy-furn-evidence)
+<a id="nck-45-independently-observed-flor-evidence"></a>
+- [NCK-45: independently observed FLOR evidence](TASKS-EVIDENCE.md#nck-45-independently-observed-flor-evidence)
+<a id="nck-46-independently-observed-gras-evidence"></a>
+- [NCK-46: independently observed GRAS evidence](TASKS-EVIDENCE.md#nck-46-independently-observed-gras-evidence)
+<a id="nck-47-independently-observed-mstt-evidence"></a>
+- [NCK-47: independently observed MSTT evidence](TASKS-EVIDENCE.md#nck-47-independently-observed-mstt-evidence)
+<a id="nck-48-independently-observed-mstt-legacy-evidence"></a>
+- [NCK-48: independently observed MSTT legacy evidence](TASKS-EVIDENCE.md#nck-48-independently-observed-mstt-legacy-evidence)
+<a id="nck-49-independently-observed-scol-v131-evidence"></a>
+- [NCK-49: independently observed SCOL v131 evidence](TASKS-EVIDENCE.md#nck-49-independently-observed-scol-v131-evidence)
+<a id="nck-50-independently-observed-scol-legacy-evidence"></a>
+- [NCK-50: independently observed SCOL legacy evidence](TASKS-EVIDENCE.md#nck-50-independently-observed-scol-legacy-evidence)
+<a id="done"></a>
+- [Done](TASKS-EVIDENCE.md#done)
+<a id="nck-51-independently-observed-debr-v131-evidence"></a>
+- [NCK-51 independently observed DEBR v131 evidence](TASKS-EVIDENCE.md#nck-51-independently-observed-debr-v131-evidence)
+<a id="nck-52-independently-observed-tree-v126-evidence"></a>
+- [NCK-52 independently observed TREE v126 evidence](TASKS-EVIDENCE.md#nck-52-independently-observed-tree-v126-evidence)
+<a id="nck-53-verification-plan"></a>
+- [NCK-53 verification plan](TASKS-EVIDENCE.md#nck-53-verification-plan)
+<a id="txst-v131"></a>
+- [TXST v131](TASKS-EVIDENCE.md#txst-v131)
+<a id="nck-53-candidate-checks"></a>
+- [NCK-53 candidate checks](TASKS-EVIDENCE.md#nck-53-candidate-checks)
+<a id="nck-54-verification-gates"></a>
+- [NCK-54 verification gates](TASKS-EVIDENCE.md#nck-54-verification-gates)
+<a id="nck-55-verification-gates"></a>
+- [NCK-55 verification gates](TASKS-EVIDENCE.md#nck-55-verification-gates)
+<a id="nck-56-verification-gates"></a>
+- [NCK-56 verification gates](TASKS-EVIDENCE.md#nck-56-verification-gates)
+<a id="nck-57-verification-gates"></a>
+- [NCK-57 verification gates](TASKS-EVIDENCE.md#nck-57-verification-gates)
+<a id="nck-58-verification-gates"></a>
+- [NCK-58 verification gates](TASKS-EVIDENCE.md#nck-58-verification-gates)
+<a id="nck-r05-verification-gates"></a>
+- [NCK-R05 verification gates](TASKS-EVIDENCE.md#nck-r05-verification-gates)
+<a id="nck-59-verification-gates"></a>
+- [NCK-59 verification gates](TASKS-EVIDENCE.md#nck-59-verification-gates)
+<a id="nck-60-observed-legacy-sndr-raw-metadata"></a>
+- [NCK-60: observed legacy SNDR raw metadata](TASKS-EVIDENCE.md#nck-60-observed-legacy-sndr-raw-metadata)
+<a id="nck-61-r07c-synthetic-resource-paths"></a>
+- [NCK-61: R07C synthetic resource paths](TASKS-EVIDENCE.md#nck-61-r07c-synthetic-resource-paths)
+<a id="nck-62-unix-preview-identity"></a>
+- [NCK-62 Unix preview identity](TASKS-EVIDENCE.md#nck-62-unix-preview-identity)
