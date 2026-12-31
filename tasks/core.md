@@ -29,19 +29,19 @@
 <a id="c03"></a>
 ### C03 · Observe native CK acceptance of the generated plugin
 
-- **Block(s), priority, snapshot:** 01,11; P0 / core; Available · not claimed.
+- **Block(s), priority, snapshot:** 01,11; P0 / core; Done · accepted.
 - **Depends on:** [C02](../tasks/core.md#c02).
 - **Deliver:** Open a disposable byte-identical copy in the installed supported Fallout 4 CK; log load warnings, active-file selection and GLOB identity/value. No native write-back to original data.
 - **Outside scope:** No production edits, runtime or inferred native semantics.
 - **Cases and expected evidence:** Compare known-good control, generated copy and malformed copy. Record actual acceptance or refusal and hashes; refusal blocks compatibility and requires correction/retest, not a promoted PASS.
 - **How to check:** Manual evidence procedure: execute the cases above on identified fixtures twice; compare independent observations, measurements or byte/state traces against explicit controls. From the repository root run `git diff --check` on the added report. No production code or Rust green count required for a report-only change.
-- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Record disagreement or unavailable behavior as a limit, not as support.
-- **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
+- **Acceptance:** [x] scoped deliverable and evidence above; [x] actual positive and negative/control results with fixture identity; [x] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Record disagreement or unavailable behavior as a limit, not as support.
+- **Actual:** Accepted as [NCK-73](../TASKS-COMPLETED.md#nck-73), [native observation](../C03.md), exact reviewed report `92f02fc17dfbbdd1fb533ce14e34b1fd0446d928`, independent GO. Two masterless native-created positive and two NCK-generated positive reads matched value/identity; two malformed reads showed explicit warnings and defaulted value, not hard refusal. All three fixture hashes and 20 original plugins unchanged in observed reads. Earlier dependent BOOK control remains unverified. No runtime or general native parity claim.
 
 <a id="c04"></a>
 ### C04 · Create the first new form in a live transaction
 
-- **Block(s), priority, snapshot:** 02,11; P0 / core; Blocked · prerequisites.
+- **Block(s), priority, snapshot:** 02,11; P0 / core; Available · not claimed.
 - **Depends on:** [C03](../tasks/core.md#c03).
 - **Deliver:** Implement verified single-GLOB create against active ordinary ESP with a revision-bound identity reservation; do not add other record families or external masters.
 - **Outside scope:** Only the stated verified format, owner and operations; no general native parity or neighboring feature by implication.

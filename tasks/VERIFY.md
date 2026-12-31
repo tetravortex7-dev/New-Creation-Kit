@@ -13,13 +13,13 @@ from urllib.parse import urlparse,unquote
 import re, subprocess
 root=Path.cwd()
 read=lambda p:(root/p).read_text(encoding="utf-8")
-def git(*args): return subprocess.check_output(["git",*args],text=True).strip()
+def git(*args): return subprocess.check_output(["git",*args],text=True,encoding="utf-8").strip()
 def check(ok,msg):
     if not ok: raise SystemExit(msg)
 base="e0595bef879131607da12486b08cdb76ca43622c"
 index=read("TASKS.md");hist=read("TASKS-COMPLETED.md");back=read("TASKS-BACKLOG.md")
 done=re.findall(r'^<a id="nck-(\d\d)"></a>\n### NCK-\1 [—-] ',hist,re.M)
-check(len(done)==72 and set(done)=={f"{i:02d}" for i in range(1,73)},"historical gaps")
+check(len(done)==73 and set(done)=={f"{i:02d}" for i in range(1,74)},"historical gaps")
 for n,body in re.findall(r'<a id="nck-(\d\d)"></a>(.*?)(?=<a id="nck-|## Additional)',hist,re.S):
     sh=re.search('/commit/([a-f0-9]{40})',body)
     check(sh and subprocess.run(["git","merge-base","--is-ancestor",sh[1],"HEAD"]).returncode==0,f"{n}: acceptance source")
@@ -31,7 +31,7 @@ for n,body in re.findall(r'<a id="nck-(\d\d)"></a>(.*?)(?=<a id="nck-|## Additio
         check(subprocess.run(["git","cat-file","-e",sh[1]+":"+manifest]).returncode==0,f"{n}: bad manifest")
         test=re.search(r'--test (\S+)',target[1])
         if test:
-            testpath=str(Path(manifest).parent/"tests"/(test[1]+".rs"))
+            testpath=(Path(manifest).parent/"tests"/(test[1]+".rs")).as_posix()
             check(subprocess.run(["git","cat-file","-e",sh[1]+":"+testpath]).returncode==0,f"{n}: bad test path")
 files=sorted(p for p in Path("tasks").glob("*.md") if p.name!="VERIFY.md")
 cards={};dep={};statuses=Counter(); card_status={}
@@ -50,7 +50,7 @@ for f in files:
             check("**Actual:** Not run/Pending." not in titlebody and "**Actual:** Accepted" in titlebody and titlebody.count("[x]")==3,k+": missing acceptance evidence")
         else:
             check("**Actual:** Not run/Pending." in titlebody,k+": invented result")
-        check(len(re.findall(r"^\| \["+re.escape(k)+r"\]\("+re.escape(str(f))+r"#"+re.escape(a)+r"\) \|",index,re.M))==1,k+": missing or duplicate unified index row")
+        check(len(re.findall(r"^\| \["+re.escape(k)+r"\]\("+re.escape(f.as_posix())+r"#"+re.escape(a)+r"\) \|",index,re.M))==1,k+": missing or duplicate unified index row")
         for manifest in re.findall(r'--manifest-path (rust-loader/[\w-]+/Cargo.toml)',titlebody):
             check(Path(manifest).is_file(),k+": missing manifest")
         for crate,target in re.findall(r'cargo test --manifest-path rust-loader/(ck-[\w-]+)/Cargo.toml --locked --offline --test ([\w-]+)',titlebody):
@@ -58,7 +58,7 @@ for f in files:
             check(path.is_file() and "#[test]" in path.read_text(),k+": missing/empty baseline target")
 known={"NCK-"+i for i in done}|{"R05"};seen=set()
 accepted={k for k,st in card_status.items() if st=="Done · accepted"}
-check(accepted=={"C01","C02","R07B","R07D","R08"},"accepted roadmap card IDs")
+check(accepted=={"C01","C02","C03","R07B","R07D","R08"},"accepted roadmap card IDs")
 for k,st in card_status.items():
     if st in {"Available · not claimed","Done · accepted","Ready · published"}:
         check(all(p in known or p in accepted for p in dep[k]),k+": marked eligible before dependencies")

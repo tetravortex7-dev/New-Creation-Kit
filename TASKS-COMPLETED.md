@@ -1,6 +1,6 @@
-# Completed NCK stages (01–72)
+# Completed NCK stages (01–73)
 
-This is the complete historical numbered-stage ledger at the stage-72 checkpoint. Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
+This is the complete historical numbered-stage ledger at the stage-73 checkpoint. Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
 
 Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 
@@ -78,6 +78,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 | [NCK-70](#nck-70) | Single-GLOB masterless ESP in memory | [`b5ee488`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/b5ee488387a4431bee7453524c35d5d43b695ca4) | Historical acceptance below |
 | [NCK-71](#nck-71) | Verified export of one synthetic GLOB ESP | [`e6aee81`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/e6aee81b946bd5fb0839bf5b0477451290f7321e) | Historical acceptance below |
 | [NCK-72](#nck-72) | Actual CLI read-back of synthetic GLOB ESP | [`e9ff0e9`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/e9ff0e940172975fb21707e693500bec56b9dc13) | Historical acceptance below |
+| [NCK-73](#nck-73) | Stock CK masterless read observation | [`92f02fc`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/92f02fc17dfbbdd1fb533ce14e34b1fd0446d928) | Historical acceptance below |
 
 ## Detailed completed tasks
 
@@ -717,6 +718,14 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Actual historical verification:** Author 8 exercised positive Linux Debug + 8 Release PASS (two bin tests, five Linux source-refusal tests, one C02 refusal control). Two C02 file-backed tests were ignored by default and directly attempted; both refused strict locality, and two catalog E2E tests refused the same reason per profile. Linux is not a full PASS. Independent text-only diff review GO; no blocking/high/medium findings. Windows root 36 Debug +36 Release PASS (32 CLI bin, two catalog E2E, two C02 E2E), zero failed or ignored, all four Linux file-backed refusals passed there. Fmt/check/diff PASS.
 **Profile and boundary detail:** Independent 116-byte fixture SHA-256 `669465a384c45896c606f5ff5f28a08a589f27a4c1da969e374e40160e68f41b`; ordinary one-GLOB at 0x800, HEDR count 2/next 0x801, EDID C02_Probe, FLTV -13.25. Real CLI standalone framing and script typed read-back matched independent oracle; five size/group corruptions returned stable failure before framing/publication, input bytes preserved. Native acceptance and strict Linux locality remain open. Corrupt script-specific input and multiple-group CLI E2E were outside this bounded test; multiple/zero-group framing is unit-tested.
 **Verification details:** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --bin ck-cli --test catalog_e2e --test register_c02` (both Windows profiles). Linux author used `--bin ck-cli c02_`, `--test linux_source_refusal`, `--test register_c02`, its `-- --ignored` and `--test catalog_e2e` in both profiles. [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md).
+
+<a id="nck-73"></a>
+### NCK-73 — Stock CK native masterless read observation
+
+**Status:** Done. **Public source/acceptance:** [`92f02fc17dfbbdd1fb533ce14e34b1fd0446d928`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/92f02fc17dfbbdd1fb533ce14e34b1fd0446d928). [Issue #41](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/41).
+**Scope and acceptance:** [C03](tasks/core.md#c03), report only, independent original stock CK 1.11.246.0 observations of matched masterless single-GLOB positive and malformed fixtures; no native save-back, general compatibility, or running-game claim.
+**Actual historical verification:** 2/2 stock-native control and 2/2 NCK-generated positive observations each showed 00000800 and -13.250000 with 22 warnings (21 baseline and separator only); 2/2 malformed observations showed explicit GLOB/file warnings and 0.000000 with 24 warnings. Neither malformed case was a hard refusal. Independent evidence review GO; all three synthetic fixture hashes matched, source unchanged, 20 installed originals unchanged. Generation helper Release 1/1 PASS; no new Rust tests or full regression for this report-only stage.
+**Profile and boundary detail:** [Full native observation report](C03.md), exact byte identities, read steps and limits. Earlier dependent BOOK control with incomplete localization assets remained unverified. No native save during observations or game execution.
 
 ## Additional evidence and accepted work outside numbered stages
 
