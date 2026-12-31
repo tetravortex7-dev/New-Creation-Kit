@@ -480,3 +480,11 @@ Identical inputs repeat the candidate. No ID is reserved. Revalidate and coordin
 The result carries the proposed `key: StableFormKey` and `bytes: Vec<u8>`. Its 24-byte header holds `GRUP`, the inclusive little-endian u32 byte length, `GLOB`, little-endian i32 group type zero (top level) and eight zero bytes of synthetic metadata. Exactly one unchanged v131 record follows. The fixed result bound is 66–320 bytes. No caller budget is needed. The underlying key selection still scales with the supplied occupancy.
 
 The same inputs repeat the proposal without reservation. Revalidate and coordinate reservation before any writer uses it. The group alone supplies no TES4 header, HEDR count or next-ID update, insertion into an existing file, publication or native validity guarantee. See [group failures](API_ERRORS.md#synthetic-top-level-glob-group-errors).
+
+## Single GLOB ESP in memory (NCK-70)
+
+`ck_fields::build_single_glob_esp(destination: &str, edid: &str, fltv: f32, max_bytes: usize) -> Result<SingleGlobEsp, SingleGlobEspError>` creates one new synthetic masterless, non-localized ordinary ESP. Supply a basename under the [empty ESP destination policy](#empty-esp-header-in-memory-nck-66) (at most 255 bytes, .esp only), 1–255 ASCII letters, digits or underscores for EDID, and a finite f32. The inclusive output budget covers the complete returned byte vector. Temporary construction and binding are separate.
+
+The result contains the own `key: StableFormKey` at local 0x800 and deterministic `bytes: Vec<u8>` of length 107 + EDID length (108–362 bytes). A 42-byte zero-flags TES4 v131 header with HEDR version 1.0 precedes exactly one [GLOB group](#synthetic-top-level-glob-group-nck-69). HEDR counts the group and its sole v131 child, excluding TES4, and carries next ID 0x801. See [limited evidence](reverse.md#nck-70-single-glob-esp-evidence) and [errors](API_ERRORS.md#single-glob-esp-errors).
+
+The operation takes no path, supplied plugin, masters, raw ID or session. Repeated calls reserve nothing. Existing-file edits, publication, general allocation and native acceptance remain outside this contract.

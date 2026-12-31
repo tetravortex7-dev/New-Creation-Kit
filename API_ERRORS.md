@@ -509,3 +509,17 @@ When storage locality is unknown, `ck-cli` exits 1 in `phase=Input` with `Immuta
 `ck_fields::build_glob_v131_group_candidate` propagates every [record candidate error](#synthetic-glob-v131-candidate-errors) unchanged, including nested proposal and encoding causes. Follow the same recovery steps. Failure returns no partial group or key and reserves nothing.
 
 After record creation, `GlobCandidateError::SizeOverflow` also covers checked header addition, the 320-byte ceiling and conversion to the on-disk u32 size. Current legal inputs fit. Stop and report any mismatch without truncating the child or adjusting the declared size. `AllocationFailed` also covers reservation of the grouped buffer. Release memory and retry with a current binding and complete occupancy.
+
+## Single GLOB ESP errors
+
+`ck_fields::build_single_glob_esp` returns `SingleGlobEspError` without partial output or reservation. Validation and group construction precede the complete-output budget check.
+
+| Variant | Cause and recovery |
+|---|---|
+| `Header(empty_esp::Error)` | The empty writer rejected the proposed name or failed to construct its fixed header. Supply an unambiguous ordinary .esp basename of at most 255 bytes. For reservation failure free memory and retry. Report unexpected fixed-profile errors. |
+| `Plan(MasterError)` | Catalog or active standalone selection rejected the identity or role. Check the destination against the ordinary ESP policy and report persistent failures. |
+| `Session(KeyError)`, `Binding(FieldError)` | Session construction, metadata inspection, trust validation or source binding failed for the new header. Stop and report the nested cause. Never substitute metadata or raw IDs. |
+| `Group(GlobCandidateError)` | Follow [group recovery](#synthetic-top-level-glob-group-errors) for EDID or FLTV. Report unexpected internal proposal or encoding errors. |
+| `UnexpectedLayout`, `SizeOverflow` | Fixed header, single-plugin layout, checked next ID or complete size bounds failed. Stop and report the contract mismatch without patching or truncating. |
+| `OutputLimit { required, limit }` | Complete output exceeds the supplied limit. Retry with at least the required bytes if permitted. |
+| `AllocationFailed` | Final output reservation failed. Release memory and retry. |

@@ -7,6 +7,8 @@ mod dobj;
 pub mod error;
 pub mod extract;
 pub use dobj::{DobjDnam, DobjEntry, DobjV131Fields};
+mod single_glob_esp;
+pub use single_glob_esp::{build_single_glob_esp, SingleGlobEsp, SingleGlobEspError};
 mod new_glob;
 pub use new_glob::{
     build_glob_v131_candidate, build_glob_v131_group_candidate, GlobCandidate, GlobCandidateError,
