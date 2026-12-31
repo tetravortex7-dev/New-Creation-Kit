@@ -537,3 +537,7 @@ After record creation, `GlobCandidateError::SizeOverflow` also covers checked he
 | `Save(ck_save::Error)` | Follow [save causes](#save-causes). Output includes invalid workspace or stricter leaf rejection. Io includes an occupied directory name, permission denial and hard-link failures. Reload concerns the staged bytes. Preserve existing files and retry only with a suitable fresh destination after resolving the cause. |
 
 On failure no final file is published. Cleanup of owned staging files and the new directory is best effort. Inspect the workspace after interruption or cleanup failure. Never remove a pre-existing file to retry.
+
+## Standalone CLI framing errors (C02)
+
+For a single input, invalid outer framing exits 1 with `phase=Input reason=format` (file path between these fields) and a format error kind and byte offset. No framing line or published result is produced. A record extending beyond EOF gives `TruncatedPayload`. A group shorter than its header gives `MalformedGroupSize`, a top-level group extending beyond EOF gives `TruncatedGroup`, and an in-file record crossing its group end gives `RecordExceedsParent`. Discard the failed output and check declared sizes against a verified original. Unknown storage locality still fails before parsing with `ImmutabilityUnproven` (script open reports `SourceLoad`). Retry with a verified copy on supported local storage.

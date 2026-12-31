@@ -21,7 +21,7 @@ use ck_document::{
     FULL_SINGLE_GEN_SESSION_BUDGET, STRICT_SOURCE_BUDGET,
 };
 use ck_edit::Editor;
-use ck_format::{walk_plugin, Limits, SubrecordPolicy};
+use ck_format::{walk_plugin, Limits, SubrecordPolicy, WalkEvent, WalkSummary};
 use ck_io::{snapshot_coherent_within_budget, FileSource, MemorySource, SourceGeneration};
 use ck_masters::SourceRevision;
 use ck_save::{save_copy, Input};
@@ -40,6 +40,39 @@ struct File {
     source: MemorySource,
 }
 
+fn framing(bytes: &[u8]) -> Result<(WalkSummary, String), String> {
+    let mut first_group = None;
+    let s = walk_plugin(
+        bytes,
+        Limits::load_lab_default(),
+        SubrecordPolicy::Deferred,
+        |event| {
+            if let WalkEvent::BeginGroup(group) = event {
+                first_group.get_or_insert(*group);
+            }
+            Ok(())
+        },
+    )
+    .map_err(|e| format!("format {e:?}"))?;
+    let header = s.tes4.header;
+    let hedr = s.tes4.hedr;
+    let mut details = format!(
+        "tes4_size={} tes4_id={:08X} tes4_version={} hedr_bits={:08X} hedr_count={} next_form_id={:08X}",
+        header.data_size, header.form_id, header.internal_version,
+        hedr.version_bits, hedr.num_records, hedr.next_form_id
+    );
+    if let (1, Some(group)) = (s.group_count, first_group) {
+        details.push_str(&format!(
+            " group_offset={} group_size={} group_type={} group_label_hex={:08X}",
+            group.header_span.offset,
+            group.header.size,
+            group.header.group_type_raw,
+            u32::from_be_bytes(group.header.label)
+        ));
+    }
+    Ok((s, details))
+}
+
 fn read(path: &Path, remaining: u64, index: u64, clock: Instant) -> Result<File, String> {
     let name = path
         .file_name()
@@ -51,13 +84,7 @@ fn read(path: &Path, remaining: u64, index: u64, clock: Instant) -> Result<File,
     let source = snapshot_coherent_within_budget(&file, remaining, generation, None)
         .map_err(|e| format!("snapshot {e:?}"))?;
     let bytes = source.as_slice();
-    let s = walk_plugin(
-        bytes,
-        Limits::load_lab_default(),
-        SubrecordPolicy::Deferred,
-        |_| Ok(()),
-    )
-    .map_err(|e| format!("format {e:?}"))?;
+    let (s, details) = framing(bytes)?;
     let flags = ck_bridge::extract_first_chunk_flags(bytes);
     if flags.status != ck_bridge::CK_BRIDGE_STATUS_OK
         || flags.is_tes4_tag != 1
@@ -78,7 +105,7 @@ fn read(path: &Path, remaining: u64, index: u64, clock: Instant) -> Result<File,
             data.strip_suffix(&[0]).unwrap_or(data),
         ));
     }
-    println!("phase=Framing elapsed_ms={} input={} file={name:?} flags={:08X} bytes={} records={} groups={} compressed={} decoded_bytes={} depth={} localized={} masters={masters:?}",clock.elapsed().as_millis(),index,flags.raw_flags,s.input_bytes,s.record_count,s.group_count,s.compressed_record_count,s.total_declared_decoded_bytes,s.max_group_depth_seen,s.tes4.is_localized());
+    println!("phase=Framing elapsed_ms={} input={} file={name:?} flags={:08X} bytes={} records={} groups={} compressed={} decoded_bytes={} depth={} localized={} masters={masters:?} {details}",clock.elapsed().as_millis(),index,flags.raw_flags,s.input_bytes,s.record_count,s.group_count,s.compressed_record_count,s.total_declared_decoded_bytes,s.max_group_depth_seen,s.tes4.is_localized());
     Ok(File { name, source })
 }
 
@@ -368,4 +395,44 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+#[cfg(test)]
+#[path = "../tests/support/c02.rs"]
+mod c02;
+
+#[test]
+fn c02_framing_reports_only_complete_input() {
+    let (summary, details) = framing(c02::EXPECTED).unwrap();
+    assert_eq!(details, c02::DETAILS);
+    assert_eq!((summary.record_count, summary.group_count), (2, 1));
+    assert_eq!(summary.total_declared_decoded_bytes, 44);
+    assert_eq!(summary.max_group_depth_seen, 1);
+    let mut pair = c02::EXPECTED.to_vec();
+    pair.extend_from_slice(&c02::EXPECTED[42..]);
+    for bytes in [&pair[..42], &pair[..]] {
+        let (_, details) = framing(bytes).unwrap();
+        assert_eq!(
+            details,
+            c02::DETAILS.split_once(" group_offset=").unwrap().0
+        );
+    }
+    for (offset, size, reason) in c02::CORRUPTIONS {
+        let mut bytes = *c02::EXPECTED;
+        bytes[offset..offset + 4].copy_from_slice(&size.to_le_bytes());
+        let error = framing(&bytes).unwrap_err();
+        assert!(error.contains(reason), "{error}");
+    }
+}
+
+#[test]
+fn c02_typed_fields_from_independent_wire_record() {
+    use ck_document::{CancelControl, Document, OpenRequest, PluginInput};
+    let mut doc = Document::new(DocumentConfig::default());
+    let plugin = PluginInput::from_memory("Probe.esp", c02::EXPECTED.to_vec(), true);
+    doc.open(OpenRequest::new(vec![plugin]), CancelControl::none())
+        .unwrap();
+    let tokens = ["inspect-typed", "1:0", "Probe.esp:800"].map(str::to_owned);
+    let output = typed_inspect_cli::dispatch(&doc, &tokens).unwrap().unwrap();
+    assert_eq!(output, c02::TYPED);
 }
