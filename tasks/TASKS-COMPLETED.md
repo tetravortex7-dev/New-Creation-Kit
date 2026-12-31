@@ -1,6 +1,6 @@
 # Completed NCK stages (01–81)
 
-This is the complete historical numbered-stage ledger at the stage-81 checkpoint. Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
+This is the complete historical numbered-stage ledger at the stage-82 checkpoint. Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
 
 Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 
@@ -87,6 +87,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 | [NCK-79](#nck-79) | Windows alpha platform and standalone baseline | [`a449ba9`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/a449ba9a26d0cb424359732c91bf40cef8855b2b) | Historical acceptance below |
 | [NCK-80](#nck-80) | Revision-bound document reload and lifecycle | [`54bd399`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/54bd399080c9969657262c54c5be4a3dece117ce) | Historical acceptance below |
 | [NCK-81](#nck-81) | Ordinary ESP active role and declared master list | [`b89722a`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/b89722ace78e3a69e8acc640ecbe049af9d45f76) | Historical acceptance below |
+| [NCK-82](#nck-82) | Revision-bound ordinary ESP own FormID reservation | [`38e0608`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/38e060813b9f09b521d7e9362498366f3ee6438c) | Historical acceptance below |
 
 ## Detailed completed tasks
 
@@ -801,6 +802,14 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** [C15](core.md#c15), alpha A04: read-only active-masters query through shared document API and CLI, native comparison, negative controls preserve prior revision and draft.
 **Actual historical verification:** Two independent stock CK 1.11.246.0 load observations, exact ordinary Active ESP and Parent Masters Z then A. Independent GO, 50 PASS/0 failures/4 ignored per Debug and Release. Author Linux: 283 PASS/12 expected strict locality refusals/30 ignored per profile. Windows Release 254 PASS, 0 failures (C15 6, C14 6, document lib 241, stock comparison 1); 20 original and 3 synthetic file SHA-256/length entries unchanged. No shared critical publication mutation. [Report](../reports/C15.md).
 **Remaining limits:** No compact/light authoring, master edits, general native parity, MCP, GUI or positive Linux strict file-backed support.
+
+<a id="nck-82"></a>
+### NCK-82 - Revision-bound ordinary ESP own FormID reservation
+
+**Status:** Done. **Public source/acceptance:** [`38e060813b9f09b521d7e9362498366f3ee6438c`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/38e060813b9f09b521d7e9362498366f3ee6438c). [Issue #50](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/50).
+**Scope and acceptance:** [C16](core.md#c16), alpha A05, owner-qualified planning and reservation through shared API/CLI, exact revision/source/order and cancel/refusal lease preservation.
+**Actual historical verification:** Independent static GO (Neon High), independent cloud GO (Astra 6.2 High Sub): all 21 fmt/check passed; 918 PASS, 81 identical known strict Linux locality failures, 88 ignored in each Debug and Release. Windows corrected focused Release 44 PASS, 0 FAIL; full Windows checkpoint 1194 synthetic PASS and 81 installed PASS (1275 total, one initial invocation missing CK_NATIVE_DATA, exact rerun PASS); 41 installed SHA-256/length manifest entries unchanged. C04/C05/C15 and C16 negative and positive gates pass. [Report](../reports/C16.md).
+**Remaining limits:** No native allocator equivalence, master declaration writes, arbitrary record creation, compact/light active authoring, GUI, MCP or positive strict Linux file-backed support.
 
 ## Additional evidence and accepted work outside numbered stages
 

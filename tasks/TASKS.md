@@ -1,8 +1,8 @@
 # New Creation Kit · complete task register
 
-**At a glance:** 81 accepted numbered stages; 366 roadmap cards (352 open/planned, fourteen accepted) for the known roadmap. Four have public Ready issues. These are different units: a historical numbered stage is an accepted slice; a roadmap card may be evidence, implementation or verification. Counts are **not** a percentage of editor parity.
+**At a glance:** 82 accepted numbered stages; 367 roadmap cards (352 open/planned, fifteen accepted) for the known roadmap. Four have public Ready issues. These are different units: a historical numbered stage is an accepted slice; a roadmap card may be evidence, implementation or verification. Counts are **not** a percentage of editor parity.
 
-**First priority:** [alpha A05: own FormID reservation](ALPHA-ROADMAP.md). [C01](core.md#c01) exports the bounded ESP; [C02](core.md#c02) verifies its read-back through the actual standalone CLI; [C03](core.md#c03) verifies native CK reading for that masterless scope. [C04](core.md#c04) verifies revision-bound live GLOB creation. [C05](core.md#c05) verifies one creation history unit and safe save/reopen. [C06](core.md#c06) verifies a bounded public CLI workflow and isolated game interoperability. [C07](core.md#c07) verifies atomic incremental load and reload through the shared session API. [C08](core.md#c08) verifies installed combinations, load/reload and isolated ESP preservation. [C13](core.md#c13) records the tested Windows alpha route matrix, AC standalone baseline and strict Linux refusal. [C14](core.md#c14) verifies revision-bound document open/reload/close. [C15](core.md#c15) verifies ordinary active ESP and declared master order. Next general own FormID reservation. Follow the [approved 40-slice alpha plan](ALPHA-ROADMAP.md) (A01 is C08, A02 is C13, A03 is C14, A04 is C15). A bounded backend gate precedes MCP, June acceptance precedes GUI, and full parity remains separate. Other games are later, independent discovery.
+**First priority:** [alpha A06: ordinary ESP with declared masters](ALPHA-ROADMAP.md). [C01](core.md#c01) exports the bounded ESP; [C02](core.md#c02) verifies its read-back through the actual standalone CLI; [C03](core.md#c03) verifies native CK reading for that masterless scope. [C04](core.md#c04) verifies revision-bound live GLOB creation. [C05](core.md#c05) verifies one creation history unit and safe save/reopen. [C06](core.md#c06) verifies a bounded public CLI workflow and isolated game interoperability. [C07](core.md#c07) verifies atomic incremental load and reload through the shared session API. [C08](core.md#c08) verifies installed combinations, load/reload and isolated ESP preservation. [C13](core.md#c13) records the tested Windows alpha route matrix, AC standalone baseline and strict Linux refusal. [C14](core.md#c14) verifies revision-bound document open/reload/close. [C15](core.md#c15) verifies ordinary active ESP and declared master order. [C16](core.md#c16) verifies revision-bound own FormID reservation. Next create a supported ordinary ESP with declared masters. Follow the [approved 40-slice alpha plan](ALPHA-ROADMAP.md) (A01 is C08, A02 is C13, A03 is C14, A04 is C15, A05 is C16). A bounded backend gate precedes MCP, June acceptance precedes GUI, and full parity remains separate. Other games are later, independent discovery.
 
 [How to claim, dependencies and required result table](TASKS-BACKLOG.md) · [Completed verification records](TASKS-COMPLETED.md) · [Earlier detailed fixture evidence](TASKS-EVIDENCE.md) · [Full observed map](../reverse.md) · [Testing policy](../TESTING.md).
 
@@ -93,8 +93,9 @@
 | [NCK-79](TASKS-COMPLETED.md#nck-79) | Windows alpha platform and standalone baseline | Done in recorded scope |
 | [NCK-80](TASKS-COMPLETED.md#nck-80) | Revision-bound document reload and lifecycle | Done in recorded scope |
 | [NCK-81](TASKS-COMPLETED.md#nck-81) | Ordinary ESP active role and declared master list | Done in recorded scope |
+| [NCK-82](TASKS-COMPLETED.md#nck-82) | Revision-bound own FormID reservation for ordinary ESP | Done in recorded scope |
 
-Non-numbered accepted work: [R01, R05, R07A/B/C/D/E, R08 and the 21 crate foundations](TASKS-COMPLETED.md#additional-evidence-and-accepted-work-outside-numbered-stages). These are **not added** to the 78. R07B and R07D are accepted evidence reports; strict Linux source proof remains a separate C10 implementation task.
+Non-numbered accepted work: [R01, R05, R07A/B/C/D/E, R08 and the 21 crate foundations](TASKS-COMPLETED.md#additional-evidence-and-accepted-work-outside-numbered-stages). These are **not added** to the 82. R07B and R07D are accepted evidence reports; strict Linux source proof remains a separate C10 implementation task.
 
 <a id="all-future-task-cards"></a>
 ## All roadmap task cards
@@ -118,7 +119,8 @@ Non-numbered accepted work: [R01, R05, R07A/B/C/D/E, R08 and the 21 crate founda
 | [C13](core.md#c13) | Record the bounded Windows alpha platform and standalone baseline | 01,02,49,52 | Done · accepted |
 | [C14](core.md#c14) | Expose revision-bound document reload and lifecycle through the CLI | 01,02 | Done · accepted |
 | [C15](core.md#c15) | Verify and expose an ordinary ESP active role and ordered master list | 01 | Done · accepted |
-| [C16](core.md#c16) | Generalize revision-bound own FormID reservation for ordinary ESP | 02,11 | Available · not claimed |
+| [C16](core.md#c16) | Generalize revision-bound own FormID reservation for ordinary ESP | 02,11 | Done · accepted |
+| [C17](core.md#c17) | Create a supported ordinary ESP with an ordered declared-master list | 01,11 | Available · not claimed |
 
 ### P0 / published evidence
 
