@@ -17,19 +17,19 @@
 <a id="c02"></a>
 ### C02 · Read back the new plugin through the public CLI
 
-- **Block(s), priority, snapshot:** 01,11,13; P0 / core; Available · not claimed.
+- **Block(s), priority, snapshot:** 01,11,13; P0 / core; Done · accepted.
 - **Depends on:** [C01](../tasks/core.md#c01).
 - **Deliver:** Exercise real CLI input/exit, TES4 header and one GLOB identity/value against an independent expected record, not a call back into the builder. No native claims.
 - **Outside scope:** Only the stated verified format, owner and operations; no general native parity or neighboring feature by implication.
 - **Cases and expected evidence:** One generated fixture must yield exactly the expected header/group/GLOB; corrupt size or group bounds must produce a stable failure, never partial success.
 - **How to check:** Existing regression floor at repository root: `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test catalog_e2e` (repeat with `--release`). Add planned `rust-loader/ck-cli/tests/register_c02.rs` or equivalent named regression in the contract-owning crate; execute its actual named target in both profiles. The existing suite alone does not test this new case.
-- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
-- **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
+- **Acceptance:** [x] scoped deliverable and evidence above; [x] actual positive and negative/control results with fixture identity; [x] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
+- **Actual:** Accepted as [NCK-72](../TASKS-COMPLETED.md#nck-72), source `e9ff0e940172975fb21707e693500bec56b9dc13`, [issue #40](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/40). Independent text-only GO; Linux 8 positive Debug + 8 Release PASS plus four strict-locality file-backed refusals per profile. Windows 36 Debug + 36 Release PASS, actual CLI generated ESP and five corruption refusal paths, byte preservation. No native CK/game acceptance.
 
 <a id="c03"></a>
 ### C03 · Observe native CK acceptance of the generated plugin
 
-- **Block(s), priority, snapshot:** 01,11; P0 / core; Blocked · prerequisites.
+- **Block(s), priority, snapshot:** 01,11; P0 / core; Available · not claimed.
 - **Depends on:** [C02](../tasks/core.md#c02).
 - **Deliver:** Open a disposable byte-identical copy in the installed supported Fallout 4 CK; log load warnings, active-file selection and GLOB identity/value. No native write-back to original data.
 - **Outside scope:** No production edits, runtime or inferred native semantics.

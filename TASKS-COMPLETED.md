@@ -1,6 +1,6 @@
-# Completed NCK stages (01–71)
+# Completed NCK stages (01–72)
 
-This is the complete historical numbered-stage ledger at the stage-71 checkpoint. Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
+This is the complete historical numbered-stage ledger at the stage-72 checkpoint. Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
 
 Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 
@@ -77,6 +77,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 | [NCK-69](#nck-69) | New top-level GLOB group in memory | [`9cacd9f`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/9cacd9f3da0c8f9a83e6f05b8c4d323fe717ed8b) | Historical acceptance below |
 | [NCK-70](#nck-70) | Single-GLOB masterless ESP in memory | [`b5ee488`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/b5ee488387a4431bee7453524c35d5d43b695ca4) | Historical acceptance below |
 | [NCK-71](#nck-71) | Verified export of one synthetic GLOB ESP | [`e6aee81`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/e6aee81b946bd5fb0839bf5b0477451290f7321e) | Historical acceptance below |
+| [NCK-72](#nck-72) | Actual CLI read-back of synthetic GLOB ESP | [`e9ff0e9`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/e9ff0e940172975fb21707e693500bec56b9dc13) | Historical acceptance below |
 
 ## Detailed completed tasks
 
@@ -707,6 +708,15 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Actual historical verification:** Author 16 Debug +16 Release Linux PASS; independent GO, 23 Debug +23 Release Linux PASS (export 9, export_boundaries 2, register_c01 5 including Unix permission denial, lib 4, single_glob_esp 3). Formatter, compile check and diff check PASS. Windows 23 Debug +23 Release PASS (same suites with four platform-applicable C01 tests plus separate one-test strict Windows file-backed probe).
 **Profile and boundary detail:** Published 108-byte signed-zero and 362-byte max-finite fixtures matched independent framing and the builder. SHA-256 oracle values `1f128091baca93bd7918213b33bf9c3bdbff01a9edb566d860f974c7cd53755b` and `75b8d7faee0a178aba5ada5b48309345c17717cf56e8ab0429c1070be93ae464`. Strict Windows autonomous FileSource reopened each in a fresh session, verified strong publication coherence, one GLOB identity, HEDR count/next ID, all change counters zero and pre/post bytes unchanged. Linux memory reopen does not establish strict Linux file-backed support. Existing target and foreign stage preserved; Unix actual permission denial passed. Windows ACL denial and late hard-link collision were not forced. No full regression or installed game fixtures at this stage.
 **Verification details:** `cargo test --manifest-path rust-loader/ck-save/Cargo.toml --locked --offline --test export --test export_boundaries --test register_c01 -- --include-ignored` (Debug and Release on Linux); `--lib` and `ck-fields --test single_glob_esp` also passed both profiles. Windows ran the same platform-applicable suites plus a disposable strict reopen probe. [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md).
+
+<a id="nck-72"></a>
+### NCK-72 - Actual CLI read-back of synthetic GLOB ESP
+
+**Status:** Done. **Public source/acceptance:** [`e9ff0e940172975fb21707e693500bec56b9dc13`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/e9ff0e940172975fb21707e693500bec56b9dc13). [Issue #40](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/40).
+**Scope and acceptance:** [C02](tasks/core.md#c02), actual standalone CLI process and document-script typed inspection for one C01-generated GLOB ESP. Additive framing fields report TES4/HEDR and sole-group bounds; no general Save, native CK/game compatibility or arbitrary form creation.
+**Actual historical verification:** Author 8 exercised positive Linux Debug + 8 Release PASS (two bin tests, five Linux source-refusal tests, one C02 refusal control). Two C02 file-backed tests were ignored by default and directly attempted; both refused strict locality, and two catalog E2E tests refused the same reason per profile. Linux is not a full PASS. Independent text-only diff review GO; no blocking/high/medium findings. Windows root 36 Debug +36 Release PASS (32 CLI bin, two catalog E2E, two C02 E2E), zero failed or ignored, all four Linux file-backed refusals passed there. Fmt/check/diff PASS.
+**Profile and boundary detail:** Independent 116-byte fixture SHA-256 `669465a384c45896c606f5ff5f28a08a589f27a4c1da969e374e40160e68f41b`; ordinary one-GLOB at 0x800, HEDR count 2/next 0x801, EDID C02_Probe, FLTV -13.25. Real CLI standalone framing and script typed read-back matched independent oracle; five size/group corruptions returned stable failure before framing/publication, input bytes preserved. Native acceptance and strict Linux locality remain open. Corrupt script-specific input and multiple-group CLI E2E were outside this bounded test; multiple/zero-group framing is unit-tested.
+**Verification details:** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --bin ck-cli --test catalog_e2e --test register_c02` (both Windows profiles). Linux author used `--bin ck-cli c02_`, `--test linux_source_refusal`, `--test register_c02`, its `-- --ignored` and `--test catalog_e2e` in both profiles. [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md).
 
 ## Additional evidence and accepted work outside numbered stages
 
