@@ -341,6 +341,7 @@ fn dispatch(
                 doc.redo_depth()
             )])
         }
+        "init-esp" => crate::init_esp_cli::run(doc, &tokens[1..]),
         "new-esp" => crate::glob_cli::new_esp(doc, &tokens[1..]),
         "create-glob" => crate::glob_cli::create(doc, &tokens[1..]),
         "validate-glob" => crate::glob_cli::validate(doc, &tokens[1..]),

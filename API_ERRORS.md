@@ -669,3 +669,17 @@ The [observed session method](API.md#revision-bound-reload-c14) shares [C07 sess
   as `OwnFormError::StaleRevision` and failed source coherence as
   `OwnFormError::SourceMismatch`. Refusals never touch source bytes,
   histories, or the cursor. New revisions invalidate previous leases.
+
+### C17 declared-master ESP
+
+[Initialization](API.md#c17--a06-initialize-an-ordinary-esp-with-declared-masters) preserves the original document. The script reports line and error and exits 1 on an unhandled refusal. Use the structured variant and phase. Detail strings provide diagnostics.
+
+| Result | Cause and recovery |
+|---|---|
+| `NoDocument`, `StaleRevision`, `UnsavedChanges` | Open a read-only selection, obtain its current revision and resolve pending work separately. There is no discard flag. |
+| `InvalidSelection` with `init-esp` detail | Check syntax, count, inactive selection and unsupported master role, flags or TES4 metadata. Use exact published raw names, preserve order and choose a new destination. Header errors include SelfMaster, DuplicateMaster, unsupported extension, invalid name and OutputLimit. Masterless creation remains available via new-esp. |
+| `OpenFailed { phase, detail, diagnostics }` | The isolated candidate could not load. Include all dependencies and check master order, stage limits, keys and resolved targets. Missing dependencies fail at Masters. Cycles are refused by the original selection loader. Compatibility mode may require its exact base. Diagnostics record started phases. |
+| `OwnForm`, `Edit`, `Save(Mismatch)` | The fresh active role, complete occupancy, verified proposal, bytes or reload projection could not be established. Stop and inspect the selection. |
+| `Save(Binding)`, `Save(Budget)` | A pinned identity, revision, canonical filename or file content changed, or the source budget was exceeded. Reload trusted inputs or reduce the selection. |
+| `Cancelled`, `Save(Cancelled)` | Cancellation at a private phase or the save checkpoint. Retry with fresh control after checking the workspace. |
+| `Save(Output)`, `Save(Io)`, `Save(Reload)`, `Save(Unsupported)` | Check the workspace, plain leaf names, available space, supported inputs and verifier limits. Existing directories and outputs are never replaced. Inspect any residual staging files after I/O failure and use a fresh destination. |

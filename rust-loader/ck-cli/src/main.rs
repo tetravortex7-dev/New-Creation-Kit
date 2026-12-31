@@ -11,6 +11,7 @@ mod glob_cli;
 mod gmst_cli;
 mod history_cli;
 mod incoming_cli;
+mod init_esp_cli;
 mod kywd_cli;
 mod outgoing_cli;
 mod pending_changes_cli;

@@ -271,3 +271,7 @@ Apply existing availability checks (inactive, blocked, deleted, ignored, tombsto
 ## Explicit reload (C14)
 
 [Document::reload and Command::Reload](../../API.md#revision-bound-reload-c14) validate the current open revision before pinning any sources. The existing dirty guard and open diagnostics apply. An exact complete replacement order goes through observed C07 staging and commit. A successful replacement alone resets history, selection and edit sequence. Old views, cursor invalidation and close follow the lifecycle rules above. Save As/reopen retains its separate verification. See [reload errors](../../API_ERRORS.md#revision-bound-reload-c14).
+
+### C17 declared-master ESP
+
+[Document::initialize_esp](../../API.md#c17--a06-initialize-an-ordinary-esp-with-declared-masters) is an isolated export from a validated read-only master pool. Only exact ordered supported declarations are emitted. The existing serializer, private session, own-form binding proof and verified Save As path own the layout, graph checks, occupancy and non-replacing publication. Fresh open is separate. See [refusals](../../API_ERRORS.md#c17-declared-master-esp).

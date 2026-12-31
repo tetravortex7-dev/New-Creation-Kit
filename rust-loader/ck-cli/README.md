@@ -523,3 +523,44 @@ Windows gate: `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml
 --locked --offline --release --test register_c16`. The real file-backed
 CLI case writes only its own disposable fixture directory, compares
 unchanged bytes, and checks distinct raw and published prefixes.
+
+### C17 declared-master ESP
+
+Use `init-esp <generation>:<sequence> <workspace> <fresh-directory> <destination.esp> [cancel=Publish] <master.esm>...` in a document script. First open a clean read-only selection without an active file. Supply an ordered subsequence of exact published names that contains all dependencies. Only ordinary nonlocalized regular ESM parents with TES4 flags 1 and supported metadata are eligible. This operation exports one empty ESP and leaves the selection unchanged. Use the [API](../../API.md#c17--a06-initialize-an-ordinary-esp-with-declared-masters) for bounds and the [error reference](../../API_ERRORS.md#c17-declared-master-esp) for recovery.
+
+From a private workspace containing the two exact synthetic C15 parents, run this script with `ck-cli.exe --document-script create.txt` on Windows. The directory named out must be absent.
+
+```text
+open NckC15ZParent.esm NckC15AParent.esm
+active-masters 1:0
+init-esp 1:0 . out NckC17Empty.esp NckC15ZParent.esm NckC15AParent.esm
+reader_status
+```
+
+Expect `cmd=init-esp status=ok generation=1 edit_sequence=0`, 118 bytes and unchanged reader generation 1. In a fresh CLI process run the following script to verify the actual saved output.
+
+```text
+open active=NckC17Empty.esp NckC15ZParent.esm NckC15AParent.esm out/NckC17Empty.esp
+active-masters 1:0
+plan-own-form 1:0
+status
+```
+
+Expect parent order Z then A, zero edits and raw and published proposals 02000800. The [regression](tests/register_c17.rs) also reopens the exact bytes alongside an unrelated ESM, where the published projection becomes 03000800 and the raw proposal remains 02000800. No record is allocated.
+
+Run `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test register_c17` in Debug and Release. On Windows run Release sequentially. For a disposable stock CK observation use an absolute new directory under a trusted private workspace outside the game. The following explicit test creates that directory exclusively, runs the real CLI, checks the exact bytes, closes and reopens through a fresh process and retains only the synthetic parents and generated child for the coordinator.
+
+```powershell
+$env:NCK_C17_NATIVE_DIR = Join-Path $env:TEMP ("nck-c17-" + [guid]::NewGuid())
+cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --release --locked --offline --test register_c17 -- --ignored --exact prepare_stock_observation --nocapture --test-threads=1
+```
+
+Require one passing preparation test. Verify these independent expected lengths and SHA-256 values before and after observation.
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| NckC15ZParent.esm | 120 | `19d8e15776cbfa351e600efc75267c5c6ab55b7c656ce6686fe5b9b148ad550a` |
+| NckC15AParent.esm | 120 | `30176a83eeef3e2b21f75b7a415cb68e24401b68a0817c17eeb989bf7955e6a7` |
+| out/NckC17Empty.esp | 118 | `d082e1c6cf276cfc3dcd324832d317a41a3a573232b67a35d8e2354e91395ad5` |
+
+For the separate native read gate use verified stock CK 1.11.246.0 in an isolated installation. Deploy only these three files under their exact basenames without overwriting anything. Select only the generated ESP as Active File, independently record the Parent Masters order, actual loaded active identity, parent Global rows and warnings. Close without saving. Verify all original and disposable files and clean only the temporary deployment. Preparation alone proves no native result or writer equivalence.
