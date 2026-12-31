@@ -448,3 +448,9 @@ Inspector capabilities distinguish unsupported semantics (NativeOnlyOpaqueRecord
 - When MCP is added, map actual enum variants to stable machine-readable codes, include operation, typed detail, nested cause, revision/state and actionable retry guidance. Do not parse prose as a stable API. This is a recommendation for the future adapter, not an existing JSON contract.
 
 See [external API reference](API.md) for operation inputs and outputs.
+
+## Unix resource preview
+
+- A loose file or archive path now pointing to a distinct observed device/inode returns `SourceIo(StaleSource { reason: PathTargetReplaced, .. })` on path revalidation. A missing target reports `PathMissing`; an observed shorter held file reports `Truncated`. Stop using that resolution; resolve again or reattach the current archive.
+- PAL descriptor inspection reports `IdentityUnavailable` for an unavailable inode or an unrepresentable link count, rather than comparing placeholder values. For a source check this propagates as `SourceError::Pal`, wrapped by `SourceIo` at the resource boundary. Do not treat unavailable identity as unchanged or fall back to size alone.
+- `ImmutabilityUnproven` on a strict request is still intentional: a released loose-file probe reports `HandleReleased`; an ordinary autonomous Unix file has `NonLocalOrUnknownStorage { locality: Unknown }`. Use preview only when weak observations suffice; do not suppress a strict error for publishing.

@@ -129,7 +129,7 @@ fn inspect_path_does_not_hold_handle_and_detects_same_len_same_mtime_replacement
     assert_eq!(snap_a.byte_len, snap_b.byte_len);
     assert!(snap_a.same_modified_time(snap_b.modified));
 
-    #[cfg(windows)]
+    #[cfg(any(unix, windows))]
     {
         assert!(!snap_a.identity.same_object(&snap_b.identity));
         assert!(!snap_a.same_object_and_metadata(&snap_b));
@@ -154,4 +154,32 @@ fn missing_and_directory_paths_fail_closed() {
         dir_err.kind,
         PalErrorKind::DirectoryNotAllowed | PalErrorKind::PermissionDenied
     ));
+}
+
+#[cfg(unix)]
+#[test]
+fn unix_descriptor_observes_device_inode_and_live_link_count_without_promoting_trust() {
+    use std::os::unix::fs::MetadataExt;
+
+    let dir = TempDir::new("unix_links");
+    let path = dir.write_file("first.esp", b"preview");
+    let alias = dir.file_path("second.esp");
+    let (file, first) = open_read_only(&path, ShareMode::AutonomousReadOnly).unwrap();
+    let meta = file.metadata().unwrap();
+    assert_eq!(first.identity.volume_serial, meta.dev());
+    assert_eq!(first.identity.file_index_64, meta.ino());
+    assert_eq!(first.identity.volume_serial_32, 0);
+    assert_eq!(first.identity.file_id_128, None);
+    assert_eq!(first.storage_locality, StorageLocality::Unknown);
+    assert_eq!(first.link_count, 1);
+    fs::hard_link(&path, &alias).unwrap();
+    let via_alias = inspect_path(&alias).unwrap();
+    assert!(first.identity.same_object(&via_alias.identity));
+    assert_eq!(via_alias.link_count, 2);
+    fs::remove_file(&path).unwrap();
+    assert_eq!(inspect_file_handle(&file).unwrap().link_count, 1);
+    fs::remove_file(&alias).unwrap();
+    let detached = inspect_file_handle(&file).unwrap();
+    assert!(first.identity.same_object(&detached.identity));
+    assert_eq!(detached.link_count, 0);
 }

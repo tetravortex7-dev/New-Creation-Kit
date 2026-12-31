@@ -29,3 +29,9 @@ Controlling specification: `ASTRA-FINAL-PLAN.md` (§3.2, §5.1, §7.2, §9).
 9. **Sharing modes**:
    - `ShareMode::AutonomousReadOnly`: `FILE_SHARE_READ` (`0x1`) — permits concurrent read-only opens while excluding incompatible writers (`ERROR_SHARING_VIOLATION`) and excluding deletion/rename while held.
    - `ShareMode::SharedAll`: `FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE` (`0x7`) — non-exclusive access that never blocks external writers or save/rename; always treated as `MetadataOnlyUnproven` by `ck-io`.
+
+## Unix regular-file metadata (preview only)
+
+`open_read_only(path, share_mode)`, `inspect_file_handle(&file)` and the temporary handle used by `inspect_path(path)` obtain all observations from the opened descriptor. On Unix, `volume_serial` contains the full device ID, `file_index_64` the inode, `volume_serial_32` is unused (zero), and `file_id_128` is absent. `link_count` is the observed hard-link count; zero is valid for a still-open unlinked file. Missing inode (zero) or a count larger than `u32::MAX` returns `PalErrorKind::IdentityUnavailable`, not a placeholder identity. The unsupported non-Windows, non-Unix fallback has no descriptor identity provider and returns that error on an otherwise eligible regular file.
+
+Different observed device/inode pairs distinguish different targets. A matching pair is not a content identity: an inode can be reused after release; a writer can change an existing inode; a path can change after a probe. Hard-link aliases of the same inode compare alike. Neither share mode enforces Unix writer exclusion; locality stays `Unknown`. This change adds no strong identity or strict publication capability. Windows mappings are unchanged.

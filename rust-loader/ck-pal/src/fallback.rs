@@ -9,6 +9,35 @@ use crate::types::{
     StorageLocality,
 };
 
+#[cfg(unix)]
+fn descriptor_identity(meta: &std::fs::Metadata) -> Result<(FileIdentity, u32), PalError> {
+    use std::os::unix::fs::MetadataExt;
+    unix_identity(meta.dev(), meta.ino(), meta.nlink())
+}
+
+#[cfg(unix)]
+fn unix_identity(device: u64, inode: u64, links: u64) -> Result<(FileIdentity, u32), PalError> {
+    let unavailable = || PalError::new(PalErrorKind::IdentityUnavailable, None);
+    if inode == 0 {
+        return Err(unavailable());
+    }
+    let link_count = u32::try_from(links).map_err(|_| unavailable())?;
+    Ok((
+        FileIdentity {
+            volume_serial: device,
+            volume_serial_32: 0,
+            file_index_64: inode,
+            file_id_128: None,
+        },
+        link_count,
+    ))
+}
+
+#[cfg(not(unix))]
+fn descriptor_identity(_: &std::fs::Metadata) -> Result<(FileIdentity, u32), PalError> {
+    Err(PalError::new(PalErrorKind::IdentityUnavailable, None))
+}
+
 pub fn inspect_file_handle(file: &File) -> Result<DescriptorSnapshot, PalError> {
     let meta = file.metadata().map_err(|e| PalError::from_io_error(&e))?;
     if meta.is_dir() {
@@ -34,17 +63,13 @@ pub fn inspect_file_handle(file: &File) -> Result<DescriptorSnapshot, PalError> 
         Err(_) => return Err(PalError::new(PalErrorKind::IdentityUnavailable, None)),
     };
 
+    let (identity, link_count) = descriptor_identity(&meta)?;
     Ok(DescriptorSnapshot {
-        identity: FileIdentity {
-            volume_serial: 0,
-            volume_serial_32: 0,
-            file_index_64: 0,
-            file_id_128: None,
-        },
+        identity,
         byte_len: meta.len(),
         modified,
         file_attributes: 0,
-        link_count: 1,
+        link_count,
         is_regular_disk_file: true,
         storage_locality: StorageLocality::Unknown,
         is_reparse_point: false,
@@ -87,4 +112,29 @@ pub fn read_at_once(file: &File, offset: u64, dst: &mut [u8]) -> Result<usize, P
 #[cfg(not(unix))]
 pub fn read_at_once(_file: &File, _offset: u64, _dst: &mut [u8]) -> Result<usize, PalError> {
     Err(PalError::new(PalErrorKind::UnexpectedOsError, None))
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unix_observation_requires_a_nonzero_inode_and_a_representable_link_count() {
+        assert_eq!(
+            unix_identity(0, 0, 1).unwrap_err().kind,
+            PalErrorKind::IdentityUnavailable
+        );
+        assert_eq!(
+            unix_identity(0, 1, u64::from(u32::MAX) + 1)
+                .unwrap_err()
+                .kind,
+            PalErrorKind::IdentityUnavailable
+        );
+        let (first, links) = unix_identity(0, 1, 0).unwrap();
+        assert_eq!(links, 0);
+        let (second, links) = unix_identity(1 << 32, 1, u64::from(u32::MAX)).unwrap();
+        assert_eq!(links, u32::MAX);
+        assert!(!first.same_object(&second));
+        assert!(!second.has_strong_file_id());
+    }
 }

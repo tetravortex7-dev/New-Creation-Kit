@@ -212,3 +212,76 @@ fn exact_case_lookup_distinguishes_disk_variants_when_the_volume_can_store_both(
         }
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn preview_distinguishes_replaced_loose_files_and_reresolves_the_new_bytes() {
+    use ck_io::StaleReason;
+    use std::fs::{self, File};
+
+    let dir = TempTestDir::new("preview_identity");
+    let path = dir.write_file("Meshes/Item.nif", b"one");
+    let next = dir.write_file("Meshes/Next.nif", b"two");
+    let old_time = fs::metadata(&path).unwrap().modified().unwrap();
+    File::options()
+        .write(true)
+        .open(&next)
+        .unwrap()
+        .set_modified(old_time)
+        .unwrap();
+    assert_eq!(fs::metadata(&next).unwrap().modified().unwrap(), old_time);
+
+    let mut cat = catalog(EXACT);
+    cat.add_loose_directory_root(
+        dir.path(),
+        ShareMode::AutonomousReadOnly,
+        LanguageScope::Any,
+    );
+    let req = request("Meshes/Item.nif", EXACT);
+    let ResourceLookupOutcome::Found(old) = cat.resolve(&req).unwrap() else {
+        panic!("missing original")
+    };
+    cat.verify_resolution(&old, false).unwrap();
+    assert_eq!(
+        cat.read_resolved(&old, ReadOptions::default(), None)
+            .unwrap(),
+        b"one"
+    );
+    fs::rename(next, &path).unwrap();
+    let replaced = |error| {
+        matches!(
+            error,
+            ResourceErrorKind::SourceIo(SourceError::StaleSource {
+                reason: StaleReason::PathTargetReplaced,
+                ..
+            })
+        )
+    };
+    assert!(replaced(
+        cat.verify_resolution(&old, false).unwrap_err().kind
+    ));
+    for verify_stamp in [true, false] {
+        let options = ReadOptions {
+            strict_publication: false,
+            verify_stamp,
+        };
+        assert!(replaced(
+            cat.read_resolved(&old, options, None).unwrap_err().kind
+        ));
+    }
+    let ResourceLookupOutcome::Found(new) = cat.resolve(&req).unwrap() else {
+        panic!("missing replacement")
+    };
+    assert_eq!(
+        cat.read_resolved(&new, ReadOptions::default(), None)
+            .unwrap(),
+        b"two"
+    );
+    assert!(matches!(
+        cat.verify_resolution(&new, true).unwrap_err().kind,
+        ResourceErrorKind::SourceIo(SourceError::ImmutabilityUnproven {
+            reason: UnprovenReason::HandleReleased,
+            ..
+        })
+    ));
+}

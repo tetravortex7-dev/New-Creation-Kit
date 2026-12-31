@@ -54,7 +54,7 @@ Every opened `FileSource` captures `(volume_serial, volume_serial_32, file_index
 2. **Pre-existing writable section mappings & raw volume/admin writes**: Windows `FILE_SHARE_READ` blocks new `GENERIC_WRITE` opens and rejects our open if a writer is already active, but cannot prevent writes through an already-established writable section mapping or raw volume writes.
 3. **Remote / removable / cloud storage**: Detected via `GetFinalPathNameByHandleW(VOLUME_NAME_GUID)` + `GetDriveTypeW` + `FileRemoteProtocolInfo` + offline/recall attributes and conservatively downgraded to `MetadataOnlyUnproven`.
 4. **In-place overwrite under `SharedAll` or post-close**: Metadata alone cannot prove unchanged bytes when a writer modifies in-place and restores `LastWriteTime`. `ReadWindow` never caches or overlaps bytes from `SharedAll`, and publication fails closed unless the source held an exclusive-writer guarantee.
-5. **Non-Windows fallback**: `ck-pal/src/fallback.rs` sets `StorageLocality::Unknown` and `file_id_128: None`, so `ck-io` automatically downgrades to `MetadataOnlyUnproven`.
+5. **Non-Windows fallback**: `ck-pal/src/fallback.rs` sets `StorageLocality::Unknown` and `file_id_128: None`, so `ck-io` automatically downgrades to `MetadataOnlyUnproven`. Unix snapshots carry a weak device/inode pair and the observed hard-link count. Distinct pairs signal a changed target even at equal size and mtime; matching values are observations, not immutable identity or content proofs. See the [PAL contract](../ck-pal/CONTRACT.md#unix-regular-file-metadata-preview-only).
 
 ## Local Optimizations Applied & Cross-Module Proposals
 
