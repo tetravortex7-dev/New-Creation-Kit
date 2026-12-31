@@ -579,3 +579,16 @@ For a single input, invalid outer framing exits 1 with `phase=Input reason=forma
 | `Save(Cancelled)` | The staged checkpoint declined publication. Direct `save_copy_checked` returns `ck_save::Error::Cancelled`. Cleanup is attempted. Retry explicitly with a new destination. |
 | `Save(Output)`, `Save(Budget)`, `Save(Io(_))`, other save errors | Existing save checks apply. Use a new safe directory, sufficient budget and a filesystem supporting hard links. A competing destination is preserved. Inspect staging debris in the private workspace after failure. |
 | `ReopenFailedAfterSave` | Publication succeeded but strict reopen failed or was cancelled. The saved output remains. Inspect the nested error, including `SourceLoad` for unknown locality, `Save(Mismatch)` for changed bytes or `Cancelled`. Keep the original draft until verified. |
+
+## Headless GLOB workflow (C06)
+
+An unhandled [script](API.md#headless-glob-workflow-c06) error exits 1 with `phase=DocumentScript`, one-based line and cause on stderr. Commands after the fault never run. Keep Save As last and use a new directory. A failed mutation then produces no output file. Previous successful saves remain. Diagnostic `expect_err` explicitly handles an expected failure and continues.
+
+| Error | Cause and recovery |
+|---|---|
+| `InvalidSelection` | Check argument count, revision syntax, owner/local ID and eight hexadecimal digits without a prefix. For `new-esp header` or `new-esp seed`, correct the ESP leaf, EDID or finite value according to the nested builder error. |
+| `UnsavedChanges`, `NoDocument`, `StaleRevision` | Save pending work before a new synthetic open. Open a supported document and use its current generation and edit sequence. |
+| `Creation`, `Edit`, budget or binding errors | Follow [C05 recovery](#document-glob-history-errors-c05). For `EditorIdCollision` choose a distinct EDID under ASCII case folding. For `DraftNotClean` finish and reopen the prior change before editing. |
+| `FormNotFound`, `MalformedRecord`, `Edit(IncompleteSchema)`, `Edit(NotActiveOwnDefinition)` | Check the canonical namespace, local ID, active owner and typed framing. Stop on unsupported records. |
+| `InvalidSelection` with `validate-glob` detail | The synthetic group layout, cursor, target EDID, raw ID or effective finite value failed its assertion. Inspect the input and current scalar projection. Do not publish until every expected field matches. |
+| `SourceLoad`, `Save` | Use proven local storage for file input and a trusted writable workspace with a fresh directory for publication. Unknown locality remains a refusal. Synthetic memory commands cannot verify an on-disk plugin. |

@@ -282,3 +282,52 @@ Use `inspect-typed Fallout4.esm:22BEC0` for the v131 winner, `inspect-typed-vers
 ### SNDR v131
 
 After opening verified plugin inputs, run `catalog type=SNDR` to list canonical sound descriptor keys, then `inspect-typed <ns>:<hex>`, `inspect-typed-version <ns>:<hex> <index>`, or `compare-typed-versions <ns>:<hex> <left> <right>`. Output prints `cmd=typed_meta`, `cmd=typed_sndr` (`edid_present=<bool> cnam_present=true gnam_present=<bool> onam_present=<bool> lnam_present=<bool>`), raw uppercase `raw_hex` `cmd=typed_field` rows in physical source order for present selected fields, and bounded `cmd=typed_opaque` rows for unselected subrecords (such as `ANAM`, `CTDA`, `DNAM`, and mixed-width `BNAM`). Comparison emits `kind=sndr_v131` across `edid`, `cnam`, `gnam`, `onam`, and `lnam` with `opaque_fields_compared=false`. For a supported pair with a legacy side the diff kind is `sndr_legacy`; EDID is absent, not empty, on a v130 CNAM-only side. Supported uncompressed zero-flag versions are v131 and the [exact legacy layouts](../../reverse.md#sndr-legacy); no audio decoding, playback, semantic inference or writes. See [SNDR diagnostics](../../API_ERRORS.md#sndr-v131).
+
+## Headless GLOB workflow (C06)
+
+From the repository root, use a clean private local workspace on Windows. These [document commands](../../API.md#headless-glob-workflow-c06) require no installed game data. Each script launches a fresh CLI process. [Create](examples/c06/create.txt) opens an empty synthetic ESP and creates an own GLOB. [Edit](examples/c06/edit.txt) strictly opens that saved copy, checks its identity and changes FLTV. [Verify](examples/c06/verify.txt) strictly reopens the final copy and checks physical and effective values. [Reject](examples/c06/reject.txt) demonstrates a failed mutation before any save.
+
+```powershell
+$manifest = (Resolve-Path rust-loader/ck-cli/Cargo.toml).Path
+$scripts = (Resolve-Path rust-loader/ck-cli/examples/c06).Path
+$work = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))
+Push-Location $work.FullName
+try {
+    foreach ($step in 'create','edit','verify','reject') {
+        cargo run --manifest-path $manifest --locked --offline --release --bin ck-cli -- --document-script (Join-Path $scripts "$step.txt")
+        $expected = if ($step -eq 'reject') { 1 } else { 0 }
+        if ($LASTEXITCODE -ne $expected) { throw "Unexpected exit for $step" }
+    }
+    if (Test-Path rejected) { throw 'Unexpected output from failed creation' }
+    Get-FileHash -Algorithm SHA256 -Path seed/Probe.esp,final/Probe.esp
+} finally {
+    Pop-Location
+}
+```
+
+The workspace remains at `$work.FullName`. Both copies are 116 bytes. Only FLTV at offsets 112–115 changes from −13.25 to 42.5. The physical owner is `Probe.esp`, local ID 0x800, EDID `C06_Probe`. The expected SHA-256 values are
+
+| Output | SHA-256 |
+|---|---|
+| seed/Probe.esp | `601d401c24c11b61b20e8cef9ec757cacdf678dbdb7caffd05d8258d8cc265da` |
+| final/Probe.esp | `eb49c7ab1b26c5a42d46bad008232631138516f9f3af6d80cbe6d8f239e57269` |
+
+Selected actual Linux Release output from create and reject follows. Elapsed time varies. The rejected case exits 1 and leaves no `rejected` directory.
+
+```text
+line=1 cmd=new-esp status=ok generation=1 edit_sequence=0 active="Probe.esp" bytes=42 forms=0 source=memory
+line=2 cmd=create-glob status=ok generation=2 edit_sequence=1 form=probe.esp:000800 edid="C06_Probe" effective_bits=C1540000 dirty=true changes=1
+line=4 cmd=validate-glob status=ok generation=2 edit_sequence=1 form=probe.esp:000800 edid="C06_Probe" effective_bits=C1540000 groups=1 hedr_count=2 next_form_id=00000801 coverage=target
+status=error elapsed_ms=5 phase=DocumentScript line=2 error=Creation reason=EditorIdCollision
+```
+
+Expected successful edit and verify excerpts on proven local storage follow. These lines also occurred in separate Linux synthetic controls using `new-esp Probe.esp C06_Probe C1540000` and `new-esp Probe.esp C06_Probe 422A0000` respectively in place of line 1. The controls independently build their inputs and establish no disk reopen.
+
+```text
+line=3 cmd=set-glob-fltv status=ok generation=1 edit_sequence=1 form=probe.esp:000800 original_bits=C1540000 effective_bits=422A0000 pending=true dirty=true changes=1 changed_slots=0 changed_globs=1 undo_depth=1 redo_depth=0
+line=5 cmd=validate-glob status=ok generation=1 edit_sequence=1 form=probe.esp:000800 edid="C06_Probe" effective_bits=422A0000 groups=1 hedr_count=2 next_form_id=00000801 coverage=target
+line=2 cmd=typed_field tag=FLTV index=1 space=file offset=112 len=4 extended=false raw_bits=422A0000 f32_view=42.5
+line=3 cmd=validate-glob status=ok generation=1 edit_sequence=0 form=probe.esp:000800 edid="C06_Probe" effective_bits=422A0000 groups=1 hedr_count=2 next_form_id=00000801 coverage=target
+```
+
+Linux with unknown storage locality refused both file opens at line 1 with `error=SourceLoad` and `ImmutabilityUnproven`. Keep this [strict gate](../../API_ERRORS.md#headless-glob-workflow-c06). Run `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test register_c06` and repeat with `--release`. Actual Fallout 4 lookup, control without the plugin, profile restoration and hash checks remain a separate [runtime gate](../../tasks/core.md#c06).

@@ -1,0 +1,5 @@
+new-esp Probe.esp
+create-glob 1:0 C06_Probe C1540000
+inspect-typed 2:1 Probe.esp:800
+validate-glob 2:1 Probe.esp:800 C06_Probe C1540000
+save_as 2:1 . seed

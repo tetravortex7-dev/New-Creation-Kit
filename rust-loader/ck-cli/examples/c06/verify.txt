@@ -1,0 +1,4 @@
+open active=Probe.esp final/Probe.esp
+inspect-typed 1:0 Probe.esp:800
+validate-glob 1:0 Probe.esp:800 C06_Probe 422A0000
+status

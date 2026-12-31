@@ -1,0 +1,3 @@
+new-esp Probe.esp C06_Probe C1540000
+create-glob 1:0 c06_probe 422A0000
+save_as 2:1 . rejected

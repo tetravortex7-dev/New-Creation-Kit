@@ -309,6 +309,9 @@ fn dispatch(
                 doc.redo_depth()
             )])
         }
+        "new-esp" => crate::glob_cli::new_esp(doc, &tokens[1..]),
+        "create-glob" => crate::glob_cli::create(doc, &tokens[1..]),
+        "validate-glob" => crate::glob_cli::validate(doc, &tokens[1..]),
         "set-glob-fltv" | "glob-fltv" => crate::glob_cli::dispatch(doc, tokens),
         "lookup-gmst-string" => crate::gmst_cli::lookup(doc, tokens),
         "set-gmst-data" | "gmst-data" => crate::gmst_cli::dispatch(doc, tokens),
