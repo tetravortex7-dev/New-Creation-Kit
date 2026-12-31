@@ -489,3 +489,17 @@ When storage locality is unknown, `ck-cli` exits 1 in `phase=Input` with `Immuta
 | `ForeignReservation(key)` | A reservation belongs to another namespace. | Rebuild reservations from the active ESP's own ledger. |
 | `DuplicateOccupancy(key)` | An identity repeats within or across categories, including policy-equivalent names. | Reconcile conflicting source, deletion and reservation state before retrying. |
 | `Exhausted` | Every local from the cursor through the maximum is occupied. Earlier gaps may exist. | Stop selection. Review the cursor and inventory explicitly before any new request. Never reclaim deleted or reserved IDs automatically. |
+
+## Synthetic GLOB v131 candidate errors
+
+`ck_fields::build_glob_v131_candidate` returns `GlobCandidateError` without partial output, reservation or changes to the session or occupancy.
+
+| Variant | Cause | Caller action |
+|---|---|---|
+| `UnsupportedPluginFlags(raw)` | Trusted TES4 flags are nonzero, including localized or unknown bits. | Select an eligible zero-flags ESP and rebuild the binding. |
+| `InvalidEdid` | Empty, over 255 bytes or outside ASCII letters, digits and underscore, including any NUL. | Supply a complete valid name without a terminator. |
+| `NonFiniteFltv` | NaN or either infinity. | Choose a finite f32 explicitly. |
+| `Proposal(FreshFormError)` | Active ESP eligibility, cursor, occupancy or availability failed. | Follow [proposal recovery](#fresh-ordinary-esp-formid-errors). Never drop deleted or reserved entries to create a gap. |
+| `Encode(KeyError)` | The bound resolver rejected the proposed record definition. | Stop and verify the session, namespace and master table. Rebuild the trusted context and inventory. Report persistent failures without substituting raw IDs. |
+| `SizeOverflow` | A framing length cannot be represented. Current input bounds prevent this on supported targets. | Stop and report the size and target. Never truncate. |
+| `AllocationFailed` | Reserving the output buffer failed. | Release memory and retry with current inputs. |
