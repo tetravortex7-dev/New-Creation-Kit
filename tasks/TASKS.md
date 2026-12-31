@@ -1,8 +1,8 @@
 # New Creation Kit · complete task register
 
-**At a glance:** 75 accepted numbered stages; 362 roadmap cards (354 open/planned, eight accepted) for the known roadmap. Four have public Ready issues. These are different units: a historical numbered stage is an accepted slice; a roadmap card may be evidence, implementation or verification. Counts are **not** a percentage of editor parity.
+**At a glance:** 76 accepted numbered stages; 362 roadmap cards (353 open/planned, nine accepted) for the known roadmap. Four have public Ready issues. These are different units: a historical numbered stage is an accepted slice; a roadmap card may be evidence, implementation or verification. Counts are **not** a percentage of editor parity.
 
-**First priority:** [C06: minimal headless authoring workflow](core.md#c06). [C01](core.md#c01) exports the bounded ESP; [C02](core.md#c02) verifies its read-back through the actual standalone CLI; [C03](core.md#c03) verifies native CK reading for that masterless scope. [C04](core.md#c04) verifies revision-bound live GLOB creation. [C05](core.md#c05) verifies one creation history unit and safe save/reopen. Next verify the public CLI workflow and isolated game interoperability. Extend Fallout 4 headless parity next; **MCP → June acceptance → GUI**; other games are later, independent discovery.
+**First priority:** [C07: incremental loading and reload](core.md#c07). [C01](core.md#c01) exports the bounded ESP; [C02](core.md#c02) verifies its read-back through the actual standalone CLI; [C03](core.md#c03) verifies native CK reading for that masterless scope. [C04](core.md#c04) verifies revision-bound live GLOB creation. [C05](core.md#c05) verifies one creation history unit and safe save/reopen. [C06](core.md#c06) verifies a bounded public CLI workflow and isolated game interoperability. Next implement incremental load/reload. Extend Fallout 4 headless parity next; **MCP → June acceptance → GUI**; other games are later, independent discovery.
 
 [How to claim, dependencies and required result table](TASKS-BACKLOG.md) · [Completed verification records](TASKS-COMPLETED.md) · [Earlier detailed fixture evidence](TASKS-EVIDENCE.md) · [Full observed map](../reverse.md) · [Testing policy](../TESTING.md).
 
@@ -87,8 +87,9 @@
 | [NCK-73](TASKS-COMPLETED.md#nck-73) | Stock CK native masterless read observation | Done in recorded scope |
 | [NCK-74](TASKS-COMPLETED.md#nck-74) | Live revision-bound GLOB creation | Done in recorded scope |
 | [NCK-75](TASKS-COMPLETED.md#nck-75) | GLOB creation history and safe save/reopen | Done in recorded scope |
+| [NCK-76](TASKS-COMPLETED.md#nck-76) | Public CLI GLOB authoring and actual Fallout 4 lookup | Done in recorded scope |
 
-Non-numbered accepted work: [R01, R05, R07A/B/C/D/E, R08 and the 21 crate foundations](TASKS-COMPLETED.md#additional-evidence-and-accepted-work-outside-numbered-stages). These are **not added** to the 75. R07B and R07D are accepted evidence reports; strict Linux source proof remains a separate C10 implementation task.
+Non-numbered accepted work: [R01, R05, R07A/B/C/D/E, R08 and the 21 crate foundations](TASKS-COMPLETED.md#additional-evidence-and-accepted-work-outside-numbered-stages). These are **not added** to the 76. R07B and R07D are accepted evidence reports; strict Linux source proof remains a separate C10 implementation task.
 
 <a id="all-future-task-cards"></a>
 ## All roadmap task cards
@@ -102,8 +103,8 @@ Non-numbered accepted work: [R01, R05, R07A/B/C/D/E, R08 and the 21 crate founda
 | [C03](core.md#c03) | Observe native CK acceptance of the generated plugin | 01,11 | Done · accepted |
 | [C04](core.md#c04) | Create the first new form in a live transaction | 02,11 | Done · accepted |
 | [C05](core.md#c05) | Carry a created form through undo, redo and save/reopen | 02,09,11 | Done · accepted |
-| [C06](core.md#c06) | Gate the minimal headless authoring workflow | 01,02,12,52 | Available · not claimed |
-| [C07](core.md#c07) | Separate incremental loading from initial open | 01,49 | Blocked · prerequisites |
+| [C06](core.md#c06) | Gate the minimal headless authoring workflow | 01,02,12,52 | Done · accepted |
+| [C07](core.md#c07) | Separate incremental loading from initial open | 01,49 | Available · not claimed |
 | [C08](core.md#c08) | Exercise installed combinations and preserve original files | 01,02,52 | Blocked · prerequisites |
 | [C09](core.md#c09) | Measure native and standalone loading separately | 01 | Blocked · prerequisites |
 | [C10](core.md#c10) | Prove or explicitly refuse strict Linux source locality | 01,02,49 | Available · not claimed |

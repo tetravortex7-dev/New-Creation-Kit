@@ -83,6 +83,8 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 
 | [NCK-75](#nck-75) | GLOB creation history and safe save/reopen | [`8b2fa6b`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/8b2fa6bb186b5bbcbbb19efa1d30861502bfe92e) | Historical acceptance below |
 
+| [NCK-76](#nck-76) | Public CLI GLOB authoring and actual Fallout 4 lookup | [`354a465`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/354a465c7e5f7358485216820eb743270b5866d8) | Historical acceptance below |
+
 ## Detailed completed tasks
 
 <a id="nck-01"></a>
@@ -747,6 +749,15 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Actual historical verification:** Author 7/7 named synthetic cases per Linux profile and independent GO (16/16 per profile). Full checkpoint: 42 fmt/check gates across 21 crates succeeded; Linux Debug and Release each 875 cargo-reported PASS, 81 known strict file-locality failures matching stage 70, 81 ignored. Not a green Linux platform result. Windows 730 Release, 386 Debug and 77 installed E2E PASS, zero failures; all 26 installed manifest SHA-256 entries unchanged.
 **Profile and boundary detail:** 116-byte input to 166-byte output, SHA-256 `eff60c1d17f3575e575a9de3b894a799deba4318e936c14268d1a3240b984855`; original 0x800 retained, new 0x801 GLOB FLTV negative zero raw 0x80000000, single group with HEDR count 3/next 0x802. Windows register_c05 8/8 including disk reopen/replaced-original refusal; injected link collision retains pending state and files. No mixed applied structural history and other edits, native execution or broader record families. [Report](../reports/C05.md).
 **Verification details:** `cargo test --manifest-path rust-loader/ck-document/Cargo.toml --locked --offline --test register_c05` (Debug and Release); full checkpoint suites and installed read-only tests documented in [report](../reports/C05.md), [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md).
+
+<a id="nck-76"></a>
+### NCK-76 - Public CLI GLOB authoring and actual Fallout 4 lookup
+
+**Status:** Done. **Public source/acceptance:** [`354a465c7e5f7358485216820eb743270b5866d8`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/354a465c7e5f7358485216820eb743270b5866d8). [Issue #44](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/44).
+**Scope and acceptance:** [C06](core.md#c06): one ordinary masterless ESP GLOB workflow from new ESP/creation to typed inspection, validation, safe save, independent edit/save/reopen. Negative duplicate creation fails nonzero without publishing an output. Separate real Fallout 4 runtime gate on disposable plugin with negative/positive controls.
+**Actual historical verification:** Author 22 PASS / 6 existing strict Linux file-locality refusals / 2 ignored per Debug and Release; independent GO, 35 PASS / 2 reproduced baseline locality refusals / 2 ignored per profile, exact independent encoder verified. Windows Release 26 actual PASS, zero failed/ignored. Actual four separate Windows CLI processes create/edit/verify exit 0, reject exit 1 with no rejected output; both 116-byte SHA-256 oracles matched.
+**Profile and boundary detail:** Fallout4.exe 1.11.240.0, disposable isolated QASmoke session. Control without Probe.esp: `help "C06_Probe" 3` returned no global; `help "Timescale" 3` returned TimeScale = 20.00. Sole added explicit active plugin Probe.esp: `help "C06_Probe" 3` returned `C06_Probe = 42.50`; `GetGlobalValue C06_Probe` returned 42.50 (exact f32 422A0000). Owner and local ID 0x800 independently verified from exact 116-byte plugin and isolated difference; game console does not print a numeric FormID for filter 3. Explicit load-order file Fallout4.esm then Probe.esp; engine-managed official content not separately enumerated. Both game runs closed without saving; 7 profile SHA-256 entries restored and 7 original ESM hashes unchanged, 11 original save file metadata unchanged, test ESP removed. [Detailed report](../reports/C06.md).
+**Verification details:** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test register_c06` (Debug and Release), targeted catalog/document/previous controls; actual Windows independent scripts and runtime observation. [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md).
 
 ## Additional evidence and accepted work outside numbered stages
 

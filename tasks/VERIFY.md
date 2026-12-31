@@ -19,7 +19,7 @@ def check(ok,msg):
 base="e0595bef879131607da12486b08cdb76ca43622c"
 index=read("tasks/TASKS.md");hist=read("tasks/TASKS-COMPLETED.md");back=read("tasks/TASKS-BACKLOG.md")
 done=re.findall(r'^<a id="nck-(\d\d)"></a>\n### NCK-\1 [—-] ',hist,re.M)
-check(len(done)==75 and set(done)=={f"{i:02d}" for i in range(1,76)},"historical gaps")
+check(len(done)==76 and set(done)=={f"{i:02d}" for i in range(1,77)},"historical gaps")
 for n,body in re.findall(r'<a id="nck-(\d\d)"></a>(.*?)(?=<a id="nck-|## Additional)',hist,re.S):
     sh=re.search('/commit/([a-f0-9]{40})',body)
     check(sh and subprocess.run(["git","merge-base","--is-ancestor",sh[1],"HEAD"]).returncode==0,f"{n}: acceptance source")
@@ -58,7 +58,7 @@ for f in files:
             check(path.is_file() and "#[test]" in path.read_text(),k+": missing/empty baseline target")
 known={"NCK-"+i for i in done}|{"R05"};seen=set()
 accepted={k for k,st in card_status.items() if st=="Done · accepted"}
-check(accepted=={"C01","C02","C03","C04","C05","R07B","R07D","R08"},"accepted roadmap card IDs")
+check(accepted=={"C01","C02","C03","C04","C05","C06","R07B","R07D","R08"},"accepted roadmap card IDs")
 for k,st in card_status.items():
     if st in {"Available · not claimed","Done · accepted","Ready · published"}:
         check(all(p in known or p in accepted for p in dep[k]),k+": marked eligible before dependencies")
