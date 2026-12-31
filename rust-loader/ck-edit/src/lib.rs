@@ -7,9 +7,11 @@ mod avif;
 mod fact;
 pub use fact::{prove_fact, FactChange, FactProof};
 mod batch;
+mod create_glob;
 mod flst;
 mod glob;
 pub use avif::{prove_avif, AvifChange, AvifField, AvifProof};
+pub use create_glob::{CreateGlobError, CreatedGlob, GlobReservation};
 mod gmst;
 mod kywd;
 pub use glob::{prove_glob, GlobChange, GlobProof};
@@ -239,6 +241,7 @@ enum UndoEntry {
 
 pub struct Editor<'s> {
     _writer: &'s mut Session,
+    reservation: std::sync::Weak<u64>,
     base: View,
     active: PluginIdx,
     rows: HashMap<FormHandle, usize>,
@@ -308,6 +311,7 @@ impl<'s> Editor<'s> {
             .any(|f| f.usage != UsageEvidence::NotSupplied);
         Ok(Self {
             _writer: writer,
+            reservation: std::sync::Weak::new(),
             base,
             active,
             rows,

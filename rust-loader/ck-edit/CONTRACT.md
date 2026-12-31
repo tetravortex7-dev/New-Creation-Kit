@@ -42,3 +42,7 @@ Potential, not measured: cache validated slot offsets per edited version in its 
 ## Batch slot copies
 
 `Editor::batch_copy_list_slots(&revision, form, &copies)` takes validated bounded `SlotCopies`. It returns the revision and count of effectively changed destinations. A changing batch reads one pre-batch projection, retains the prior sparse entries for those destinations at exactly `BATCH_HISTORY_SLOT_BYTES` each under the cumulative group budget, and undoes atomically. No change costs zero. Direct Editor retains no replay pair list.
+
+## C04 standalone GLOB transaction
+
+[Reserve and commit](../../API.md#transactional-glob-creation-in-memory-c04) operate only on a clean editor with an empty undo stack. The exclusive editor owns one revision-bound lease. Dropping the ticket cancels it. Commit builds a separate immutable source and uses Session validation and atomic replacement, including the prepublication winner and physical record check. The new base has fresh handles, no draft overlays and no creation history. The existing general creation refusal and ordinary overlay paths remain unchanged. See [errors](../../API_ERRORS.md#transactional-glob-creation-errors-c04).

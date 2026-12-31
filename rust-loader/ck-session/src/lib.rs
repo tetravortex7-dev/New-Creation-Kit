@@ -198,6 +198,7 @@ pub enum Progress<'a> {
 }
 
 pub struct Session {
+    standalone_memory: bool,
     limits: StageLimits,
     reader: Reader,
     live: Vec<(Weak<Snapshot>, u64)>,
@@ -212,6 +213,7 @@ impl Session {
     pub fn new(max_generations: usize, retained_byte_budget: u64) -> Self {
         Self {
             reader: Reader::default(),
+            standalone_memory: false,
             limits: StageLimits::default(),
             live: vec![],
             next: Some(1),
@@ -228,6 +230,10 @@ impl Session {
         self.reader.clone()
     }
 
+    pub fn is_standalone_memory(&self) -> bool {
+        self.standalone_memory
+    }
+
     pub fn unpublish(&mut self) -> bool {
         let retired = self
             .reader
@@ -236,6 +242,7 @@ impl Session {
             .unwrap_or_else(|e| e.into_inner())
             .take();
         let cleared = retired.is_some();
+        self.standalone_memory = false;
         drop(retired);
         self.live.retain(|(w, _)| w.strong_count() != 0);
         cleared
@@ -296,6 +303,9 @@ impl Session {
         let generation = self
             .next
             .ok_or_else(|| Error::new(Phase::Admission, "generation space exhausted"))?;
+        let standalone_memory = matches!(plugins, [plugin] if ck_io::concrete_memory_source(plugin.source).is_some())
+            && tables.is_none()
+            && usage.is_none();
         let snapshot = pipeline::build(
             generation,
             free,
@@ -315,6 +325,7 @@ impl Session {
             .write()
             .unwrap_or_else(|e| e.into_inner())
             .replace(view.clone());
+        self.standalone_memory = standalone_memory;
         drop(retired);
         Ok(view)
     }
