@@ -53,19 +53,19 @@
 <a id="c05"></a>
 ### C05 · Carry a created form through undo, redo and save/reopen
 
-- **Block(s), priority, snapshot:** 02,09,11; P0 / core; Available · not claimed.
+- **Block(s), priority, snapshot:** 02,09,11; P0 / core; Done · accepted.
 - **Depends on:** [C04](../tasks/core.md#c04).
 - **Deliver:** Integrate the C04 operation with one history unit and safe Save As; no destructive source overwrite.
 - **Outside scope:** Only the stated verified format, owner and operations; no general native parity or neighboring feature by implication.
 - **Cases and expected evidence:** Create, undo, redo, save to new file and fresh reopen: same FormID/raw value, exactly one group and consistent next ID; injected publication failure keeps pending state.
 - **How to check:** Existing regression floor at repository root: `cargo test --manifest-path rust-loader/ck-document/Cargo.toml --locked --offline --lib` (repeat with `--release`). Add planned `rust-loader/ck-document/tests/register_c05.rs` or equivalent named regression in the contract-owning crate; execute its actual named target in both profiles. The existing suite alone does not test this new case.
-- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
-- **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
+- **Acceptance:** [x] scoped deliverable and evidence above; [x] actual positive and negative/control results with fixture identity; [x] independent review and [common completion gate](TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
+- **Actual:** Accepted as [NCK-75](TASKS-COMPLETED.md#nck-75), source `8b2fa6bb186b5bbcbbb19efa1d30861502bfe92e`, [issue #43](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/43). Independent GO, 16/16 Debug and Release. Windows register_c05 8/8 with strict disk reopen and replaced-source refusal; injected collision test passed. Full checkpoint: 42 fmt/check PASS, 875 cargo-reported PASS / 81 existing strict Linux refusals / 81 ignored per Linux profile; Windows 730 Release + 386 Debug + 77 installed E2E PASS, 26 fixture hashes unchanged. [Detailed evidence](../reports/C05.md). Game execution and public workflow remain C06.
 
 <a id="c06"></a>
 ### C06 · Gate the minimal headless authoring workflow
 
-- **Block(s), priority, snapshot:** 01,02,12,52; P0 / core; Blocked · prerequisites.
+- **Block(s), priority, snapshot:** 01,02,12,52; P0 / core; Available · not claimed.
 - **Depends on:** [C05](../tasks/core.md#c05).
 - **Deliver:** One documented reproducible public CLI flow from open through create/edit/inspect/validate to save and fresh reopen, with expected positive/negative transcripts and no implicit CK dependence.
 - **Outside scope:** Only the stated verified format, owner and operations; no general native parity or neighboring feature by implication.

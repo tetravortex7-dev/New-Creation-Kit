@@ -81,6 +81,8 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 | [NCK-73](#nck-73) | Stock CK masterless read observation | [`92f02fc`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/92f02fc17dfbbdd1fb533ce14e34b1fd0446d928) | Historical acceptance below |
 | [NCK-74](#nck-74) | Live revision-bound GLOB creation | [`a5d707c`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/a5d707cb874d29029d9ef81e435e6da0da7c765d) | Historical acceptance below |
 
+| [NCK-75](#nck-75) | GLOB creation history and safe save/reopen | [`8b2fa6b`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/8b2fa6bb186b5bbcbbb19efa1d30861502bfe92e) | Historical acceptance below |
+
 ## Detailed completed tasks
 
 <a id="nck-01"></a>
@@ -736,6 +738,15 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Actual historical verification:** Initial 102 Debug +102 Release focused Linux PASS; independent review NO-GO for TES4 EDID validation. Two new independent negative regression cases failed before fix then passed after in both profiles; CNAM positive control passed. Corrected 15 register +2 lifecycle per Linux profile with independent delta GO, 34 reruns PASS. Windows Release 40 executed PASS (15 register, 2 lifecycle, 22 session, one root native-control integration), one pre-existing opt-in installed Fallout4.esm test ignored, zero failures. No full regression at this stage.
 **Profile and boundary detail:** Native control created by original CK in C03, 150 bytes SHA-256 `bd0b64dfad819f6ad759f8dae7d0cbfc2b583e15c2f4d13d92859814f8967d7d`, read only; exact 208-byte in-memory output, original 0x800 GLOB -13.25 preserved, new 0x801 value 42.5, HEDR count 3/next 0x802, group length updated and former handle stale. Original file bytes and hash unchanged. No native opening of new result, no save/undo/redo/reopen claims. [Detailed report](../reports/C04.md).
 **Verification details:** `cargo test --manifest-path rust-loader/ck-edit/Cargo.toml --locked --offline --test lifecycle --test register_c04` (Debug and Release). `cargo test --manifest-path rust-loader/ck-session/Cargo.toml --locked --offline --release --tests` on Windows plus temporary root native-control public API integration. [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md).
+
+<a id="nck-75"></a>
+### NCK-75 - GLOB creation history and safe save/reopen
+
+**Status:** Done. **Public source/acceptance:** [`8b2fa6bb186b5bbcbbb19efa1d30861502bfe92e`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/8b2fa6bb186b5bbcbbb19efa1d30861502bfe92e). [Issue #43](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/43).
+**Scope and acceptance:** [C05](core.md#c05): one exclusive structural history unit for ordinary masterless ESP GLOB creation, undo/redo, safe Save As to a new destination and strict Windows fresh reopen; competing publication retains pending state and original.
+**Actual historical verification:** Author 7/7 named synthetic cases per Linux profile and independent GO (16/16 per profile). Full checkpoint: 42 fmt/check gates across 21 crates succeeded; Linux Debug and Release each 875 cargo-reported PASS, 81 known strict file-locality failures matching stage 70, 81 ignored. Not a green Linux platform result. Windows 730 Release, 386 Debug and 77 installed E2E PASS, zero failures; all 26 installed manifest SHA-256 entries unchanged.
+**Profile and boundary detail:** 116-byte input to 166-byte output, SHA-256 `eff60c1d17f3575e575a9de3b894a799deba4318e936c14268d1a3240b984855`; original 0x800 retained, new 0x801 GLOB FLTV negative zero raw 0x80000000, single group with HEDR count 3/next 0x802. Windows register_c05 8/8 including disk reopen/replaced-original refusal; injected link collision retains pending state and files. No mixed applied structural history and other edits, native execution or broader record families. [Report](../reports/C05.md).
+**Verification details:** `cargo test --manifest-path rust-loader/ck-document/Cargo.toml --locked --offline --test register_c05` (Debug and Release); full checkpoint suites and installed read-only tests documented in [report](../reports/C05.md), [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md).
 
 ## Additional evidence and accepted work outside numbered stages
 
