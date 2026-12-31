@@ -1,5 +1,6 @@
 # Development tasks
 
+- [Approved first-alpha strategy: 40 planning slots](ALPHA-ROADMAP.md).
 - [Complete register](TASKS.md): current status and links to every task.
 - [Backlog and claim policy](TASKS-BACKLOG.md): dependencies, ownership, acceptance.
 - [Completed stages](TASKS-COMPLETED.md): actual results and verification.

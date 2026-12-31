@@ -6,6 +6,7 @@
 
 ## Coordination
 
+- For first-alpha priorities read [tasks/ALPHA-ROADMAP.md](tasks/ALPHA-ROADMAP.md); A01–A40 are planning slots, not claimable canonical IDs. Preserve the full roadmap, all mandatory tests and actual scope limitations.
 - Read `tasks/TASKS.md`, `ROADMAP.md`, API references and applicable crate contracts. Check live Issues (open and closed), assignees, claims and PRs for overlap. Follow [claim rules](tasks/TASKS-BACKLOG.md#taking-a-task). One canonical issue per stable ID, one owner per task; never start a task because an index row is available.
 - Existing Ready issue: comment exactly `CLAIM <ID>` in that issue. For an eligible unassigned catalog ID with no issue, submit the development-task form once; wait for maintainer triage, then claim the canonical issue. Blocked cards are not claimable. A contributor must not assign ownership or change the status themselves.
 - **Warning: already claimed means stop.** Only a maintainer may confirm ownership, after rereading the latest issue state and ensuring no other owner. The maintainer records the single contributor, branch and UTC date in the issue, assigns them when GitHub permits, and sets `status: in progress` instead of `status: ready`. Do not begin until this confirmation is visible. Pending requests, automation replies and a lack of warning are never ownership. Release abandoned claims through the maintainer; only then return to Ready when eligible.

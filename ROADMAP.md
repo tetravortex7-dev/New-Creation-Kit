@@ -6,6 +6,8 @@ The detailed evidence and all 213 observed menu positions are in [the functional
 
 ## Development priorities
 
+**First public alpha (approved):** [40-slice Windows-first alpha plan](tasks/ALPHA-ROADMAP.md), targeting approximately stage 117 after stage 77. Verify a bounded real authoring workflow, June, shared MCP and GUI before release; unsupported behaviors remain unavailable. Full Fallout 4 parity stays a separate roadmap, not an alpha claim.
+
 After stage 65, prioritize a minimal Windows CLI that can create, edit and verify a small Fallout 4 mod.
 
 1. Create an ESP with a TES4 header, manage masters and allocate FormIDs. Support creating, duplicating and overriding records for explicitly supported structures.

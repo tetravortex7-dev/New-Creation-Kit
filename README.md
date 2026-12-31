@@ -16,6 +16,8 @@ New Creation Kit is an independent, open-source reimplementation of the Creation
 
 The editor should work for people who never use AI. AI is an additional way to work with the same editor capabilities, not a requirement.
 
+**First alpha target:** [40-slice development strategy](tasks/ALPHA-ROADMAP.md). NCK is currently pre-pre-alpha; the initial release is planned as a bounded Windows Fallout 4 authoring workflow, not full Creation Kit parity.
+
 ## What works today
 
 - Standalone Rust loader and experimental CLI.
