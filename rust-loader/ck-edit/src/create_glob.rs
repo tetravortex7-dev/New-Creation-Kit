@@ -64,12 +64,41 @@ pub struct CreatedGlob {
     pub revision: Revision,
 }
 
+fn check_editor_ids(
+    source: &MemorySource,
+    span: ck_format::ByteSpan,
+    edid: &str,
+) -> Result<(), CreateGlobError> {
+    let payload = span
+        .slice(0, source.as_slice())
+        .map_err(|_| UnsupportedLayout)?;
+    for field in ck_format::SubrecordIter::new(payload, 0) {
+        let field = field.map_err(|_| UnsupportedLayout)?;
+        if field.tag == ck_fields::FOURCC_EDID {
+            let raw = field
+                .data_span
+                .slice(0, payload)
+                .map_err(|_| UnsupportedLayout)?;
+            let text = raw.strip_suffix(&[0]).ok_or(UnsupportedLayout)?;
+            if text.contains(&0) {
+                return Err(UnsupportedLayout);
+            }
+            if text.eq_ignore_ascii_case(edid.as_bytes()) {
+                return Err(EditorIdCollision);
+            }
+        }
+    }
+    Ok(())
+}
+
 fn inventory(
     source: &MemorySource,
     registry: &FormRegistry,
     plugin: &PluginRecord,
     edid: &str,
 ) -> Result<(Vec<StableFormKey>, Vec<StableFormKey>), CreateGlobError> {
+    let header = plugin.tes4.as_ref().ok_or(UnsupportedLayout)?;
+    check_editor_ids(source, header.payload_span, edid)?;
     let mut live = Vec::new();
     let mut deleted = Vec::new();
     for &handle in &plugin.versions {
@@ -85,26 +114,7 @@ fn inventory(
         {
             return Err(UnsupportedLayout);
         }
-        let payload = v
-            .payload_span
-            .slice(0, source.as_slice())
-            .map_err(|_| UnsupportedLayout)?;
-        for field in ck_format::SubrecordIter::new(payload, 0) {
-            let field = field.map_err(|_| UnsupportedLayout)?;
-            if field.tag == ck_fields::FOURCC_EDID {
-                let raw = field
-                    .data_span
-                    .slice(0, payload)
-                    .map_err(|_| UnsupportedLayout)?;
-                let text = raw.strip_suffix(&[0]).ok_or(UnsupportedLayout)?;
-                if text.contains(&0) {
-                    return Err(UnsupportedLayout);
-                }
-                if text.eq_ignore_ascii_case(edid.as_bytes()) {
-                    return Err(EditorIdCollision);
-                }
-            }
-        }
+        check_editor_ids(source, v.payload_span, edid)?;
         let keys = if v.raw_flags().is_deleted() {
             &mut deleted
         } else {

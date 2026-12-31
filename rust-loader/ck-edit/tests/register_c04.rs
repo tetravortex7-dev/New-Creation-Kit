@@ -464,3 +464,66 @@ fn revision_overflow_and_pipeline_limit_do_not_publish() {
         );
     }
 }
+
+fn with_header_field(mut bytes: Vec<u8>, tag: &[u8; 4], value: &[u8]) -> Vec<u8> {
+    let field = sub(tag, value);
+    bytes[4..8].copy_from_slice(&(18 + field.len() as u32).to_le_bytes());
+    bytes.splice(42..42, field);
+    bytes
+}
+
+fn header_refusal(value: &[u8], expected: ck_edit::CreateGlobError) {
+    for bytes in [empty(), one()] {
+        let src = source(with_header_field(bytes, b"EDID", value));
+        let mut s = loaded(&src);
+        let reader = s.reader();
+        let mut e = Editor::new(&mut s, 2).unwrap();
+        let before = state(&e, &src);
+        let hash = sha256(src.as_slice());
+        let old = reader.current().unwrap();
+        let handles = old.registry().forms_in_canonical_key_order();
+        let result = e.reserve_glob(&e.revision(), &src, REV, "A", 1.).err();
+        assert_eq!(result.as_ref(), Some(&expected));
+        assert_eq!(state(&e, &src), before);
+        assert_eq!(sha256(src.as_slice()), hash);
+        let current = reader.current().unwrap();
+        assert_eq!(current.generation(), old.generation());
+        assert_eq!(current.registry().forms_in_canonical_key_order(), handles);
+        for &handle in handles {
+            assert_eq!(e.form_row(handle), Ok(0));
+            assert_eq!(
+                current.registry().form(handle).unwrap().versions.as_slice(),
+                old.registry().form(handle).unwrap().versions.as_slice()
+            );
+        }
+        if expected == EditorIdCollision {
+            let next = e.reserve_glob(&e.revision(), &src, REV, "B", 1.).unwrap();
+            assert_eq!(next.key().local().raw(), before.6);
+        }
+    }
+}
+
+#[test]
+fn tes4_edid_collision_preserves_state() {
+    header_refusal(b"A\0", EditorIdCollision);
+    header_refusal(b"a\0", EditorIdCollision);
+}
+
+#[test]
+fn tes4_edid_missing_terminator_preserves_state() {
+    header_refusal(b"A", UnsupportedLayout);
+}
+
+#[test]
+fn tes4_cnam_is_preserved_and_does_not_reserve_an_editor_id() {
+    let src = source(with_header_field(empty(), b"CNAM", b"A\0"));
+    let mut s = loaded(&src);
+    let mut e = Editor::new(&mut s, 2).unwrap();
+    let ticket = e.reserve_glob(&e.revision(), &src, REV, "A", 1.).unwrap();
+    let created = e.commit_glob(ticket).unwrap();
+    let expected = build_single_glob_esp("Draft.esp", "A", 1., 108).unwrap();
+    assert_eq!(
+        created.source.as_slice(),
+        with_header_field(expected.bytes, b"CNAM", b"A\0")
+    );
+}
