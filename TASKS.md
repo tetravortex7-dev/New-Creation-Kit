@@ -16,6 +16,7 @@ An issue is the live coordination record. To claim a task, open or comment on an
 
 | ID | Status | Scope | Branch / base |
 |---|---|---|---|
+| NCK-60 ([Issue #21](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/21)) | ✅ Done | Observed legacy SNDR selected raw metadata inspection and comparison; 3,164 legacy and 4,440 v131 physical records; no audio semantics or edits | `feat/nck-sndr-legacy` from `153289e`; accepted source `11d9227`, independent GO, 1,379 regression checks PASS |
 | NCK-59 ([Issue #20](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/20)) | ✅ Done | SNDR v131 read-only raw metadata inspection and comparison (`EDID`, `CNAM`, optional `GNAM`/`ONAM`/`LNAM`, preserved physical order and opaque subrecords; no audio decoding/playback, semantics, legacy versions, or edits) | `feat/nck-sndr-v131` from `a261e52`; accepted source `da7eb76`, independent GO, 5/5 Windows Release gates |
 
 ## Ready for contributors
@@ -410,8 +411,10 @@ Passed Windows Release gates (supervisor run; verify all 16 original and reusabl
 
 Author (Neon High): 154 Debug + 154 Release PASS, two Linux file-backed trust refusals per profile excluded. Independent source review: 38 + 38 PASS, NO-GO for test-oracle defects only; test-only correction `9f8b281` got delta GO (8 + 8 PASS), then Windows found a v131-versus-legacy oracle count mismatch. Test-only correction `da7eb76` got delta GO (6 + 6 PASS), four root regression runs per correction also passed. Final Windows: all five gates PASS, 16 original/cache hashes unchanged before and after each. 7,604 unique physical SNDR records: 4,440 v131 supported within declared fields, 3,164 legacy explicitly unavailable (all in base). Full regression remains due at stage 60.
 
-### NCK-60: observed legacy SNDR raw metadata (private candidate)
+### NCK-60: observed legacy SNDR raw metadata
 
-Base `153289e`, isolated branch `feat/nck-sndr-legacy`. The coordination issue is pending; this is not a public claim or an accepted stage. See the [independent structural evidence](reverse.md#sndr-legacy). Changed surfaces: ck-fields header/version, selected layout and raw payload; ck-document winner, historical inspection, directional compare and budgets; ck-cli read-only rendering. Preserve v131 and the absence of an editor ID for the single CNAM-only legacy tuple. No mutation or audio behavior.
+Base `153289e`, isolated branch `feat/nck-sndr-legacy`. Coordination: [Issue #21](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/21) was registered after private implementation and verified regression, before integration. See the [independent structural evidence](reverse.md#sndr-legacy). Changed surfaces: ck-fields header/version, selected layout and raw payload; ck-document winner, historical inspection, directional compare and budgets; ck-cli read-only rendering. Preserve v131 and the absence of an editor ID for the single CNAM-only legacy tuple. No mutation or audio behavior.
 
 Run focused Debug/Release SNDR, adjacent SOUN, raw GMST/STAT boundary and shared CLI checks; the full seven-crate regression plus complete installed E2E in TESTING.md is mandatory at stage 60. Retain the five exact stage-59 Windows Release commands above: the installed document gate now checks the 3,164 legacy records, exact 109 structural counts, 4,440 v131 records and their unchanged preexisting oracles. The installed CLI gate additionally samples all five legacy shapes. Hash all originals/cache before and after; retain no proprietary assets in Git. Independent review, Windows validation, full regression and publication are separate gates.
+
+Acceptance: exact source `11d9227` received independent Astra 6.2 High Sub GO. Full regression: 651 Debug + 651 Release + 77 installed E2E = 1,379 PASS; 18 fmt/check gates; 26 original/cache/evidence hashes unchanged. Linux locality/path refusals were covered by corresponding successful Windows tests, not counted as Linux passes. 3,164 legacy physical records in 70 observed versions and 109 exact tuples, with 4,440 v131 records (7,604 total); no audio semantics, playback or editing.
