@@ -541,3 +541,24 @@ On failure no final file is published. Cleanup of owned staging files and the ne
 ## Standalone CLI framing errors (C02)
 
 For a single input, invalid outer framing exits 1 with `phase=Input reason=format` (file path between these fields) and a format error kind and byte offset. No framing line or published result is produced. A record extending beyond EOF gives `TruncatedPayload`. A group shorter than its header gives `MalformedGroupSize`, a top-level group extending beyond EOF gives `TruncatedGroup`, and an in-file record crossing its group end gives `RecordExceedsParent`. Discard the failed output and check declared sizes against a verified original. Unknown storage locality still fails before parsing with `ImmutabilityUnproven` (script open reports `SourceLoad`). Retry with a verified copy on supported local storage.
+
+## Transactional GLOB creation errors (C04)
+
+`ck_edit::CreateGlobError` applies to reservation and commit. Failure preserves the published view, original bytes, HEDR cursor, editor revision, overlays and history. Commit consumes its ticket even on error. A failed reservation never cancels another live ticket. As with ordinary Session loads, internal generation tokens for attempted validation are never recycled. `Session::is_standalone_memory` and `GlobReservation::key` are infallible observations.
+
+| Variant | Cause | Recovery |
+|---|---|---|
+| `Edit(StaleRevision)` | Wrong editor, expired sequence or lease mismatch. | Drop stale state, inspect the current base and reserve anew. |
+| `Edit(RevisionExhausted)`, `CounterExhausted` | Editor sequence, source generation or source revision cannot advance. | Stop and preserve the original. Never wrap or reset a live counter. |
+| `DraftNotClean` | Pending deltas or undo history would be lost on replacement. | Finish that draft separately before creation. |
+| `Reserved` | A live reservation already owns this revision's cursor. | Commit or drop its ticket first. |
+| `SourceMismatch` | Missing concrete single-memory provenance, usage or table inputs present, wrong source instance or missing/mismatched revision. | Use the exact loaded memory object and explicit revision in a supported standalone session. |
+| `UnsupportedPlugin` | Multiple plugins, masters, unsupported role, extension or header flags. | Use a single active ordinary masterless ESP. No active selection fails earlier at editor construction. |
+| `UnsupportedLayout` | Unsupported TES4/HEDR shape, inconsistent counts, incomplete, unkeyed, repeated or foreign definitions, compressed data, invalid subrecords or EDID framing, nested, mismatched or ambiguous GLOB groups. | Inspect the original framing and provenance. Stop without rewriting unsupported input. |
+| `Binding` | Source inspection, catalog, plan, key session or trusted source binding failed. | Revalidate the complete standalone source and plugin identity. |
+| `EditorIdCollision`, `FormIdCollision` | Physical EDID already present under ASCII folding or the exact cursor is occupied with a higher free candidate. | Choose a distinct EDID or investigate stale HEDR and physical occupancy. Never recycle deleted IDs. |
+| `Exhausted` | No free ID at or beyond the cursor, or the last ID has no representable successor. | Stop allocation in this namespace. |
+| `Candidate(reason)` | [Group construction](#synthetic-top-level-glob-group-errors) rejected the input, including invalid EDID, nonfinite FLTV, invalid cursor, occupancy or encoding. | Follow the inner cause. Correct the request or stop on untrusted occupancy. |
+| `Limit`, `Allocation` | Input/output byte cap, record cap, checked size/count or temporary reservation failed. | Use a smaller supported input or free memory before retrying. |
+| `Verification` | New record, parent, header, winner or validated row inventory failed prepublication checks. | Preserve both the original and diagnostics and report the inconsistency. |
+| `Session(error)` | Session admission, build, validation or publication failed. | Inspect the phase and detail. Release unused views or provision sufficient retention and stage budgets for two generations. Resolve validation failures before retry. |

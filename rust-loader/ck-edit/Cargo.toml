@@ -12,7 +12,7 @@ ck-validate = { path = "../ck-validate" }
 ck-keys = { path = "../ck-keys" }
 ck-io = { path = "../ck-io" }
 ck-masters = { path = "../ck-masters" }
+ck-format = { path = "../ck-format" }
 
 [dev-dependencies]
-ck-format = { path = "../ck-format" }
 ck-usage = { path = "../ck-usage" }

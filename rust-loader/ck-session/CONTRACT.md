@@ -22,3 +22,7 @@ No game data is written. No native registration, serialization, callbacks, real 
 The above defaults still apply to Session::new. Session::with_stage_limits configures registry, forms, copied and structural limits and optional compact summaries for entirely opaque records. Parsed bodies still use RetainOwnedFields and SpanOnly. Both retention paths keep the registry checks. Registry bytes remain capped by the available Session budget. load_observed reports phase boundaries, borrowed preparation and validation results, table coverage and link count. Cancellation at any boundary prevents publication. See ../ck-cli/README.md for measured profile and real refusals.
 
 Future measured candidates: transfer the Init-owned slot buffers rather than reconstructing them at the publication boundary; preserve exact public slot ordering and reader lifetime. Reuse master/source-derived evidence only across proven unchanged generations, not by filename or timestamps alone. No benchmark or speedup claim for either hypothesis.
+
+## Standalone source provenance
+
+`Session::is_standalone_memory` tracks the current successful publication of a single concrete memory input without usage or table inputs. It starts false, survives failed loads unchanged and resets on unpublish. A custom ByteSource reporting the same identity does not qualify. The [C04 editor](../../API.md#transactional-glob-creation-in-memory-c04) additionally checks the exact source instance, revision, plugin and physical layout.
