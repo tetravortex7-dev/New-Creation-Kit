@@ -178,6 +178,18 @@ fn ordered_masters_literal_skips_all_own_occupancy_without_reserving() {
 }
 
 #[test]
+fn minimum_edid_has_exactly_42_bytes_and_reads_back() {
+    let f = Fixture::new(0, false);
+    let candidate = build_glob_v131_candidate(f.own(), 0x800, EMPTY, "A", 1.0).unwrap();
+    assert_eq!(candidate.bytes.len(), 42);
+    assert_eq!(
+        candidate.bytes,
+        b"GLOB\x12\0\0\0\0\0\0\0\0\x08\0\0\0\0\0\0\x83\0\0\0EDID\x02\0A\0FLTV\x04\0\0\0\x80\x3f"
+    );
+    read_back(&f, candidate, 0x800, "A", 0x3f800000);
+}
+
+#[test]
 fn exact_edid_limit_and_finite_extremes() {
     let f = Fixture::new(0, false);
     let id = "a".repeat(255);
