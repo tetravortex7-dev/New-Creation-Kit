@@ -562,3 +562,20 @@ For a single input, invalid outer framing exits 1 with `phase=Input reason=forma
 | `Limit`, `Allocation` | Input/output byte cap, record cap, checked size/count or temporary reservation failed. | Use a smaller supported input or free memory before retrying. |
 | `Verification` | New record, parent, header, winner or validated row inventory failed prepublication checks. | Preserve both the original and diagnostics and report the inconsistency. |
 | `Session(error)` | Session admission, build, validation or publication failed. | Inspect the phase and detail. Release unused views or provision sufficient retention and stage budgets for two generations. Resolve validation failures before retry. |
+
+## Document GLOB history errors (C05)
+
+[Document creation and history](API.md#document-glob-history-and-save-as-c05) preserve the current revision, selection, history, pending state and published reader on failure. Attempted validation can consume internal session generation tokens. No operation authorizes overwriting the original or an existing destination.
+
+| Error | Cause and recovery |
+|---|---|
+| `NoDocument`, `StaleRevision`, `Edit(NoActiveFile)` | Open a supported active plugin, obtain the current revision and resolve fresh handles. |
+| `Creation(DraftNotClean)` | Applied history or a pending creation conflicts with the operation. Undo the creation or save and reopen a verified copy before editing further. |
+| `Creation(reason)` | See [C04 errors](#transactional-glob-creation-errors-c04). The same errors apply to `commit_glob_with_floor`. Floors cannot mask successor overflow. `output_len` is infallible. For `Session` on create, undo or redo, release retained views or provide enough generation and byte capacity, then retry. |
+| `Edit(UsageNotRebuildable)`, `Edit(HistoryLimit)`, `RevisionExhausted` | Use a clean supported input without usage evidence and allow one history step. Preserve the draft if a counter is exhausted. Never wrap. |
+| `SourceBudgetExceeded` | The result size exceeds the bytes remaining after retaining the original. Use a smaller supported input or increase the source budget. |
+| `Edit(NoHistory)`, `Edit(InvalidStepCount)`, `Edit(InsufficientHistory)` | Check the active undo and redo depths. A creation is exactly one step. |
+| `Save(Binding)` | Original file identity, absolute path, publication coherence or byte verification failed. Investigate replacement or mutation. Never substitute an unverified memory copy. |
+| `Save(Cancelled)` | The staged checkpoint declined publication. Direct `save_copy_checked` returns `ck_save::Error::Cancelled`. Cleanup is attempted. Retry explicitly with a new destination. |
+| `Save(Output)`, `Save(Budget)`, `Save(Io(_))`, other save errors | Existing save checks apply. Use a new safe directory, sufficient budget and a filesystem supporting hard links. A competing destination is preserved. Inspect staging debris in the private workspace after failure. |
+| `ReopenFailedAfterSave` | Publication succeeded but strict reopen failed or was cancelled. The saved output remains. Inspect the nested error, including `SourceLoad` for unknown locality, `Save(Mismatch)` for changed bytes or `Cancelled`. Keep the original draft until verified. |

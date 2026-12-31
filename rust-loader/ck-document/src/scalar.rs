@@ -41,7 +41,7 @@ impl Document {
         revision: &DocumentRevision,
         entries: &[ScalarEdit],
     ) -> Result<CommandOutput, Error> {
-        self.check_open_revision(revision)?;
+        self.check_overlay_revision(revision)?;
         ScalarEdit::check_count(entries.len())?;
         let mut writes = Vec::with_capacity(entries.len());
         for entry in entries {

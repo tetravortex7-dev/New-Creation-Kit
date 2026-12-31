@@ -246,7 +246,7 @@ pub(crate) fn run_candidate(
     })
 }
 
-fn summarize_plugins(view: &View, pinned: &[PinnedPlugin]) -> Vec<PluginSummary> {
+pub(crate) fn summarize_plugins(view: &View, pinned: &[PinnedPlugin]) -> Vec<PluginSummary> {
     view.registry()
         .plugins()
         .iter()

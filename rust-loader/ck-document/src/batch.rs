@@ -11,7 +11,7 @@ impl Document {
         form: FormHandle,
         copies: SlotCopies,
     ) -> Result<CommandOutput, Error> {
-        self.check_open_revision(revision)?;
+        self.check_overlay_revision(revision)?;
         let state = self.state.as_mut().unwrap();
         let ops = state.history.applied_ops();
         let mut editor = build_replayed_editor(

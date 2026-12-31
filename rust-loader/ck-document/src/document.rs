@@ -32,7 +32,7 @@ pub(crate) struct OpenState {
     pub(crate) view: View,
     pub(crate) plugin_names: Box<[SharedName]>,
     pub(crate) pinned: Vec<PinnedPlugin>,
-    plugins: Vec<PluginSummary>,
+    pub(crate) plugins: Vec<PluginSummary>,
     active_plugin: Option<String>,
     pub(crate) history: EditHistory,
     pub(crate) edit_sequence: u64,
@@ -48,8 +48,8 @@ pub struct Document {
     pub(crate) session: Session,
     pub(crate) state: Option<OpenState>,
     closed_sequence: u64,
-    next_source_generation: u64,
-    next_source_revision: u64,
+    pub(crate) next_source_generation: u64,
+    pub(crate) next_source_revision: u64,
 }
 
 impl Document {
@@ -677,6 +677,15 @@ impl Document {
         revision: &DocumentRevision,
         request: &SaveAsRequest,
     ) -> Result<SaveAsReport, Error> {
+        self.save_checked(revision, request, || true)
+    }
+
+    pub(crate) fn save_checked(
+        &mut self,
+        revision: &DocumentRevision,
+        request: &SaveAsRequest,
+        check: impl FnOnce() -> bool,
+    ) -> Result<SaveAsReport, Error> {
         self.check_open_revision(revision)?;
         let (ops, edit_sequence) = {
             let state = self.state.as_ref().unwrap();
@@ -695,22 +704,23 @@ impl Document {
             .map(PinnedPlugin::as_save_input)
             .collect();
         let byte_limit = request.byte_limit.unwrap_or(self.config.save_byte_limit);
-        if editor.change_count() != 0 {
+        if state.history.is_dirty() {
             state.verify_files()?;
         }
-        let report = ck_save::save_copy(
+        let report = ck_save::save_copy_checked(
             &editor,
             &inputs,
             &request.workspace,
             &request.directory,
             byte_limit,
             self.config.save_verifier_session_budget(),
+            check,
         )?;
         Ok(SaveAsReport {
             output: report.output,
             bytes: report.bytes,
             changed_slots: report.changed_slots,
-            changed_globs: report.changed_globs,
+            changed_globs: report.changed_globs + usize::from(state.history.created().is_some()),
             changed_avifs: report.changed_avifs,
             changed_facts: report.changed_facts,
             changed_kywds: report.changed_kywds,

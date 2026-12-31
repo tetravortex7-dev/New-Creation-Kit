@@ -13,3 +13,7 @@ Run `cargo test --locked --offline` in this crate. The optional `cargo run --loc
 [export_single_glob_esp](../../API.md#single-glob-esp-export-c01) accepts only builder parameters and publication limits. It constructs a fresh masterless ordinary ESP, checks the sole active own GLOB and passes the immutable memory source through the unchanged unedited save_copy path. The same private workspace, exclusive directory, non-replacing link and cleanup limitations apply. See [errors](../../API_ERRORS.md#single-glob-esp-export-errors).
 
 Run `cargo test --locked --offline --test register_c01` in both profiles. On an unprivileged Unix account with mode enforcement append `-- --include-ignored` to exercise actual permission denial too. Portable cases cover refused destinations and fresh read-only memory reload from published bytes. They do not establish strict file-backed input support or native acceptance.
+
+## C05 staging checkpoint
+
+[save_copy_checked](../../API.md#supporting-rust-operations) adds one continuation predicate after staging and before verified readback. False returns [Cancelled](../../API_ERRORS.md#document-glob-history-errors-c05) and attempts cleanup. The existing save_copy always continues. Document creation uses the full validated C04 source and checks the original file binding separately.

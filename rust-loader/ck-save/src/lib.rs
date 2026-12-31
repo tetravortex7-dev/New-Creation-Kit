@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 
 #[derive(Debug)]
 pub enum Error {
+    Cancelled,
     Binding,
     Unsupported,
     InvalidChange,
@@ -80,6 +81,26 @@ pub fn save_copy(
     directory: &str,
     byte_limit: usize,
     session_budget: u64,
+) -> Result<Report, Error> {
+    save_copy_checked(
+        editor,
+        inputs,
+        workspace,
+        directory,
+        byte_limit,
+        session_budget,
+        || true,
+    )
+}
+
+pub fn save_copy_checked(
+    editor: &Editor<'_>,
+    inputs: &[Input<'_>],
+    workspace: &Path,
+    directory: &str,
+    byte_limit: usize,
+    session_budget: u64,
+    continue_after_stage: impl FnOnce() -> bool,
 ) -> Result<Report, Error> {
     let base = editor.base();
     let reg = base.registry();
@@ -161,6 +182,9 @@ pub fn save_copy(
         f.write_all(&original[cursor..])?;
         f.sync_all()?;
         drop(f);
+        if !continue_after_stage() {
+            return Err(Error::Cancelled);
+        }
         let written = fs::read(&tmp)?;
         if written.len() != original.len() {
             return Err(Error::Mismatch);

@@ -3,6 +3,7 @@ use ck_document::Error;
 pub(crate) fn format_error(err: &Error) -> String {
     match err {
         Error::GmstLookup(e) => format!("error=GmstLookup reason={e:?}"),
+        Error::Creation(e) => format!("error=Creation reason={e:?}"),
         Error::NoDocument => "error=NoDocument".into(),
         Error::StaleRevision => "error=StaleRevision".into(),
         Error::StaleCursor => "error=StaleCursor".into(),

@@ -46,3 +46,7 @@ Potential, not measured: cache validated slot offsets per edited version in its 
 ## C04 standalone GLOB transaction
 
 [Reserve and commit](../../API.md#transactional-glob-creation-in-memory-c04) operate only on a clean editor with an empty undo stack. The exclusive editor owns one revision-bound lease. Dropping the ticket cancels it. Commit builds a separate immutable source and uses Session validation and atomic replacement, including the prepublication winner and physical record check. The new base has fresh handles, no draft overlays and no creation history. The existing general creation refusal and ordinary overlay paths remain unchanged. See [errors](../../API_ERRORS.md#transactional-glob-creation-errors-c04).
+
+## C05 document integration
+
+[Reservation size and commit floors](../../API.md#supporting-rust-operations) let the document budget both sources and allocate fresh counters on a branch. Both commit paths use the same C04 validation, checked successors, lease and publication barrier. History belongs to the document.

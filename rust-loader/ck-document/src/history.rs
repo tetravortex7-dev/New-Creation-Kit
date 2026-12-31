@@ -19,7 +19,7 @@ impl Document {
         revision: &DocumentRevision,
         op: Operation,
     ) -> Result<CommandOutput, Error> {
-        self.check_open_revision(revision)?;
+        self.check_overlay_revision(revision)?;
         let ops = self.state.as_ref().unwrap().history.applied_ops();
         let mut editor = build_replayed_editor(
             &mut self.session,
@@ -215,7 +215,7 @@ impl Document {
         revision: &DocumentRevision,
         form: FormHandle,
     ) -> Result<CommandOutput, Error> {
-        self.check_open_revision(revision)?;
+        self.check_overlay_revision(revision)?;
         let next_seq = {
             let state = self.state.as_ref().unwrap();
             let active = state
@@ -363,7 +363,7 @@ impl Document {
         &mut self,
         revision: &DocumentRevision,
     ) -> Result<CommandOutput, Error> {
-        self.check_open_revision(revision)?;
+        self.check_overlay_revision(revision)?;
         let next_seq = {
             let state = self.state.as_ref().unwrap();
             state
@@ -447,6 +447,9 @@ impl Document {
 
     pub(crate) fn undo(&mut self, revision: &DocumentRevision) -> Result<CommandOutput, Error> {
         self.check_open_revision(revision)?;
+        if self.state.as_ref().unwrap().history.creation.is_some() {
+            return self.single_creation(revision, false);
+        }
         let (ops, next_seq) = {
             let state = self.state.as_ref().unwrap();
             if state.view.registry().active_plugin_idx().is_none() {
@@ -489,6 +492,9 @@ impl Document {
 
     pub(crate) fn redo(&mut self, revision: &DocumentRevision) -> Result<CommandOutput, Error> {
         self.check_open_revision(revision)?;
+        if self.state.as_ref().unwrap().history.creation.is_some() {
+            return self.single_creation(revision, true);
+        }
         let (ops, op, next_seq) = {
             let state = self.state.as_ref().unwrap();
             if state.view.registry().active_plugin_idx().is_none() {
@@ -542,6 +548,9 @@ impl Document {
         steps: usize,
     ) -> Result<HistoryStepReport, Error> {
         self.check_open_revision(revision)?;
+        if self.state.as_ref().unwrap().history.creation.is_some() {
+            return self.step_creation(revision, steps, false);
+        }
         let (ops, next_seq) = {
             let state = self.state.as_ref().unwrap();
             if state.view.registry().active_plugin_idx().is_none() {
@@ -602,6 +611,9 @@ impl Document {
         steps: usize,
     ) -> Result<HistoryStepReport, Error> {
         self.check_open_revision(revision)?;
+        if self.state.as_ref().unwrap().history.creation.is_some() {
+            return self.step_creation(revision, steps, true);
+        }
         let (ops, redo_ops, next_seq) = {
             let state = self.state.as_ref().unwrap();
             if state.view.registry().active_plugin_idx().is_none() {

@@ -80,6 +80,7 @@ mod all_pending_changes;
 mod all_pending_changes_tests;
 mod catalog;
 mod command;
+mod creation;
 mod document;
 mod edit_history;
 mod history;

@@ -17,6 +17,7 @@ pub enum UnsupportedFeature {
 #[derive(Debug)]
 pub enum Error {
     GmstLookup(crate::GmstLookupError),
+    Creation(ck_edit::CreateGlobError),
     NoDocument,
     StaleRevision,
     StaleCursor,

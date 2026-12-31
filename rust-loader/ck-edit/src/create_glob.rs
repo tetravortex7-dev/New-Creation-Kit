@@ -3,7 +3,7 @@ use ck_fields::{
     build_glob_v131_group_candidate, inspect_plugin_source, GlobCandidateError, GlobGroupCandidate,
     TrustedPlanSnapshot, FOURCC_GLOB,
 };
-use ck_io::{ByteSource, MemorySource};
+use ck_io::{ByteSource, MemorySource, SourceGeneration};
 use ck_keys::{CompleteFormOccupancy, FreshFormError, KeyProfile, KeySession, StableFormKey};
 use ck_masters::{
     resolve_standalone, MasterPolicy, PluginCatalog, PluginSelection, SourceRevision,
@@ -50,6 +50,15 @@ pub struct GlobReservation<'a> {
 }
 
 impl GlobReservation<'_> {
+    pub fn output_len(&self) -> usize {
+        self.source.as_slice().len() + self.candidate.bytes.len()
+            - if self.existing.is_some() {
+                GROUP_HEADER
+            } else {
+                0
+            }
+    }
+
     pub fn key(&self) -> &StableFormKey {
         &self.candidate.key
     }
@@ -275,6 +284,15 @@ impl Editor<'_> {
         &mut self,
         ticket: GlobReservation<'_>,
     ) -> Result<CreatedGlob, CreateGlobError> {
+        self.commit_glob_with_floor(ticket, SourceGeneration::new(0), SourceRevision(0))
+    }
+
+    pub fn commit_glob_with_floor(
+        &mut self,
+        ticket: GlobReservation<'_>,
+        minimum_generation: SourceGeneration,
+        minimum_revision: SourceRevision,
+    ) -> Result<CreatedGlob, CreateGlobError> {
         self.check(&ticket.revision).map_err(Edit)?;
         if self.reservation.as_ptr() != Arc::as_ptr(&ticket.lease) {
             return Err(Edit(Error::StaleRevision));
@@ -285,14 +303,16 @@ impl Editor<'_> {
             .identity()
             .generation()
             .checked_next()
-            .map_err(|_| CounterExhausted)?;
+            .map_err(|_| CounterExhausted)?
+            .max(minimum_generation);
         let source_revision = SourceRevision(
             ticket
                 .source_revision
                 .0
                 .checked_add(1)
                 .ok_or(CounterExhausted)?,
-        );
+        )
+        .max(minimum_revision);
         let source = MemorySource::from_vec(ticket.render()?, generation);
         let key = ticket.candidate.key;
         let plugin = Plugin {

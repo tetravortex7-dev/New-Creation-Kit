@@ -143,7 +143,13 @@ impl crate::document::OpenState {
     pub(crate) fn verify_files(&self) -> Result<(), Error> {
         let fail = || Error::Save(ck_save::Error::Binding);
         let mut buf = vec![0u8; 65536];
-        for p in &self.pinned {
+        let original = self
+            .history
+            .creation
+            .as_ref()
+            .filter(|c| c.applied)
+            .map(|c| &c.alternate);
+        for p in self.pinned.iter().chain(original) {
             match (&p.path, p.source.identity().file_identity()) {
                 (None, None) => {
                     validate_for_publication(&p.source).map_err(|_| fail())?;

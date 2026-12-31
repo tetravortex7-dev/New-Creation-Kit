@@ -226,6 +226,10 @@ fn run_all(
                 ));
                 continue;
             }
+            PendingChange::CreatedGlob { source, bits } => {
+                lines.push(format!("cmd=change_all_row kind=GLOB.CREATE source_row={} source={}:{:06X} after_raw={bits:08X}", source.canonical_row(), source.namespace(), source.local_id()));
+                continue;
+            }
             PendingChange::GlobFltv { source, change } => (
                 source,
                 "GLOB.FLTV",

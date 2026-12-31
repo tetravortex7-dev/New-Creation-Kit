@@ -54,6 +54,7 @@ impl Draft {
     }
 }
 pub(crate) struct EditHistory {
+    pub(crate) creation: Option<crate::creation::Creation>,
     applied_ops: Vec<ReplayEdit>,
     undone_ops: Vec<ReplayEdit>,
     changes: Draft,
@@ -62,6 +63,7 @@ pub(crate) struct EditHistory {
 impl EditHistory {
     pub(crate) fn new() -> Self {
         Self {
+            creation: None,
             applied_ops: Vec::new(),
             undone_ops: Vec::new(),
             changes: Draft {
@@ -83,7 +85,8 @@ impl EditHistory {
         &self.changes.slots
     }
     pub(crate) fn change_count(&self) -> usize {
-        self.changes.slots.len()
+        self.undo_creation_count()
+            + self.changes.slots.len()
             + self.changes.globs.len()
             + self.changes.avifs.len()
             + self.changes.facts.len()
@@ -111,11 +114,15 @@ impl EditHistory {
     }
 
     pub(crate) fn undo_depth(&self) -> usize {
-        self.applied_ops.len()
+        self.applied_ops.len() + self.undo_creation_count()
+    }
+
+    fn undo_creation_count(&self) -> usize {
+        usize::from(self.creation.as_ref().is_some_and(|c| c.applied))
     }
 
     pub(crate) fn redo_depth(&self) -> usize {
-        self.undone_ops.len()
+        self.undone_ops.len() + usize::from(self.creation.as_ref().is_some_and(|c| !c.applied))
     }
 
     pub(crate) fn peek_redo(&self) -> Option<&ReplayEdit> {
@@ -131,9 +138,8 @@ impl EditHistory {
 
     pub(crate) fn check_total_within_limit(&self, history_limit: usize) -> Result<(), Error> {
         let total = self
-            .applied_ops
-            .len()
-            .checked_add(self.undone_ops.len())
+            .undo_depth()
+            .checked_add(self.redo_depth())
             .ok_or(Error::Edit(ck_edit::Error::HistoryLimit))?;
         if total > history_limit {
             return Err(Error::Edit(ck_edit::Error::HistoryLimit));
@@ -142,6 +148,7 @@ impl EditHistory {
     }
 
     pub(crate) fn commit_edit(&mut self, op: ReplayEdit, next_changes: Draft) {
+        self.creation = None;
         self.undone_ops.clear();
         self.applied_ops.push(op);
         self.changes = next_changes;

@@ -39,6 +39,10 @@ impl Default for AllPendingChangesQuery {
 
 #[derive(Debug, Clone)]
 pub enum PendingChange {
+    CreatedGlob {
+        source: FormSelection,
+        bits: u32,
+    },
     Flst(Box<PendingSlotChange>),
     GlobFltv {
         source: FormSelection,
@@ -127,7 +131,8 @@ impl Document {
         let globs = self.glob_changes();
         let kywds = self.kywd_changes();
         let gmsts = self.gmst_changes();
-        let glob_end = slots.len() + globs.len();
+        let created = state.history.created();
+        let glob_end = slots.len() + globs.len() + usize::from(created.is_some());
         let kywd_end = glob_end + kywds.len();
         let gmst_end = kywd_end + gmsts.len();
         let avifs = self.avif_changes();
@@ -167,6 +172,15 @@ impl Document {
                     &slots[i],
                     &mut budget,
                 )?))
+            } else if let Some(c) = created {
+                PendingChange::CreatedGlob {
+                    source: self.resolve_selection_by_key(
+                        revision,
+                        active.unwrap().as_str(),
+                        c.local,
+                    )?,
+                    bits: c.bits,
+                }
             } else if i < glob_end {
                 let change = globs[i - slots.len()];
                 PendingChange::GlobFltv {
