@@ -89,14 +89,14 @@
 <a id="c08"></a>
 ### C08 · Exercise installed combinations and preserve original files
 
-- **Block(s), priority, snapshot:** 01,02,52; P0 / core; Available · not claimed.
+- **Block(s), priority, snapshot:** 01,02,52; P0 / core; Done · accepted.
 - **Depends on:** [C07](../tasks/core.md#c07).
 - **Deliver:** Run permitted FO4/DLC and separately available authorized mod copies against the declared read/edit subset; report available/missing fixtures. Do not redistribute originals.
 - **Outside scope:** Only the stated verified format, owner and operations; no general native parity or neighboring feature by implication.
 - **Cases and expected evidence:** Vary load order, remove a master and reload; compare catalog/reference results and open/save/reopen of the supported form to independently recorded expectations; hash all originals before/after.
-- **How to check:** Existing regression floor at repository root: `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test catalog_e2e` (repeat with `--release`). Add planned `rust-loader/ck-cli/tests/register_c08.rs` or equivalent named regression in the contract-owning crate; execute its actual named target in both profiles. The existing suite alone does not test this new case.
-- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
-- **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
+- **How to check:** Existing regression floor at repository root: `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test catalog_e2e` (repeat with `--release`). Run the implemented `rust-loader/ck-cli/tests/register_c08.rs` named regression in the contract-owning crate; execute its actual named target in both profiles. The existing suite alone does not test this new case.
+- **Acceptance:** [x] scoped deliverable and evidence above; [x] actual positive and negative/control results with fixture identity; [x] independent review and [common completion gate](TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
+- **Actual:** Accepted as [NCK-78](TASKS-COMPLETED.md#nck-78), source `7aedc31671a6fd1bf51822335f4c909f7e0aade9`, [issue #46](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/46). Independent GO; Linux 26 PASS / 2 reproduced previous strict locality refusals / 3 ignored per profile; Windows Release 7/7 PASS (2 synthetic, 2 installed combinations, 2 catalog regressions, 1 installed catalog), zero failures. Official base+DLC selection 2,126,076 forms; separately authorized SimSettlements selection 2,169,344 forms. Reorder, missing master/order refusals, canceled reload retaining old generation, actual isolated edit/save/reopen and independent 116-byte oracle verified. All 16 original/cache hashes and sizes unchanged across 11 manifests. [Report](../reports/C08.md). No general mod compatibility, native execution, performance or new production operation claimed.
 
 <a id="c09"></a>
 ### C09 · Measure native and standalone loading separately

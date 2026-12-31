@@ -767,6 +767,14 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Actual historical verification:** Author 73 PASS per Debug/Release; independent review GO and 49 PASS per profile. Early full checkpoint required by shared publication changes: 42 fmt/check PASS, Linux 893 PASS, 81 pre-existing strict locality failures, 81 ignored in each profile; exact failing test identities match stage 75. Windows 749 Release +394 Debug +77 installed E2E +1 independent file-origin reorder = 1,221 PASS, zero failed. All 26 original/cache/oracle SHA-256 hashes unchanged. Positive file-backed incremental replacement refusal and fresh retry, and separate coherent file-backed reorder PASS.
 **Remaining limits:** No CLI incremental command or complete native parity; no positive Linux strict file-source support, no parsed-record reuse or performance claim. C08 remains separate. [Report](../reports/C07.md).
 
+<a id="nck-78"></a>
+### NCK-78 - Installed combinations and original preservation
+
+**Status:** Done. **Public source/acceptance:** [`7aedc31671a6fd1bf51822335f4c909f7e0aade9`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/7aedc31671a6fd1bf51822335f4c909f7e0aade9). [Issue #46](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/46).
+**Scope and acceptance:** [C08](core.md#c08), alpha A01: existing session and CLI tested with real legal base/DLC and separately authorized mod copies, reorder/refusals/previous generation, actual supported edit/save/reopen of separate masterless ESP. Production and prior assertions unchanged.
+**Actual historical verification:** Author and independent reruns each 26 PASS /2 reproduced prior strict Linux locality refusals /3 ignored per Debug and Release. Windows Release register_c08 synthetic 2, official installed 1, authorized mod 1, catalog_e2e 2, installed catalog 1, total 7 PASS /0 failures; two opt-ins ignored by ordinary run and then separately passed. Official3: 2,126,076 forms; authorized4: 2,169,344 forms; generations 1/2/3, missing and invalid order refused, cancel retained. Sixteen original/cache SHA-256 hashes and sizes matched across all eleven boundary manifests. Actual output independently matched 116 bytes SHA-256 5824f0fdf01f434f3cd54769e3bd1880bff228428e98ce8a611a29887ace2681. [Report](../reports/C08.md).
+**Remaining limits:** Exact selected fixture and form scopes only; no C09 timing, native game/CK test, generalized mod compatibility, new production operations or Linux strict-file success.
+
 ## Additional evidence and accepted work outside numbered stages
 
 - [NCK-R01](../reverse.md): FURN evidence incorporated in NCK-43/44; no separate numbered stage.

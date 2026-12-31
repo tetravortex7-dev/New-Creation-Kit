@@ -1,6 +1,6 @@
 # NCK Windows alpha — 40 planned acceptance slices after NCK-77
 
-Approved 31 December 2026. Current state: pre-pre-alpha; NCK-77 has been accepted. Target is NCK-117 if each planned acceptance slice fits one numbered stage; numbers below are projections, not reserved task IDs. Do not advance on a failed gate or publish simply because the counter reaches 117.
+Approved 31 December 2026. Current state: pre-pre-alpha. A01/C08 accepted as [NCK-78](TASKS-COMPLETED.md#nck-78), 1/40. Next A02. Target is NCK-117 if each planned acceptance slice fits one numbered stage; numbers below are projections, not reserved task IDs. Do not advance on a failed gate or publish simply because the counter reaches 117.
 
 The first alpha is a bounded Fallout 4 authoring tool, not a drop-in replacement for every Creation Kit editor. It must let a modder open a real supported file set, inspect or modify specifically supported record types, create a plugin and safe overrides, undo changes, validate, save to a new isolated output, reopen, and demonstrate the result in the game. Expose that same workflow to MCP and a basic independent Rust GUI. Verify a disposable copy of June before GUI acceptance. Windows is the initial supported file-backed platform; preserve existing strict Linux refusals and describe them honestly. Do not advertise unsupported legacy layouts, world/scene tools, terrain, navmesh, animation, full quest/dialogue/VMAD authoring, distribution services, Skyrim or Starfield.
 
