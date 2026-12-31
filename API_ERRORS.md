@@ -503,3 +503,9 @@ When storage locality is unknown, `ck-cli` exits 1 in `phase=Input` with `Immuta
 | `Encode(KeyError)` | The bound resolver rejected the proposed record definition. | Stop and verify the session, namespace and master table. Rebuild the trusted context and inventory. Report persistent failures without substituting raw IDs. |
 | `SizeOverflow` | A framing length cannot be represented. Current input bounds prevent this on supported targets. | Stop and report the size and target. Never truncate. |
 | `AllocationFailed` | Reserving the output buffer failed. | Release memory and retry with current inputs. |
+
+## Synthetic top-level GLOB group errors
+
+`ck_fields::build_glob_v131_group_candidate` propagates every [record candidate error](#synthetic-glob-v131-candidate-errors) unchanged, including nested proposal and encoding causes. Follow the same recovery steps. Failure returns no partial group or key and reserves nothing.
+
+After record creation, `GlobCandidateError::SizeOverflow` also covers checked header addition, the 320-byte ceiling and conversion to the on-disk u32 size. Current legal inputs fit. Stop and report any mismatch without truncating the child or adjusting the declared size. `AllocationFailed` also covers reservation of the grouped buffer. Release memory and retry with a current binding and complete occupancy.

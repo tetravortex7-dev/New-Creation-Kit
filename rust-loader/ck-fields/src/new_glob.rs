@@ -1,4 +1,4 @@
-use ck_format::{RecordHeader, RECORD_HEADER_SIZE};
+use ck_format::{GroupHeader, RecordHeader, GROUP_HEADER_SIZE, RECORD_HEADER_SIZE};
 use ck_keys::{
     propose_fresh_form_key, CompleteFormOccupancy, FreshFormError, KeyError, RawFormContext,
     StableFormKey,
@@ -92,4 +92,43 @@ pub fn build_glob_v131_candidate(
     bytes.extend_from_slice(&4u16.to_le_bytes());
     bytes.extend_from_slice(&fltv.to_le_bytes());
     Ok(GlobCandidate { key, bytes })
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct GlobGroupCandidate {
+    pub key: StableFormKey,
+    pub bytes: Vec<u8>,
+}
+
+pub fn build_glob_v131_group_candidate(
+    context: BoundPluginContext<'_>,
+    start: u32,
+    occupancy: CompleteFormOccupancy<'_>,
+    edid: &str,
+    fltv: f32,
+) -> Result<GlobGroupCandidate, GlobCandidateError> {
+    use GlobCandidateError::{AllocationFailed, SizeOverflow};
+
+    let record = build_glob_v131_candidate(context, start, occupancy, edid, fltv)?;
+    let total = usize::try_from(GROUP_HEADER_SIZE)
+        .ok()
+        .and_then(|header| header.checked_add(record.bytes.len()))
+        .filter(|&size| size <= 320)
+        .ok_or(SizeOverflow)?;
+    let header = GroupHeader {
+        size: u32::try_from(total).map_err(|_| SizeOverflow)?,
+        label: FOURCC_GLOB.0,
+        group_type_raw: 0,
+        tail: [0; 8],
+    };
+    let mut bytes = Vec::new();
+    bytes
+        .try_reserve_exact(total)
+        .map_err(|_| AllocationFailed)?;
+    header.write_to(&mut bytes);
+    bytes.extend_from_slice(&record.bytes);
+    Ok(GlobGroupCandidate {
+        key: record.key,
+        bytes,
+    })
 }

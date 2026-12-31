@@ -311,3 +311,6 @@ fn cursor_and_full_snapshot_validation_before_returning_any_gap() {
     ));
     assert_eq!(before, f.session.plugins());
 }
+
+#[path = "new_glob/group.rs"]
+mod group;

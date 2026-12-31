@@ -472,3 +472,11 @@ Supply an inclusive local `start: u32` and a `CompleteFormOccupancy` for that ex
 The result contains `key: StableFormKey` and `bytes: Vec<u8>` (42–296 bytes). The bound resolver encodes the proposed key as a persistent GLOB definition using the owner's ordered masters. The uncompressed, zero-flags 24-byte header uses internal version 131. Timestamp, version control info and the final unknown word are zero by synthetic convention. Two short subrecords follow in order, EDID with one appended NUL and four-byte FLTV. All numeric fields are little-endian. No FNAM or extended framing is emitted.
 
 Identical inputs repeat the candidate. No ID is reserved. Revalidate and coordinate reservation before any use by a writer. There is no group, HEDR change, document transaction, file output or native CK/game compatibility guarantee. See [errors and recovery](API_ERRORS.md#synthetic-glob-v131-candidate-errors).
+
+## Synthetic top-level GLOB group (NCK-69)
+
+`ck_fields::build_glob_v131_group_candidate(context, start, occupancy, edid, fltv) -> Result<GlobGroupCandidate, GlobCandidateError>` calls the [NCK-68 record builder](#synthetic-glob-v131-candidate-nck-68) once with the same inputs and restrictions. Supply a current bound active zero-flags ESP context, inclusive local cursor, complete live/deleted/reserved occupancy, 1–255 ASCII letters, digits or underscores and a finite f32. No externally constructed record or bytes are accepted.
+
+The result carries the proposed `key: StableFormKey` and `bytes: Vec<u8>`. Its 24-byte header holds `GRUP`, the inclusive little-endian u32 byte length, `GLOB`, little-endian i32 group type zero (top level) and eight zero bytes of synthetic metadata. Exactly one unchanged v131 record follows. The fixed result bound is 66–320 bytes. No caller budget is needed. The underlying key selection still scales with the supplied occupancy.
+
+The same inputs repeat the proposal without reservation. Revalidate and coordinate reservation before any writer uses it. The group alone supplies no TES4 header, HEDR count or next-ID update, insertion into an existing file, publication or native validity guarantee. See [group failures](API_ERRORS.md#synthetic-top-level-glob-group-errors).

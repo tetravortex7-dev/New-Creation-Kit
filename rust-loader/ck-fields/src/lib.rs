@@ -9,7 +9,8 @@ pub mod extract;
 pub use dobj::{DobjDnam, DobjEntry, DobjV131Fields};
 mod new_glob;
 pub use new_glob::{
-    build_glob_v131_candidate, GlobCandidate, GlobCandidateError, MAX_GLOB_EDID_LEN,
+    build_glob_v131_candidate, build_glob_v131_group_candidate, GlobCandidate, GlobCandidateError,
+    GlobGroupCandidate, MAX_GLOB_EDID_LEN,
 };
 mod gmst;
 mod groups;
