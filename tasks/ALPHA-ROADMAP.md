@@ -11,7 +11,7 @@ The [full register](TASKS.md) remains intact. Existing P0 and Bxx cards are refe
 | A01 / 78 | C08 installed combinations; C07 accepted | Real base and DLC/authorized mod sets load, reload and cancel; verify installed fixture hashes, ordered identity and diagnostics. |
 | A02 / 79 | [C13](core.md#c13) alpha platform and standalone baseline; A01; C09, C10/C11, PORT-GATE boundary | Document verified Windows paths/versions, measurable baseline and strict Linux refusal; reject unsupported files. Do not claim full port gate. |
 | A03 / 80 | [C14](core.md#c14) document-level open/reload/close; A01–02; B01/B02 subset | Public document/CLI routes reuse session reload; cancel or stale requests cannot replace current view. |
-| A04 / 81 | Active plugin and ordered master list; A03; B01 subset | Native-observed ESP active role, missing/cyclic/invalid masters refused atomically; read-only masters unchanged. |
+| A04 / 81 | [C15](core.md#c15) active plugin and ordered master list; A03; B01 subset | Native-observed ESP active role, missing/cyclic/invalid masters refused atomically; read-only masters unchanged. |
 | A05 / 82 | General own FormID reservation for supported ordinary ESP; A04; B11 subset | Independent byte and registry oracle for allocation, collisions, exhaustion, undo and retry; no compact/light claims. |
 | A06 / 83 | Create supported ESP with declared masters; A04–05; B01/B11 subset | Exact independently produced TES4/MAST/DATA/HEDR bytes; native open, invalid list cannot publish. |
 | A07 / 84 | Duplicate and override a supported record; A05–06; B11 subset | New own vs inherited identity correct; duplicate/collision refused; source/master bytes untouched. |
