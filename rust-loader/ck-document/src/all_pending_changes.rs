@@ -139,23 +139,24 @@ impl Document {
         let avif_end = gmst_end + avifs.len();
         let facts = self.fact_changes();
         let total_changes = avif_end + facts.len();
-        let active = reg
-            .active_plugin_idx()
-            .and_then(|idx| state.plugin_names.get(idx.as_usize()));
-        let range =
-            if namespace.is_some() && namespace.as_deref() != active.map(|name| name.as_str()) {
-                0..0
-            } else {
-                match query.scope {
-                    PendingScope::All => 0..total_changes,
-                    PendingScope::Flst => 0..slots.len(),
-                    PendingScope::Glob => slots.len()..glob_end,
-                    PendingScope::Kywd => glob_end..kywd_end,
-                    PendingScope::Gmst => kywd_end..gmst_end,
-                    PendingScope::Avif => gmst_end..avif_end,
-                    PendingScope::Fact => avif_end..total_changes,
-                }
-            };
+        let owner = created.map(|c| c.owner.as_str()).or_else(|| {
+            reg.active_plugin_idx()
+                .and_then(|idx| state.plugin_names.get(idx.as_usize()))
+                .map(|name| name.as_str())
+        });
+        let range = if namespace.is_some() && namespace.as_deref() != owner {
+            0..0
+        } else {
+            match query.scope {
+                PendingScope::All => 0..total_changes,
+                PendingScope::Flst => 0..slots.len(),
+                PendingScope::Glob => slots.len()..glob_end,
+                PendingScope::Kywd => glob_end..kywd_end,
+                PendingScope::Gmst => kywd_end..gmst_end,
+                PendingScope::Avif => gmst_end..avif_end,
+                PendingScope::Fact => avif_end..total_changes,
+            }
+        };
         let matching_changes = range.len();
         let next_index = (start_index + query.page_size).min(matching_changes);
         let mut budget = ResultBudget::new(budget_limit);
@@ -174,11 +175,7 @@ impl Document {
                 )?))
             } else if let Some(c) = created {
                 PendingChange::CreatedGlob {
-                    source: self.resolve_selection_by_key(
-                        revision,
-                        active.unwrap().as_str(),
-                        c.local,
-                    )?,
+                    source: self.resolve_selection_by_key(revision, &c.owner, c.local)?,
                     bits: c.bits,
                 }
             } else if i < glob_end {

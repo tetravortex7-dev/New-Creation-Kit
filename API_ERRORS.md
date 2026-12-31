@@ -683,3 +683,19 @@ The [observed session method](API.md#revision-bound-reload-c14) shares [C07 sess
 | `Save(Binding)`, `Save(Budget)` | A pinned identity, revision, canonical filename or file content changed, or the source budget was exceeded. Reload trusted inputs or reduce the selection. |
 | `Cancelled`, `Save(Cancelled)` | Cancellation at a private phase or the save checkpoint. Retry with fresh control after checking the workspace. |
 | `Save(Output)`, `Save(Io)`, `Save(Reload)`, `Save(Unsupported)` | Check the workspace, plain leaf names, available space, supported inputs and verifier limits. Existing directories and outputs are never replaced. Inspect any residual staging files after I/O failure and use a fresh destination. |
+
+### C18 GLOB duplicate and override
+
+[Both operations](API.md#c18-glob-duplicate-and-override) leave the published view, current revision, selection and history unchanged on refusal. A failed internal reservation is released. An existing caller reservation remains owned by the caller. CLI errors stop the script with nonzero status unless explicitly asserted by `expect_err`.
+
+| Error | Cause and recovery |
+|---|---|
+| `NoDocument`, `StaleRevision`, `StaleHandle`, `FormNotFound`, `InvalidSelection` | Reopen if needed. Resolve the source by owner and local ID in the current revision. Supply an EDID only for duplicate. |
+| `Creation(DraftNotClean)`, `Edit(HistoryLimit)`, `Edit(UsageNotRebuildable)` | An applied operation, disabled history or supplied usage blocks replacement. Use an independent clean empty draft with history enabled. Undo an applied addition before retrying. |
+| `OwnForm(Reserved)`, other `OwnForm` | Release the live lease. For role, binding, occupancy or proposal errors check C16 inputs and use a regular active ESP. Missing masters can already fail at open. |
+| `Creation(Binding)`, `Creation(SourceMismatch)`, `Save(Binding)` | Owner absent from exact declarations, wrong order, mismatched basename, changed identity or bytes. Reload a verified set. Never substitute a session index for a MAST ordinal. |
+| `Creation(UnsupportedPlugin)`, `Creation(UnsupportedLayout)`, typed inspection errors | Use only the documented standalone ESM and empty C17 active envelope. Existing active records, including an already saved override, cannot be inserted again. Preserve unsupported files untouched. |
+| `Creation(EditorIdCollision)`, `Creation(Candidate(InvalidEdid))`, `Creation(Candidate(NonFiniteFltv))` | Select distinct valid names and finite source data. The same serializer checks existing parent records. |
+| `Creation(Limit)`, `SourceBudgetExceeded`, `RevisionExhausted` | Check input count, per-file and combined image limits. Start a fresh document if counters are exhausted. |
+| `Cancelled`, `Creation(Session(...))`, `Creation(Verification)` | Check the failed phase, retained generations and load limits. Retry cancellation with fresh control. Stop on a mismatched identity or winner. |
+| `Save(Cancelled)`, `Save(Io)`, other Save As failures | Check original pins and choose a new private output directory. Retry the existing pending change without reapplying it. |

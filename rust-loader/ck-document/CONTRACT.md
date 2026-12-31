@@ -275,3 +275,7 @@ Apply existing availability checks (inactive, blocked, deleted, ignored, tombsto
 ### C17 declared-master ESP
 
 [Document::initialize_esp](../../API.md#c17--a06-initialize-an-ordinary-esp-with-declared-masters) is an isolated export from a validated read-only master pool. Only exact ordered supported declarations are emitted. The existing serializer, private session, own-form binding proof and verified Save As path own the layout, graph checks, occupancy and non-replacing publication. Fresh open is separate. See [refusals](../../API_ERRORS.md#c17-declared-master-esp).
+
+### C18 GLOB duplicate and override
+
+[Bounded GLOB copy](../../API.md#c18-glob-duplicate-and-override) holds the document's C16 lease while verifying one canonical parent definition and publishing an active image. Structural history keeps one alternate active pin and the logical owner for pending queries. Replay keeps the selected master pins in order. Existing C05 masterless creation and overlay exclusions remain in effect. See [refusals](../../API_ERRORS.md#c18-glob-duplicate-and-override).

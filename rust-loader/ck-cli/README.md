@@ -564,3 +564,44 @@ Require one passing preparation test. Verify these independent expected lengths 
 | out/NckC17Empty.esp | 118 | `d082e1c6cf276cfc3dcd324832d317a41a3a573232b67a35d8e2354e91395ad5` |
 
 For the separate native read gate use verified stock CK 1.11.246.0 in an isolated installation. Deploy only these three files under their exact basenames without overwriting anything. Select only the generated ESP as Active File, independently record the Parent Masters order, actual loaded active identity, parent Global rows and warnings. Close without saving. Verify all original and disposable files and clean only the temporary deployment. Preparation alone proves no native result or writer equivalence.
+
+### C18 GLOB duplicate and override
+
+In a document script use `duplicate-glob <generation>:<sequence> <owner>:<hex-local> <new-edid> [cancel=Publish]` or `override-glob <generation>:<sequence> <owner>:<hex-local> [cancel=Publish]`. See [supported inputs](../../API.md#c18-glob-duplicate-and-override) and [recovery](../../API_ERRORS.md#c18-glob-duplicate-and-override).
+
+Run each example as a separate `ck-cli.exe --document-script <script>` from a private Windows workspace containing the four original synthetic inputs below. Use fresh output directories. The extra selected ESM separates session slots from file indices.
+
+```text
+open active=NckC18Child.esp NckC15ZParent.esm Other.esm NckC15AParent.esm NckC18Child.esp
+duplicate-glob 1:0 NckC15AParent.esm:800 NckC18Clone
+undo 2:1
+redo 3:2
+save_as 4:3 . copy
+```
+
+```text
+open active=NckC18Child.esp NckC15ZParent.esm Other.esm NckC15AParent.esm NckC18Child.esp
+override-glob 1:0 NckC15AParent.esm:800
+save_as 2:1 . inherited
+```
+
+The duplicate has raw 02000800 and projected 03000800. The override has raw 01000800 and projected 02000800. Both preserve FLTV 41B40000 (22.5). The original active header contains opaque bytes 96 5A at offsets 22–23. All three ESP images must retain them.
+
+From the repository root run the [regression](tests/register_c18.rs) in Debug and Release on Linux. Strict file refusal there exercises the negative path only. Run these Windows Release commands on a trusted local volume. The second test requires a new absolute path, verifies both real CLI outputs through fresh processes and retains six disposable files.
+
+```powershell
+cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --release --locked --offline --test register_c18 -- --nocapture --test-threads=1
+$env:NCK_C18_NATIVE_DIR = Join-Path $env:TEMP ("nck-c18-" + [guid]::NewGuid())
+cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --release --locked --offline --test register_c18 -- --ignored --exact prepare_stock_observation --nocapture --test-threads=1
+```
+
+| Relative path | Bytes | Expected SHA-256 |
+|---|---:|---|
+| NckC15ZParent.esm | 120 | `19d8e15776cbfa351e600efc75267c5c6ab55b7c656ce6686fe5b9b148ad550a` |
+| Other.esm | 42 | `c9f80b27ddde1de4c165f0fe8ca5ef667ceb02e257f2e9ef4a27eaef04a91c31` |
+| NckC15AParent.esm | 120 | `30176a83eeef3e2b21f75b7a415cb68e24401b68a0817c17eeb989bf7955e6a7` |
+| NckC18Child.esp | 118 | `8a5f7a3a027fbeaef6de5579ddd80ab6b788fe9dc667579362e88340e240ec38` |
+| duplicate/NckC18Child.esp | 194 | `b8687522842f5eeef5b3d7c91de046a47d338f97da85998325dfaa54bedd7822` |
+| override/NckC18Child.esp | 196 | `b33b56cb58f167931312e52a8d7c278d0d87970c909b29460e57b34608f674f2` |
+
+Require one passing preparation test. For separate stock CK 1.11.246.0 read-only observations, use isolated runs with just Z, A and one generated child at a time. Preserve basenames, never overwrite anything and omit Other.esm and the initial ESP. Select the child as active. Record parent order, loaded identity, warnings, Global rows and active contributions. Expect NckC15ZGlobal 11.25 and NckC15AGlobal 22.5 in both cases. Only the duplicate should add NckC18Clone 22.5. Check the override against A's existing identity. Equal values alone cannot prove override identity. Close without saving and compare lengths and hashes before and after. Remove only disposable copies. The synthetic test establishes no native behavior.

@@ -186,3 +186,30 @@ pub fn validate(doc: &Document, args: &[String]) -> Result<Vec<String>, Error> {
     }
     Ok(vec![format!("cmd=validate-glob status=ok generation={} edit_sequence={} form={}:{id:06X} edid={edid:?} effective_bits={bits:08X} groups=1 hedr_count={} next_form_id={:08X} coverage=target",revision.generation(),revision.edit_sequence(),info.namespace.as_str(),plugin.hedr.num_records,plugin.hedr.next_form_id)])
 }
+
+pub fn copy(doc: &mut Document, tokens: &[String]) -> Result<Vec<String>, Error> {
+    let action = &tokens[0];
+    let (args, cancel) = match &tokens[1..] {
+        [args @ .., flag] if flag == "cancel=Publish" => {
+            (args, CancelControl::at_phase(ck_document::Phase::Publish))
+        }
+        args => (args, CancelControl::none()),
+    };
+    if args.len() != 2 + usize::from(action == "duplicate-glob") {
+        return Err(Error::InvalidSelection(
+            "expected revision owner:local and EDID only for duplicate".into(),
+        ));
+    }
+    let revision = parse_revision(doc, &args[0])?;
+    doc.check_revision(&revision)?;
+    let (ns, id) = parse_form_spec(&args[1])?;
+    let from = doc.resolve_selection_by_key(&revision, ns, id)?.handle();
+    let result = if action == "duplicate-glob" {
+        doc.duplicate_glob(&revision, from, &args[2], cancel)?
+    } else {
+        doc.override_glob(&revision, from, cancel)?
+    };
+    let current = doc.revision();
+    let selection = doc.resolve_selection_by_handle(&current, result.form)?;
+    Ok(vec![format!("cmd={action} status=ok generation={} edit_sequence={} form={}:{:06X} raw={:08X} published={:08X} effective_bits={:08X}",current.generation(),current.edit_sequence(),selection.namespace(),selection.local_id(),result.raw_form_id,result.published_form_id,result.bits)])
+}

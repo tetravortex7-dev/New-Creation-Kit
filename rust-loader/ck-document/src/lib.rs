@@ -88,6 +88,8 @@ mod all_pending_changes_tests;
 mod catalog;
 mod command;
 mod creation;
+mod glob_copy;
+pub use glob_copy::GlobCopy;
 mod document;
 mod edit_history;
 mod history;

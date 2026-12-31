@@ -9,6 +9,7 @@ use ck_edit::{CreateGlobError, Editor};
 use ck_session::View;
 
 pub(crate) struct Creation {
+    pub(crate) owner: String,
     pub(crate) alternate: PinnedPlugin,
     pub(crate) applied: bool,
     pub(crate) local: u32,
@@ -22,7 +23,7 @@ impl EditHistory {
 }
 
 impl OpenState {
-    fn install_creation_view(&mut self, view: View, sequence: u64) {
+    pub(crate) fn install_creation_view(&mut self, view: View, sequence: u64) {
         self.plugins = summarize_plugins(&view, &self.pinned);
         self.view = view;
         self.edit_sequence = sequence;
@@ -112,6 +113,7 @@ impl Document {
         let alternate = std::mem::replace(&mut state.pinned[0], created);
         state.history = EditHistory::new();
         state.history.creation = Some(Creation {
+            owner: result.key.namespace().canonical_name().to_owned(),
             alternate,
             applied: true,
             local: result.key.local().raw(),
@@ -174,12 +176,26 @@ impl Document {
             .edit_sequence
             .checked_add(1)
             .ok_or(Error::RevisionExhausted)?;
+        if state.pinned.len() > 1 {
+            state.verify_files()?;
+        }
         let creation = state.history.creation.as_mut().unwrap();
+        let index = state
+            .pinned
+            .iter()
+            .position(|p| p.active)
+            .ok_or(ck_edit::Error::NoActiveFile)?;
+        let mut inputs: Vec<_> = state
+            .pinned
+            .iter()
+            .map(PinnedPlugin::as_session_plugin)
+            .collect();
+        inputs[index] = creation.alternate.as_session_plugin();
         let view = self
             .session
-            .load(&[creation.alternate.as_session_plugin()])
+            .load(&inputs)
             .map_err(|e| Error::Creation(CreateGlobError::Session(e)))?;
-        std::mem::swap(&mut state.pinned[0], &mut creation.alternate);
+        std::mem::swap(&mut state.pinned[index], &mut creation.alternate);
         creation.applied = redo;
         state.install_creation_view(view, sequence);
         Ok(HistoryStepReport {

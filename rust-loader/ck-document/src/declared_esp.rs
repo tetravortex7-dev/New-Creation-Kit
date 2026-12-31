@@ -18,7 +18,7 @@ fn invalid(reason: &str) -> Error {
     Error::InvalidSelection(format!("init-esp {reason}"))
 }
 
-fn check_master(record: &PluginRecord) -> Result<(), Error> {
+pub(crate) fn check_master(record: &PluginRecord) -> Result<(), Error> {
     let tes4 = record
         .tes4
         .as_ref()
