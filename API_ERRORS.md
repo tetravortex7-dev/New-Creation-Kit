@@ -460,3 +460,16 @@ See [external API reference](API.md) for operation inputs and outputs.
 ## Strict file-backed input on Linux
 
 When storage locality is unknown, `ck-cli` exits 1 in `phase=Input` with `ImmutabilityUnproven` before framing or publication, including with `--save-copy`. `Document::open` returns `Error::SourceLoad` with the plugin name and snapshot diagnostic. After a refused first open, `save_as` returns `Error::NoDocument`. After a refused replacement, callers can continue using the prior view and revision. Keep any unproven snapshot in preview-only use. Treat the exact diagnostic text in the [synthetic reproduction](PORTABILITY.md#r07a-linux-source-refusal) as test evidence.
+
+## Empty ESP header errors
+
+`ck_masters::empty_esp::EmptyEsp::serialize` returns `ck_masters::empty_esp::Error` directly. No partial bytes escape. `Identity` distinguishes the destination from a zero-based master index.
+
+| Variant | Cause and recovery |
+|---|---|
+| `UnsupportedInternalVersion`, `UnsupportedHedrVersion`, `UnsupportedNextFormId` | Input differs from the [synthetic profile](API.md#empty-esp-header-in-memory-nck-66). Proceed only if the caller intends that exact profile. |
+| `TooManyMasters`, `NameTooLong` | Exceeded 253 entries or 255 bytes per name. Revise the request without silently truncating identities or dropping dependencies. |
+| `InvalidName`, `AmbiguousName`, `UnsupportedExtension` | Inspect the nested `NameError` for parse failures. Supply a bare ASCII name without paths, controls, NUL, ambiguous stem punctuation or edge whitespace. Use ESP for the destination and ESM, ESP or ESL for masters. |
+| `SelfMaster`, `DuplicateMaster` | A folded identity matches the destination or a previous entry. Correct the indicated indices and confirm the intended order and DATA. |
+| `OutputLimit` | Required bytes exceed the supplied limit. Increase the budget to at least `required` if permitted. |
+| `SizeOverflow`, `ReservationFailed` | Report a size invariant failure under current bounds. For failed output reservation, release memory before retrying. |

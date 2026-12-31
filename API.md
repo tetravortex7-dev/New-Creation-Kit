@@ -440,3 +440,13 @@ See [error reference](API_ERRORS.md) for the result/error contract. The future M
 ## Strict file-backed input on Linux
 
 An ordinary file passed to `ck-cli`, including with `--save-copy`, or selected through `PluginInput::from_file` for `Document::open` requires source coherence before publication. Linux reports unknown storage locality in the [synthetic reproduction](PORTABILITY.md#r07a-linux-source-refusal). An observed device/inode pair and a matching preview digest still leave the origin unproven. The GNU/Linux fingerprint provider is scoped to trusted, unprivileged deployments described in the [PAL contract](rust-loader/ck-pal/CONTRACT.md#fingerprinting-immutable-bytes).
+
+## Empty ESP header in memory (NCK-66)
+
+The standalone Rust entry point `ck_masters::empty_esp::EmptyEsp::serialize(&self, max_bytes: usize) -> Result<Vec<u8>, Error>` constructs one ordinary, non-localized TES4 record. Supply every field explicitly. The only supported [synthetic profile](reverse.md#nck-66-empty-esp-evidence) has `internal_version: u16 = 131`, `version_bits: u32 = 0x3F800000` and `next_form_id: u32 = 0x800`. No native defaults are implied.
+
+- `destination: &str` must identify an ESP. It participates in identity checks only.
+- `masters: &[Master]` contains 0–253 ordered entries with `name: &str` (ESM, ESP or ESL) and opaque `data: u64`. Names must be distinct from one another and the destination under `AsciiCaseInsensitiveV1`. Supply bare ASCII plugin names without NUL, at most 255 bytes each. Stems cannot begin or end with a space or dot or contain any of `< > " | ? *`. These are logical identifiers. Filesystem safety and master availability require separate checks.
+- The inclusive output budget covers 42 bytes plus 21 bytes and the name length per master, at most 69,870 bytes. Bounded identity validation uses separate temporary storage. Validation and sizing precede output reservation. Each MAST retains original spelling with one appended NUL and is followed by its eight-byte little-endian DATA.
+
+This operation does not edit headers, resolve dependencies, allocate IDs, add content records or publish files. Document, CLI, MCP and GUI integration and game/CK compatibility remain unverified or unavailable. See [errors](API_ERRORS.md#empty-esp-header-errors).
