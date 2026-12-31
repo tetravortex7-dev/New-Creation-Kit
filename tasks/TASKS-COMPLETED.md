@@ -1,6 +1,6 @@
-# Completed NCK stages (01–79)
+# Completed NCK stages (01–80)
 
-This is the complete historical numbered-stage ledger at the stage-79 checkpoint. Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
+This is the complete historical numbered-stage ledger at the stage-80 checkpoint. Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
 
 Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 
@@ -85,6 +85,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 | [NCK-77](#nck-77) | Incremental load and atomic reload | [`03e31cb`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/03e31cb6fe6abbe937ef553de7f7cfab93c5ab83) | Historical acceptance below |
 | [NCK-78](#nck-78) | Installed combinations and original preservation | [`7aedc31`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/7aedc31671a6fd1bf51822335f4c909f7e0aade9) | Historical acceptance below |
 | [NCK-79](#nck-79) | Windows alpha platform and standalone baseline | [`a449ba9`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/a449ba9a26d0cb424359732c91bf40cef8855b2b) | Historical acceptance below |
+| [NCK-80](#nck-80) | Revision-bound document reload and lifecycle | [`54bd399`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/54bd399080c9969657262c54c5be4a3dece117ce) | Historical acceptance below |
 
 ## Detailed completed tasks
 
@@ -783,6 +784,14 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** [C13](core.md#c13), alpha A02: report-only platform and route matrix and standalone Windows Release CLI measurements; coded behavior and old tests unchanged.
 **Actual historical verification:** Six actual Windows positive processes (three measured AC, three reported battery) and two missing-master negative controls, exit 1/no publication. AC Publish median 3,764 ms, range 3,736–3,833 ms, median external process wall 4,161.4949 ms, 2,126,076 forms and zero diagnostics in the partial projection. Two sets of eight before/after manifests over six original/cache entries unchanged, nine AC observations. Release Linux strict refusal regression 1 PASS /4 filtered, independently repeated, actual CLI exit 1 prior to framing. Initial independent NO-GO for report reproduction details corrected, delta GO; static register and diff checks passed. [Report](../reports/C13.md).
 **Remaining limits:** Not native A/B, not an optimization claim or full support, no Linux positive strict file-backed behavior. C09/C10/C11/PORT-GATE remain open.
+
+<a id="nck-80"></a>
+### NCK-80 - Revision-bound document reload and lifecycle
+
+**Status:** Done. **Public source/acceptance:** [`54bd399080c9969657262c54c5be4a3dece117ce`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/54bd399080c9969657262c54c5be4a3dece117ce). [Issue #48](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/48).
+**Scope and acceptance:** [C14](core.md#c14), alpha A03: revision-bound document and CLI reload via shared C07 transaction; cancellation, stale revisions, dirty safeguards and close/reopen.
+**Actual historical verification:** Independent GO. Linux checkpoint: 901 PASS /81 previously known strict refusal failures /84 ignored per Debug and Release, same failure names as NCK-77; 42 fmt/check PASS. Windows: 757 Release +402 Debug synthetic PASS, 80 installed E2E PASS including C14, 1 independent file-backed reorder probe PASS, zero failures, all 16/26 original/cache hashes and sizes unchanged. [Report](../reports/C14.md).
+**Remaining limits:** No full native lifecycle parity, active-plugin authoring, GUI, MCP or positive Linux strict file-backed support.
 
 ## Additional evidence and accepted work outside numbered stages
 
