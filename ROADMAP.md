@@ -2,7 +2,7 @@
 
 New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creation Kit workflow. The goal is a responsive editor, parallel processing where measurements justify it, lower memory use, and a shared command/API layer for both a Rust GUI and Model Context Protocol (MCP) clients. The GUI, its visual design, a complete editing workflow and MCP are planned, not implemented. No finalized UI design exists.
 
-The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 67 numbered engineering stages are individual implementation slices, not complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
+The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 68 numbered engineering stages are individual implementation slices, not complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
 
 ## Development priorities
 
@@ -15,6 +15,8 @@ After stage 65, prioritize a minimal Windows CLI that can create, edit and verif
 Then expand backend feature parity incrementally. Expose the shared commands through MCP first and build the GUI after MCP.
 
 ## Latest accepted stage
+
+Stage 68 ([Issue #29](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/29), branch `feat/nck-new-glob-record`, source `6584557`): synthetic GLOB v131 record envelope, EDID/FLTV and checked own persistent FormID proposal in memory. Independent GO and test-delta GO; 205 selected Debug + 205 Release Linux PASS across unchanged older targets and final new tests, including literal byte and typed read-back oracles; 207 Windows Release PASS including both existing file-backed GLOB tests refused on Linux with ImmutabilityUnproven/NonLocalOrUnknownStorage. No reservation, HEDR/GRUP mutation, file publication, authentic fixture run or native CK/game validation. See [API](API.md#synthetic-glob-v131-candidate-nck-68).
 
 Stage 67 ([Issue #28](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/28), branch `feat/nck-fresh-formid-selection`, source `cc7422e`): bounded, non-mutating proposal of a fresh stable local FormID for the active ordinary ESP using an explicitly complete caller-owned occupancy snapshot. Independent GO and test-delta GO; 39 Debug + 39 Release Linux PASS across unchanged existing targets and final new tests; 39 Windows Release PASS. No fixtures, file writes, reservation, native allocator compatibility or game execution. See [API](API.md#fresh-ordinary-esp-formid-proposal-nck-67).
 
