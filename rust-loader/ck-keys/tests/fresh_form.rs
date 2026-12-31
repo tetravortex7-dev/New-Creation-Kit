@@ -4,7 +4,10 @@ use ck_keys::{
     propose_fresh_form_key, CompleteFormOccupancy, FormNamespaceClass, FreshFormError, KeyError,
     KeyProfile, LocalFormNumber, RawFormContext, StableFormKey, ZeroLocalPolicy, REGULAR_LOCAL_MAX,
 };
-use ck_masters::{resolve_standalone, LoadOrderPlan, MasterPolicy, PluginCatalog, PluginSelection};
+use ck_masters::{
+    resolve_standalone, LoadOrderPlan, MasterPolicy, PluginCatalog, PluginSelection,
+    SelectionOrigin,
+};
 use common::*;
 
 const EMPTY: CompleteFormOccupancy<'static> = CompleteFormOccupancy {
@@ -290,7 +293,7 @@ fn only_consistent_active_regular_esp_is_eligible() {
         );
     }
     let index = plan.active_plan_index.unwrap();
-    for variant in 0..6 {
+    for variant in 0..10 {
         let mut altered = plan.clone();
         let target = &mut altered.ordered_plugins[index];
         match variant {
@@ -299,9 +302,21 @@ fn only_consistent_active_regular_esp_is_eligible() {
             2 => target.header_flags.raw = ck_format::FILE_FLAG_ESM,
             3 => target.header_flags.raw = ck_format::FILE_FLAG_ESL,
             4 => altered.active_plugin = None,
-            _ => target.role.is_active = false,
+            5 => target.role.is_active = false,
+            6 => target.role.selection_origin = SelectionOrigin::ImplicitDependency,
+            7 => altered.active_plan_index = None,
+            8 => altered.active_plan_index = Some(altered.ordered_plugins.len()),
+            _ => {
+                altered
+                    .ordered_plugins
+                    .iter_mut()
+                    .find(|p| p.key == make_key("Other.esp"))
+                    .unwrap()
+                    .role
+                    .is_active = true
+            }
         }
-        let session = build_session(&altered, 7 + variant, KeyProfile::default());
+        let session = build_session(&altered, 40 + variant, KeyProfile::default());
         assert_eq!(
             propose_fresh_form_key(&session, &make_key("Own.esp"), 1, EMPTY),
             Err(FreshFormError::NotEditableEsp)
@@ -338,12 +353,15 @@ fn zero_is_never_a_fresh_ordinary_id_even_with_permissive_resolution() {
 #[test]
 fn permissive_active_master_and_light_plans_do_not_grant_eligibility() {
     let policy = MasterPolicy::fallout4_default().with_allow_save_esm(true);
-    for (name, flags) in [
+    for (variant, (name, flags)) in [
         ("Master.esm", ck_format::FILE_FLAG_ESM),
         ("Flagged.esp", ck_format::FILE_FLAG_ESM),
         ("Light.esp", ck_format::FILE_FLAG_ESL),
         ("Light.esl", ck_format::FILE_FLAG_ESL),
-    ] {
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let catalog = PluginCatalog::build(
             vec![candidate(name, flags, hedr_v10(), &[], Some(1))],
             policy.name_policy,
@@ -351,10 +369,86 @@ fn permissive_active_master_and_light_plans_do_not_grant_eligibility() {
         .unwrap();
         let selection = PluginSelection::default().with_active(name);
         let plan = resolve_standalone(&catalog, &selection, &policy).unwrap();
-        let session = build_session(&plan, 14, KeyProfile::fallout4_confirmed_external(1));
+        let session = build_session(
+            &plan,
+            14 + variant as u64,
+            KeyProfile::fallout4_confirmed_external(1),
+        );
         assert_eq!(
             propose_fresh_form_key(&session, &make_key(name), 0x800, EMPTY),
             Err(FreshFormError::NotEditableEsp)
         );
     }
+}
+
+#[test]
+fn unconfirmed_light_lower_bound_rejects_declared_override() {
+    let session = build_session(&plan(), 50, KeyProfile::default());
+    let plugin = make_key("Own.esp");
+    let below = [key("Light.esl", 0x7ff)];
+    let at = [key("Light.esl", 0x800)];
+    for snapshot in [
+        CompleteFormOccupancy {
+            active: &below,
+            ..EMPTY
+        },
+        CompleteFormOccupancy {
+            deleted: &below,
+            ..EMPTY
+        },
+    ] {
+        assert_eq!(
+            propose_fresh_form_key(&session, &plugin, 1, snapshot),
+            Err(FreshFormError::Key(KeyError::UnconfirmedLightLowerBound {
+                target_plugin: Some(make_key("Light.esl")),
+                hedr_version_bits: Some(hedr_v10().version_bits),
+                local_value: 0x7ff,
+                threshold: 0x800,
+            }))
+        );
+    }
+    assert_eq!(
+        propose_fresh_form_key(
+            &session,
+            &plugin,
+            1,
+            CompleteFormOccupancy {
+                active: &at,
+                ..EMPTY
+            }
+        ),
+        Ok(own(1))
+    );
+}
+
+#[test]
+fn active_ordinary_esp_with_dependent_is_rejected_even_if_role_looks_editable() {
+    let policy = MasterPolicy::fallout4_default().with_allow_master_esp(true);
+    let catalog = PluginCatalog::build(
+        vec![
+            esm("Fallout4.esm", &[], 1),
+            esp("Own.esp", &["Fallout4.esm"], 2),
+            esp("Child.esp", &["Fallout4.esm", "Own.esp"], 3),
+        ],
+        policy.name_policy,
+    )
+    .unwrap();
+    let selection = PluginSelection::from_names(["Own.esp"]).with_active("Child.esp");
+    let mut plan = resolve_standalone(&catalog, &selection, &policy).unwrap();
+    let index = plan.find_by_key(&make_key("Own.esp")).unwrap().plan_index;
+    let child = plan.active_plan_index.unwrap();
+    assert!(plan.ordered_plugins[child]
+        .masters
+        .iter()
+        .any(|master| master.target_plan_index == index));
+    plan.active_plugin = Some(make_key("Own.esp"));
+    plan.active_plan_index = Some(index);
+    plan.ordered_plugins[child].role.is_active = false;
+    plan.ordered_plugins[index].role.is_active = true;
+    plan.ordered_plugins[index].role.is_effective_master = false;
+    let session = build_session(&plan, 51, KeyProfile::default());
+    assert_eq!(
+        propose_fresh_form_key(&session, &make_key("Own.esp"), 1, EMPTY),
+        Err(FreshFormError::NotEditableEsp)
+    );
 }
