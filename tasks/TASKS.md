@@ -1,6 +1,6 @@
 # New Creation Kit · complete task register
 
-**At a glance:** 78 accepted numbered stages; 362 roadmap cards (351 open/planned, eleven accepted) for the known roadmap. Four have public Ready issues. These are different units: a historical numbered stage is an accepted slice; a roadmap card may be evidence, implementation or verification. Counts are **not** a percentage of editor parity.
+**At a glance:** 78 accepted numbered stages; 363 roadmap cards (352 open/planned, eleven accepted) for the known roadmap. Four have public Ready issues. These are different units: a historical numbered stage is an accepted slice; a roadmap card may be evidence, implementation or verification. Counts are **not** a percentage of editor parity.
 
 **First priority:** [alpha A02: platform and baseline](ALPHA-ROADMAP.md). [C01](core.md#c01) exports the bounded ESP; [C02](core.md#c02) verifies its read-back through the actual standalone CLI; [C03](core.md#c03) verifies native CK reading for that masterless scope. [C04](core.md#c04) verifies revision-bound live GLOB creation. [C05](core.md#c05) verifies one creation history unit and safe save/reopen. [C06](core.md#c06) verifies a bounded public CLI workflow and isolated game interoperability. [C07](core.md#c07) verifies atomic incremental load and reload through the shared session API. [C08](core.md#c08) verifies installed combinations, load/reload and isolated ESP preservation. Next define the alpha platform and measured baseline. Follow the [approved 40-slice alpha plan](ALPHA-ROADMAP.md) (A01 is C08). A bounded backend gate precedes MCP, June acceptance precedes GUI, and full parity remains separate. Other games are later, independent discovery.
 
@@ -112,6 +112,7 @@ Non-numbered accepted work: [R01, R05, R07A/B/C/D/E, R08 and the 21 crate founda
 | [C10](core.md#c10) | Prove or explicitly refuse strict Linux source locality | 01,02,49 | Available · not claimed |
 | [C11](core.md#c11) | Verify actual Linux file-backed export/reopen | 02,49 | Blocked · prerequisites |
 | [C12](core.md#c12) | Triage the remaining loader performance hypotheses | 01,49 | Blocked · prerequisites |
+| [C13](core.md#c13) | Record the bounded Windows alpha platform and standalone baseline | 01,02,49,52 | Available · not claimed |
 
 ### P0 / published evidence
 

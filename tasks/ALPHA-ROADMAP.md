@@ -9,7 +9,7 @@ The [full register](TASKS.md) remains intact. Existing P0 and Bxx cards are refe
 | Alpha slice / projected stage | Scope and prerequisite | Acceptance oracle (in addition to normal gates) |
 |---|---|---|
 | A01 / 78 | C08 installed combinations; C07 accepted | Real base and DLC/authorized mod sets load, reload and cancel; verify installed fixture hashes, ordered identity and diagnostics. |
-| A02 / 79 | Alpha platform and baseline; A01; C09, C10/C11, PORT-GATE boundary | Document verified Windows paths/versions, measurable baseline and strict Linux refusal; reject unsupported files. Do not claim full port gate. |
+| A02 / 79 | [C13](core.md#c13) alpha platform and standalone baseline; A01; C09, C10/C11, PORT-GATE boundary | Document verified Windows paths/versions, measurable baseline and strict Linux refusal; reject unsupported files. Do not claim full port gate. |
 | A03 / 80 | Document-level open/reload/close; A01; B01/B02 subset | Public document/CLI routes reuse session reload; cancel or stale requests cannot replace current view. |
 | A04 / 81 | Active plugin and ordered master list; A03; B01 subset | Native-observed ESP active role, missing/cyclic/invalid masters refused atomically; read-only masters unchanged. |
 | A05 / 82 | General own FormID reservation for supported ordinary ESP; A04; B11 subset | Independent byte and registry oracle for allocation, collisions, exhaustion, undo and retry; no compact/light claims. |
