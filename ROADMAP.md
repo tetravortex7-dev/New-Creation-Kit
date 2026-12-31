@@ -2,7 +2,7 @@
 
 New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creation Kit workflow. The goal is a responsive editor, parallel processing where measurements justify it, lower memory use, and a shared command/API layer for both a Rust GUI and Model Context Protocol (MCP) clients. The GUI, its visual design, a complete editing workflow and MCP are planned, not implemented. No finalized UI design exists.
 
-The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 68 numbered engineering stages are individual implementation slices, not complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
+The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 69 numbered engineering stages are individual implementation slices, not complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
 
 ## Development priorities
 
@@ -15,6 +15,8 @@ After stage 65, prioritize a minimal Windows CLI that can create, edit and verif
 Then expand backend feature parity incrementally. Expose the shared commands through MCP first and build the GUI after MCP.
 
 ## Latest accepted stage
+
+Stage 69 ([Issue #30](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/30), branch `feat/nck-new-glob-group`, source `21be35c`): bounded 66-320 byte synthetic top-level GLOB group with exactly one newly built v131 record and checked proposal. Independent GO; 238 genuinely exercised Debug + 238 Release Linux PASS, with three existing strict-source failures in each profile reproduced at exact base, four ignored and two unavailable fixture early returns per profile. Windows Release: 242 genuinely exercised PASS, one unavailable base-master fixture early return, one isolated worker ignored directly and invoked by passing parent; all three Linux refusals pass under Windows. Existing small retired ESP fixture byte-exact roundtrip and pre/post SHA-256 unchanged. No complete plugin, HEDR mutation, reservation or native CK/game execution. See [API](API.md#synthetic-top-level-glob-group-nck-69).
 
 Stage 68 ([Issue #29](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/29), branch `feat/nck-new-glob-record`, source `6584557`): synthetic GLOB v131 record envelope, EDID/FLTV and checked own persistent FormID proposal in memory. Independent GO and test-delta GO; 205 selected Debug + 205 Release Linux PASS across unchanged older targets and final new tests, including literal byte and typed read-back oracles; 207 Windows Release PASS including both existing file-backed GLOB tests refused on Linux with ImmutabilityUnproven/NonLocalOrUnknownStorage. No reservation, HEDR/GRUP mutation, file publication, authentic fixture run or native CK/game validation. See [API](API.md#synthetic-glob-v131-candidate-nck-68).
 
