@@ -1,6 +1,6 @@
-# Completed NCK stages (01–70)
+# Completed NCK stages (01–71)
 
-This is the complete historical numbered-stage ledger at the stage-70 checkpoint. Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
+This is the complete historical numbered-stage ledger at the stage-71 checkpoint. Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
 
 Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 
@@ -76,6 +76,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 | [NCK-68](#nck-68) | New GLOB v131 candidate in memory | [`e8831a0`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/e8831a024c3cba8fed3e93325694d66f7cfe45fb) | Historical acceptance below |
 | [NCK-69](#nck-69) | New top-level GLOB group in memory | [`9cacd9f`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/9cacd9f3da0c8f9a83e6f05b8c4d323fe717ed8b) | Historical acceptance below |
 | [NCK-70](#nck-70) | Single-GLOB masterless ESP in memory | [`b5ee488`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/b5ee488387a4431bee7453524c35d5d43b695ca4) | Historical acceptance below |
+| [NCK-71](#nck-71) | Verified export of one synthetic GLOB ESP | [`e6aee81`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/e6aee81b946bd5fb0839bf5b0477451290f7321e) | Historical acceptance below |
 
 ## Detailed completed tasks
 
@@ -697,6 +698,15 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Actual historical verification:** `feat/nck-single-glob-esp`, source `bb63bde`; independent GO; full 21-crate checkpoint, Windows platform gates and 77 installed E2E PASS; see [regression results](ROADMAP.md#latest-accepted-stage).
 **Profile and boundary detail:** Checkpoint: 42 formatting/check gates across 21 crates. Linux cargo-reported 845 passed / 81 failed / 78 ignored **per profile** (four conditional real-fixture early exits counted by Cargo). 80 failures match the prior run; the newly covered strict-source refusal reproduced on accepted base. Windows 634 targeted Release, 373 platform-equivalent Debug and 77 installed E2E PASS; 26 hashes plus the smaller retired ESP unchanged. No native CK/game read-back of the generated plugin was done.
 **Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+
+<a id="nck-71"></a>
+### NCK-71 - Verified export of one synthetic GLOB ESP
+
+**Status:** Done. **Public source/acceptance:** [`e6aee81b946bd5fb0839bf5b0477451290f7321e`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/e6aee81b946bd5fb0839bf5b0477451290f7321e). [Issue #39](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/39).
+**Scope and acceptance:** [C01](tasks/core.md#c01), one ordinary masterless synthetic GLOB ESP through existing exclusive `save_copy`, exact bytes and new destination; no overwrite, arbitrary Save, native CK/game or CLI acceptance.
+**Actual historical verification:** Author 16 Debug +16 Release Linux PASS; independent GO, 23 Debug +23 Release Linux PASS (export 9, export_boundaries 2, register_c01 5 including Unix permission denial, lib 4, single_glob_esp 3). Formatter, compile check and diff check PASS. Windows 23 Debug +23 Release PASS (same suites with four platform-applicable C01 tests plus separate one-test strict Windows file-backed probe).
+**Profile and boundary detail:** Published 108-byte signed-zero and 362-byte max-finite fixtures matched independent framing and the builder. SHA-256 oracle values `1f128091baca93bd7918213b33bf9c3bdbff01a9edb566d860f974c7cd53755b` and `75b8d7faee0a178aba5ada5b48309345c17717cf56e8ab0429c1070be93ae464`. Strict Windows autonomous FileSource reopened each in a fresh session, verified strong publication coherence, one GLOB identity, HEDR count/next ID, all change counters zero and pre/post bytes unchanged. Linux memory reopen does not establish strict Linux file-backed support. Existing target and foreign stage preserved; Unix actual permission denial passed. Windows ACL denial and late hard-link collision were not forced. No full regression or installed game fixtures at this stage.
+**Verification details:** `cargo test --manifest-path rust-loader/ck-save/Cargo.toml --locked --offline --test export --test export_boundaries --test register_c01 -- --include-ignored` (Debug and Release on Linux); `--lib` and `ck-fields --test single_glob_esp` also passed both profiles. Windows ran the same platform-applicable suites plus a disposable strict reopen probe. [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md).
 
 ## Additional evidence and accepted work outside numbered stages
 

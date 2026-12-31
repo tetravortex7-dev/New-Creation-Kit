@@ -5,19 +5,19 @@
 <a id="c01"></a>
 ### C01 · Export one verified synthetic GLOB plugin
 
-- **Block(s), priority, snapshot:** 01,02,11; P0 / core; Available · not claimed.
+- **Block(s), priority, snapshot:** 01,02,11; P0 / core; Done · accepted.
 - **Depends on:** [NCK-70](../TASKS-COMPLETED.md#nck-70).
 - **Deliver:** Connect the accepted byte builder to a new-destination export; one masterless ordinary ESP only. No general Save, overwrite, native acceptance or game installation.
 - **Outside scope:** Only the stated verified format, owner and operations; no general native parity or neighboring feature by implication.
 - **Cases and expected evidence:** Write to a new temp destination, compare every byte with the in-memory oracle, reopen read-only, then repeat against an existing/unwritable target: no original/prior file changes.
 - **How to check:** Existing regression floor at repository root: `cargo test --manifest-path rust-loader/ck-save/Cargo.toml --locked --offline --test export` (repeat with `--release`). Add planned `rust-loader/ck-save/tests/register_c01.rs` or equivalent named regression in the contract-owning crate; execute its actual named target in both profiles. The existing suite alone does not test this new case.
-- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
-- **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
+- **Acceptance:** [x] scoped deliverable and evidence above; [x] actual positive and negative/control results with fixture identity; [x] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
+- **Actual:** Accepted as [NCK-71](../TASKS-COMPLETED.md#nck-71), source `e6aee81b946bd5fb0839bf5b0477451290f7321e`, [issue #39](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/39). Independent GO; 23 Debug + 23 Release Linux PASS including Unix permission denial. Windows 23 Debug + 23 Release PASS including separate strict file-backed reopen of both fixtures and unchanged bytes. Exact 108/362-byte outputs, prior output/staging preserved. No native CK/game or CLI acceptance.
 
 <a id="c02"></a>
 ### C02 · Read back the new plugin through the public CLI
 
-- **Block(s), priority, snapshot:** 01,11,13; P0 / core; Blocked · prerequisites.
+- **Block(s), priority, snapshot:** 01,11,13; P0 / core; Available · not claimed.
 - **Depends on:** [C01](../tasks/core.md#c01).
 - **Deliver:** Exercise real CLI input/exit, TES4 header and one GLOB identity/value against an independent expected record, not a call back into the builder. No native claims.
 - **Outside scope:** Only the stated verified format, owner and operations; no general native parity or neighboring feature by implication.
