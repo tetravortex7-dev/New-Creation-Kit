@@ -1,6 +1,7 @@
 # Standalone task and review reports
 
 - [C03: native masterless CK read evidence](C03.md)
+- [C04: live revision-bound GLOB creation](C04.md)
 - [R08: shared GUI/MCP command contract design](R08.md)
 
 See the [task register](../tasks/TASKS.md) for acceptance status and detailed cards. Keep standalone evidence reports here; do not treat a report as implementation or acceptance without its verified gate.

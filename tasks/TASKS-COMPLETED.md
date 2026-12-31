@@ -79,6 +79,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 | [NCK-71](#nck-71) | Verified export of one synthetic GLOB ESP | [`e6aee81`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/e6aee81b946bd5fb0839bf5b0477451290f7321e) | Historical acceptance below |
 | [NCK-72](#nck-72) | Actual CLI read-back of synthetic GLOB ESP | [`e9ff0e9`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/e9ff0e940172975fb21707e693500bec56b9dc13) | Historical acceptance below |
 | [NCK-73](#nck-73) | Stock CK masterless read observation | [`92f02fc`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/92f02fc17dfbbdd1fb533ce14e34b1fd0446d928) | Historical acceptance below |
+| [NCK-74](#nck-74) | Live revision-bound GLOB creation | [`a5d707c`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/a5d707cb874d29029d9ef81e435e6da0da7c765d) | Historical acceptance below |
 
 ## Detailed completed tasks
 
@@ -726,6 +727,15 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** [C03](core.md#c03), report only, independent original stock CK 1.11.246.0 observations of matched masterless single-GLOB positive and malformed fixtures; no native save-back, general compatibility, or running-game claim.
 **Actual historical verification:** 2/2 stock-native control and 2/2 NCK-generated positive observations each showed 00000800 and -13.250000 with 22 warnings (21 baseline and separator only); 2/2 malformed observations showed explicit GLOB/file warnings and 0.000000 with 24 warnings. Neither malformed case was a hard refusal. Independent evidence review GO; all three synthetic fixture hashes matched, source unchanged, 20 installed originals unchanged. Generation helper Release 1/1 PASS; no new Rust tests or full regression for this report-only stage.
 **Profile and boundary detail:** [Full native observation report](../reports/C03.md), exact byte identities, read steps and limits. Earlier dependent BOOK control with incomplete localization assets remained unverified. No native save during observations or game execution.
+
+<a id="nck-74"></a>
+### NCK-74 - Live revision-bound GLOB creation
+
+**Status:** Done. **Public source/acceptance:** [`a5d707cb874d29029d9ef81e435e6da0da7c765d`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/a5d707cb874d29029d9ef81e435e6da0da7c765d). [Issue #42](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/42).
+**Scope and acceptance:** [C04](core.md#c04): verified single GLOB in a clean standalone memory-backed active masterless ordinary ESP with revision-bound reservation, validated session replacement, explicit collision, exhaustion, malformed input, cancellation and stale revision refusals. Flat groups, 16 MiB, 65,536 resulting content records; no other record families or masters.
+**Actual historical verification:** Initial 102 Debug +102 Release focused Linux PASS; independent review NO-GO for TES4 EDID validation. Two new independent negative regression cases failed before fix then passed after in both profiles; CNAM positive control passed. Corrected 15 register +2 lifecycle per Linux profile with independent delta GO, 34 reruns PASS. Windows Release 40 executed PASS (15 register, 2 lifecycle, 22 session, one root native-control integration), one pre-existing opt-in installed Fallout4.esm test ignored, zero failures. No full regression at this stage.
+**Profile and boundary detail:** Native control created by original CK in C03, 150 bytes SHA-256 `bd0b64dfad819f6ad759f8dae7d0cbfc2b583e15c2f4d13d92859814f8967d7d`, read only; exact 208-byte in-memory output, original 0x800 GLOB -13.25 preserved, new 0x801 value 42.5, HEDR count 3/next 0x802, group length updated and former handle stale. Original file bytes and hash unchanged. No native opening of new result, no save/undo/redo/reopen claims. [Detailed report](../reports/C04.md).
+**Verification details:** `cargo test --manifest-path rust-loader/ck-edit/Cargo.toml --locked --offline --test lifecycle --test register_c04` (Debug and Release). `cargo test --manifest-path rust-loader/ck-session/Cargo.toml --locked --offline --release --tests` on Windows plus temporary root native-control public API integration. [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md).
 
 ## Additional evidence and accepted work outside numbered stages
 

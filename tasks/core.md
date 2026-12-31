@@ -41,19 +41,19 @@
 <a id="c04"></a>
 ### C04 · Create the first new form in a live transaction
 
-- **Block(s), priority, snapshot:** 02,11; P0 / core; Available · not claimed.
+- **Block(s), priority, snapshot:** 02,11; P0 / core; Done · accepted.
 - **Depends on:** [C03](../tasks/core.md#c03).
 - **Deliver:** Implement verified single-GLOB create against active ordinary ESP with a revision-bound identity reservation; do not add other record families or external masters.
 - **Outside scope:** Only the stated verified format, owner and operations; no general native parity or neighboring feature by implication.
 - **Cases and expected evidence:** Cancel, collision, exhausted namespace and stale transaction leave allocator/history/hash unchanged; committed create appears exactly once with the observed group/header updates.
 - **How to check:** Existing regression floor at repository root: `cargo test --manifest-path rust-loader/ck-edit/Cargo.toml --locked --offline --test lifecycle` (repeat with `--release`). Add planned `rust-loader/ck-edit/tests/register_c04.rs` or equivalent named regression in the contract-owning crate; execute its actual named target in both profiles. The existing suite alone does not test this new case.
-- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
-- **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
+- **Acceptance:** [x] scoped deliverable and evidence above; [x] actual positive and negative/control results with fixture identity; [x] independent review and [common completion gate](TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
+- **Actual:** Accepted as [NCK-74](TASKS-COMPLETED.md#nck-74), source `a5d707cb874d29029d9ef81e435e6da0da7c765d`, [issue #42](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/42). Original 102 Debug + 102 Release focused checks; initial independent NO-GO for TES4 EDID collision/malformed framing, fixed with two failing-before/passing-after regressions and CNAM control. Corrected 15 register + 2 lifecycle PASS per Linux profile, independently repeated with GO. Windows Release 40 executed PASS, one existing installed-only session test ignored. A read-only 150-byte stock-CK-created native control produced an exact 208-byte two-GLOB memory result; original SHA-256 and values unchanged. [Detailed evidence](../reports/C04.md). C05 history, persistence and game runtime remain outside scope.
 
 <a id="c05"></a>
 ### C05 · Carry a created form through undo, redo and save/reopen
 
-- **Block(s), priority, snapshot:** 02,09,11; P0 / core; Blocked · prerequisites.
+- **Block(s), priority, snapshot:** 02,09,11; P0 / core; Available · not claimed.
 - **Depends on:** [C04](../tasks/core.md#c04).
 - **Deliver:** Integrate the C04 operation with one history unit and safe Save As; no destructive source overwrite.
 - **Outside scope:** Only the stated verified format, owner and operations; no general native parity or neighboring feature by implication.

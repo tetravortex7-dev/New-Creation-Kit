@@ -1,8 +1,8 @@
 # New Creation Kit · complete task register
 
-**At a glance:** 73 accepted numbered stages; 362 roadmap cards (356 open/planned, six accepted) for the known roadmap. Four have public Ready issues. These are different units: a historical numbered stage is an accepted slice; a roadmap card may be evidence, implementation or verification. Counts are **not** a percentage of editor parity.
+**At a glance:** 74 accepted numbered stages; 362 roadmap cards (355 open/planned, seven accepted) for the known roadmap. Four have public Ready issues. These are different units: a historical numbered stage is an accepted slice; a roadmap card may be evidence, implementation or verification. Counts are **not** a percentage of editor parity.
 
-**First priority:** [C04: transactional creation](core.md#c04). [C01](core.md#c01) exports the bounded ESP; [C02](core.md#c02) verifies its read-back through the actual standalone CLI; [C03](core.md#c03) verifies native CK reading for that masterless scope. Then implement undo/save/reopen and the CLI workflow. Extend Fallout 4 headless parity next; **MCP → June acceptance → GUI**; other games are later, independent discovery.
+**First priority:** [C05: undo, redo and safe save/reopen](core.md#c05). [C01](core.md#c01) exports the bounded ESP; [C02](core.md#c02) verifies its read-back through the actual standalone CLI; [C03](core.md#c03) verifies native CK reading for that masterless scope. [C04](core.md#c04) verifies revision-bound live GLOB creation. Next implement undo/save/reopen and the CLI workflow. Extend Fallout 4 headless parity next; **MCP → June acceptance → GUI**; other games are later, independent discovery.
 
 [How to claim, dependencies and required result table](TASKS-BACKLOG.md) · [Completed verification records](TASKS-COMPLETED.md) · [Earlier detailed fixture evidence](TASKS-EVIDENCE.md) · [Full observed map](../reverse.md) · [Testing policy](../TESTING.md).
 
@@ -85,8 +85,9 @@
 | [NCK-71](TASKS-COMPLETED.md#nck-71) | Verified export of one synthetic GLOB ESP | Done in recorded scope |
 | [NCK-72](TASKS-COMPLETED.md#nck-72) | Actual CLI read-back of synthetic GLOB ESP | Done in recorded scope |
 | [NCK-73](TASKS-COMPLETED.md#nck-73) | Stock CK native masterless read observation | Done in recorded scope |
+| [NCK-74](TASKS-COMPLETED.md#nck-74) | Live revision-bound GLOB creation | Done in recorded scope |
 
-Non-numbered accepted work: [R01, R05, R07A/B/C/D/E, R08 and the 21 crate foundations](TASKS-COMPLETED.md#additional-evidence-and-accepted-work-outside-numbered-stages). These are **not added** to the 73. R07B and R07D are accepted evidence reports; strict Linux source proof remains a separate C10 implementation task.
+Non-numbered accepted work: [R01, R05, R07A/B/C/D/E, R08 and the 21 crate foundations](TASKS-COMPLETED.md#additional-evidence-and-accepted-work-outside-numbered-stages). These are **not added** to the 74. R07B and R07D are accepted evidence reports; strict Linux source proof remains a separate C10 implementation task.
 
 <a id="all-future-task-cards"></a>
 ## All roadmap task cards
@@ -98,8 +99,8 @@ Non-numbered accepted work: [R01, R05, R07A/B/C/D/E, R08 and the 21 crate founda
 | [C01](core.md#c01) | Export one verified synthetic GLOB plugin | 01,02,11 | Done · accepted |
 | [C02](core.md#c02) | Read back the new plugin through the public CLI | 01,11,13 | Done · accepted |
 | [C03](core.md#c03) | Observe native CK acceptance of the generated plugin | 01,11 | Done · accepted |
-| [C04](core.md#c04) | Create the first new form in a live transaction | 02,11 | Available · not claimed |
-| [C05](core.md#c05) | Carry a created form through undo, redo and save/reopen | 02,09,11 | Blocked · prerequisites |
+| [C04](core.md#c04) | Create the first new form in a live transaction | 02,11 | Done · accepted |
+| [C05](core.md#c05) | Carry a created form through undo, redo and save/reopen | 02,09,11 | Available · not claimed |
 | [C06](core.md#c06) | Gate the minimal headless authoring workflow | 01,02,12,52 | Blocked · prerequisites |
 | [C07](core.md#c07) | Separate incremental loading from initial open | 01,49 | Blocked · prerequisites |
 | [C08](core.md#c08) | Exercise installed combinations and preserve original files | 01,02,52 | Blocked · prerequisites |

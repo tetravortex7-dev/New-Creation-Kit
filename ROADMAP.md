@@ -2,7 +2,7 @@
 
 New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creation Kit workflow. The goal is a responsive editor, parallel processing where measurements justify it, lower memory use, and a shared command/API layer for both a Rust GUI and Model Context Protocol (MCP) clients. The GUI, its visual design, a complete editing workflow and MCP are planned, not implemented. No finalized UI design exists.
 
-The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 70 numbered engineering stages are individual implementation slices, not complete functional blocks. The [development task queue](tasks/TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
+The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 74 numbered engineering stages are individual implementation slices, not complete functional blocks. The [development task queue](tasks/TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
 
 ## Development priorities
 
@@ -16,9 +16,11 @@ Then expand backend feature parity incrementally. Expose the shared commands thr
 
 ## Latest accepted stage
 
+Stage 74 ([Issue #42](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/42), source `a5d707c`): [C04](tasks/core.md#c04), bounded revision-bound live GLOB creation with atomic validation. Independent first NO-GO for TES4 EDID, corrected two demonstrated regressions; final delta GO, 34 focused Linux reruns, 40 Windows Release checks PASS (one pre-existing opt-in session test ignored). Stock-CK-created read-only 150-byte control produced exact 208-byte in-memory result; original SHA unchanged. [Report](reports/C04.md). No save/reopen/undo/game claim; [C05](tasks/core.md#c05) next.
+
 Stage 72 ([Issue #40](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/40), branch `feat/nck-c02-cli-readback`, source `e9ff0e9`): actual standalone CLI read-back and typed inspection of the C01 synthetic GLOB ESP. Linux 8 positive PASS per profile plus four strict-locality file-backed refusals; independent text-only GO, Windows 36 Debug + 36 Release PASS including five corruption scenarios and unchanged bytes. No native CK/game acceptance. See [stage 72 results](tasks/TASKS-COMPLETED.md#nck-72) and [C03](tasks/core.md#c03).
 
-Stage 73 ([Issue #41](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/41), reviewed report `92f02fc`): [stock CK native masterless read evidence](reports/C03.md). Two each known-good native, generated and truncated observations; positives read exactly, malformed warned and showed zero. GO in this bounded read scope only. [Next C04](tasks/core.md#c04) is eligible; no native save-back or game-runtime compatibility claimed.
+Stage 73 ([Issue #41](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/41), reviewed report `92f02fc`): [stock CK native masterless read evidence](reports/C03.md). Two each known-good native, generated and truncated observations; positives read exactly, malformed warned and showed zero. GO in this bounded read scope only. [C04](tasks/core.md#c04) is accepted; no native save-back or game-runtime compatibility claimed.
 
 Stage 71 ([Issue #39](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/39), branch `feat/nck-c01-verified-export`, source `e6aee81`): C01 verified publication of an ordinary masterless synthetic one-GLOB ESP to a new destination, independent GO and 23 Debug + 23 Release Linux PASS, 23 Debug + 23 Release Windows PASS including strict file-backed reopen. Exact bytes and refusal preserving existing output verified; no native CK/game acceptance, CLI or general Save. See [stage 71 results](tasks/TASKS-COMPLETED.md#nck-71) and [next C02](tasks/core.md#c02).
 
