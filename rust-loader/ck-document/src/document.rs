@@ -2,7 +2,7 @@ use crate::catalog::{query_catalog_page, CatalogCursor, CatalogPage, CatalogQuer
 use crate::command::{Command, CommandOutput, Error};
 use crate::history::{build_replayed_editor, EditHistory};
 use crate::inspector::{inspect_row, FormInspector, SlotRange};
-use crate::open::{load_pinned_sources, run_candidate, PinnedPlugin};
+use crate::open::{CandidateMode, PinnedPlugin};
 use crate::read_model::{SharedName, MAX_RESULT_ALLOCATION_BYTES};
 use crate::selection::{
     canonical_row_for_handle, lookup_handle_by_key, resolve_selection_by_handle,
@@ -14,8 +14,6 @@ use crate::types::{
     SaveReopenReport,
 };
 use ck_edit::{Change, Operation};
-use ck_io::SourceGeneration;
-use ck_masters::SourceRevision;
 use ck_session::{Reader, Session, Slot, View};
 use ck_store::{ContributionKind, FormHandle};
 use std::sync::Arc;
@@ -430,42 +428,28 @@ impl Document {
         request: OpenRequest,
         cancel: CancelControl,
     ) -> Result<OpenReport, Error> {
-        self.open_candidate(request, cancel, false)
+        self.open_candidate(request, cancel, CandidateMode::Open)
     }
+    pub fn reload(
+        &mut self,
+        revision: &DocumentRevision,
+        request: OpenRequest,
+        cancel: CancelControl,
+    ) -> Result<OpenReport, Error> {
+        self.check_open_revision(revision)?;
+        self.open_candidate(request, cancel, CandidateMode::Reload)
+    }
+
     fn open_candidate(
         &mut self,
         request: OpenRequest,
         cancel: CancelControl,
-        verify_saved: bool,
+        mode: CandidateMode,
     ) -> Result<OpenReport, Error> {
         if self.is_dirty() && !request.discard_unsaved {
             return Err(Error::UnsavedChanges);
         }
-        let mut next_gen = self.next_source_generation;
-        let mut next_rev = self.next_source_revision;
-        let pinned = load_pinned_sources(
-            &request.plugins,
-            self.config.source_budget,
-            &mut || {
-                let current = next_gen;
-                next_gen = current.checked_add(1).ok_or(Error::RevisionExhausted)?;
-                Ok(SourceGeneration::new(current))
-            },
-            &mut || {
-                let current = next_rev;
-                next_rev = current.checked_add(1).ok_or(Error::RevisionExhausted)?;
-                Ok(SourceRevision(current))
-            },
-        )?;
-        if verify_saved {
-            self.state
-                .as_ref()
-                .ok_or(Error::NoDocument)?
-                .verify_reopen(&pinned)?;
-        }
-        self.next_source_generation = next_gen;
-        self.next_source_revision = next_rev;
-        let outcome = run_candidate(&mut self.session, pinned, &cancel)?;
+        let outcome = self.prepare_candidate(request, cancel, mode)?;
         let generation = outcome.view.generation();
         let active_plugin = outcome
             .plugins
@@ -526,6 +510,13 @@ impl Document {
             Command::Open { request, cancel } => {
                 Ok(CommandOutput::Opened(self.open(request, cancel)?))
             }
+            Command::Reload {
+                revision,
+                request,
+                cancel,
+            } => Ok(CommandOutput::Reloaded(
+                self.reload(&revision, request, cancel)?,
+            )),
             Command::Close { discard_unsaved } => {
                 Ok(CommandOutput::Closed(self.close(discard_unsaved)?))
             }
@@ -771,12 +762,17 @@ impl Document {
         match self.open_candidate(
             open_request,
             cancel,
-            save.changed_slots != 0
+            if save.changed_slots != 0
                 || save.changed_globs != 0
                 || save.changed_avifs != 0
                 || save.changed_facts != 0
                 || save.changed_kywds != 0
-                || save.changed_gmsts != 0,
+                || save.changed_gmsts != 0
+            {
+                CandidateMode::VerifySaved
+            } else {
+                CandidateMode::Open
+            },
         ) {
             Ok(open) => Ok(SaveReopenReport { save, open }),
             Err(error) => Err(Error::ReopenFailedAfterSave {

@@ -180,7 +180,15 @@ fn dispatch(
                 s.redo_depth
             )])
         }
-        "open" => run_open(doc, &tokens[1..]),
+        "open" => run_open(doc, &tokens[1..], None),
+        "reload" => {
+            let text = tokens.get(1).ok_or_else(|| {
+                Error::InvalidSelection("reload requires generation:sequence and paths".into())
+            })?;
+            let revision = parse_revision(doc, text)?;
+            doc.check_revision(&revision)?;
+            run_open(doc, &tokens[2..], Some(revision))
+        }
         "close" => {
             let discard = match tokens.len() {
                 1 => false,
@@ -590,7 +598,11 @@ fn dispatch(
     }
 }
 
-fn run_open(doc: &mut Document, args: &[String]) -> Result<Vec<String>, Error> {
+fn run_open(
+    doc: &mut Document,
+    args: &[String],
+    revision: Option<DocumentRevision>,
+) -> Result<Vec<String>, Error> {
     let mut discard = false;
     let mut cancel = CancelControl::none();
     let mut active_names: Vec<String> = Vec::new();
@@ -635,8 +647,18 @@ fn run_open(doc: &mut Document, args: &[String]) -> Result<Vec<String>, Error> {
         plugins,
         discard_unsaved: discard,
     };
-    let CommandOutput::Opened(report) = doc.execute(Command::Open { request, cancel })? else {
-        unreachable!()
+    let command = match revision {
+        Some(revision) => Command::Reload {
+            revision,
+            request,
+            cancel,
+        },
+        None => Command::Open { request, cancel },
+    };
+    let (action, report) = match doc.execute(command)? {
+        CommandOutput::Opened(report) => ("open", report),
+        CommandOutput::Reloaded(report) => ("reload", report),
+        _ => unreachable!(),
     };
     let plugin_names: Vec<&str> = report
         .plugins
@@ -645,7 +667,7 @@ fn run_open(doc: &mut Document, args: &[String]) -> Result<Vec<String>, Error> {
         .collect();
     let counts = report.diagnostics.scope_counts.unwrap_or_default();
     Ok(vec![format!(
-        "cmd=open status=ok generation={} edit_sequence={} active={:?} plugins={plugin_names:?} forms={} partial_flst={} native_only={} inactive={} blocked={} diagnostics={} retained_bytes={}",
+        "cmd={action} status=ok generation={} edit_sequence={} active={:?} plugins={plugin_names:?} forms={} partial_flst={} native_only={} inactive={} blocked={} diagnostics={} retained_bytes={}",
         report.generation,
         report.revision.edit_sequence(),
         report.active_plugin,

@@ -19,6 +19,7 @@ For `FullCompatibleCk111246` the native profile requires a verified concrete imm
 | Operation | Input | Returns / behavior |
 |---|---|---|
 | `Document::open` | `OpenRequest`, `CancelControl` | `OpenReport`: revision, generation, plugins, active plugin, form count, retained bytes, diagnostics. Atomically replaces the session only after successful validation. |
+| [`Document::reload`](#revision-bound-reload-c14) | `&DocumentRevision`, `OpenRequest`, `CancelControl` | `OpenReport` for the committed replacement in the exact requested order. |
 | `Document::close` | `discard_unsaved: bool` | `DocumentRevision`. Refuses dirty documents unless explicitly allowed to discard. Does not save. |
 | `Document::status` | None | `DocumentStatus`: is_open, generation, edit_sequence, is_dirty, change_count, undo_depth, redo_depth, active_plugin, plugin_count, form_count. |
 | `Document::load_order` | None | Ordered slice of PluginSummary. |
@@ -590,3 +591,17 @@ fn append(
 ```
 
 See the [public regression](rust-loader/ck-session/tests/register_c07.rs) for cancellation, reload, order changes and [error recovery](API_ERRORS.md#staged-incremental-load-and-reload-c07).
+
+## Revision-bound reload (C14)
+
+Use `Document::reload(&mut self, revision: &DocumentRevision, request: OpenRequest, cancel: CancelControl) -> Result<OpenReport, Error>` on an open document. The equivalent explicit request is `Command::Reload { revision, request, cancel }` and returns `CommandOutput::Reloaded(OpenReport)`. Exhaustive Rust command and output matches must handle these variants. The [document script](rust-loader/ck-cli/README.md#document-reload-c14) uses `reload <generation>:<edit_sequence> [discard] [active=<filename>] [cancel=<Phase>] <path>...`.
+
+1. Require an open document and check revision owner, generation and edit sequence before candidate I/O. The script parses coordinates in the current document, checks them before parsing the remaining open options, then dispatches the same command. An old token cannot authorize a replacement after close and reopen.
+2. Refuse dirty drafts unless the caller explicitly authorizes `discard_unsaved`. Discard takes effect only on success. Pass the complete desired selection including all masters, in exact master-first order, with zero or one active input. Omitting the previous active flag clears it on success. Open retains its original standalone order resolution.
+3. Apply the [C07 limits](#staged-incremental-load-and-reload-c07) and document source budget. Require 1–4,096 inputs, names up to 255 bytes each and at most 512 MiB aggregate candidate bytes. Pin every requested source again with fresh source generation and revision. Memory inputs are caller-owned bytes. Files require autonomous coherent snapshots with canonical absolute paths and strong identity. No conversion of unproven file bytes to memory is authorized.
+4. Stage against the exact current view with the same profile and retained-generation limits. Keep room for old and candidate generations together. Rebuild the full projection and capture the same phase diagnostics as open. The final cancellable phase is Publish. Commit checks candidate identities and applicable file origins before publication. Cancellation is cooperative at observed progress events after source pinning, with no interruption guarantee inside I/O or after the final check.
+5. Success advances the generation exactly once, even for identical inputs, and resets edit sequence to zero. The report contains ordered plugin summaries, active name, form count, logical retained charge, candidate diagnostics and a fresh revision. The document is clean with empty history and selection. Resolve handles and selections again and restart cursors. Held old views stay readable and charged. A refusal preserves the prior publication, pinned sources, draft, stacks, selection and revision. Unpublished source and key counters can advance.
+
+`Session::stage_reload_observed(&mut self, base: &View, plugins: &[Plugin<'_>], proceed: impl FnMut(Progress<'_>) -> bool)` returns the same fallible, writer-borrowing `StagedReload` as `stage_reload`. It exposes synchronous Begin, Prepared, Linked, Strings and Validated events as reached. Borrowed progress data describes a private candidate. Returning false stops staging, returning true through Publish leaves explicit commit pending. The original phase-only methods still call their callbacks only at Begin. Document performs the commit internally. File-origin checks retain the [session limitations](rust-loader/ck-session/CONTRACT.md#staged-incremental-load-and-reload-c07).
+
+Reload does not save. Existing open, close and verified Save As/reopen keep their own contracts. See [refusals and recovery](API_ERRORS.md#revision-bound-reload-c14).

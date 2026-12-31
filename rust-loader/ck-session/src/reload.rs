@@ -116,6 +116,13 @@ fn check_request(base: &View, plugins: &[Plugin<'_>], append: bool) -> Result<()
     Ok(())
 }
 
+fn phase_only(mut proceed: impl FnMut(Phase) -> bool) -> impl FnMut(Progress<'_>) -> bool {
+    move |event| match event {
+        Progress::Begin(phase) => proceed(phase),
+        _ => true,
+    }
+}
+
 impl Session {
     pub fn stage_incremental<'a>(
         &'a mut self,
@@ -123,7 +130,7 @@ impl Session {
         plugins: &'a [Plugin<'a>],
         proceed: impl FnMut(Phase) -> bool,
     ) -> Result<StagedReload<'a>, Error> {
-        self.stage_change(base, plugins, true, proceed)
+        self.stage_change(base, plugins, true, phase_only(proceed))
     }
 
     pub fn stage_reload<'a>(
@@ -131,6 +138,15 @@ impl Session {
         base: &View,
         plugins: &'a [Plugin<'a>],
         proceed: impl FnMut(Phase) -> bool,
+    ) -> Result<StagedReload<'a>, Error> {
+        self.stage_reload_observed(base, plugins, phase_only(proceed))
+    }
+
+    pub fn stage_reload_observed<'a>(
+        &'a mut self,
+        base: &View,
+        plugins: &'a [Plugin<'a>],
+        proceed: impl FnMut(Progress<'_>) -> bool,
     ) -> Result<StagedReload<'a>, Error> {
         self.stage_change(base, plugins, false, proceed)
     }
@@ -140,7 +156,7 @@ impl Session {
         base: &View,
         plugins: &'a [Plugin<'a>],
         append: bool,
-        mut proceed: impl FnMut(Phase) -> bool,
+        mut proceed: impl FnMut(Progress<'_>) -> bool,
     ) -> Result<StagedReload<'a>, Error> {
         if !self
             .reader
@@ -158,12 +174,16 @@ impl Session {
                 "reload requires a plain memory publication",
             ));
         }
-        let mut gate = |event: Progress<'_>| match event {
-            Progress::Begin(phase) if !proceed(phase) => {
-                Err(Error::new(phase, "cancelled at phase boundary"))
+        let mut gate = |event: Progress<'_>| {
+            let phase = event.phase();
+            let sources = matches!(event, Progress::Begin(Phase::Sources));
+            if !proceed(event) {
+                return Err(Error::new(phase, "cancelled at phase boundary"));
             }
-            Progress::Begin(Phase::Sources) => check_request(base, plugins, append),
-            _ => Ok(()),
+            if sources {
+                check_request(base, plugins, append)?;
+            }
+            Ok(())
         };
         gate(Progress::Begin(Phase::Admission))?;
         let admission = self.admit()?;

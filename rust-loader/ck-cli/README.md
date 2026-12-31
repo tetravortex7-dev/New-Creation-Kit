@@ -426,3 +426,56 @@ cargo test --manifest-path $cli --release --locked --offline --test catalog_inst
 - Cancel at Keys and separately discard a fully prepared reload. Both refusals and both cancellations retain the published registry generation and reader contents. Swap Coast and NukaWorld on retry. Only commit publishes generation 3. Retained old views remain readable and their handles are invalid in the new registry.
 - Compare [recorded GRAS identities](tests/gmst_cli/gras.rs) in each applicable view, including base raw 0023AD22, Coast 0100D821 and NukaWorld 0100B8FE. Match the [independent observed lists](NATIVE-FLST.md) by canonical owner, index, raw LNAM, target namespace, local ID and type. HC_Rules 000876 has nine physical GLOB targets. The authorized kgSIM_AVTester 006349 has 523 AVIF slots including 164 built-in bindings from the observed pre-load inventory. These checks cover selected records and partial FLST references only.
 - In isolated scratch, reject stale revision 1:1 before writing. Edit C08_Probe raw 00000800 at revision 1:0 from BF800000 to 422A0000 and Save As to a new directory. Compare every output byte with the independently constructed v131 TES4, HEDR count 2, cursor 801 hex, one GLOB group, EDID and FLTV. The seed stays unchanged. A new CLI process must validate the saved file as clean at 1:0. Another process opens the swapped installed selection with the saved ESP read-only, catalogs and inspects HC_Rules, confirms the probe winner and 42.5 value, and inspects the mod list when present. Only disposable test directories are removed.
+
+## Document reload (C14)
+
+In a `--document-script` use `reload <generation>:<edit_sequence> [discard] [active=<filename>] [cancel=<Phase>] <path>...`. Start with `open`. Use the current generation and edit sequence printed by `status`. Reload checks those coordinates before interpreting the remaining open options or accessing files. It requires the complete desired set in master-first order. Include the active filename again if it should remain active. Reload without `active=` selects no active plugin. Normal open still resolves standalone order.
+
+A dirty document refuses replacement or close unless discard is explicit. Discard never saves and takes effect only on success. File inputs must pass fresh strict source checks. Reload uses the same candidate diagnostics as open and the exact-order C07 gate. Output begins with `cmd=reload status=ok generation=<new> edit_sequence=0` and includes the active name, ordered canonical plugins, form and scope counts, diagnostics and retained bytes. On success restart pagination and select again. Failed and cancelled attempts leave the last published generation, revision, draft, history and selections available. An unhandled error exits 1. See the [API](../../API.md#revision-bound-reload-c14) and [error reference](../../API_ERRORS.md#revision-bound-reload-c14).
+
+For a Windows read-only example run the following script from the verified official cache with `ck-cli.exe --profile full-ck-1.11.246 --document-script <absolute-script-path>`. Keep the script outside the cache.
+
+```text
+open Fallout4.esm DLCCoast.esm DLCNukaWorld.esm
+select fallout4.esm:876
+catalog limit=1
+expect_err reload 1:0 cancel=Publish Fallout4.esm DLCNukaWorld.esm DLCCoast.esm
+inspect
+reload 1:0 Fallout4.esm DLCNukaWorld.esm DLCCoast.esm
+expect_err reload 1:0 absent.esp
+expect_err inspect
+expect_err next
+status
+close
+reader_status
+```
+
+Expect Publish cancellation at generation 1 with HC_Rules still inspectable. The next reload publishes generation 2 once. The three subsequent refusals must be StaleRevision, StaleHandle and StaleCursor in order. Status must be clean. Close leaves the reader without a view. The [named regression](tests/register_c14.rs) asserts the exact errors and also exercises the direct API, revision ownership, history, source failures and cancellation.
+
+### Verification
+
+From the repository root run the ordinary target in Debug and Release. Linux includes a strict source refusal control. Only Windows runs the successful CLI file replacement case. Run the existing `document_profiles_and_close`, `document_e2e`, `catalog_e2e`, `register_c06`, `register_c08`, ck-document library and `register_c05`, ck-session `publication` and `register_c07` regressions. A Linux locality failure in an existing positive file test requires a Windows rerun.
+
+```sh
+cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test register_c14 -- --nocapture --test-threads=1
+cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --release --test register_c14 -- --nocapture --test-threads=1
+```
+
+For the mandatory installed Windows x64 Release case reuse the [C08 cache and verification function](#mandatory-windows-release-runs). Set CK_CLI_DATA and NCK_C08_ORIGINAL_DATA to absolute independent cache and original directories. Define the C08 expected table and Test-C08Inputs function above. Compare [all three exact sizes and SHA-256 pairs](../../reports/C13.md#ordered-fixture-manifest) before and after, including on failure, and apply the [full fixture policy](../../TESTING.md#windows-fixture-and-build-footprint). The opt-in variable acknowledges this external verification. The test checks sizes and coherent reads. No mod, BA2, additional ESM copies or extra generations are needed. Use local private TEMP, the default full compatible two-generation 5120 MiB retained budget and sufficient RAM for two sets of pinned snapshots and transient preparation. Run sequentially.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+Test-C08Inputs $false
+try {
+    $env:NCK_C14_VERIFIED = 'official'
+    $lines = cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --release --locked --offline --test register_c14 -- --ignored --exact installed_official_lifecycle --nocapture --test-threads=1
+    $code = $LASTEXITCODE
+    $lines
+    if ($code -ne 0 -or !($lines -match 'test result: ok\. 1 passed; 0 failed; 0 ignored;')) { throw 'Missing or failed C14 installed run' }
+} finally {
+    Remove-Item Env:NCK_C14_VERIFIED -ErrorAction SilentlyContinue
+    Test-C08Inputs $false
+}
+```
+
+Require exactly 2,126,076 forms in each order and zero blocked forms and diagnostics in the supported partial projection. Missing base must fail at Links, dependent-first order at Masters. Inspect HC_Rules slot zero before and after successful reorder for the physical Fallout4.esm GLOB 00080D. Missing files, missing authorization, hash mismatch, ignored or zero-match execution do not establish installed support.

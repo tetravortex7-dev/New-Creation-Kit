@@ -36,3 +36,7 @@ Initial load retains its standalone order resolution. Both staged methods requir
 This subset uses concrete memory sources without tables or usage providers and compares positive source revisions to the current publication. File-origin snapshots require publication coherence and absolute paths. Origin metadata is rechecked at staging and commit. This check detects observable origin changes within the [ck-io limits](../ck-io/CONTRACT.md). The immutable snapshot is authoritative for its captured bytes. The API neither rereads live file contents nor promises a filesystem transaction or protection from changes after the final check.
 
 Run `cargo test --manifest-path rust-loader/ck-session/Cargo.toml --locked --offline --test publication --test register_c07` from the repository root and repeat with `--release`. The Linux file case verifies locality refusal. The Windows case requires an eligible local filesystem and exercises origin replacement before commit and retry with a fresh snapshot.
+
+## Observed reload (C14)
+
+[Session::stage_reload_observed](../../API.md#revision-bound-reload-c14) provides the same borrowed Progress events as load_observed through the existing C07 reload gate. A false response cancels at the associated phase. The candidate remains private until the one-shot commit. Admission, exact order, source checks, retained accounting, phase-only callbacks and reader publication remain unchanged. See [diagnostics](../../API_ERRORS.md#revision-bound-reload-c14).

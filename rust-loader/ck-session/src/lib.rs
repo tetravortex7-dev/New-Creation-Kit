@@ -199,6 +199,18 @@ pub enum Progress<'a> {
     Validated(&'a FormRegistry, &'a [ck_validate::FormReport]),
 }
 
+impl Progress<'_> {
+    fn phase(&self) -> Phase {
+        match self {
+            Progress::Begin(p) => *p,
+            Progress::Prepared(_) => Phase::PrepareStore,
+            Progress::Linked(_) => Phase::Links,
+            Progress::Strings(_) => Phase::Strings,
+            Progress::Validated(..) => Phase::Validate,
+        }
+    }
+}
+
 struct Admission {
     generation: u64,
     free: u64,
@@ -280,13 +292,7 @@ impl Session {
         mut proceed: impl FnMut(Progress<'_>) -> bool,
     ) -> Result<View, Error> {
         let mut gate = |event: Progress<'_>| {
-            let phase = match &event {
-                Progress::Begin(p) => *p,
-                Progress::Prepared(_) => Phase::PrepareStore,
-                Progress::Linked(_) => Phase::Links,
-                Progress::Strings(_) => Phase::Strings,
-                Progress::Validated(..) => Phase::Validate,
-            };
+            let phase = event.phase();
             if proceed(event) {
                 Ok(())
             } else {

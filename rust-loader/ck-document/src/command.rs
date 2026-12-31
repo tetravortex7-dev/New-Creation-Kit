@@ -83,6 +83,11 @@ pub enum Command {
         request: OpenRequest,
         cancel: CancelControl,
     },
+    Reload {
+        revision: DocumentRevision,
+        request: OpenRequest,
+        cancel: CancelControl,
+    },
     Close {
         discard_unsaved: bool,
     },
@@ -197,6 +202,7 @@ pub enum Command {
 #[derive(Debug, Clone)]
 pub enum CommandOutput {
     Opened(OpenReport),
+    Reloaded(OpenReport),
     Closed(DocumentRevision),
     Edited {
         revision: DocumentRevision,

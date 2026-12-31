@@ -267,3 +267,7 @@ Apply existing availability checks (inactive, blocked, deleted, ignored, tombsto
 ## C05 structural history
 
 [Document GLOB creation](../../API.md#document-glob-history-and-save-as-c05) uses one exclusive structural history entry with two bounded immutable sources. Unlike overlay replay, create, undo and redo each publish a new generation and invalidate handles. The file-backed original remains pinned for modified Save As checks. A verified new copy can be opened independently. [Failure and recovery](../../API_ERRORS.md#document-glob-history-errors-c05) distinguish cancellation before publication from failure during subsequent reopen.
+
+## Explicit reload (C14)
+
+[Document::reload and Command::Reload](../../API.md#revision-bound-reload-c14) validate the current open revision before pinning any sources. The existing dirty guard and open diagnostics apply. An exact complete replacement order goes through observed C07 staging and commit. A successful replacement alone resets history, selection and edit sequence. Old views, cursor invalidation and close follow the lifecycle rules above. Save As/reopen retains its separate verification. See [reload errors](../../API_ERRORS.md#revision-bound-reload-c14).

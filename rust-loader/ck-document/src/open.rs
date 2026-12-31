@@ -47,7 +47,7 @@ pub(crate) struct CandidateOutcome {
     pub(crate) has_usage: bool,
 }
 
-pub(crate) fn load_pinned_sources(
+fn load_pinned_sources(
     inputs: &[PluginInput],
     source_budget: u64,
     alloc_generation: &mut impl FnMut() -> Result<SourceGeneration, Error>,
@@ -139,15 +139,71 @@ pub(crate) fn load_pinned_sources(
     Ok(pinned)
 }
 
-pub(crate) fn run_candidate(
+pub(crate) enum CandidateMode {
+    Open,
+    VerifySaved,
+    Reload,
+}
+
+impl crate::Document {
+    pub(crate) fn prepare_candidate(
+        &mut self,
+        request: crate::OpenRequest,
+        cancel: CancelControl,
+        mode: CandidateMode,
+    ) -> Result<CandidateOutcome, Error> {
+        let mut source_budget = self.config.source_budget;
+        let base = if matches!(mode, CandidateMode::Reload) {
+            if request.plugins.len() > ck_store::RegistryLimits::default().max_plugins
+                || request.plugins.iter().any(|p| p.name.len() > 255)
+            {
+                return Err(Error::InvalidSelection(
+                    "reload selection exceeds session limits".into(),
+                ));
+            }
+            source_budget = source_budget.min(512 << 20);
+            Some(&self.state.as_ref().ok_or(Error::NoDocument)?.view)
+        } else {
+            None
+        };
+        let mut next_gen = self.next_source_generation;
+        let mut next_rev = self.next_source_revision;
+        let pinned = load_pinned_sources(
+            &request.plugins,
+            source_budget,
+            &mut || {
+                let current = next_gen;
+                next_gen = current.checked_add(1).ok_or(Error::RevisionExhausted)?;
+                Ok(SourceGeneration::new(current))
+            },
+            &mut || {
+                let current = next_rev;
+                next_rev = current.checked_add(1).ok_or(Error::RevisionExhausted)?;
+                Ok(SourceRevision(current))
+            },
+        )?;
+        if matches!(mode, CandidateMode::VerifySaved) {
+            self.state
+                .as_ref()
+                .ok_or(Error::NoDocument)?
+                .verify_reopen(&pinned)?;
+        }
+        self.next_source_generation = next_gen;
+        self.next_source_revision = next_rev;
+        run_candidate(&mut self.session, pinned, &cancel, base)
+    }
+}
+
+fn run_candidate(
     session: &mut Session,
     pinned: Vec<PinnedPlugin>,
     cancel: &CancelControl,
+    base: Option<&View>,
 ) -> Result<CandidateOutcome, Error> {
     let mut diagnostics = CandidateDiagnostics::default();
     let mut has_usage = false;
     let plugins: Vec<_> = pinned.iter().map(PinnedPlugin::as_session_plugin).collect();
-    let result = session.load_observed(&plugins, None, None, |event| {
+    let observe = |event: Progress<'_>| {
         let phase = match &event {
             Progress::Begin(phase) => {
                 diagnostics.phases_started.push(*phase);
@@ -219,7 +275,13 @@ pub(crate) fn run_candidate(
         } else {
             true
         }
-    });
+    };
+    let result = match base {
+        None => session.load_observed(&plugins, None, None, observe),
+        Some(view) => session
+            .stage_reload_observed(view, &plugins, observe)
+            .and_then(ck_session::StagedReload::commit),
+    };
     let view = match result {
         Ok(view) => view,
         Err(error) => {
