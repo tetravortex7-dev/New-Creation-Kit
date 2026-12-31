@@ -18,11 +18,11 @@ def check(ok,msg):
     if not ok: raise SystemExit(msg)
 base="e0595bef879131607da12486b08cdb76ca43622c"
 index=read("TASKS.md");hist=read("TASKS-COMPLETED.md");back=read("TASKS-BACKLOG.md")
-done=re.findall(r'^<a id="nck-(\d\d)"></a>\n### NCK-\1 —',hist,re.M)
-check(len(done)==70 and set(done)=={f"{i:02d}" for i in range(1,71)},"historical gaps")
+done=re.findall(r'^<a id="nck-(\d\d)"></a>\n### NCK-\1 [—-] ',hist,re.M)
+check(len(done)==72 and set(done)=={f"{i:02d}" for i in range(1,73)},"historical gaps")
 for n,body in re.findall(r'<a id="nck-(\d\d)"></a>(.*?)(?=<a id="nck-|## Additional)',hist,re.S):
     sh=re.search('/commit/([a-f0-9]{40})',body)
-    check(sh and subprocess.run(["git","merge-base","--is-ancestor",sh[1],base]).returncode==0,f"{n}: acceptance source")
+    check(sh and subprocess.run(["git","merge-base","--is-ancestor",sh[1],"HEAD"]).returncode==0,f"{n}: acceptance source")
     check("**Actual historical verification:**" in body,f"{n}: missing evidence")
     check(f"TASKS-COMPLETED.md#nck-{n}" in index,f"{n}: not in index")
     target=re.search(r'Reproduction target.*?`(cargo test [^`]+)`',body)
@@ -34,7 +34,7 @@ for n,body in re.findall(r'<a id="nck-(\d\d)"></a>(.*?)(?=<a id="nck-|## Additio
             testpath=str(Path(manifest).parent/"tests"/(test[1]+".rs"))
             check(subprocess.run(["git","cat-file","-e",sh[1]+":"+testpath]).returncode==0,f"{n}: bad test path")
 files=sorted(p for p in Path("tasks").glob("*.md") if p.name!="VERIFY.md")
-cards={};dep={};statuses=Counter()
+cards={};dep={};statuses=Counter(); card_status={}
 for f in files:
     parts=re.split(r'(?m)^<a id="([^"]+)"></a>\n### ([A-Z][A-Z0-9-]+) · ',read(f))
     for a,k,titlebody in zip(parts[1::3],parts[2::3],parts[3::3]):
@@ -43,17 +43,26 @@ for f in files:
         check(all(titlebody.count("**"+x+"**")==1 for x in fields),k+": missing field")
         d=re.search(r'\*\*Depends on:\*\* ([^\n]+)',titlebody)[1]
         dep[k]=re.findall(r'\[([A-Za-z0-9-]+)\]\(',d)
-        st=re.search(r'(Ready · published|Available · not claimed|Blocked · prerequisites)',titlebody)[1]
+        st=re.search(r'(Ready · published|Available · not claimed|Blocked · prerequisites|Done · accepted)',titlebody)[1]
+        card_status[k]=st
         statuses[st]+=1
-        check("**Actual:** Not run/Pending." in titlebody,k+": invented result")
-        check(index.count(f"[{k}]({f}#{a})")==1,k+": missing or duplicate unified index row")
-        check((not st.startswith("Available")) or all(re.fullmatch(r'NCK-\d\d|R05',p) for p in dep[k]),k+": marked available before dependencies")
+        if st=="Done · accepted":
+            check("**Actual:** Not run/Pending." not in titlebody and "**Actual:** Accepted" in titlebody and titlebody.count("[x]")==3,k+": missing acceptance evidence")
+        else:
+            check("**Actual:** Not run/Pending." in titlebody,k+": invented result")
+        check(len(re.findall(r"^\| \["+re.escape(k)+r"\]\("+re.escape(str(f))+r"#"+re.escape(a)+r"\) \|",index,re.M))==1,k+": missing or duplicate unified index row")
         for manifest in re.findall(r'--manifest-path (rust-loader/[\w-]+/Cargo.toml)',titlebody):
             check(Path(manifest).is_file(),k+": missing manifest")
         for crate,target in re.findall(r'cargo test --manifest-path rust-loader/(ck-[\w-]+)/Cargo.toml --locked --offline --test ([\w-]+)',titlebody):
             path=Path("rust-loader")/crate/"tests"/(target+".rs")
             check(path.is_file() and "#[test]" in path.read_text(),k+": missing/empty baseline target")
 known={"NCK-"+i for i in done}|{"R05"};seen=set()
+accepted={k for k,st in card_status.items() if st=="Done · accepted"}
+check(accepted=={"C01","C02","R07D"},"accepted roadmap card IDs")
+for k,st in card_status.items():
+    if st in {"Available · not claimed","Done · accepted","Ready · published"}:
+        check(all(p in known or p in accepted for p in dep[k]),k+": marked eligible before dependencies")
+    check(re.search(r"^\| \["+re.escape(k)+r"\]\([^\n]+ \| "+re.escape(st)+r" \|$",index,re.M),k+": status mismatch in index")
 def visit(k,trail):
     check(k not in trail,"dependency cycle: "+str(trail+[k]))
     if k in seen or k in known:return
@@ -62,7 +71,7 @@ def visit(k,trail):
     seen.add(k)
 for k in cards:visit(k,[])
 check(len(cards)==362 and len(seen)==362,"unexpected card count at this baseline")
-check({k for k,(f,body) in cards.items() if "Ready · published" in body}=={"R02","R03","R04","R06","R07B","R07D","R08"},"published issue count")
+check({k for k,(f,body) in cards.items() if "Ready · published" in body}=={"R02","R03","R04","R06","R07B","R08"},"published issue count")
 for i in range(1,55):
     b=f"B{i:02d}"
     for s in ["E","R","I","A1","Q","U"]:check(b+"-"+s in cards,b+": missing implementation/evidence/UI responsibility")
@@ -100,6 +109,6 @@ for h in re.findall(r'^#{1,6} (.*?)$',old_queue,re.M):
 inbound=git("grep","-h","-o","-E",r"TASKS\.md#[a-zA-Z0-9_-]+",base,"--",":!TASKS.md")
 for a in re.findall(r"TASKS\.md#([a-zA-Z0-9_-]+)",inbound):
     check(a in doc_anchors(Path("TASKS.md").resolve()),"broken original inbound anchor: "+a)
-print(f"PASS: {len(done)} completed, {len(cards)} pending, {len(seen)} DAG nodes, 54 blocks, {len(positions)} exclusive command positions, historical source ancestry, reproduction targets and internal links.")
+print(f"PASS: {len(done)} completed, {len(cards)} roadmap cards ({len(accepted)} accepted), {len(seen)} DAG nodes, 54 blocks, {len(positions)} exclusive command positions, historical source ancestry, reproduction targets and internal links.")
 print(dict(statuses))
 ```

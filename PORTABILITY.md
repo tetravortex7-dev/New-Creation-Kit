@@ -121,6 +121,7 @@ Both profiles passed 15 tests each (4 unit, 9 existing export, 2 new), with zero
 
 The earlier Windows chain on `60f4f45` passed 15 Release ck-save tests and 77 installed checks with 26 hashes unchanged. Standalone Windows Release on exact original source `60f4f45` passed 15 ck-save tests (4 unit, 9 existing integration, 2 new integration; zero failed or ignored, exit 0). No installed E2E or full regression was rerun for this integration. These tests do not establish behavior on filesystems without hard links, failure at the final hard link, crash durability or strict Linux file-backed save and reopen.
 
+<a id="r07d-provider-verification"></a>
 ## R07D independent GNU/Linux fingerprint verification
 
 [Issue #37](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/37) tested unchanged source `c93a7d43955735a5ef1aa69bcabb6cf10fbbc59b` in one unprivileged cloud environment. Debian 13.7, Linux 6.18.64 x86_64, rustc and Cargo 1.100.1, `x86_64-unknown-linux-gnu`. A caller of `ck_pal::sha256` mapped `/usr/lib/x86_64-linux-gnu/libcrypto.so.3` (OpenSSL 3.5.10). OpenSSL listed SHA256 under the active default provider. Across all 22 test executables, `readelf -d` showed only `libgcc_s.so.1`, `libc.so.6` and `ld-linux-x86-64.so.2` in NEEDED.
@@ -138,3 +139,19 @@ From the repository root run `cargo test --locked --offline --manifest-path rust
 - **Bytes.** Twice per profile, all ten PAL outputs matched GNU `sha256sum` 9.7 and Python 3.12.16 `_sha2.sha256` byte for byte (40/40). The latter supplied the independent implementation because this host's `sha256sum` links libcrypto. Inputs were the [six published and boundary vectors](rust-loader/ck-pal/tests/fingerprint.rs) (empty, ASCII `abc`, first 63/64/65/128 bytes of 0 through 127), hex `00 01 02`, `00 09 02`, one zero and 330,776,576 zeros. The exact-size zero digest was `ce32ede9a0191f9ef7018e945c69d435f561c7ad91ad82c5456541e4aba4de50`, different from the pinned base.
 - **Binding.** [ck-links](rust-loader/ck-links/src/native.rs) used the original proof for its own snapshot. Changing the middle byte from 01 to 09 returned the new digest at both generation 1 and generation 2. A failed proof on its own source stayed unavailable. Exact-size zeros, absent digest and a one-byte source carrying the pinned digest all failed admission. [Session](rust-loader/ck-session/tests/profile.rs) refused an unverified base, a borrowed identity with different reads and a missing base at Links. Cancellation stopped at PrepareStore. None published.
 - **Provider controls.** [PAL](rust-loader/ck-pal/src/linux_digest.rs) returned `None` for load failure (`/dev/null`), missing symbol (`libc.so.6`), unknown algorithm and SHA512 output length. A naturally absent provider, a second Linux configuration and Windows were **NOT RUN** in this cloud check. Strict installed Linux CK 1.11.246 remains **BLOCKED by R07B**. Memory fingerprints cannot establish file coherence.
+
+### R07D Windows verification and independent review
+
+On Windows NT 10.0.26300.0 x86_64, Rust/Cargo 1.100.1 (`x86_64-pc-windows-gnu`), the same immutable Rust tree `0dab1c0d70e5e87dabe89958499e99b43a1e374a` ran the same four locked/offline commands in both profiles. All commands exited 0.
+
+| Scope | Debug passed | Release passed | Ignored per profile |
+|---|---:|---:|---:|
+| ck-pal | 5 | 5 | 0 |
+| ck-io | 26 | 26 | 0 |
+| ck-links | 15 | 15 | 0 |
+| ck-session `--test profile` | 7 | 7 | 1 |
+| Total | 53 | 53 | 1 |
+
+There were zero failures or filtered tests. The ignored Windows-only `changed_author_byte_fails_at_links_unless_cancelled_earlier` requires installed Fallout4.esm and was not run: R07D verifies the provider and memory binding, not the installed profile. Both executed Windows fingerprint test binaries imported `bcrypt.dll`; both passed the empty, abc, and block-boundary vectors. Python 3.15.2 `_sha2.sha256` independently reproduced all six expected digests twice (12/12). No installed game data was read or modified by this verification.
+
+Fresh independent Linux review of report candidate `e7a3368f7bab5608369f57529314be9bb2c583b5` returned GO with no findings: 58 Debug and 58 Release tests passed again; 40/40 fresh oracle comparisons and 22 ELF dependency checks reproduced. The coordinating reviewer separately verified the Windows logs, provider import and oracle. A naturally missing OpenSSL provider and another Linux distribution were not exercised; strict installed Linux remains blocked on R07B. No production code or test changed.

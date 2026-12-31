@@ -65,14 +65,14 @@
 <a id="r07d"></a>
 ### R07D · Fingerprint provider verification
 
-- **Block(s), priority, snapshot:** 01,49; P0 / published evidence; Ready · published. [Published issue #37](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/37) (canonical claim/specification).
+- **Block(s), priority, snapshot:** 01,49; P0 / published evidence; Done · accepted. [Published issue #37](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/37) (canonical claim/specification).
 - **Depends on:** None (independent evidence only).
 - **Deliver:** Independently verify existing provider vectors and byte/source binding on supported platforms. Do not claim installed strict Linux reads while R07B remains open.
 - **Outside scope:** No production edits, runtime or inferred native semantics.
 - **Cases and expected evidence:** Check known vectors, missing provider and changed binding. Report memory/provider results independently of installed gates; mark any unavailable installed route Blocked, never PASS.
 - **How to check:** Manual evidence procedure: execute the cases above on identified fixtures twice; compare independent observations, measurements or byte/state traces against explicit controls. From the repository root run `git diff --check` on the added report. No production code or Rust green count required for a report-only change.
-- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Record disagreement or unavailable behavior as a limit, not as support.
-- **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
+- **Acceptance:** [x] scoped deliverable and evidence above; [x] actual positive and negative/control results with fixture identity; [x] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Record disagreement or unavailable behavior as a limit, not as support.
+- **Actual:** Accepted in the documented memory/provider scope: [provider matrix](../PORTABILITY.md#r07d-provider-verification), source `c93a7d43955735a5ef1aa69bcabb6cf10fbbc59b`, report candidate `e7a3368f7bab5608369f57529314be9bb2c583b5`; independent Linux GO, 58 Debug + 58 Release PASS, reproduced independently; Windows 53 Debug + 53 Release PASS, one installed-only test ignored per profile. 40 Linux and 12 Windows independent digest comparisons matched; no mandatory Linux libcrypto dependency and Windows BCrypt verified. Naturally absent provider and second Linux distribution not run; strict installed Linux remains blocked on R07B. No production edits.
 
 <a id="r08"></a>
 ### R08 · Shared GUI/MCP command contract design

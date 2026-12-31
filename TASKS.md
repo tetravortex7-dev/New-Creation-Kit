@@ -1,6 +1,6 @@
 # New Creation Kit · complete task register
 
-**At a glance:** 72 accepted numbered stages; 362 roadmap cards (360 open/planned, two accepted) for the known roadmap. Seven have public Ready issues. These are different units: a historical numbered stage is an accepted slice; a roadmap card may be evidence, implementation or verification. Counts are **not** a percentage of editor parity.
+**At a glance:** 72 accepted numbered stages; 362 roadmap cards (359 open/planned, three accepted) for the known roadmap. Six have public Ready issues. These are different units: a historical numbered stage is an accepted slice; a roadmap card may be evidence, implementation or verification. Counts are **not** a percentage of editor parity.
 
 **First priority:** [C03: native acceptance](tasks/core.md#c03). [C01](tasks/core.md#c01) exports the bounded ESP; [C02](tasks/core.md#c02) verifies its read-back through the actual standalone CLI. Then implement transactional creation, undo/save/reopen and the CLI workflow. Extend Fallout 4 headless parity next; **MCP → June acceptance → GUI**; other games are later, independent discovery.
 
@@ -85,8 +85,9 @@
 | [NCK-71](TASKS-COMPLETED.md#nck-71) | Verified export of one synthetic GLOB ESP | Done in recorded scope |
 | [NCK-72](TASKS-COMPLETED.md#nck-72) | Actual CLI read-back of synthetic GLOB ESP | Done in recorded scope |
 
-Non-numbered accepted work: [R01, R05, R07A/C/E and the 21 crate foundations](TASKS-COMPLETED.md#additional-evidence-and-accepted-work-outside-numbered-stages). These are **not added** to the 72. For open R07B/D use their published issues, not a duplicate issue for a completed bounded subset.
+Non-numbered accepted work: [R01, R05, R07A/C/D/E and the 21 crate foundations](TASKS-COMPLETED.md#additional-evidence-and-accepted-work-outside-numbered-stages). These are **not added** to the 72. For open R07B use its published issue, not a duplicate issue for a completed bounded subset.
 
+<a id="all-future-task-cards"></a>
 ## All roadmap task cards
 
 ### P0 / core
@@ -115,7 +116,7 @@ Non-numbered accepted work: [R01, R05, R07A/C/E and the 21 crate foundations](TA
 | [R04](tasks/published-and-census.md#r04) | Original Object Window observation | 07 | Ready · published |
 | [R06](tasks/published-and-census.md#r06) | OPT-27 independent A/B reproduction | 01 | Ready · published |
 | [R07B](tasks/published-and-census.md#r07b) | Linux source-proof design | 01,49 | Ready · published |
-| [R07D](tasks/published-and-census.md#r07d) | Fingerprint provider verification | 01,49 | Ready · published |
+| [R07D](tasks/published-and-census.md#r07d) | Fingerprint provider verification | 01,49 | Done · accepted |
 | [R08](tasks/published-and-census.md#r08) | Shared GUI/MCP command contract design | 06,07 | Ready · published |
 
 ### P1 / FO4 evidence
