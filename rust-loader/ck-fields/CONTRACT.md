@@ -122,7 +122,7 @@ Return `TypedRecordKind::DebrV131(DebrV131Fields)` only for ordinary uncompresse
 
 ### TREE v126
 
-`FOURCC_TREE` accepts only physical version 126 with zero flags and no compression. Validate exactly EDID, OBND12, MODL, MODT16, PFPC4, CNAM48 in that order, once each, with ordinary u16 lengths. Both variable fields require a single terminal NUL and no inner NUL. Apply the existing EDID cap and body and count limits. Reject extras, `XXXX` and all unobserved versions including 131 before interpreting bytes as fields. `TypedRecordKind::TreeV126` holds a boxed field set with exact raw bytes and file framing. Precharge the box and both string capacities against the result limit. No inferred semantics or edits. See [diagnostics](../../API_ERRORS.md#tree-v126) and [physical evidence](../../TASKS.md#nck-52-independently-observed-tree-v126-evidence).
+`FOURCC_TREE` accepts only physical version 126 with zero flags and no compression. Validate exactly EDID, OBND12, MODL, MODT16, PFPC4, CNAM48 in that order, once each, with ordinary u16 lengths. Both variable fields require a single terminal NUL and no inner NUL. Apply the existing EDID cap and body and count limits. Reject extras, `XXXX` and all unobserved versions including 131 before interpreting bytes as fields. `TypedRecordKind::TreeV126` holds a boxed field set with exact raw bytes and file framing. Precharge the box and both string capacities against the result limit. No inferred semantics or edits. See [diagnostics](../../API_ERRORS.md#tree-v126) and [physical evidence](../../tasks/TASKS.md#nck-52-independently-observed-tree-v126-evidence).
 
 ### TXST v131
 

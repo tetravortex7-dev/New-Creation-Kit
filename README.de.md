@@ -47,9 +47,9 @@ Dies sind getrennte Experimente mit dokumentierten Eingaben und Konfigurationen,
 
 Rust-Entwickler, Modder, Tester und Entwickler mit KI-Werkzeugen sind willkommen.
 
-Die [Aufgabenliste](TASKS.md) unterscheidet Ready, In progress und Done. Lies die [Roadmap](ROADMAP.md), prüfe [Issues](https://github.com/tetravortex7-dev/New-Creation-Kit/issues) und [Pull Requests](https://github.com/tetravortex7-dev/New-Creation-Kit/pulls), bevor du eine freie Aufgabe übernimmst. Beachte [AGENTS.md](AGENTS.md) und reiche Änderungen per Fork und PR ein. Der Kern hat Vorrang; externe PRs werden nach dessen Fertigstellung zur Prüfung eingeplant. Merges erfordern unabhängige Reviews und bestandene Tests.
+Die [Aufgabenliste](tasks/TASKS.md) ([tasks/](tasks/), [reports/](reports/)) unterscheidet Ready, In progress und Done. Lies die [Roadmap](ROADMAP.md), prüfe [Issues](https://github.com/tetravortex7-dev/New-Creation-Kit/issues) und [Pull Requests](https://github.com/tetravortex7-dev/New-Creation-Kit/pulls), bevor du eine freie Aufgabe übernimmst. Beachte [AGENTS.md](AGENTS.md) und reiche Änderungen per Fork und PR ein. Der Kern hat Vorrang; externe PRs werden nach dessen Fertigstellung zur Prüfung eingeplant. Merges erfordern unabhängige Reviews und bestandene Tests.
 
-Beachte das [Verfahren zur Aufgabenvergabe](TASKS-BACKLOG.md#claim-and-ownership-confirmation): erst nach Bestätigung durch einen Maintainer beginnen; bereits vergebene Aufgaben nicht doppelt bearbeiten.
+Beachte das [Verfahren zur Aufgabenvergabe](tasks/TASKS-BACKLOG.md#claim-and-ownership-confirmation): erst nach Bestätigung durch einen Maintainer beginnen; bereits vergebene Aufgaben nicht doppelt bearbeiten.
 
 Verwende die einzelnen Cargo-Manifeste in [rust-loader/](rust-loader/). Siehe [CLI](rust-loader/ck-cli/README.md), Komponentenverträge, [API](API.md), [Fehlerreferenz](API_ERRORS.md) und [Reverse-Engineering-Nachweise](reverse.md). Verwende legal installierte Spieldateien nur lesend, speichere ausschließlich entbehrliche Kopien und überprüfe die Originale.
 

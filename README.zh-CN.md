@@ -47,9 +47,9 @@ New Creation Kit 是一个独立、开源的 Creation Kit 工作流程重实现�
 
 欢迎 Rust 开发者、模组作者、测试人员，以及使用 AI 编程工具的贡献者。
 
-请先阅读[任务列表](TASKS.md)（Ready、In progress、Done 三种状态）和[路线图](ROADMAP.md)。领取空闲任务之前，先检查[问题列表](https://github.com/tetravortex7-dev/New-Creation-Kit/issues)与[拉取请求](https://github.com/tetravortex7-dev/New-Creation-Kit/pulls)。遵循 [AGENTS.md](AGENTS.md)，通过 fork 和 PR 提交。核心功能优先；外部 PR 在核心功能建立后安排审核，合并必须通过独立审查和测试。
+请先阅读[任务列表](tasks/TASKS.md) ([tasks/](tasks/), [reports/](reports/))（Ready、In progress、Done 三种状态）和[路线图](ROADMAP.md)。领取空闲任务之前，先检查[问题列表](https://github.com/tetravortex7-dev/New-Creation-Kit/issues)与[拉取请求](https://github.com/tetravortex7-dev/New-Creation-Kit/pulls)。遵循 [AGENTS.md](AGENTS.md)，通过 fork 和 PR 提交。核心功能优先；外部 PR 在核心功能建立后安排审核，合并必须通过独立审查和测试。
 
-遵循[任务认领流程](TASKS-BACKLOG.md#claim-and-ownership-confirmation)：维护者确认后才能开始工作，不得重复处理已认领的任务。
+遵循[任务认领流程](tasks/TASKS-BACKLOG.md#claim-and-ownership-confirmation)：维护者确认后才能开始工作，不得重复处理已认领的任务。
 
 通过 [rust-loader/](rust-loader/) 下各组件的 Cargo 清单进行构建。参考 [CLI](rust-loader/ck-cli/README.md)、组件契约、[API](API.md)、[错误参考](API_ERRORS.md)和[逆向工程依据](reverse.md)。对合法安装的游戏文件仅进行只读操作，只保存可丢弃的副本，并验证原始文件不变。
 

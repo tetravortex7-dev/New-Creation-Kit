@@ -89,7 +89,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Open and unpublish bounded session; close and reopen generations; reject excessive retained state.
 **Actual historical verification:** 41 Debug + 41 Release; 4 installed compatibility PASS; real read-only open/close/reopen; simultaneous full snapshots not tested.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test document_e2e`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-02"></a>
 ### NCK-02 — Object catalog and selection
@@ -98,7 +98,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Bounded deterministic pagination, exact namespace/type/EDID selection and inspector; generation and memory bound preservation.
 **Actual historical verification:** 19 document + 15 CLI per Debug/Release; 7 installed PASS; prior session suite separately 22.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test catalog_e2e`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-03"></a>
 ### NCK-03 — Incoming FLST links
@@ -107,7 +107,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Bounded incoming physical references, exact namespace and pagination; verify nine HC_Rules references read-only.
 **Actual historical verification:** 45 Debug + 45 Release; 11 opt-in E2E PASS.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test incoming_e2e`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-04"></a>
 ### NCK-04 — Redo history
@@ -116,7 +116,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Redo LIFO, dirty state, budget bounds and revision invalidation; exact save/reopen after undo and redo.
 **Actual historical verification:** 54 Debug + 54 Release; 11 opt-in E2E PASS.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test redo_e2e`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-05"></a>
 ### NCK-05 — Pending FLST changes
@@ -125,7 +125,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Read-only pagination, lifecycle and exact projected changes; compare snapshot, undo and redo.
 **Actual historical verification:** 64 Debug + 64 Release; 12 opt-in E2E PASS.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test pending_changes_e2e`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-06"></a>
 ### NCK-06 — Selective form revert
@@ -134,7 +134,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Selective revert of supported FLST forms; preserve other changes, exact namespaces and byte-level SaveAs/reopen.
 **Actual historical verification:** 84 Debug + 84 Release; 13 opt-in E2E PASS.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test revert_form_e2e`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-07"></a>
 ### NCK-07 — Swap list slots
@@ -143,7 +143,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Atomic swap of two slots, budget boundary and undo/redo; reject unavailable slots and wrong active form.
 **Actual historical verification:** 97 Debug + 97 Release; 14 E2E PASS.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test swap_slots_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-08"></a>
 ### NCK-08 — Move list slots
@@ -152,7 +152,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Move slots with contiguous history; reject unbound or read-only records; exact output and source preservation.
 **Actual historical verification:** 109 Debug + 109 Release; 15 opt-in E2E PASS.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test move_slot_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-09"></a>
 ### NCK-09 — Revert all changes
@@ -161,7 +161,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Atomic global revert of supported overlays; no-op and stale revision; synthetic positive and installed read-only refusal.
 **Actual historical verification:** 120 Debug + 120 Release; 16 opt-in E2E PASS.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test revert_all_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-10"></a>
 ### NCK-10 — Multi-step undo and redo
@@ -170,7 +170,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Bound multiple history steps as one request; preserve stacks on error; exact SaveAs and reopened state.
 **Actual historical verification:** 131 Debug + 131 Release; 17 opt-in E2E PASS; four input hashes unchanged.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test history_steps_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-11"></a>
 ### NCK-11 — Copy current list slot
@@ -179,7 +179,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Copy an existing verified projected slot, single history step, no grouped budget abuse; same-slot no-op and byte change.
 **Actual historical verification:** 135 Debug + 135 Release; 18 opt-in E2E PASS; four hashes unchanged.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test move_slot_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-12"></a>
 ### NCK-12 — Outgoing reference queries
@@ -188,7 +188,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Bound outgoing FLST slots with stable target provenance, sparse edits, duplicate occurrences and cursor limits.
 **Actual historical verification:** 141 Debug + 141 Release; 19 opt-in E2E PASS.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test incoming_installed`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-13"></a>
 ### NCK-13 — Compare loaded form contributions
@@ -197,7 +197,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Bound immutable version comparison with raw and stable key evidence, unknown/opaque isolation and exact pagination.
 **Actual historical verification:** 146 Debug + 146 Release; 20 opt-in E2E PASS; four original hashes unchanged.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test incoming_e2e`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-14"></a>
 ### NCK-14 — Batch FLST slot copy
@@ -206,7 +206,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Atomic simultaneous bounded copies, no-op at full budget, distinct snapshots, mixed history and exact byte preservation.
 **Actual historical verification:** 153 Debug + 153 Release; 21 opt-in E2E PASS for source d333e2c; final additional test commit retained.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-edit/Cargo.toml --locked --offline --test swap_slots_budget`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-15"></a>
 ### NCK-15 — Typed GLOB and KYWD inspection
@@ -214,7 +214,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Status:** Done. **Public source/acceptance:** [`37be943f2603ec962662f30f749d84b12e12b42b`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/37be943f2603ec962662f30f749d84b12e12b42b).
 **Scope and acceptance:** Read bounded observed v131 fields, exact malformed and budget paths, no edit; cursor and source provenance.
 **Actual historical verification:** 201 Debug + 201 Release; 22 opt-in E2E PASS; four input hashes unchanged; docs-only final correction.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-16"></a>
 ### NCK-16 — Typed version comparison
@@ -222,7 +222,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Status:** Done. **Public source/acceptance:** [`6c3c9051bf93a066bd740b36db34b7961c975d56`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/6c3c9051bf93a066bd740b36db34b7961c975d56).
 **Scope and acceptance:** Compare GLOB/KYWD contributions with exact presence and raw values; reject unsupported layouts and enforce budgets.
 **Actual historical verification:** 207 Debug + 207 Release; 23 opt-in E2E PASS; final API-only correction.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-17"></a>
 ### NCK-17 — GLOB raw FLTV edit
@@ -231,7 +231,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Modify only verified active-owned GLOB FLTV bits, history, strict file identity and byte-exact SaveAs.
 **Actual historical verification:** 228 Debug + 228 Release; 24 opt-in E2E PASS; four hashes unchanged.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test history_steps_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-18"></a>
 ### NCK-18 — KYWD raw scalar editing
@@ -240,7 +240,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Narrow verified CNAM/TNAM raw-u32 scalar operations with history and exact SaveAs; preserve unsupported records.
 **Actual historical verification:** Accepted historical source; independent static GO; exact standalone aggregate test count not recovered from available final report. Do not infer a count.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test kywd_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-19"></a>
 ### NCK-19 — Typed pending scalar changes
@@ -249,7 +249,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Expose bounded net changes for FLST/GLOB/KYWD; exact result shape, pagination and error/refusal behavior.
 **Actual historical verification:** 237 Debug + 237 Release; 24 installed E2E PASS; review recorded nonblocking limitations.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test kywd_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-20"></a>
 ### NCK-20 — Atomic scalar batches
@@ -258,7 +258,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Apply mixed supported scalar batches with shared replay/payload budgets; atomic reject, exact grouped history and export.
 **Actual historical verification:** 247 Debug + 247 Release; 24 installed E2E PASS; four original hashes unchanged.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test kywd_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-21"></a>
 ### NCK-21 — GMST v131 inspection
@@ -267,7 +267,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Compare observed EDID and raw 4-byte DATA; preserve i/u raw bits, unsupported string/value prefix; no edit.
 **Actual historical verification:** 252 Debug + 252 Release; 25 installed E2E PASS; four hashes unchanged.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test gmst_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-22"></a>
 ### NCK-22 — GMST v131 raw-u32 editing
@@ -276,7 +276,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Narrow numeric raw scalar edits, tagged type, batch, undo/redo and isolated exact export.
 **Actual historical verification:** 258 Debug + 258 Release; 27 installed E2E PASS; four original hashes unchanged.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test gmst_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-23"></a>
 ### NCK-23 — DOBJ v131 inspection
@@ -285,7 +285,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Read and compare independently observed raw DNAM entries; no semantic expansion or edit.
 **Actual historical verification:** 262 Debug + 262 Release; 28 installed E2E PASS; four hashes unchanged.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test gmst_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-24"></a>
 ### NCK-24 — AVIF v131 inspection
@@ -294,7 +294,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Observe selected raw physical fields through Document and CLI, exact failures and bounded comparison.
 **Actual historical verification:** 266 Debug + 266 Release; 30 installed E2E PASS; eight hashes unchanged.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test gmst_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-25"></a>
 ### NCK-25 — GMST localized raw string ID
@@ -303,7 +303,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Observe localized s-type GMST physical string IDs; distinguish raw ID from resolved text.
 **Actual historical verification:** 269 Debug + 269 Release; 32 installed E2E PASS; eight hashes unchanged.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test gmst_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-26"></a>
 ### NCK-26 — Explicit GMST string lookup
@@ -312,7 +312,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Resolve only revision-bound STRINGS values; reject wrong source or missing table; preserve raw ID.
 **Actual historical verification:** 310 Debug + 310 Release; 33 E2E PASS.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test gmst_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-27"></a>
 ### NCK-27 — AVIF raw scalar edit
@@ -321,7 +321,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Modify only verified active-owned raw scalar fields via shared history, isolated SaveAs read-back.
 **Actual historical verification:** 313 Debug + 313 Release; 34 E2E PASS; eleven hashes unchanged.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test gmst_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-28"></a>
 ### NCK-28 — FACT v131 inspection
@@ -330,7 +330,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Bound selected EDID/DATA/CRGR/VEND with physical provenance and exact error behavior.
 **Actual historical verification:** 317 Debug + 317 Release; 35 E2E PASS; eleven hashes unchanged.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test gmst_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-29"></a>
 ### NCK-29 — FACT observed legacy inspection
@@ -339,7 +339,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Extend only observed legacy layouts, cross-version comparison and existing bounds; no edit on legacy.
 **Actual historical verification:** 321 Debug + 321 Release; 35 E2E PASS; eleven hashes unchanged.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test gmst_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-30"></a>
 ### NCK-30 — FACT DATA raw scalar editing
@@ -348,7 +348,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Edit strictly observed active-owned v131 DATA through common history and exact save/reopen.
 **Actual historical verification:** 326 Debug + 326 Release; 36 E2E PASS.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test gmst_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-31"></a>
 ### NCK-31 — RACE v131 inspection
@@ -357,7 +357,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Read selected raw fields, compare version availability; verify actual physical contribution IDs and CLI.
 **Actual historical verification:** 333 Debug + 333 Release; 38 installed E2E PASS; eleven hashes unchanged.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test gmst_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-32"></a>
 ### NCK-32 — CLAS v131 inspection
@@ -366,7 +366,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Read/compare verified physical layouts and exact malformed/budget boundaries.
 **Actual historical verification:** 339 Debug + 339 Release; 40 installed E2E PASS; eleven hashes unchanged.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test gmst_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-33"></a>
 ### NCK-33 — NPC v131 inspection
@@ -374,7 +374,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Status:** Done. **Public source/acceptance:** [`fd025c3d2f53cd34607f3a66d20d51b1e8c4c939`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/fd025c3d2f53cd34607f3a66d20d51b1e8c4c939).
 **Scope and acceptance:** Bound selected raw physical fields; preserve provenance and independent installed checks.
 **Actual historical verification:** 346 Debug + 346 Release; 42 installed E2E PASS; eleven hashes unchanged.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-34"></a>
 ### NCK-34 — NPC observed legacy inspection
@@ -383,7 +383,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Read only attested older layouts, retain v131 diagnostic contracts and cross-version comparison.
 **Actual historical verification:** 348 Debug + 348 Release; 42 installed E2E PASS; eleven hashes unchanged.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test gmst_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-35"></a>
 ### NCK-35 — MISC observed versions
@@ -392,7 +392,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Inspect selected raw fields across observed versions, preserve opaque fields and exact budgets.
 **Actual historical verification:** 356 Debug + 356 Release; 44 installed E2E PASS; nineteen hashes unchanged.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test gmst_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-36"></a>
 ### NCK-36 — STAT v131 inspection
@@ -401,7 +401,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Read selected raw physical fields including verified DNAM sizes; preserve shared typed budgets.
 **Actual historical verification:** 364 Debug + 364 Release; 46 installed E2E PASS.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test gmst_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-37"></a>
 ### NCK-37 — STAT observed legacy versions
@@ -410,7 +410,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Read only attested DNAM8/DNAM16 layouts; cross-version results and old diagnostic contracts.
 **Actual historical verification:** 368 Debug + 368 Release; 46 installed E2E PASS; nineteen hashes unchanged.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test gmst_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-38"></a>
 ### NCK-38 — DOOR observed v115/v126/v131
@@ -419,7 +419,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Read selected raw fields and compare exact supported physical versions, no edits.
 **Actual historical verification:** 374 Debug + 374 Release; 48 E2E PASS; earlier zero-match filter excluded and corrected.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test gmst_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-39"></a>
 ### NCK-39 — ACTI v131 inspection
@@ -428,7 +428,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Seven selected raw fields; preserve exact old field/budget boundaries and no edit path.
 **Actual historical verification:** 381 Debug + 381 Release; 50 E2E PASS.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-document/Cargo.toml --locked --offline --lib`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-40"></a>
 ### NCK-40 — ACTI observed legacy versions
@@ -437,7 +437,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Read 27 observed older versions and seven selected fields; maintain strict profile synthetic and cross-version checks.
 **Actual historical verification:** 384 Debug + 384 Release; 50 installed E2E PASS; nineteen hashes unchanged.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test gmst_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-41"></a>
 ### NCK-41 — CONT v131 read-only inspection
@@ -446,7 +446,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Restrict to observed physical layouts and selected fields, independent raw comparison, rejection of unsupported/malformed versions and preservation of prior budgets. No edits. See exact accepted implementation and documented observed scope below.
 **Actual historical verification:** [Issue #1](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/1); verified [commit `dec692c`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/dec692cf25a46a7eafe6632f2cabf35f543da55e), 393 Debug + 393 Release + 52 installed E2E = 838 PASS, 19 hashes unchanged. 701 v131 CONT inspected and 24 unsupported legacy counted; no inventory semantics or edit.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-document/Cargo.toml --locked --offline --lib`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-42"></a>
 ### NCK-42 — CONT legacy comparison
@@ -454,7 +454,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Status:** Done. **Public source/acceptance:** [`aa13df1c6e5afaf935fd37cf1ceeaf9cd315cbb6`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/aa13df1c6e5afaf935fd37cf1ceeaf9cd315cbb6). [Closed issue #2](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/2).
 **Scope and acceptance:** Restrict to observed physical layouts and selected fields, independent raw comparison, rejection of unsupported/malformed versions and preservation of prior budgets. No edits. See exact accepted implementation and documented observed scope below.
 **Actual historical verification:** [Issue #2](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/2); verified [implementation `e4c864d`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/e4c864dca04a545aa279e4364581036013d619cf) and [API documentation correction `aa13df1`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/aa13df1c6e5afaf935fd37cf1ceeaf9cd315cbb6), 419 Debug + 419 Release + 52 installed E2E = 890 PASS, 29 source/copy/evidence hashes unchanged; independent GO. 725 physical CONT records (701 v131 and 24 observed legacy), four raw selected fields on legacy, verified cross-version comparison, no inventory semantics or edit.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-43"></a>
 ### NCK-43 — FURN v131 read-only inspection
@@ -462,7 +462,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Status:** Done. **Public source/acceptance:** [`947fe36f9035d694b34bb923a93ae48b38024dc2`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/947fe36f9035d694b34bb923a93ae48b38024dc2). [Closed issue #3](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/3).
 **Scope and acceptance:** Restrict to observed physical layouts and selected fields, independent raw comparison, rejection of unsupported/malformed versions and preservation of prior budgets. No edits. See exact accepted implementation and documented observed scope below.
 **Actual historical verification:** [Issue #3](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/3); verified [implementation `579cdf9`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/579cdf91be753792e511df0595dded8e57187be2) and [API documentation correction `947fe36`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/947fe36f9035d694b34bb923a93ae48b38024dc2), 435 Debug + 435 Release + 54 installed E2E = 924 PASS, 29 source/copy/evidence hashes unchanged; independent source GO and documentation findings resolved. 1083 FURN v131 records inspected, 188 legacy unsupported; read-only selected fields, no edit path.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-44"></a>
 ### NCK-44 — FURN legacy comparison
@@ -470,7 +470,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Status:** Done. **Public source/acceptance:** [`78530357fd2630143d74cfd41db0e54a097802aa`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/78530357fd2630143d74cfd41db0e54a097802aa). [Closed issue #4](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/4).
 **Scope and acceptance:** Restrict to observed physical layouts and selected fields, independent raw comparison, rejection of unsupported/malformed versions and preservation of prior budgets. No edits. See exact accepted implementation and documented observed scope below.
 **Actual historical verification:** [Issue #4](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/4); verified [implementation `24e3b68`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/24e3b68402fe6ff9adb508f00732e86830725491) and final [documentation `7853035`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/78530357fd2630143d74cfd41db0e54a097802aa), 441 Debug + 441 Release + 54 installed E2E = 936 PASS, 29 source/copy/evidence hashes unchanged; independent source GO, documentation findings resolved. 1271 physical FURN records (1083 v131 plus 188 legacy), exact 22 observed legacy versions, seven selected raw fields with v74 WBDT width 2 bytes and 1 byte in all other supported versions; no editing or inferred field semantics.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-45"></a>
 ### NCK-45 — FLOR v131 read-only inspection
@@ -478,7 +478,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Status:** Done. **Public source/acceptance:** [`933d3b5df3069721054c86e463fa6db007aa066f`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/933d3b5df3069721054c86e463fa6db007aa066f). [Closed issue #5](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/5).
 **Scope and acceptance:** Restrict to observed physical layouts and selected fields, independent raw comparison, rejection of unsupported/malformed versions and preservation of prior budgets. No edits. See exact accepted implementation and documented observed scope below.
 **Actual historical verification:** [Issue #5](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/5); verified [implementation `8b1ae17`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/8b1ae1702905a4af1f6321590cb1980d44129150) and final [review corrections `933d3b5`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/933d3b5df3069721054c86e463fa6db007aa066f), 455 Debug + 455 Release + 56 installed E2E = 966 PASS, 29 source/copy/evidence hashes unchanged; independent GO, both P3 corrections verified. All 83 physical FLOR v131 records inspected within seven selected fields; no editing or semantic interpretation.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-46"></a>
 ### NCK-46 — GRAS v131 read-only inspection
@@ -487,7 +487,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Restrict to observed physical layouts and selected fields, independent raw comparison, rejection of unsupported/malformed versions and preservation of prior budgets. No edits. See exact accepted implementation and documented observed scope below.
 **Actual historical verification:** [Issue #6](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/6); verified implementation `e6874a2` and final test correction [`7219476`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/721947694d75cd4d46bf68559ffcb29d823350be), 469 Debug + 469 Release + 58 installed E2E = 996 PASS, 29 source/copy/evidence hashes unchanged; independent GO. All 107 physical GRAS v131 records inspected within four selected raw fields; no editing or inferred semantics.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-document/Cargo.toml --locked --offline --lib`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-47"></a>
 ### NCK-47 — MSTT v131 read-only inspection
@@ -496,7 +496,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Restrict to observed physical layouts and selected fields, independent raw comparison, rejection of unsupported/malformed versions and preservation of prior budgets. No edits. See exact accepted implementation and documented observed scope below.
 **Actual historical verification:** [Issue #7](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/7); verified implementation `b267684` and final test correction [`3c1d6e7`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/3c1d6e72949e95820dbb996750946bc532b878ae), 483 Debug + 483 Release + 60 installed E2E = 1026 PASS, 29 source/copy/evidence hashes unchanged; independent GO. All 1119 physical MSTT v131 decoded within four selected raw fields, 197 legacy explicitly unsupported; no editing or inferred semantics.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-document/Cargo.toml --locked --offline --lib`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-48"></a>
 ### NCK-48 — MSTT legacy comparison
@@ -505,7 +505,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Restrict to observed physical layouts and selected fields, independent raw comparison, rejection of unsupported/malformed versions and preservation of prior budgets. No edits. See exact accepted implementation and documented observed scope below.
 **Actual historical verification:** [Issue #8](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/8); implementation `6d4c6d4`, final corrections [`edc4d8b`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/edc4d8ba6df3a00f75f7423b3e3f69cf4785456c), 488 Debug + 488 Release + 60 installed E2E = 1036 PASS, 29 source/copy/evidence hashes unchanged; independent GO. All 1316 physical MSTT records (1119 v131 and 197 legacy across 10 observed versions) available, 0 blocked, four selected raw fields, cross-version read-only comparison; no edit or inferred semantics.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-document/Cargo.toml --locked --offline --lib`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-49"></a>
 ### NCK-49 — SCOL v131 read-only inspection
@@ -513,7 +513,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Status:** Done. **Public source/acceptance:** [`22e85a9f814dc719cdd1d2add75df499ba642454`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/22e85a9f814dc719cdd1d2add75df499ba642454). [Closed issue #9](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/9).
 **Scope and acceptance:** Restrict to observed physical layouts and selected fields, independent raw comparison, rejection of unsupported/malformed versions and preservation of prior budgets. No edits. See exact accepted implementation and documented observed scope below.
 **Actual historical verification:** [Issue #9](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/9); verified source [`22e85a9`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/22e85a9f814dc719cdd1d2add75df499ba642454), 498 Debug + 498 Release + 62 installed E2E = 1058 PASS, 29 source/copy/evidence hashes unchanged; independent GO. 5946 physical SCOL v131 contributions, 5942 available unique keys, 0 blocked, four overrides and 70674 ordered raw ONAM/DATA pairs, EDID/OBND/MODL selected, nine legacy unsupported; no editing or inferred semantics.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-50"></a>
 ### NCK-50 — SCOL legacy comparison
@@ -522,7 +522,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Restrict to observed physical layouts and selected fields, independent raw comparison, rejection of unsupported/malformed versions and preservation of prior budgets. No edits. See exact accepted implementation and documented observed scope below.
 **Actual historical verification:** [Issue #10](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/10); implementation `418a490`, final oracle and API corrections [`9adccbc`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/9adccbcfbc2cb7e605823735aca74dcffb0039d8); 504 Debug + 504 Release + 62 installed E2E = 1070 PASS, 29 source/copy/evidence hashes unchanged; independent GO. All 5955 physical SCOL records (5946 v131, 8 v126, 1 v71) and 5951 unique available keys, four overrides, zero blocked, 70674 ordered raw pairs. Legacy versions pairless; v71 MODL absent; no edits or inferred semantics.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-document/Cargo.toml --locked --offline --lib`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-51"></a>
 ### NCK-51 — DEBR v131 read-only inspection
@@ -531,7 +531,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Restrict to observed physical layouts and selected fields, independent raw comparison, rejection of unsupported/malformed versions and preservation of prior budgets. No edits. See exact accepted implementation and documented observed scope below.
 **Actual historical verification:** [Issue #11](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/11); independently reviewed implementation `7f38f46`, final test-only strengthening [`3b66fab`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/3b66fab84332e91b442ab5fc033bf9b22af82699). Full regression 518 Debug + 518 Release + 64 installed E2E = 1100 PASS on unchanged production source; two exact focused Release CLI tests passed after strengthening ordered raw assertions, 29 hashes unchanged on both runs; independent GO. Five physical DEBR v131 keys, five available in each selection, zero blocked or overrides, 31 ordered DATA/MODT pairs, observed 40/68 and 33/80 widths; no edits or inferred semantics.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test gmst_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-52"></a>
 ### NCK-52 — TREE v126 read-only inspection
@@ -540,7 +540,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Restrict to observed physical layouts and selected fields, independent raw comparison, rejection of unsupported/malformed versions and preservation of prior budgets. No edits. See exact accepted implementation and documented observed scope below.
 **Actual historical verification:** [Issue #12](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/12); verified implementation `ae67a0d` and [test/documentation correction `132610a`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/132610a6cdcaa6334751e62be8068ea6dd1a49b9). Focused cloud 76 Debug + 76 Release passed, correction 2 Debug + 2 Release passed; independent review 76 + 76 and final targeted 2 + 2 passed. Initial installed catalog test failed due to missing pagination and was corrected without production changes; two Linux file-backed refusals resolved by Windows verification. Final three exact Windows Release tests passed, 16 hashes stable before and after each. One available TREE v126 per selection, zero blocked/overrides, six ordered raw fields, read-only and no inferred semantics. Full regression deferred to checkpoint.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-document/Cargo.toml --locked --offline --lib`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-53"></a>
 ### NCK-53 — TXST v131 read-only inspection
@@ -549,7 +549,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Restrict to observed physical layouts and selected fields, independent raw comparison, rejection of unsupported/malformed versions and preservation of prior budgets. No edits. See exact accepted implementation and documented observed scope below.
 **Actual historical verification:** [Issue #13](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/13); source [`1f7d850`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/1f7d850085562b9bc1920ddb779f43638c20edb4), 98 targeted Debug + 98 targeted Release synthetic PASS; independent GO with 98+98 targeted checks, four exact Windows Release checks PASS, 16 source/cache hashes unchanged before/after each. Two Linux file-backed locality refusals per profile are not counted as passes; Windows checks cover the required locality cases. 161 TXST v131 physical records supported, 351 legacy unsupported, 16 exact layouts, no edits or inferred semantics.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test gmst_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-54"></a>
 ### NCK-54 — ADDN v131 read-only inspection
@@ -558,7 +558,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Restrict to observed physical layouts and selected fields, independent raw comparison, rejection of unsupported/malformed versions and preservation of prior budgets. No edits. See exact accepted implementation and documented observed scope below.
 **Actual historical verification:** [Issue #14](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/14); verified implementation `040f996` and test-only correction `2859696`. 111 targeted Debug + 111 Release PASS, independent GO with 111 + 111 PASS, four exact Windows Release tests PASS, one strengthened installed CLI verification PASS; 16 original/cache hashes unchanged before and after each. 150 ADDN v131 physical records supported, 226 legacy unsupported, five exact raw layouts. Two Linux locality refusals per profile are not counted as passes.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test gmst_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-55"></a>
 ### NCK-55 — ADDN legacy comparison
@@ -567,7 +567,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Restrict to observed physical layouts and selected fields, independent raw comparison, rejection of unsupported/malformed versions and preservation of prior budgets. No edits. See exact accepted implementation and documented observed scope below.
 **Actual historical verification:** [Issue #15](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/15); implementation `465ef5b`, final correction `fce7f71`. 115 focused Debug + 115 Release PASS, independent GO with 115 + 115 PASS and 224 directional comparisons/profile, delta 7 + 7 PASS and independent 14 + 14 PASS. Four exact Windows Release checks PASS on final SHA, 16 original/cache hashes unchanged before/after each. Initial all-eight-plugin opening exceeded the existing form limit; final gate uses the three supported selections and checks their exact union of all 376 unique records (226 legacy + 150 v131), 56 attested legacy tuples, no edits.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-document/Cargo.toml --locked --offline --lib`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-56"></a>
 ### NCK-56 — TXST legacy comparison
@@ -576,7 +576,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Restrict to observed physical layouts and selected fields, independent raw comparison, rejection of unsupported/malformed versions and preservation of prior budgets. No edits. See exact accepted implementation and documented observed scope below.
 **Actual historical verification:** [Issue #16](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/16); implementation `7fa5038`, corrected `d03fc08`. Initial candidate 120 Debug + 120 Release PASS, independent GO; Windows installed gate identified v127 DODT omission. Corrected candidate 121 Debug + 121 Release PASS, independent delta GO 13 + 13 PASS, four exact Windows Release checks PASS in 51.29 s; 16 original/cache hashes unchanged before/after each. All 512 physical TXST records verified across three supported selections, 351 legacy in 43 exact version/layout pairs and 161 v131. Linux locality refusals excluded.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-document/Cargo.toml --locked --offline --lib`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-57"></a>
 ### NCK-57 — SOUN v131 read-only inspection
@@ -584,7 +584,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Status:** Done. **Public source/acceptance:** [`829f781d3b0e572b50b89374ba793b770c9a3ce5`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/829f781d3b0e572b50b89374ba793b770c9a3ce5). [Closed issue #17](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/17).
 **Scope and acceptance:** Restrict to observed physical layouts and selected fields, independent raw comparison, rejection of unsupported/malformed versions and preservation of prior budgets. No edits. See exact accepted implementation and documented observed scope below.
 **Actual historical verification:** [Issue #17](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/17); candidate `815a361`, API documentation correction `829f781`. 138 focused Debug + 138 Release PASS; independent runtime GO (19 + 19 PASS), documentation delta GO. Four required exact Windows Release gates plus additional sparse catalog gate PASS (91.17 s including original/cache SHA-256 checks); all 16 hashes unchanged before and after each. 123 SOUN v131 records in two exact layouts; 217 legacy explicitly unsupported, no audio or editing. Linux locality refusals excluded.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-58"></a>
 ### NCK-58 — SOUN legacy comparison
@@ -593,7 +593,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** Restrict to observed physical layouts and selected fields, independent raw comparison, rejection of unsupported/malformed versions and preservation of prior budgets. No edits. See exact accepted implementation and documented observed scope below.
 **Actual historical verification:** [Issue #18](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/18); verified source `5f3ab89`. 142 Debug + 142 Release focused passes including exact reruns, independent source GO (20 additional Debug checks), five exact Windows Release gates PASS, 16 original/cache hashes unchanged before and after each. 217 legacy and 123 v131 physical SOUN records; 34 observed legacy tuples; raw metadata only. Linux locality refusals excluded.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test gmst_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-59"></a>
 ### NCK-59 — SNDR v131 read-only inspection
@@ -602,7 +602,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** SNDR v131 read-only raw metadata inspection and comparison (`EDID`, `CNAM`, optional `GNAM`/`ONAM`/`LNAM`, preserved physical order and opaque subrecords; no audio decoding/playback, semantics, legacy versions, or edits)
 **Actual historical verification:** `feat/nck-sndr-v131` from `a261e52`; accepted source `da7eb76`, independent GO, 5/5 Windows Release gates
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test gmst_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-60"></a>
 ### NCK-60 — SNDR legacy comparison
@@ -612,7 +612,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Actual historical verification:** `feat/nck-sndr-legacy` from `153289e`; accepted source `11d9227`, independent GO, 1,379 regression checks PASS
 **Profile and boundary detail:** Full checkpoint: 651 Debug + 651 Release + 77 installed E2E = 1,379 PASS; 26 original/cache/evidence hashes unchanged. Windows equivalents cover known Linux refusals; those are not Linux PASS.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test gmst_cli`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-61"></a>
 ### NCK-61 — Linux synthetic resource path tests
@@ -622,43 +622,43 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Actual historical verification:** `feat/nck-resource-path-portability` from `bc8722b`; exact tested candidate `d5fe19e`, independent review, 32 Windows Release PASS
 **Profile and boundary detail:** On Linux 28 passed / 4 failed per profile; five new focused cases passed per profile. Windows 32/32 Release passed. No installed E2E required for this fixture correction.
 **Reproduction target at the cited source (not a claimed historical command):** `cargo test --manifest-path rust-loader/ck-resources/Cargo.toml --locked --offline --test resource_path_portability`. Repeat in Release as applicable; installed tests require their own explicit fixture/ignored invocation. This single target does not reproduce the whole historical total.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-62"></a>
 ### NCK-62 — Linux weak preview identity
 
 **Status:** Done. **Public source/acceptance:** [`2a36907b3990daac2a5b358b04d1a74dec11f54f`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/2a36907b3990daac2a5b358b04d1a74dec11f54f). [Closed issue #23](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/23).
 **Scope and acceptance:** R07B subset for stale Unix resource previews
-**Actual historical verification:** `feat/nck-unix-preview-identity` at `b27b457` from `d5fe19e`, reconciled onto `1c09292`. [Verification](PORTABILITY.md#nck-62-unix-preview-identity)
+**Actual historical verification:** `feat/nck-unix-preview-identity` at `b27b457` from `d5fe19e`, reconciled onto `1c09292`. [Verification](../PORTABILITY.md#nck-62-unix-preview-identity)
 **Profile and boundary detail:** Linux 60 PASS / 4 existing strict-source failures per profile; Windows Release 61/61 on the exact original candidate. Weak Unix identity is not immutability proof.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-63"></a>
 ### NCK-63 — Optional Linux immutable-memory fingerprint
 
 **Status:** Done. **Public source/acceptance:** [`4e3867ca41fc1e7687c4a3b591ef587b4fd31990`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/4e3867ca41fc1e7687c4a3b591ef587b4fd31990). [Closed issue #24](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/24).
 **Scope and acceptance:** R07D optional GNU/Linux SHA-256 for immutable memory
-**Actual historical verification:** `feat/nck-unix-fingerprint-provider` at `5c3101e` from `b27b457`, reconciled onto `2a36907`; 116 Linux and 68 Windows focused PASS. [Verification](PORTABILITY.md#nck-63-gnulinux-fingerprint-candidate)
+**Actual historical verification:** `feat/nck-unix-fingerprint-provider` at `5c3101e` from `b27b457`, reconciled onto `2a36907`; 116 Linux and 68 Windows focused PASS. [Verification](../PORTABILITY.md#nck-63-gnulinux-fingerprint-candidate)
 **Profile and boundary detail:** 58 Linux PASS per profile; 68 Windows Release PASS. Memory-only proof does not authorize strict file-backed IO.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-64"></a>
 ### NCK-64 — Linux strict source refusal boundaries
 
 **Status:** Done. **Public source/acceptance:** [`ede35885599fabbb31e147dd56ffecd8a9e14ae5`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/ede35885599fabbb31e147dd56ffecd8a9e14ae5). [Closed issue #25](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/25).
 **Scope and acceptance:** R07A synthetic Linux strict-source refusal at CLI and document publication boundaries
-**Actual historical verification:** Original `cf4a2ce` from `5c3101e`, integrated onto accepted `4e3867c`. 10 Linux refusal checks and one Windows Release positive gate PASS. [Verification](PORTABILITY.md#r07a-linux-source-refusal)
+**Actual historical verification:** Original `cf4a2ce` from `5c3101e`, integrated onto accepted `4e3867c`. 10 Linux refusal checks and one Windows Release positive gate PASS. [Verification](../PORTABILITY.md#r07a-linux-source-refusal)
 **Profile and boundary detail:** Five synthetic refusal checks PASS per Linux profile; the original positive-save test still fails under Linux strict guards. One Windows Release positive-save test passed.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-65"></a>
 ### NCK-65 — Synthetic export retry and preservation
 
 **Status:** Done. **Public source/acceptance:** [`125a14f4827e459b264bbf83bba1ec0ef66b87ba`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/125a14f4827e459b264bbf83bba1ec0ef66b87ba). [Closed issue #26](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/26).
 **Scope and acceptance:** R07E synthetic export retry, byte equality, memory reopen and destination preservation
-**Actual historical verification:** `feat/nck-synthetic-export-boundaries` at `60f4f45` from `cf4a2ce`, integrated onto `ede3588`; 30 Linux and 15 Windows focused PASS. [Verification](PORTABILITY.md#r07e-synthetic-export-retry-and-destination-preservation)
+**Actual historical verification:** `feat/nck-synthetic-export-boundaries` at `60f4f45` from `cf4a2ce`, integrated onto `ede3588`; 30 Linux and 15 Windows focused PASS. [Verification](../PORTABILITY.md#r07e-synthetic-export-retry-and-destination-preservation)
 **Profile and boundary detail:** 15/15 synthetic checks per Linux profile; 15 standalone Windows Release PASS. Not an installed file-backed save/reopen proof.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-66"></a>
 ### NCK-66 — Empty ESP header in memory
@@ -666,7 +666,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Status:** Done. **Public source/acceptance:** [`979f55c548639d4879b1390fc1a93051d9a3b74f`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/979f55c548639d4879b1390fc1a93051d9a3b74f). [Closed issue #27](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/27).
 **Scope and acceptance:** Bounded synthetic empty ESP header and explicit ordered masters in memory; native CK/game validation and file publication remain open
 **Actual historical verification:** `feat/nck-empty-esp-header`, source `1b22344`, independent GO; 148 exercised Linux checks and 78 Windows Release checks PASS, two fixture hashes unchanged
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-67"></a>
 ### NCK-67 — Fresh ordinary ESP local ID proposal
@@ -674,7 +674,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Status:** Done. **Public source/acceptance:** [`5750bb9468f9d877cc55f48a2f789c3283abc01b`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/5750bb9468f9d877cc55f48a2f789c3283abc01b). [Closed issue #28](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/28).
 **Scope and acceptance:** Propose one fresh ordinary ESP stable key from complete caller occupancy, without reservation or mutation.
 **Actual historical verification:** `feat/nck-fresh-formid-selection`, source `cc7422e`, independent GO and delta GO; 39 Debug + 39 Release Linux and 39 Windows Release checks PASS (no fixtures)
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-68"></a>
 ### NCK-68 — New GLOB v131 candidate in memory
@@ -682,7 +682,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Status:** Done. **Public source/acceptance:** [`e8831a024c3cba8fed3e93325694d66f7cfe45fb`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/e8831a024c3cba8fed3e93325694d66f7cfe45fb). [Closed issue #29](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/29).
 **Scope and acceptance:** Construct one synthetic GLOB v131 record envelope in memory from a fresh ESP key proposal and explicit EDID/FLTV; no reservation or file publication.
 **Actual historical verification:** `feat/nck-new-glob-record`, source `6584557`; independent GO and delta GO; 205 selected Debug + 205 Release Linux PASS; 207 Windows Release PASS.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-69"></a>
 ### NCK-69 — New top-level GLOB group in memory
@@ -690,52 +690,52 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Status:** Done. **Public source/acceptance:** [`9cacd9f3da0c8f9a83e6f05b8c4d323fe717ed8b`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/9cacd9f3da0c8f9a83e6f05b8c4d323fe717ed8b). [Closed issue #30](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/30).
 **Scope and acceptance:** Build one bounded synthetic top-level GLOB group containing one new v131 record, without reservation, HEDR update or file publication.
 **Actual historical verification:** `feat/nck-new-glob-group`, source `21be35c`; independent GO; 238 Debug + 238 Release Linux exercised PASS, 3 known platform failures per profile; 242 exercised Windows Release PASS.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-70"></a>
 ### NCK-70 — Single-GLOB masterless ESP in memory
 
 **Status:** Done. **Public source/acceptance:** [`b5ee488387a4431bee7453524c35d5d43b695ca4`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/b5ee488387a4431bee7453524c35d5d43b695ca4). [Closed issue #31](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/31).
 **Scope and acceptance:** Bounded synthetic masterless ESP with one GLOB record/group in memory; no file publication or native acceptance.
-**Actual historical verification:** `feat/nck-single-glob-esp`, source `bb63bde`; independent GO; full 21-crate checkpoint, Windows platform gates and 77 installed E2E PASS; see [regression results](ROADMAP.md#latest-accepted-stage).
+**Actual historical verification:** `feat/nck-single-glob-esp`, source `bb63bde`; independent GO; full 21-crate checkpoint, Windows platform gates and 77 installed E2E PASS; see [regression results](../ROADMAP.md#latest-accepted-stage).
 **Profile and boundary detail:** Checkpoint: 42 formatting/check gates across 21 crates. Linux cargo-reported 845 passed / 81 failed / 78 ignored **per profile** (four conditional real-fixture early exits counted by Cargo). 80 failures match the prior run; the newly covered strict-source refusal reproduced on accepted base. Windows 634 targeted Release, 373 platform-equivalent Debug and 77 installed E2E PASS; 26 hashes plus the smaller retired ESP unchanged. No native CK/game read-back of the generated plugin was done.
-**Verification details:** [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
+**Verification details:** [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md) and linked source/issue. Where an exact historic command is absent, use the test target(s) in that commit, not a fabricated historical command.
 
 <a id="nck-71"></a>
 ### NCK-71 - Verified export of one synthetic GLOB ESP
 
 **Status:** Done. **Public source/acceptance:** [`e6aee81b946bd5fb0839bf5b0477451290f7321e`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/e6aee81b946bd5fb0839bf5b0477451290f7321e). [Issue #39](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/39).
-**Scope and acceptance:** [C01](tasks/core.md#c01), one ordinary masterless synthetic GLOB ESP through existing exclusive `save_copy`, exact bytes and new destination; no overwrite, arbitrary Save, native CK/game or CLI acceptance.
+**Scope and acceptance:** [C01](core.md#c01), one ordinary masterless synthetic GLOB ESP through existing exclusive `save_copy`, exact bytes and new destination; no overwrite, arbitrary Save, native CK/game or CLI acceptance.
 **Actual historical verification:** Author 16 Debug +16 Release Linux PASS; independent GO, 23 Debug +23 Release Linux PASS (export 9, export_boundaries 2, register_c01 5 including Unix permission denial, lib 4, single_glob_esp 3). Formatter, compile check and diff check PASS. Windows 23 Debug +23 Release PASS (same suites with four platform-applicable C01 tests plus separate one-test strict Windows file-backed probe).
 **Profile and boundary detail:** Published 108-byte signed-zero and 362-byte max-finite fixtures matched independent framing and the builder. SHA-256 oracle values `1f128091baca93bd7918213b33bf9c3bdbff01a9edb566d860f974c7cd53755b` and `75b8d7faee0a178aba5ada5b48309345c17717cf56e8ab0429c1070be93ae464`. Strict Windows autonomous FileSource reopened each in a fresh session, verified strong publication coherence, one GLOB identity, HEDR count/next ID, all change counters zero and pre/post bytes unchanged. Linux memory reopen does not establish strict Linux file-backed support. Existing target and foreign stage preserved; Unix actual permission denial passed. Windows ACL denial and late hard-link collision were not forced. No full regression or installed game fixtures at this stage.
-**Verification details:** `cargo test --manifest-path rust-loader/ck-save/Cargo.toml --locked --offline --test export --test export_boundaries --test register_c01 -- --include-ignored` (Debug and Release on Linux); `--lib` and `ck-fields --test single_glob_esp` also passed both profiles. Windows ran the same platform-applicable suites plus a disposable strict reopen probe. [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md).
+**Verification details:** `cargo test --manifest-path rust-loader/ck-save/Cargo.toml --locked --offline --test export --test export_boundaries --test register_c01 -- --include-ignored` (Debug and Release on Linux); `--lib` and `ck-fields --test single_glob_esp` also passed both profiles. Windows ran the same platform-applicable suites plus a disposable strict reopen probe. [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md).
 
 <a id="nck-72"></a>
 ### NCK-72 - Actual CLI read-back of synthetic GLOB ESP
 
 **Status:** Done. **Public source/acceptance:** [`e9ff0e940172975fb21707e693500bec56b9dc13`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/e9ff0e940172975fb21707e693500bec56b9dc13). [Issue #40](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/40).
-**Scope and acceptance:** [C02](tasks/core.md#c02), actual standalone CLI process and document-script typed inspection for one C01-generated GLOB ESP. Additive framing fields report TES4/HEDR and sole-group bounds; no general Save, native CK/game compatibility or arbitrary form creation.
+**Scope and acceptance:** [C02](core.md#c02), actual standalone CLI process and document-script typed inspection for one C01-generated GLOB ESP. Additive framing fields report TES4/HEDR and sole-group bounds; no general Save, native CK/game compatibility or arbitrary form creation.
 **Actual historical verification:** Author 8 exercised positive Linux Debug + 8 Release PASS (two bin tests, five Linux source-refusal tests, one C02 refusal control). Two C02 file-backed tests were ignored by default and directly attempted; both refused strict locality, and two catalog E2E tests refused the same reason per profile. Linux is not a full PASS. Independent text-only diff review GO; no blocking/high/medium findings. Windows root 36 Debug +36 Release PASS (32 CLI bin, two catalog E2E, two C02 E2E), zero failed or ignored, all four Linux file-backed refusals passed there. Fmt/check/diff PASS.
 **Profile and boundary detail:** Independent 116-byte fixture SHA-256 `669465a384c45896c606f5ff5f28a08a589f27a4c1da969e374e40160e68f41b`; ordinary one-GLOB at 0x800, HEDR count 2/next 0x801, EDID C02_Probe, FLTV -13.25. Real CLI standalone framing and script typed read-back matched independent oracle; five size/group corruptions returned stable failure before framing/publication, input bytes preserved. Native acceptance and strict Linux locality remain open. Corrupt script-specific input and multiple-group CLI E2E were outside this bounded test; multiple/zero-group framing is unit-tested.
-**Verification details:** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --bin ck-cli --test catalog_e2e --test register_c02` (both Windows profiles). Linux author used `--bin ck-cli c02_`, `--test linux_source_refusal`, `--test register_c02`, its `-- --ignored` and `--test catalog_e2e` in both profiles. [API](API.md), [errors](API_ERRORS.md), [test policy](TESTING.md).
+**Verification details:** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --bin ck-cli --test catalog_e2e --test register_c02` (both Windows profiles). Linux author used `--bin ck-cli c02_`, `--test linux_source_refusal`, `--test register_c02`, its `-- --ignored` and `--test catalog_e2e` in both profiles. [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md).
 
 <a id="nck-73"></a>
 ### NCK-73 — Stock CK native masterless read observation
 
 **Status:** Done. **Public source/acceptance:** [`92f02fc17dfbbdd1fb533ce14e34b1fd0446d928`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/92f02fc17dfbbdd1fb533ce14e34b1fd0446d928). [Issue #41](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/41).
-**Scope and acceptance:** [C03](tasks/core.md#c03), report only, independent original stock CK 1.11.246.0 observations of matched masterless single-GLOB positive and malformed fixtures; no native save-back, general compatibility, or running-game claim.
+**Scope and acceptance:** [C03](core.md#c03), report only, independent original stock CK 1.11.246.0 observations of matched masterless single-GLOB positive and malformed fixtures; no native save-back, general compatibility, or running-game claim.
 **Actual historical verification:** 2/2 stock-native control and 2/2 NCK-generated positive observations each showed 00000800 and -13.250000 with 22 warnings (21 baseline and separator only); 2/2 malformed observations showed explicit GLOB/file warnings and 0.000000 with 24 warnings. Neither malformed case was a hard refusal. Independent evidence review GO; all three synthetic fixture hashes matched, source unchanged, 20 installed originals unchanged. Generation helper Release 1/1 PASS; no new Rust tests or full regression for this report-only stage.
-**Profile and boundary detail:** [Full native observation report](C03.md), exact byte identities, read steps and limits. Earlier dependent BOOK control with incomplete localization assets remained unverified. No native save during observations or game execution.
+**Profile and boundary detail:** [Full native observation report](../reports/C03.md), exact byte identities, read steps and limits. Earlier dependent BOOK control with incomplete localization assets remained unverified. No native save during observations or game execution.
 
 ## Additional evidence and accepted work outside numbered stages
 
-- [NCK-R01](reverse.md): FURN evidence incorporated in NCK-43/44; no separate numbered stage.
+- [NCK-R01](../reverse.md): FURN evidence incorporated in NCK-43/44; no separate numbered stage.
 - [NCK-R05 — localization conflicts](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/19), accepted source 2efea78; independent GO and 43 Windows Release PASS. Actual native precedence still open.
 - NCK-R07A/C/E bounded subsets incorporated in NCK-64/61/65 respectively; historical results in those entries. Further Linux portability remains open.
-- [R07B — Linux source-proof decision matrix](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/36), candidate `ea8c7905`, unchanged source `9a5def30`: author and independent GO each ran 188 synthetic checks plus 16 separate CLI refusal controls. [Decision matrix](PORTABILITY.md#r07b-linux-source-proof-decision-matrix). Weak metadata and fingerprints do not prove immutable source; strict Linux publication remains refused. Report only, not a new numbered stage.
-- [R07D — independent fingerprint provider verification](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/37), report candidate `e7a3368`, verified unchanged source `c93a7d4`: Linux 58 Debug + 58 Release, independently repeated with GO; Windows 53 Debug + 53 Release with one installed-only test ignored per profile; independent oracle 40 Linux and 12 Windows matches. [Provider matrix](PORTABILITY.md#r07d-provider-verification). Naturally unavailable provider not run, strict installed Linux remains blocked pending C10 implementation and verification. Documentation only, not a new numbered stage.
-- [R08 — local document command contract](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/38), [report](R08.md), corrected candidate `89a497ae46da52b5b0b36e903836b15acad92249`, independent delta GO; 33 proposed examples, 11 commands, 49 targeted Linux synthetic passes per profile repeated, three file-backed Linux refusals per profile and three exact Windows Release equivalents passed. Design only, no runtime, installed/native verification or numbered stage.
-- [Pre-stage Rust loader inventory and optimized CLI](ROADMAP.md#accepted-implementation-inventory-do-not-reimplement), [benchmark experiments, including rejected candidates](ROADMAP.md#benchmarks-standalone-loader-not-native-creation-kit). Those prior experiments are not counted as accepted numbered stages.
+- [R07B — Linux source-proof decision matrix](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/36), candidate `ea8c7905`, unchanged source `9a5def30`: author and independent GO each ran 188 synthetic checks plus 16 separate CLI refusal controls. [Decision matrix](../PORTABILITY.md#r07b-linux-source-proof-decision-matrix). Weak metadata and fingerprints do not prove immutable source; strict Linux publication remains refused. Report only, not a new numbered stage.
+- [R07D — independent fingerprint provider verification](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/37), report candidate `e7a3368`, verified unchanged source `c93a7d4`: Linux 58 Debug + 58 Release, independently repeated with GO; Windows 53 Debug + 53 Release with one installed-only test ignored per profile; independent oracle 40 Linux and 12 Windows matches. [Provider matrix](../PORTABILITY.md#r07d-provider-verification). Naturally unavailable provider not run, strict installed Linux remains blocked pending C10 implementation and verification. Documentation only, not a new numbered stage.
+- [R08 — local document command contract](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/38), [report](../reports/R08.md), corrected candidate `89a497ae46da52b5b0b36e903836b15acad92249`, independent delta GO; 33 proposed examples, 11 commands, 49 targeted Linux synthetic passes per profile repeated, three file-backed Linux refusals per profile and three exact Windows Release equivalents passed. Design only, no runtime, installed/native verification or numbered stage.
+- [Pre-stage Rust loader inventory and optimized CLI](../ROADMAP.md#accepted-implementation-inventory-do-not-reimplement), [benchmark experiments, including rejected candidates](../ROADMAP.md#benchmarks-standalone-loader-not-native-creation-kit). Those prior experiments are not counted as accepted numbered stages.
 
 ### Pre-stage and cross-stage foundations · 21 existing crates
 
@@ -743,24 +743,24 @@ These are **existing implementation boundaries**, not 21 extra numbered stages o
 
 | Implemented crate | Bounded responsibility | Public contract |
 |---|---|---|
-| ck-bridge | Loader bridge and resource handoff | [CONTRACT.md](rust-loader/ck-bridge/CONTRACT.md) |
-| ck-cli | Standalone command surface and end-to-end entry points | [README.md](rust-loader/ck-cli/README.md) |
-| ck-decode | Strict single-record decoding | [CONTRACT.md](rust-loader/ck-decode/CONTRACT.md) |
-| ck-document | Document lifecycle and command facade | [CONTRACT.md](rust-loader/ck-document/CONTRACT.md) |
-| ck-edit | Bounded draft transactions and history | [CONTRACT.md](rust-loader/ck-edit/CONTRACT.md) |
-| ck-fields | Selected typed and opaque record handling | [CONTRACT.md](rust-loader/ck-fields/CONTRACT.md) |
-| ck-format | Container/plugin format walker | [CONTRACT.md](rust-loader/ck-format/CONTRACT.md) |
-| ck-init | Initial read-only projection | [CONTRACT.md](rust-loader/ck-init/CONTRACT.md) |
-| ck-io | Sources and bounded windows | [CONTRACT.md](rust-loader/ck-io/CONTRACT.md) |
-| ck-keys | Form keys and identities | [CONTRACT.md](rust-loader/ck-keys/CONTRACT.md) |
-| ck-links | Reference resolution and indexes | [CONTRACT.md](rust-loader/ck-links/CONTRACT.md) |
-| ck-masters | Master-file metadata and ordering | [CONTRACT.md](rust-loader/ck-masters/CONTRACT.md) |
-| ck-pal | Platform-specific access layer | [CONTRACT.md](rust-loader/ck-pal/CONTRACT.md) |
-| ck-prep | Preparation and schedules | [CONTRACT.md](rust-loader/ck-prep/CONTRACT.md) |
-| ck-resources | Resource candidates and bounded reads | [CONTRACT.md](rust-loader/ck-resources/CONTRACT.md) |
-| ck-save | Verified save/export boundaries | [CONTRACT.md](rust-loader/ck-save/CONTRACT.md) |
-| ck-session | Session and publication | [CONTRACT.md](rust-loader/ck-session/CONTRACT.md) |
-| ck-store | Record registry | [CONTRACT.md](rust-loader/ck-store/CONTRACT.md) |
-| ck-strings | Localized string access | [CONTRACT.md](rust-loader/ck-strings/CONTRACT.md) |
-| ck-usage | Ordered cell use indexing | [CONTRACT.md](rust-loader/ck-usage/CONTRACT.md) |
-| ck-validate | Standalone structural validation | [CONTRACT.md](rust-loader/ck-validate/CONTRACT.md) |
+| ck-bridge | Loader bridge and resource handoff | [CONTRACT.md](../rust-loader/ck-bridge/CONTRACT.md) |
+| ck-cli | Standalone command surface and end-to-end entry points | [README.md](../rust-loader/ck-cli/README.md) |
+| ck-decode | Strict single-record decoding | [CONTRACT.md](../rust-loader/ck-decode/CONTRACT.md) |
+| ck-document | Document lifecycle and command facade | [CONTRACT.md](../rust-loader/ck-document/CONTRACT.md) |
+| ck-edit | Bounded draft transactions and history | [CONTRACT.md](../rust-loader/ck-edit/CONTRACT.md) |
+| ck-fields | Selected typed and opaque record handling | [CONTRACT.md](../rust-loader/ck-fields/CONTRACT.md) |
+| ck-format | Container/plugin format walker | [CONTRACT.md](../rust-loader/ck-format/CONTRACT.md) |
+| ck-init | Initial read-only projection | [CONTRACT.md](../rust-loader/ck-init/CONTRACT.md) |
+| ck-io | Sources and bounded windows | [CONTRACT.md](../rust-loader/ck-io/CONTRACT.md) |
+| ck-keys | Form keys and identities | [CONTRACT.md](../rust-loader/ck-keys/CONTRACT.md) |
+| ck-links | Reference resolution and indexes | [CONTRACT.md](../rust-loader/ck-links/CONTRACT.md) |
+| ck-masters | Master-file metadata and ordering | [CONTRACT.md](../rust-loader/ck-masters/CONTRACT.md) |
+| ck-pal | Platform-specific access layer | [CONTRACT.md](../rust-loader/ck-pal/CONTRACT.md) |
+| ck-prep | Preparation and schedules | [CONTRACT.md](../rust-loader/ck-prep/CONTRACT.md) |
+| ck-resources | Resource candidates and bounded reads | [CONTRACT.md](../rust-loader/ck-resources/CONTRACT.md) |
+| ck-save | Verified save/export boundaries | [CONTRACT.md](../rust-loader/ck-save/CONTRACT.md) |
+| ck-session | Session and publication | [CONTRACT.md](../rust-loader/ck-session/CONTRACT.md) |
+| ck-store | Record registry | [CONTRACT.md](../rust-loader/ck-store/CONTRACT.md) |
+| ck-strings | Localized string access | [CONTRACT.md](../rust-loader/ck-strings/CONTRACT.md) |
+| ck-usage | Ordered cell use indexing | [CONTRACT.md](../rust-loader/ck-usage/CONTRACT.md) |
+| ck-validate | Standalone structural validation | [CONTRACT.md](../rust-loader/ck-validate/CONTRACT.md) |

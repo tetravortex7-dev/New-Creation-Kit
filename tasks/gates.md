@@ -1,6 +1,6 @@
 # gates — task cards
 
-[Unified register](../TASKS.md) · [Claim and result policy](../TASKS-BACKLOG.md) · [Verified backend contracts](../API.md) · [Errors](../API_ERRORS.md)
+[Unified register](TASKS.md) · [Claim and result policy](TASKS-BACKLOG.md) · [Verified backend contracts](../API.md) · [Errors](../API_ERRORS.md)
 
 <a id="parity"></a>
 ### PARITY · Accept Fallout 4 backend coverage
@@ -11,7 +11,7 @@
 - **Outside scope:** No new feature is declared accepted by counting cards alone.
 - **Cases and expected evidence:** Any unexplained unimplemented in-scope route, missing fixture, lost opaque bytes, unresolved failed mandatory gate or undocumented platform limitation blocks acceptance; repeat headless authoring plus release checkpoint.
 - **How to check:** Execute all suites named by the linked prerequisite cards at the candidate SHA; record exact commands, nonzero scoped test counts, fixture deltas and native/installed eligibility. Run `git diff --check` on the resulting coverage report. This audit is not a substitute for those runs.
-- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
+- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
 - **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
 
 <a id="ui-end"></a>
@@ -23,7 +23,7 @@
 - **Outside scope:** No new feature is declared accepted by counting cards alone.
 - **Cases and expected evidence:** Independently replay empty open, import/edit/undo, unsupported operation, save and fresh reopen on disposable fixtures; stage accepted only with all in-scope route evidence and release checks.
 - **How to check:** Execute all suites named by the linked prerequisite cards at the candidate SHA; record exact commands, nonzero scoped test counts, fixture deltas and native/installed eligibility. Run `git diff --check` on the resulting coverage report. This audit is not a substitute for those runs.
-- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
+- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
 - **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
 
 <a id="port-gate"></a>
@@ -35,5 +35,5 @@
 - **Outside scope:** No new feature is declared accepted by counting cards alone.
 - **Cases and expected evidence:** An unsupported platform is explicitly excluded from the release matrix. A promised supported file-backed route must actually succeed on that platform; never count an expected guard refusal as positive support.
 - **How to check:** Execute all suites named by the linked prerequisite cards at the candidate SHA; record exact commands, nonzero scoped test counts, fixture deltas and native/installed eligibility. Run `git diff --check` on the resulting coverage report. This audit is not a substitute for those runs.
-- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
+- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
 - **Actual:** Not run/Pending. No candidate or test result is asserted for this card.

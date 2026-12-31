@@ -6,7 +6,7 @@ on:
       - ".github/workflows/task-claim-warning.yml"
       - ".github/scripts/task-claims*.mjs"
       - ".github/ISSUE_TEMPLATE/development-task.yml"
-      - "TASKS.md"
+      - "tasks/TASKS.md"
   issues:
     types: [opened]
   issue_comment:

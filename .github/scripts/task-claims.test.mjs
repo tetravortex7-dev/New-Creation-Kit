@@ -6,7 +6,8 @@ import { normalize, bodyId, parseRegister, decide } from "./task-claims.mjs";
 const user = { type: "User", login: "contributor" };
 const other = { type: "User", login: "second" };
 const bot = { type: "Bot", login: "robot[bot]" };
-const liveRegister = parseRegister(fs.readFileSync("TASKS.md", "utf8"));
+const registerText = fs.readFileSync("tasks/TASKS.md", "utf8");
+const liveRegister = parseRegister(registerText);
 const register = new Map(liveRegister);
 register.set("C01", "Available · not claimed");
 register.set("C02", "Blocked · prerequisites");
@@ -19,6 +20,14 @@ const opened = (live, all = [live]) => decide("issues", { action: "opened", send
 
 test("real register contains stable structured task rows; fixture controls are independent of future status updates", () => {
   assert.ok(liveRegister.size > 0);
+  const rows = registerText.split(/\r?\n/).filter(line => line.startsWith("| ["));
+  const ids = rows.map(line => line.split("]")[0].slice(3));
+  assert.equal(new Set(ids).size, ids.length);
+  assert.deepEqual(new Set(liveRegister.keys()), new Set(ids));
+  assert.ok(liveRegister.has("C04"));
+  assert.ok(liveRegister.has("B54-U"));
+  const lf = registerText.replace(/\r\n/g, "\n");
+  assert.deepEqual(parseRegister(lf.replace(/\n/g, "\r\n")), parseRegister(lf));
   assert.ok([...liveRegister.keys()].every(id => normalize(id) === id));
 });
 test("exact aliases only", () => {

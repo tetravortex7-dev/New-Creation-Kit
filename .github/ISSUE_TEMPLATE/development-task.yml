@@ -6,7 +6,7 @@ body:
     id: task
     attributes:
       label: Task ID
-      description: Enter exactly one stable ID from TASKS.md (for example C01 or B01-E). For an existing issue, comment CLAIM <ID> there instead. Never open a duplicate issue.
+      description: Enter exactly one stable ID from tasks/TASKS.md (for example C01 or B01-E). For an existing issue, comment CLAIM <ID> there instead. Never open a duplicate issue.
       placeholder: "C01"
     validations:
       required: true

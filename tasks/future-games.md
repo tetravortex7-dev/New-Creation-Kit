@@ -1,6 +1,6 @@
 # future games — task cards
 
-[Unified register](../TASKS.md) · [Claim and result policy](../TASKS-BACKLOG.md) · [Verified backend contracts](../API.md) · [Errors](../API_ERRORS.md)
+[Unified register](TASKS.md) · [Claim and result policy](TASKS-BACKLOG.md) · [Verified backend contracts](../API.md) · [Errors](../API_ERRORS.md)
 
 <a id="x01"></a>
 ### X01 · Discover Skyrim SE/AE compatibility boundaries
@@ -11,7 +11,7 @@
 - **Outside scope:** No production edits, runtime or inferred native semantics.
 - **Cases and expected evidence:** Record independent identifiers, fixture provenance and repeatable observation cases for each edition; any missing install is unknown. Output is a scoped map and split candidates, not an engine implementation.
 - **How to check:** Manual evidence procedure: execute the cases above on identified fixtures twice; compare independent observations, measurements or byte/state traces against explicit controls. From the repository root run `git diff --check` on the added report. No production code or Rust green count required for a report-only change.
-- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Record disagreement or unavailable behavior as a limit, not as support.
+- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](TASKS-BACKLOG.md#completion). Record disagreement or unavailable behavior as a limit, not as support.
 - **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
 
 <a id="x01-gate"></a>
@@ -35,5 +35,5 @@
 - **Outside scope:** No production edits, runtime or inferred native semantics.
 - **Cases and expected evidence:** For each claimed family provide a separate Starfield source/build and observation; missing data is labeled unknown. Produce a distinct roadmap before proposing implementation.
 - **How to check:** Manual evidence procedure: execute the cases above on identified fixtures twice; compare independent observations, measurements or byte/state traces against explicit controls. From the repository root run `git diff --check` on the added report. No production code or Rust green count required for a report-only change.
-- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Record disagreement or unavailable behavior as a limit, not as support.
+- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](TASKS-BACKLOG.md#completion). Record disagreement or unavailable behavior as a limit, not as support.
 - **Actual:** Not run/Pending. No candidate or test result is asserted for this card.

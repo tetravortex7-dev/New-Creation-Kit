@@ -2,7 +2,7 @@
 
 Scope: current Rust document interface and its command-line adapter in the current checkout. The GUI and MCP transport are not implemented. This is the contract to use when designing them, not a list of internal crate APIs. All edits apply to a draft in memory; installed plugins are not modified.
 
-[R08 local document command proposal](R08.md) is design evidence only.
+[R08 local document command proposal](reports/R08.md) is design evidence only.
 
 ## Session and identity
 

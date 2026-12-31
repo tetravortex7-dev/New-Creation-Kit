@@ -11,8 +11,8 @@ export function normalize(value) {
 
 export function parseRegister(text) {
   const result = new Map();
-  for (const line of text.split("\n")) {
-    const m = /^\| \[([A-Z][A-Z0-9-]+)\]\(tasks\/[^)]+\) \| .* \| .* \| (Ready · published|Available · not claimed|Blocked · prerequisites|In progress · assigned|Done · accepted) \|$/.exec(line);
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^\| \[([A-Z][A-Z0-9-]+)\]\((?:tasks\/)?[^/)]+\.md#[^)]+\) \| .* \| .* \| (Ready · published|Available · not claimed|Blocked · prerequisites|In progress · assigned|Done · accepted) \|$/.exec(line);
     if (m) result.set(m[1], m[2]);
     const accepted = /^\| \[(NCK-\d{2,3})\]\(TASKS-COMPLETED\.md#[^)]+\) \| .* \| Done in recorded scope \|$/.exec(line);
     if (accepted) result.set(accepted[1], "Done · accepted");
@@ -47,7 +47,7 @@ export function decide(eventName, event, live, issues, register) {
     const match = /^CLAIM ([A-Z0-9-]+)$/.exec(event.comment?.body || "");
     if (!match || match[0] !== event.comment?.body) return null;
     const requested = normalize(match[1]);
-    if (!id || !requested || requested !== id) return "Claim warning: the exact task ID does not match the registered task on this issue. Check TASKS.md.";
+    if (!id || !requested || requested !== id) return "Claim warning: the exact task ID does not match the registered task on this issue. Check tasks/TASKS.md.";
   } else return null;
 
   const matching = [live, ...issues].filter(i => taskId(i) === id && isHuman(i.user));
@@ -85,7 +85,7 @@ async function run() {
     return response.json();
   };
   const live = await request("/issues/" + issueNumber);
-  const register = parseRegister(fs.readFileSync("TASKS.md", "utf8"));
+  const register = parseRegister(fs.readFileSync("tasks/TASKS.md", "utf8"));
   if (!register.size) throw Error("Task register is unavailable");
   const id = taskId(live);
   const candidates = [];

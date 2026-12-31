@@ -17,7 +17,7 @@ def git(*args): return subprocess.check_output(["git",*args],text=True,encoding=
 def check(ok,msg):
     if not ok: raise SystemExit(msg)
 base="e0595bef879131607da12486b08cdb76ca43622c"
-index=read("TASKS.md");hist=read("TASKS-COMPLETED.md");back=read("TASKS-BACKLOG.md")
+index=read("tasks/TASKS.md");hist=read("tasks/TASKS-COMPLETED.md");back=read("tasks/TASKS-BACKLOG.md")
 done=re.findall(r'^<a id="nck-(\d\d)"></a>\n### NCK-\1 [—-] ',hist,re.M)
 check(len(done)==73 and set(done)=={f"{i:02d}" for i in range(1,74)},"historical gaps")
 for n,body in re.findall(r'<a id="nck-(\d\d)"></a>(.*?)(?=<a id="nck-|## Additional)',hist,re.S):
@@ -33,7 +33,7 @@ for n,body in re.findall(r'<a id="nck-(\d\d)"></a>(.*?)(?=<a id="nck-|## Additio
         if test:
             testpath=(Path(manifest).parent/"tests"/(test[1]+".rs")).as_posix()
             check(subprocess.run(["git","cat-file","-e",sh[1]+":"+testpath]).returncode==0,f"{n}: bad test path")
-files=sorted(p for p in Path("tasks").glob("*.md") if p.name!="VERIFY.md")
+files=sorted(p for p in Path("tasks").glob("*.md") if p.name not in {"VERIFY.md","README.md","TASKS.md","TASKS-BACKLOG.md","TASKS-COMPLETED.md","TASKS-EVIDENCE.md"})
 cards={};dep={};statuses=Counter(); card_status={}
 for f in files:
     parts=re.split(r'(?m)^<a id="([^"]+)"></a>\n### ([A-Z][A-Z0-9-]+) · ',read(f))
@@ -50,7 +50,7 @@ for f in files:
             check("**Actual:** Not run/Pending." not in titlebody and "**Actual:** Accepted" in titlebody and titlebody.count("[x]")==3,k+": missing acceptance evidence")
         else:
             check("**Actual:** Not run/Pending." in titlebody,k+": invented result")
-        check(len(re.findall(r"^\| \["+re.escape(k)+r"\]\("+re.escape(f.as_posix())+r"#"+re.escape(a)+r"\) \|",index,re.M))==1,k+": missing or duplicate unified index row")
+        check(len(re.findall(r"^\| \["+re.escape(k)+r"\]\("+re.escape(f.relative_to("tasks").as_posix())+r"#"+re.escape(a)+r"\) \|",index,re.M))==1,k+": missing or duplicate unified index row")
         for manifest in re.findall(r'--manifest-path (rust-loader/[\w-]+/Cargo.toml)',titlebody):
             check(Path(manifest).is_file(),k+": missing manifest")
         for crate,target in re.findall(r'cargo test --manifest-path rust-loader/(ck-[\w-]+)/Cargo.toml --locked --offline --test ([\w-]+)',titlebody):
@@ -95,7 +95,7 @@ def doc_anchors(p):
         def slug(h):return re.sub(r'[^\w\- ]','',h.lower()).replace(" ","-")
         anchors[p]=set(re.findall(r'<a id="([^"]+)"',text))|{slug(h) for h in heads}
     return anchors[p]
-for f in [Path("TASKS.md"),Path("TASKS-BACKLOG.md"),Path("TASKS-COMPLETED.md"),*files]:
+for f in [Path("tasks/TASKS.md"),Path("tasks/TASKS-BACKLOG.md"),Path("tasks/TASKS-COMPLETED.md"),Path("tasks/TASKS-EVIDENCE.md"),*files]:
     for href in re.findall(r'\]\(([^\s)]+)\)',read(f)):
         u=urlparse(href)
         if u.scheme or u.netloc:continue
@@ -105,10 +105,10 @@ for f in [Path("TASKS.md"),Path("TASKS-BACKLOG.md"),Path("TASKS-COMPLETED.md"),*
 old_queue=git("show",base+":TASKS.md")
 for h in re.findall(r'^#{1,6} (.*?)$',old_queue,re.M):
     oldslug=re.sub(r'[^\w\- ]','',h.lower()).replace(" ","-")
-    check(oldslug in doc_anchors(Path("TASKS.md").resolve()),"old public queue anchor removed: "+oldslug)
+    check(oldslug in doc_anchors(Path("tasks/TASKS.md").resolve()) and oldslug in doc_anchors(Path("TASKS.md").resolve()),"old public queue anchor removed: "+oldslug)
 inbound=git("grep","-h","-o","-E",r"TASKS\.md#[a-zA-Z0-9_-]+",base,"--",":!TASKS.md")
 for a in re.findall(r"TASKS\.md#([a-zA-Z0-9_-]+)",inbound):
-    check(a in doc_anchors(Path("TASKS.md").resolve()),"broken original inbound anchor: "+a)
+    check(a in doc_anchors(Path("tasks/TASKS.md").resolve()) and a in doc_anchors(Path("TASKS.md").resolve()),"broken original inbound anchor: "+a)
 print(f"PASS: {len(done)} completed, {len(cards)} roadmap cards ({len(accepted)} accepted), {len(seen)} DAG nodes, 54 blocks, {len(positions)} exclusive command positions, historical source ancestry, reproduction targets and internal links.")
 print(dict(statuses))
 ```

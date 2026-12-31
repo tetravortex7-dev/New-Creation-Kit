@@ -1,8 +1,12 @@
 # NCK contributor rules
 
+## Documentation layout
+
+- Keep the complete task register, backlog, completion records, evidence index and detailed cards in [tasks/](tasks/). Keep standalone task/review reports in [reports/](reports/). Update the corresponding links and indexes when adding a document. The root `TASKS.md` is a compatibility pointer only, not the live register.
+
 ## Coordination
 
-- Read `TASKS.md`, `ROADMAP.md`, API references and applicable crate contracts. Check live Issues (open and closed), assignees, claims and PRs for overlap. Follow [claim rules](TASKS-BACKLOG.md#taking-a-task). One canonical issue per stable ID, one owner per task; never start a task because an index row is available.
+- Read `tasks/TASKS.md`, `ROADMAP.md`, API references and applicable crate contracts. Check live Issues (open and closed), assignees, claims and PRs for overlap. Follow [claim rules](tasks/TASKS-BACKLOG.md#taking-a-task). One canonical issue per stable ID, one owner per task; never start a task because an index row is available.
 - Existing Ready issue: comment exactly `CLAIM <ID>` in that issue. For an eligible unassigned catalog ID with no issue, submit the development-task form once; wait for maintainer triage, then claim the canonical issue. Blocked cards are not claimable. A contributor must not assign ownership or change the status themselves.
 - **Warning: already claimed means stop.** Only a maintainer may confirm ownership, after rereading the latest issue state and ensuring no other owner. The maintainer records the single contributor, branch and UTC date in the issue, assigns them when GitHub permits, and sets `status: in progress` instead of `status: ready`. Do not begin until this confirmation is visible. Pending requests, automation replies and a lack of warning are never ownership. Release abandoned claims through the maintainer; only then return to Ready when eligible.
 - Work in one bounded feature branch or fork from current `origin/main`. Keep unrelated changes out. External contributions are welcome by PR, not direct writes to main.
@@ -21,4 +25,4 @@
 - Preserve existing tests; add meaningful negative, boundary and regression coverage. Follow [TESTING.md](TESTING.md): focused cloud Debug/Release and necessary Windows Release E2E per stage; full regression every ten accepted stages, at release/feature-block boundaries and for critical shared changes or uncertain impact. Verify nonzero test counts, report exact SHA, scope and deferred checks. Reuse verified immutable fixture copies, copy only required assets, and minimize SSD writes. Do not weaken tests or fabricate evidence.
 - Measure optimizations with controlled A/B runs on equivalent fixtures; distinguish measured results from hypotheses and avoid claims about native CK or GUI without measurements.
 - Merge only after independent review and successful tests/E2E. Push accepted main immediately to the existing origin, verify the remote SHA, and branch the next task from that main. Never mark a rejected, unverified or local-only candidate Done.
-- Update `TASKS.md` and `ROADMAP.md` with accepted scope, commit/test evidence and limitations; mark the issue Done and close it after verified publication. Clean only disposable artifacts.
+- Update `tasks/TASKS.md` and `ROADMAP.md` with accepted scope, commit/test evidence and limitations; mark the issue Done and close it after verified publication. Clean only disposable artifacts.

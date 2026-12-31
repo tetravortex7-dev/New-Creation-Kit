@@ -1,6 +1,6 @@
 # interfaces — task cards
 
-[Unified register](../TASKS.md) · [Claim and result policy](../TASKS-BACKLOG.md) · [Verified backend contracts](../API.md) · [Errors](../API_ERRORS.md)
+[Unified register](TASKS.md) · [Claim and result policy](TASKS-BACKLOG.md) · [Verified backend contracts](../API.md) · [Errors](../API_ERRORS.md)
 
 <a id="m01"></a>
 ### M01 · Expose a read-only MCP command registry
@@ -11,7 +11,7 @@
 - **Outside scope:** No GUI click emulation or broader privileges than the direct command.
 - **Cases and expected evidence:** Two owners with same label retain distinct IDs; invalid parameters receive stable errors with no mutation; paging matches direct CLI ordered output.
 - **How to check:** Planned protocol scenario **register_m01** in the future MCP integration target (not present yet); run the same inputs through CLI and a fresh MCP client. Existing regression floor if that backend changes: `cargo test --manifest-path rust-loader/ck-bridge/Cargo.toml --locked --offline --test bridge_contract` in Debug and Release.
-- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
+- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
 - **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
 
 <a id="m02"></a>
@@ -23,7 +23,7 @@
 - **Outside scope:** No GUI click emulation or broader privileges than the direct command.
 - **Cases and expected evidence:** Read-only capability cannot write; stale handle refuses; authorized one-GLOB create and save matches C06 result, with original hashes unchanged after errors.
 - **How to check:** Planned protocol scenario **register_m02** in the future MCP integration target (not present yet); run the same inputs through CLI and a fresh MCP client. Existing regression floor if that backend changes: `cargo test --manifest-path rust-loader/ck-document/Cargo.toml --locked --offline --lib` in Debug and Release.
-- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
+- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
 - **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
 
 <a id="m03"></a>
@@ -35,7 +35,7 @@
 - **Outside scope:** No GUI click emulation or broader privileges than the direct command.
 - **Cases and expected evidence:** Compare bytes or declared semantic oracle against direct CLI for the selected forms; client disconnect causes no unapproved commit; missing required dialogue semantics blocks acceptance.
 - **How to check:** Planned protocol scenario **register_m03** in the future MCP integration target (not present yet); run the same inputs through CLI and a fresh MCP client. Existing regression floor if that backend changes: `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test catalog_e2e` in Debug and Release.
-- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
+- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
 - **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
 
 <a id="g00"></a>
@@ -47,5 +47,5 @@
 - **Outside scope:** No new backend semantics or duplication of parser/edit logic.
 - **Cases and expected evidence:** Open/cancel a disposable document; compare selected identity and revision with CLI. Close while load pending cannot revive the old view.
 - **How to check:** Planned GUI scenario **register_g00** (GUI target does not exist at this checkpoint). Capture visible end states and command/state traces for the scenario above and compare with the corresponding headless operation. Backend regression, if affected: `cargo test --manifest-path rust-loader/ck-bridge/Cargo.toml --locked --offline --test bridge_contract` in Debug and with `--release`.
-- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
+- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
 - **Actual:** Not run/Pending. No candidate or test result is asserted for this card.

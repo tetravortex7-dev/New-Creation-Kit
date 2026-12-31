@@ -2,7 +2,7 @@
 
 **Audit baseline** — `main` at `825c2f93fad3068f6550b801585fd4f7bfee993e`, accepted stage 40 source `37a7fc1`. [ROADMAP.md at the audit baseline](https://github.com/tetravortex7-dev/New-Creation-Kit/blob/825c2f93fad3068f6550b801585fd4f7bfee993e/ROADMAP.md) records 384 Debug, 384 Release and 50 installed E2E checks, with 19 source/copy hashes unchanged. Installed evidence is from Windows. Linux builds and many synthetic tests have been reported successful, alongside a file-backed CLI failure with `ImmutabilityUnproven`. Linux file-backed operation remains unverified. The baseline audit was a static review. Later test evidence appears below.
 
-The [task queue](TASKS.md) tracks the status of NCK-R07 and each bounded work item. GUI and MCP are planned under NCK-R08. The experimental CLI and `ck-document` command API exist. There is no production GUI, finalized UI design or MCP server.
+The [task queue](tasks/TASKS.md) tracks the status of NCK-R07 and each bounded work item. GUI and MCP are planned under NCK-R08. The experimental CLI and `ck-document` command API exist. There is no production GUI, finalized UI design or MCP server.
 
 Paths below are relative to `rust-loader/`.
 
