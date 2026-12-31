@@ -49,6 +49,8 @@ Damos la bienvenida a desarrolladores Rust, modders, testers y colaboradores que
 
 Consulta la [lista de tareas](TASKS.md) con estados Ready, In progress y Done y la [hoja de ruta](ROADMAP.md). Revisa los [issues](https://github.com/tetravortex7-dev/New-Creation-Kit/issues) y [pull requests](https://github.com/tetravortex7-dev/New-Creation-Kit/pulls) antes de asumir una tarea libre. Sigue [AGENTS.md](AGENTS.md) y envía cambios mediante fork y PR. El núcleo es prioritario; las revisiones externas se programan una vez establecido, y toda integración requiere revisión independiente y pruebas satisfactorias.
 
+Sigue el [procedimiento de asignación](TASKS-BACKLOG.md#claim-and-ownership-confirmation): no empieces sin confirmación del mantenedor ni dupliques tareas ya asignadas.
+
 Compila a partir de los manifiestos Cargo de [rust-loader/](rust-loader/). Consulta [CLI](rust-loader/ck-cli/README.md), contratos de componentes, [API](API.md), [referencia de errores](API_ERRORS.md) y [evidencias de ingeniería inversa](reverse.md). Utiliza archivos de una instalación legal en modo de solo lectura; guarda únicamente copias desechables y verifica los originales.
 
 ## Licencia y origen

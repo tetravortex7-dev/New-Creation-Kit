@@ -49,6 +49,8 @@ We welcome Rust developers, modders, testers and contributors using AI coding to
 
 Start with the [task queue](TASKS.md), which distinguishes Ready, In progress and Done, and the [functional roadmap](ROADMAP.md). Check [issues](https://github.com/tetravortex7-dev/New-Creation-Kit/issues) and [pull requests](https://github.com/tetravortex7-dev/New-Creation-Kit/pulls) before claiming a Ready task. Follow [AGENTS.md](AGENTS.md) and submit changes via a fork and PR. Core functionality has priority; external PR reviews are queued until the core is established, and merges require independent review and passing tests.
 
+Follow the [claim protocol](TASKS-BACKLOG.md#claim-and-ownership-confirmation): do not begin until the maintainer confirms your claim. An already claimed task must not be duplicated.
+
 Build from the individual Cargo manifests under [rust-loader/](rust-loader/). Consult the [CLI notes](rust-loader/ck-cli/README.md), crate contracts, [API reference](API.md), [error reference](API_ERRORS.md) and [reverse-engineering evidence](reverse.md). Use legally installed game fixtures read-only; save only disposable copies and verify originals.
 
 ## License and origins

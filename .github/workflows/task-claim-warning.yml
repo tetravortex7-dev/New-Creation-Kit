@@ -1,0 +1,41 @@
+name: Task claim warnings
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/task-claim-warning.yml"
+      - ".github/scripts/task-claims*.mjs"
+      - ".github/ISSUE_TEMPLATE/development-task.yml"
+      - "TASKS.md"
+  issues:
+    types: [opened]
+  issue_comment:
+    types: [created]
+permissions:
+  contents: read
+jobs:
+  policy-tests:
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node --test .github/scripts/task-claims.test.mjs
+  warn:
+    if: >-
+      ${{ github.event.sender.type == 'User' && !github.event.issue.pull_request &&
+      (github.event_name == 'issues' ||
+      (github.event_name == 'issue_comment' && startsWith(github.event.comment.body, 'CLAIM '))) }}
+    permissions:
+      contents: read
+      issues: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - run: node .github/scripts/task-claims.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

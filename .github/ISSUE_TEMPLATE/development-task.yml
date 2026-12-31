@@ -1,51 +1,46 @@
-name: Development contribution / claim a task
-description: Claim an available NCK task or propose a new bounded contribution
+name: Development task request
+description: Request triage of an eligible task without an existing issue
 title: "[Task] "
-labels: ["status: ready"]
 body:
   - type: input
     id: task
     attributes:
-      label: Task ID / roadmap block
-      description: Check TASKS.md, ROADMAP.md, existing issues and pull requests before claiming.
-      placeholder: "NCK-41 / block 19"
-    validations:
-      required: true
-  - type: dropdown
-    id: intent
-    attributes:
-      label: Intent
-      options:
-        - Claim a Ready task
-        - Propose a new Ready task
+      label: Task ID
+      description: Enter exactly one stable ID from TASKS.md (for example C01 or B01-E). For an existing issue, comment CLAIM <ID> there instead. Never open a duplicate issue.
+      placeholder: "C01"
     validations:
       required: true
   - type: textarea
     id: scope
     attributes:
       label: Exact scope and planned result
-      description: What will you implement or verify, and what remains outside scope?
+      description: Link the detailed task card, record the current base SHA and prerequisite acceptance, and say what remains outside scope.
     validations:
       required: true
   - type: textarea
     id: evidence
     attributes:
       label: Evidence and test plan
-      description: Include applicable record versions, dependencies, exact commands and acceptance criteria. Include expected and actual results (Not run/Pending until executed). Report base/candidate SHA, counts, exit status and applicable E2E/hash evidence in the PR. Do not attach proprietary assets, secrets or private logs.
+      description: Include exact commands, applicable record versions, expected and actual results (Not run/Pending until executed), acceptance criteria and relevant E2E/hash checks. Do not attach proprietary assets, secrets or private logs.
     validations:
       required: true
   - type: input
     id: branch
     attributes:
-      label: Proposed branch or fork (optional)
+      label: Proposed branch or fork
+      placeholder: "feat/c01-verified-export"
+    validations:
+      required: true
   - type: checkboxes
     id: coordination
     attributes:
       label: Coordination and quality
       options:
-        - label: "I checked existing issues, TASKS.md, ROADMAP.md and the API contracts for duplicate work."
+        - label: "I checked the current live issue status, assignees, claims, PRs, and full task register including closed issues."
           required: true
-        - label: "I will coordinate integration before overlapping another contributor's shared code."
+        - label: "This task is eligible; I have not opened a duplicate issue or requested a blocked task."
           required: true
-        - label: "I will preserve existing protections and tests and document the actual result."
+        - label: "I will not start work until a maintainer confirms the single owner, branch and date and sets status: in progress."
+          required: true
+        - label: "I will preserve existing protections and tests and report actual evidence."
           required: true

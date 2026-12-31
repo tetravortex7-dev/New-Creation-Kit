@@ -2,7 +2,9 @@
 
 ## Coordination
 
-- Read `TASKS.md`, `ROADMAP.md`, the API references and applicable crate contracts. Check open Issues and PRs for overlap before taking work. Claim a Ready task in an issue, set it In progress, and record the contributor and branch before coding. Return abandoned claims to Ready.
+- Read `TASKS.md`, `ROADMAP.md`, API references and applicable crate contracts. Check live Issues (open and closed), assignees, claims and PRs for overlap. Follow [claim rules](TASKS-BACKLOG.md#taking-a-task). One canonical issue per stable ID, one owner per task; never start a task because an index row is available.
+- Existing Ready issue: comment exactly `CLAIM <ID>` in that issue. For an eligible unassigned catalog ID with no issue, submit the development-task form once; wait for maintainer triage, then claim the canonical issue. Blocked cards are not claimable. A contributor must not assign ownership or change the status themselves.
+- **Warning: already claimed means stop.** Only a maintainer may confirm ownership, after rereading the latest issue state and ensuring no other owner. The maintainer records the single contributor, branch and UTC date in the issue, assigns them when GitHub permits, and sets `status: in progress` instead of `status: ready`. Do not begin until this confirmation is visible. Pending requests, automation replies and a lack of warning are never ownership. Release abandoned claims through the maintainer; only then return to Ready when eligible.
 - Work in one bounded feature branch or fork from current `origin/main`. Keep unrelated changes out. External contributions are welcome by PR, not direct writes to main.
 - Prioritize the core editor functionality. Queue external PR reviews until the core functionality is established; do not merge unreviewed contributions. Review any eventual PR independently against the same acceptance criteria as maintainer work.
 

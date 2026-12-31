@@ -6,6 +6,8 @@
 
 [How to claim, dependencies and required result table](TASKS-BACKLOG.md) · [Completed verification records](TASKS-COMPLETED.md) · [Earlier detailed fixture evidence](TASKS-EVIDENCE.md) · [Full observed map](reverse.md) · [Testing policy](TESTING.md).
 
+**Before coding:** eligibility in this snapshot is not ownership. Check the canonical live issue and follow the [claim protocol](TASKS-BACKLOG.md#claim-and-ownership-confirmation). **Already claimed? Stop.** Use an existing issue instead of opening a duplicate; only a maintainer confirms the one owner and sets in progress. Blocked cards are not claimable.
+
 ## All accepted numbered stages
 
 | ID | Accepted task | Status |
