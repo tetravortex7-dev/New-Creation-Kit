@@ -2,7 +2,7 @@
 
 New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creation Kit workflow. The goal is a responsive editor, parallel processing where measurements justify it, lower memory use, and a shared command/API layer for both a Rust GUI and Model Context Protocol (MCP) clients. The GUI, its visual design, a complete editing workflow and MCP are planned, not implemented. No finalized UI design exists.
 
-The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 65 numbered engineering stages are individual implementation slices, not complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
+The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 66 numbered engineering stages are individual implementation slices, not complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
 
 ## Development priorities
 
@@ -15,6 +15,8 @@ After stage 65, prioritize a minimal Windows CLI that can create, edit and verif
 Then expand backend feature parity incrementally. Expose the shared commands through MCP first and build the GUI after MCP.
 
 ## Latest accepted stage
+
+Stage 66 ([Issue #27](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/27), branch `feat/nck-empty-esp-header`, source `1b22344`): bounded in-memory creation of a synthetic empty regular non-localized ESP TES4 header with explicit ordered masters. Independent GO; 74 exercised Debug + 74 Release Linux PASS (four fixture early exits per profile); 78 Windows Release checks PASS, including four real-fixture checks and all six new tests, two fixture hashes unchanged. Native CK/game validation, file publication, FormID allocation and content creation remain open. See [API](API.md#empty-esp-header-in-memory-nck-66).
 
 Stage 65 ([Issue #26](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/26), branch `feat/nck-synthetic-export-boundaries`): test-only synthetic export retry, exact bytes, fresh memory reopen and destination preservation. 15 Debug + 15 Release Linux PASS and 15 standalone Windows Release PASS. Strict Linux file-backed save/reopen remains unverified. See [portability evidence](PORTABILITY.md#r07e-synthetic-export-retry-and-destination-preservation).
 
