@@ -2,7 +2,7 @@
 
 New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creation Kit workflow. The goal is a responsive editor, parallel processing where measurements justify it, lower memory use, and a shared command/API layer for both a Rust GUI and Model Context Protocol (MCP) clients. The GUI, its visual design, a complete editing workflow and MCP are planned, not implemented. No finalized UI design exists.
 
-The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 63 numbered engineering stages are individual implementation slices, not complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
+The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 64 numbered engineering stages are individual implementation slices, not complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
 
 ## Development priorities
 
@@ -15,6 +15,8 @@ After the prepared stages 63–65, prioritize a minimal Windows CLI that can cre
 Then expand backend feature parity incrementally. Expose the shared commands through MCP first and build the GUI after MCP.
 
 ## Latest accepted stage
+
+Stage 64 ([Issue #25](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/25), branch `feat/nck-linux-source-proof-refusals`): test-only Linux strict-source refusal boundary, five synthetic checks PASS per profile and one standalone Windows Release positive-save gate PASS; original Linux positive-save refusal remains enabled. No runtime change. See [portability evidence](PORTABILITY.md#r07a-linux-source-refusal).
 
 Stage 63 ([Issue #24](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/24), branch `feat/nck-unix-fingerprint-provider`): optional GNU/Linux SHA-256 provider for immutable memory only, 58 Debug + 58 Release Linux PASS and 68 standalone Windows Release PASS. Strict Linux file-backed operation remains unverified. See [portability evidence](PORTABILITY.md#nck-63-gnulinux-fingerprint-candidate).
 
