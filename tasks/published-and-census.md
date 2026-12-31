@@ -53,26 +53,26 @@
 <a id="r07b"></a>
 ### R07B · Linux source-proof design
 
-- **Block(s), priority, snapshot:** 01,49; P0 / published evidence; Ready · published. [Published issue #36](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/36) (canonical claim/specification).
+- **Block(s), priority, snapshot:** 01,49; P0 / published evidence; Done · accepted. [Published issue #36](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/36) (canonical claim/specification).
 - **Depends on:** None (independent evidence only).
 - **Deliver:** Produce a decision matrix for locality/identity and refusal states. Accepted weak identity metadata does not prove immutable source content.
 - **Outside scope:** No production edits, runtime or inferred native semantics.
 - **Cases and expected evidence:** Use fixtures for replacement at identical length/time, link-count ambiguity and unavailable proof. Every unproven case must be identified as refused; record the specific proof still missing.
 - **How to check:** Manual evidence procedure: execute the cases above on identified fixtures twice; compare independent observations, measurements or byte/state traces against explicit controls. From the repository root run `git diff --check` on the added report. No production code or Rust green count required for a report-only change.
-- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Record disagreement or unavailable behavior as a limit, not as support.
-- **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
+- **Acceptance:** [x] scoped deliverable and evidence above; [x] actual positive and negative/control results with fixture identity; [x] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Record disagreement or unavailable behavior as a limit, not as support.
+- **Actual:** Accepted as a report only: [decision matrix](../PORTABILITY.md#r07b-linux-source-proof-decision-matrix), unchanged source `9a5def30c5f9ac3ec880e4a74227b6540f426dd0`, report candidate `ea8c790531a28e5a6ee13e8f26dc7431eee0d514`. Author and independent GO each ran 47 Debug and 47 Release tests twice (188 per reviewer, zero failed/ignored/filtered), plus 16 separate CLI refusal controls with stable bytes and no output. The report establishes no positive strict Linux source-integrity guarantee; Windows, installed files and native compatibility not run. C10 is separate implementation work.
 
 <a id="r07d"></a>
 ### R07D · Fingerprint provider verification
 
 - **Block(s), priority, snapshot:** 01,49; P0 / published evidence; Done · accepted. [Published issue #37](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/37) (canonical claim/specification).
 - **Depends on:** None (independent evidence only).
-- **Deliver:** Independently verify existing provider vectors and byte/source binding on supported platforms. Do not claim installed strict Linux reads while R07B remains open.
+- **Deliver:** Independently verify existing provider vectors and byte/source binding on supported platforms. Do not claim installed strict Linux reads without verified source integrity under C10.
 - **Outside scope:** No production edits, runtime or inferred native semantics.
 - **Cases and expected evidence:** Check known vectors, missing provider and changed binding. Report memory/provider results independently of installed gates; mark any unavailable installed route Blocked, never PASS.
 - **How to check:** Manual evidence procedure: execute the cases above on identified fixtures twice; compare independent observations, measurements or byte/state traces against explicit controls. From the repository root run `git diff --check` on the added report. No production code or Rust green count required for a report-only change.
 - **Acceptance:** [x] scoped deliverable and evidence above; [x] actual positive and negative/control results with fixture identity; [x] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Record disagreement or unavailable behavior as a limit, not as support.
-- **Actual:** Accepted in the documented memory/provider scope: [provider matrix](../PORTABILITY.md#r07d-provider-verification), source `c93a7d43955735a5ef1aa69bcabb6cf10fbbc59b`, report candidate `e7a3368f7bab5608369f57529314be9bb2c583b5`; independent Linux GO, 58 Debug + 58 Release PASS, reproduced independently; Windows 53 Debug + 53 Release PASS, one installed-only test ignored per profile. 40 Linux and 12 Windows independent digest comparisons matched; no mandatory Linux libcrypto dependency and Windows BCrypt verified. Naturally absent provider and second Linux distribution not run; strict installed Linux remains blocked on R07B. No production edits.
+- **Actual:** Accepted in the documented memory/provider scope: [provider matrix](../PORTABILITY.md#r07d-provider-verification), source `c93a7d43955735a5ef1aa69bcabb6cf10fbbc59b`, report candidate `e7a3368f7bab5608369f57529314be9bb2c583b5`; independent Linux GO, 58 Debug + 58 Release PASS, reproduced independently; Windows 53 Debug + 53 Release PASS, one installed-only test ignored per profile. 40 Linux and 12 Windows independent digest comparisons matched; no mandatory Linux libcrypto dependency and Windows BCrypt verified. Naturally absent provider and second Linux distribution not run; strict installed Linux remains blocked pending C10 implementation and verification. No production edits.
 
 <a id="r08"></a>
 ### R08 · Shared GUI/MCP command contract design

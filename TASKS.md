@@ -1,6 +1,6 @@
 # New Creation Kit · complete task register
 
-**At a glance:** 72 accepted numbered stages; 362 roadmap cards (359 open/planned, three accepted) for the known roadmap. Six have public Ready issues. These are different units: a historical numbered stage is an accepted slice; a roadmap card may be evidence, implementation or verification. Counts are **not** a percentage of editor parity.
+**At a glance:** 72 accepted numbered stages; 362 roadmap cards (358 open/planned, four accepted) for the known roadmap. Five have public Ready issues. These are different units: a historical numbered stage is an accepted slice; a roadmap card may be evidence, implementation or verification. Counts are **not** a percentage of editor parity.
 
 **First priority:** [C03: native acceptance](tasks/core.md#c03). [C01](tasks/core.md#c01) exports the bounded ESP; [C02](tasks/core.md#c02) verifies its read-back through the actual standalone CLI. Then implement transactional creation, undo/save/reopen and the CLI workflow. Extend Fallout 4 headless parity next; **MCP → June acceptance → GUI**; other games are later, independent discovery.
 
@@ -85,7 +85,7 @@
 | [NCK-71](TASKS-COMPLETED.md#nck-71) | Verified export of one synthetic GLOB ESP | Done in recorded scope |
 | [NCK-72](TASKS-COMPLETED.md#nck-72) | Actual CLI read-back of synthetic GLOB ESP | Done in recorded scope |
 
-Non-numbered accepted work: [R01, R05, R07A/C/D/E and the 21 crate foundations](TASKS-COMPLETED.md#additional-evidence-and-accepted-work-outside-numbered-stages). These are **not added** to the 72. For open R07B use its published issue, not a duplicate issue for a completed bounded subset.
+Non-numbered accepted work: [R01, R05, R07A/B/C/D/E and the 21 crate foundations](TASKS-COMPLETED.md#additional-evidence-and-accepted-work-outside-numbered-stages). These are **not added** to the 72. R07B and R07D are accepted evidence reports; strict Linux source proof remains a separate C10 implementation task.
 
 <a id="all-future-task-cards"></a>
 ## All roadmap task cards
@@ -103,7 +103,7 @@ Non-numbered accepted work: [R01, R05, R07A/C/D/E and the 21 crate foundations](
 | [C07](tasks/core.md#c07) | Separate incremental loading from initial open | 01,49 | Blocked · prerequisites |
 | [C08](tasks/core.md#c08) | Exercise installed combinations and preserve original files | 01,02,52 | Blocked · prerequisites |
 | [C09](tasks/core.md#c09) | Measure native and standalone loading separately | 01 | Blocked · prerequisites |
-| [C10](tasks/core.md#c10) | Prove or explicitly refuse strict Linux source locality | 01,02,49 | Blocked · prerequisites |
+| [C10](tasks/core.md#c10) | Prove or explicitly refuse strict Linux source locality | 01,02,49 | Available · not claimed |
 | [C11](tasks/core.md#c11) | Verify actual Linux file-backed export/reopen | 02,49 | Blocked · prerequisites |
 | [C12](tasks/core.md#c12) | Triage the remaining loader performance hypotheses | 01,49 | Blocked · prerequisites |
 
@@ -115,7 +115,7 @@ Non-numbered accepted work: [R01, R05, R07A/C/D/E and the 21 crate foundations](
 | [R03](tasks/published-and-census.md#r03) | BOOK/MESG localization evidence | 21,50 | Ready · published |
 | [R04](tasks/published-and-census.md#r04) | Original Object Window observation | 07 | Ready · published |
 | [R06](tasks/published-and-census.md#r06) | OPT-27 independent A/B reproduction | 01 | Ready · published |
-| [R07B](tasks/published-and-census.md#r07b) | Linux source-proof design | 01,49 | Ready · published |
+| [R07B](tasks/published-and-census.md#r07b) | Linux source-proof design | 01,49 | Done · accepted |
 | [R07D](tasks/published-and-census.md#r07d) | Fingerprint provider verification | 01,49 | Done · accepted |
 | [R08](tasks/published-and-census.md#r08) | Shared GUI/MCP command contract design | 06,07 | Ready · published |
 

@@ -113,7 +113,7 @@
 <a id="c10"></a>
 ### C10 · Prove or explicitly refuse strict Linux source locality
 
-- **Block(s), priority, snapshot:** 01,02,49; P0 / core; Blocked · prerequisites.
+- **Block(s), priority, snapshot:** 01,02,49; P0 / core; Available · not claimed.
 - **Depends on:** [R07B](../tasks/published-and-census.md#r07b), [R07D](../tasks/published-and-census.md#r07d).
 - **Deliver:** Implement only the source-proof design accepted under R07B, for verified deployment/filesystem classes. No weakening guard or blanket native parity claim.
 - **Outside scope:** Only the stated verified format, owner and operations; no general native parity or neighboring feature by implication.
