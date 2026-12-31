@@ -70,7 +70,7 @@ def visit(k,trail):
     for p in dep[k]:visit(p,trail+[k])
     seen.add(k)
 for k in cards:visit(k,[])
-check(len(cards)==365 and len(seen)==365,"unexpected card count at this baseline")
+check(len(cards)==366 and len(seen)==366,"unexpected card count at this baseline")
 check({k for k,(f,body) in cards.items() if "Ready · published" in body}=={"R02","R03","R04","R06"},"published issue count")
 for i in range(1,55):
     b=f"B{i:02d}"
