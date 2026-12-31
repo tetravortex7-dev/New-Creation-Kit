@@ -2,11 +2,11 @@
 
 New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creation Kit workflow. The goal is a responsive editor, parallel processing where measurements justify it, lower memory use, and a shared command/API layer for both a Rust GUI and Model Context Protocol (MCP) clients. The GUI, its visual design, a complete editing workflow and MCP are planned, not implemented. No finalized UI design exists.
 
-The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 58 numbered engineering stages are individual implementation slices, not 53 of 54 complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
+The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 62 numbered engineering stages are individual implementation slices, not complete functional blocks. The [development task queue](TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
 
 ## Latest accepted stage
 
-Stage 58 ([Issue #18](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/18), branch `feat/nck-soun-legacy`): observed legacy `SOUN` raw metadata inspection and cross-version comparison (26 legacy versions, 34 exact tuples; no audio resolution/playback or editing). Done: independent source review GO, 5/5 exact Windows Release E2E PASS, published as `5f3ab89`.
+Stage 62 ([Issue #23](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/23), branch `feat/nck-unix-preview-identity`): bounded weak Unix identity for stale resource previews. Exact tested source `b27b457`; 61 Windows Release PASS and Linux synthetic 60 PASS / 4 existing strict refusals per profile. No verified strict Linux source support. See [portability evidence](PORTABILITY.md#nck-62-unix-preview-identity).
 
 ## Accepted contributor evidence
 
@@ -22,7 +22,7 @@ NCK-R05 ([Issue #19](https://github.com/tetravortex7-dev/New-Creation-Kit/issues
 
 ## Accepted implementation inventory (do not reimplement)
 
-The accepted source baseline is [`132610a`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/132610a6cdcaa6334751e62be8068ea6dd1a49b9) (stage 52, implementation `ae67a0d`: 152 focused cloud checks passed, 4 correction checks, 3 exact Windows Release checks; 156 independent focused review checks across original and correction; 16 fixture/original hashes unchanged per Windows test; independent GO). The next scheduled full regression is stage 60; earlier gates apply as described in [TESTING.md](TESTING.md). This inventory describes implemented capabilities, not full completion of the corresponding CK blocks.
+The accepted source baseline is [`132610a`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/132610a6cdcaa6334751e62be8068ea6dd1a49b9) (stage 52, implementation `ae67a0d`: 152 focused cloud checks passed, 4 correction checks, 3 exact Windows Release checks; 156 independent focused review checks across original and correction; 16 fixture/original hashes unchanged per Windows test; independent GO). Stage 60 full regression passed 1,379 checks; the subsequent chain through NCK-65 was tested separately. Regression gates remain as described in [TESTING.md](TESTING.md). This inventory describes implemented capabilities, not full completion of the corresponding CK blocks.
 
 | Area | Existing implementation |
 |---|---|
