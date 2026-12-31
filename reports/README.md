@@ -8,6 +8,7 @@
 - [C08: installed combinations and original preservation](C08.md)
 - [C13: Windows alpha routes and standalone baseline](C13.md)
 - [C14: revision-bound document reload and lifecycle](C14.md)
+- [C15: ordinary active ESP and ordered master list](C15.md)
 - [R08: shared GUI/MCP command contract design](R08.md)
 
 See the [task register](../tasks/TASKS.md) for acceptance status and detailed cards. Keep standalone evidence reports here; do not treat a report as implementation or acceptance without its verified gate.

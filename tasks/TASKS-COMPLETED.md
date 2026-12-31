@@ -1,6 +1,6 @@
-# Completed NCK stages (01–80)
+# Completed NCK stages (01–81)
 
-This is the complete historical numbered-stage ledger at the stage-80 checkpoint. Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
+This is the complete historical numbered-stage ledger at the stage-81 checkpoint. Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
 
 Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 
@@ -86,6 +86,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 | [NCK-78](#nck-78) | Installed combinations and original preservation | [`7aedc31`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/7aedc31671a6fd1bf51822335f4c909f7e0aade9) | Historical acceptance below |
 | [NCK-79](#nck-79) | Windows alpha platform and standalone baseline | [`a449ba9`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/a449ba9a26d0cb424359732c91bf40cef8855b2b) | Historical acceptance below |
 | [NCK-80](#nck-80) | Revision-bound document reload and lifecycle | [`54bd399`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/54bd399080c9969657262c54c5be4a3dece117ce) | Historical acceptance below |
+| [NCK-81](#nck-81) | Ordinary ESP active role and declared master list | [`b89722a`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/b89722ace78e3a69e8acc640ecbe049af9d45f76) | Historical acceptance below |
 
 ## Detailed completed tasks
 
@@ -792,6 +793,14 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** [C14](core.md#c14), alpha A03: revision-bound document and CLI reload via shared C07 transaction; cancellation, stale revisions, dirty safeguards and close/reopen.
 **Actual historical verification:** Independent GO. Linux checkpoint: 901 PASS /81 previously known strict refusal failures /84 ignored per Debug and Release, same failure names as NCK-77; 42 fmt/check PASS. Windows: 757 Release +402 Debug synthetic PASS, 80 installed E2E PASS including C14, 1 independent file-backed reorder probe PASS, zero failures, all 16/26 original/cache hashes and sizes unchanged. [Report](../reports/C14.md).
 **Remaining limits:** No full native lifecycle parity, active-plugin authoring, GUI, MCP or positive Linux strict file-backed support.
+
+<a id="nck-81"></a>
+### NCK-81 - Ordinary ESP active role and declared master list
+
+**Status:** Done. **Public source/acceptance:** [`b89722ace78e3a69e8acc640ecbe049af9d45f76`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/b89722ace78e3a69e8acc640ecbe049af9d45f76). [Issue #49](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/49).
+**Scope and acceptance:** [C15](core.md#c15), alpha A04: read-only active-masters query through shared document API and CLI, native comparison, negative controls preserve prior revision and draft.
+**Actual historical verification:** Two independent stock CK 1.11.246.0 load observations, exact ordinary Active ESP and Parent Masters Z then A. Independent GO, 50 PASS/0 failures/4 ignored per Debug and Release. Author Linux: 283 PASS/12 expected strict locality refusals/30 ignored per profile. Windows Release 254 PASS, 0 failures (C15 6, C14 6, document lib 241, stock comparison 1); 20 original and 3 synthetic file SHA-256/length entries unchanged. No shared critical publication mutation. [Report](../reports/C15.md).
+**Remaining limits:** No compact/light authoring, master edits, general native parity, MCP, GUI or positive Linux strict file-backed support.
 
 ## Additional evidence and accepted work outside numbered stages
 
