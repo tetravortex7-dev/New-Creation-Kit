@@ -1,6 +1,6 @@
-# Completed NCK stages (01–81)
+# Completed NCK stages (01–83)
 
-This is the complete historical numbered-stage ledger at the stage-82 checkpoint. Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
+This is the complete historical numbered-stage ledger at the stage-83 checkpoint. Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
 
 Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 
@@ -88,6 +88,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 | [NCK-80](#nck-80) | Revision-bound document reload and lifecycle | [`54bd399`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/54bd399080c9969657262c54c5be4a3dece117ce) | Historical acceptance below |
 | [NCK-81](#nck-81) | Ordinary ESP active role and declared master list | [`b89722a`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/b89722ace78e3a69e8acc640ecbe049af9d45f76) | Historical acceptance below |
 | [NCK-82](#nck-82) | Revision-bound ordinary ESP own FormID reservation | [`38e0608`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/38e060813b9f09b521d7e9362498366f3ee6438c) | Historical acceptance below |
+| [NCK-83](#nck-83) | Ordinary ESP initialization with ordered declared masters | [`6cf34c1`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/6cf34c154fb9d04edf50666ff9d140c225e9d584) | Historical acceptance below |
 
 ## Detailed completed tasks
 
@@ -810,6 +811,14 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** [C16](core.md#c16), alpha A05, owner-qualified planning and reservation through shared API/CLI, exact revision/source/order and cancel/refusal lease preservation.
 **Actual historical verification:** Independent static GO (Neon High), independent cloud GO (Astra 6.2 High Sub): all 21 fmt/check passed; 918 PASS, 81 identical known strict Linux locality failures, 88 ignored in each Debug and Release. Windows corrected focused Release 44 PASS, 0 FAIL; full Windows checkpoint 1194 synthetic PASS and 81 installed PASS (1275 total, one initial invocation missing CK_NATIVE_DATA, exact rerun PASS); 41 installed SHA-256/length manifest entries unchanged. C04/C05/C15 and C16 negative and positive gates pass. [Report](../reports/C16.md).
 **Remaining limits:** No native allocator equivalence, master declaration writes, arbitrary record creation, compact/light active authoring, GUI, MCP or positive strict Linux file-backed support.
+
+<a id="nck-83"></a>
+### NCK-83 - Ordinary ESP initialization with ordered declared masters
+
+**Status:** Done. **Public source/acceptance:** [`6cf34c154fb9d04edf50666ff9d140c225e9d584`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/6cf34c154fb9d04edf50666ff9d140c225e9d584). [Issue #51](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/51).
+**Scope and acceptance:** [C17](core.md#c17), alpha A06, new isolated ordinary ESP with a validated ordered list of declared masters, exact TES4/MAST/DATA/HEDR and fresh reopen.
+**Actual historical verification:** Author Astra 6.3 Medium and independent Astra 6.2 High Sub: each Debug and Release 324 PASS, 12 unchanged known strict Linux locality refusals, 34 ignored; C17 7 PASS per profile. Windows Release 25 PASS (C17 8, C15 6, C16 10, native preparation 1), zero FAIL. Original CK 1.11.246.0 loaded NckC17Empty.esp as Active File with declared order Z then A, read NckC15ZGlobal 00000800 = 11.25 and NckC15AGlobal 01000800 = 22.5; closed without saving. 7 stock Data file SHA-256/length identities unchanged, including 3 deployed disposable fixtures. 21 startup warnings plus one MASTERFILE separator; no new substantive warning. [Report](../reports/C17.md).
+**Remaining limits:** No existing-master edits, arbitrary records/overrides, compact/light active authoring, broader native writer equivalence, GUI, MCP or positive strict Linux file-backed support.
 
 ## Additional evidence and accepted work outside numbered stages
 

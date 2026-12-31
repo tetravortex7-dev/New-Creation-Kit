@@ -1,6 +1,6 @@
-# Contributor backlog · checkpoint NCK-82
+# Contributor backlog · checkpoint NCK-83
 
-[All 367 roadmap IDs (352 open/planned) and 82 completed stages on one page](TASKS.md). The register is exhaustive against the **known FO4 map**, not against unknown proprietary behavior or undocumented future games. New evidence may split a card; keep its stable ID, dependency and audit trail. No issue number is reserved in advance.
+[All 368 roadmap IDs (352 open/planned) and 83 completed stages on one page](TASKS.md). The register is exhaustive against the **known FO4 map**, not against unknown proprietary behavior or undocumented future games. New evidence may split a card; keep its stable ID, dependency and audit trail. No issue number is reserved in advance.
 
 ## Taking a task
 
