@@ -77,14 +77,14 @@
 <a id="r08"></a>
 ### R08 · Shared GUI/MCP command contract design
 
-- **Block(s), priority, snapshot:** 06,07; P0 / published evidence; Ready · published. [Published issue #38](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/38) (canonical claim/specification).
+- **Block(s), priority, snapshot:** 06,07; P0 / published evidence; Done · accepted. [Published issue #38](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/38) (canonical claim/specification).
 - **Depends on:** None (independent evidence only).
 - **Deliver:** Map existing API reads, mutations, revisions and errors to a transport-neutral command specification. Design only; no GUI or MCP runtime.
 - **Outside scope:** No production edits, runtime or inferred native semantics.
 - **Cases and expected evidence:** Trace a read, stale selection, rejected edit, undo, valid save and failed save to one API contract each; list unmapped cases as gaps, with no invented implementation.
 - **How to check:** Manual evidence procedure: execute the cases above on identified fixtures twice; compare independent observations, measurements or byte/state traces against explicit controls. From the repository root run `git diff --check` on the added report. No production code or Rust green count required for a report-only change.
-- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Record disagreement or unavailable behavior as a limit, not as support.
-- **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
+- **Acceptance:** [x] scoped deliverable and evidence above; [x] actual positive and negative/control results with fixture identity; [x] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Record disagreement or unavailable behavior as a limit, not as support.
+- **Actual:** Accepted report-only: [local document command contract](../R08.md), source `2452714b1b4d185faf11e84fb528871bc743a06d`, corrected candidate `89a497ae46da52b5b0b36e903836b15acad92249` with independent delta GO. 33 proposed JSON scenarios, 11 commands; author and independent reviewer each reproduced 49 targeted Linux synthetic passes per profile, plus a separate overlapping file-backed filter with 13 passed/3 refused failures/2 ignored per profile. Three exact Windows Release equivalents each passed. No implementation or runtime JSON/MCP/GUI verification, no installed/native tests.
 
 <a id="routes"></a>
 ### ROUTES · Census auxiliary menu and dialog routes

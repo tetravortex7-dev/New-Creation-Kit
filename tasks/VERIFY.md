@@ -58,7 +58,7 @@ for f in files:
             check(path.is_file() and "#[test]" in path.read_text(),k+": missing/empty baseline target")
 known={"NCK-"+i for i in done}|{"R05"};seen=set()
 accepted={k for k,st in card_status.items() if st=="Done · accepted"}
-check(accepted=={"C01","C02","R07B","R07D"},"accepted roadmap card IDs")
+check(accepted=={"C01","C02","R07B","R07D","R08"},"accepted roadmap card IDs")
 for k,st in card_status.items():
     if st in {"Available · not claimed","Done · accepted","Ready · published"}:
         check(all(p in known or p in accepted for p in dep[k]),k+": marked eligible before dependencies")
@@ -71,7 +71,7 @@ def visit(k,trail):
     seen.add(k)
 for k in cards:visit(k,[])
 check(len(cards)==362 and len(seen)==362,"unexpected card count at this baseline")
-check({k for k,(f,body) in cards.items() if "Ready · published" in body}=={"R02","R03","R04","R06","R08"},"published issue count")
+check({k for k,(f,body) in cards.items() if "Ready · published" in body}=={"R02","R03","R04","R06"},"published issue count")
 for i in range(1,55):
     b=f"B{i:02d}"
     for s in ["E","R","I","A1","Q","U"]:check(b+"-"+s in cards,b+": missing implementation/evidence/UI responsibility")

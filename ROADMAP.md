@@ -184,6 +184,8 @@ Each result is limited to the recorded machine, inputs and configuration. We ret
 
 ## Cross-cutting work: Rust GUI and MCP
 
+[R08 local document command design](R08.md) is independently reviewed documentation of existing backend capabilities. No MCP or GUI runtime exists by virtue of this report; the remaining backend and parity gates still apply.
+
 - Separate command handling, editor state, document transactions and rendering. Use a responsive UI (virtualized views and asynchronous loading) with a common validated backend.
 - Expose a documented MCP interface for reading, searching, editing and saving through the same command layer; do not emulate clicks. Separate read-only and mutation operations, enforce permissions, preserve transaction and validation semantics.
 - Establish cross-platform synthetic tests, Windows installed-fixture tests and reproducible public benchmarks. Never weaken a test to make the code pass.
