@@ -1,0 +1,98 @@
+# Check the register without a Rust build
+
+From the repository root, run the command below (Python 3 standard library + Git; no network, fixture files or generated output). This validates register **structure/evidence references**, not pending runtime behavior. If the register legitimately grows after this snapshot, update pinned counts and checks deliberately.
+
+```sh
+python3 -c 'from pathlib import Path; exec(Path("tasks/VERIFY.md").read_text().split("`"*3+"python\n",1)[1].split("\n"+"`"*3,1)[0])'
+```
+
+```python
+from pathlib import Path
+from collections import Counter
+from urllib.parse import urlparse,unquote
+import re, subprocess
+root=Path.cwd()
+read=lambda p:(root/p).read_text(encoding="utf-8")
+def git(*args): return subprocess.check_output(["git",*args],text=True).strip()
+def check(ok,msg):
+    if not ok: raise SystemExit(msg)
+base="e0595bef879131607da12486b08cdb76ca43622c"
+index=read("TASKS.md");hist=read("TASKS-COMPLETED.md");back=read("TASKS-BACKLOG.md")
+done=re.findall(r'^<a id="nck-(\d\d)"></a>\n### NCK-\1 —',hist,re.M)
+check(len(done)==70 and set(done)=={f"{i:02d}" for i in range(1,71)},"historical gaps")
+for n,body in re.findall(r'<a id="nck-(\d\d)"></a>(.*?)(?=<a id="nck-|## Additional)',hist,re.S):
+    sh=re.search('/commit/([a-f0-9]{40})',body)
+    check(sh and subprocess.run(["git","merge-base","--is-ancestor",sh[1],base]).returncode==0,f"{n}: acceptance source")
+    check("**Actual historical verification:**" in body,f"{n}: missing evidence")
+    check(f"TASKS-COMPLETED.md#nck-{n}" in index,f"{n}: not in index")
+    target=re.search(r'Reproduction target.*?`(cargo test [^`]+)`',body)
+    if target:
+        manifest=re.search(r'--manifest-path (\S+)',target[1])[1]
+        check(subprocess.run(["git","cat-file","-e",sh[1]+":"+manifest]).returncode==0,f"{n}: bad manifest")
+        test=re.search(r'--test (\S+)',target[1])
+        if test:
+            testpath=str(Path(manifest).parent/"tests"/(test[1]+".rs"))
+            check(subprocess.run(["git","cat-file","-e",sh[1]+":"+testpath]).returncode==0,f"{n}: bad test path")
+files=sorted(p for p in Path("tasks").glob("*.md") if p.name!="VERIFY.md")
+cards={};dep={};statuses=Counter()
+for f in files:
+    parts=re.split(r'(?m)^<a id="([^"]+)"></a>\n### ([A-Z][A-Z0-9-]+) · ',read(f))
+    for a,k,titlebody in zip(parts[1::3],parts[2::3],parts[3::3]):
+        check(k not in cards and a==k.lower(),f"bad ID {k}")
+        cards[k]=(f,titlebody);fields=["Block(s), priority, snapshot:","Depends on:","Deliver:","Outside scope:","Cases and expected evidence:","How to check:","Acceptance:","Actual:"]
+        check(all(titlebody.count("**"+x+"**")==1 for x in fields),k+": missing field")
+        d=re.search(r'\*\*Depends on:\*\* ([^\n]+)',titlebody)[1]
+        dep[k]=re.findall(r'\[([A-Za-z0-9-]+)\]\(',d)
+        st=re.search(r'(Ready · published|Available · not claimed|Blocked · prerequisites)',titlebody)[1]
+        statuses[st]+=1
+        check("**Actual:** Not run/Pending." in titlebody,k+": invented result")
+        check(index.count(f"[{k}]({f}#{a})")==1,k+": missing or duplicate unified index row")
+        check((not st.startswith("Available")) or all(re.fullmatch(r'NCK-\d\d|R05',p) for p in dep[k]),k+": marked available before dependencies")
+        for manifest in re.findall(r'--manifest-path (rust-loader/[\w-]+/Cargo.toml)',titlebody):
+            check(Path(manifest).is_file(),k+": missing manifest")
+        for crate,target in re.findall(r'cargo test --manifest-path rust-loader/(ck-[\w-]+)/Cargo.toml --locked --offline --test ([\w-]+)',titlebody):
+            path=Path("rust-loader")/crate/"tests"/(target+".rs")
+            check(path.is_file() and "#[test]" in path.read_text(),k+": missing/empty baseline target")
+known={"NCK-"+i for i in done}|{"R05"};seen=set()
+def visit(k,trail):
+    check(k not in trail,"dependency cycle: "+str(trail+[k]))
+    if k in seen or k in known:return
+    check(k in cards,"missing dependency: "+k)
+    for p in dep[k]:visit(p,trail+[k])
+    seen.add(k)
+for k in cards:visit(k,[])
+check(len(cards)==362 and len(seen)==362,"unexpected card count at this baseline")
+check({k for k,(f,body) in cards.items() if "Ready · published" in body}=={"R02","R03","R04","R06","R07B","R07D","R08"},"published issue count")
+for i in range(1,55):
+    b=f"B{i:02d}"
+    for s in ["E","R","I","A1","Q","U"]:check(b+"-"+s in cards,b+": missing implementation/evidence/UI responsibility")
+    check(b+"-Q" in dep["PARITY"] and b+"-U" in dep["UI-END"],b+": absent from aggregate gate")
+check("PARITY" in dep["M01"] and "M03" in dep["G00"] and "UI-END" in dep["X01"] and "X01" in dep["X01-GATE"] and "X01-GATE" in dep["X02"],"phase ordering")
+positions=[]
+for line in back.splitlines():
+    if not line.startswith("| [") or "reverse.md#L" not in line:continue
+    block=re.search(r'\[(\d\d) · ',line)[1]; ln=int(re.search(r'reverse.md#L(\d+)',line)[1]); src=git("show",base+":reverse.md").splitlines()[ln-1]
+    check(src.startswith("| "+block+"."),block+": wrong native source row")
+    mm=re.search(r'\bM([\d/–]+)',src.split("|")[1])
+    if not mm:continue
+    check(" | M"+mm[1]+" | " in line,block+": route mismatch")
+    for part in mm[1].split("/"):
+        n=[int(x) for x in part.split("–")];positions.extend(range(n[0],n[-1]+1))
+check(sorted(positions)==list(range(1,214)),"menu coverage mismatch")
+anchors={}
+def doc_anchors(p):
+    if p not in anchors:
+        text=p.read_text(encoding="utf-8"); heads=re.findall(r'^#{1,6} (.*?)$',text,re.M)
+        def slug(h):return re.sub(r'[^\w\- ]','',h.lower()).replace(" ","-")
+        anchors[p]=set(re.findall(r'<a id="([^"]+)"',text))|{slug(h) for h in heads}
+    return anchors[p]
+for f in [Path("TASKS.md"),Path("TASKS-BACKLOG.md"),Path("TASKS-COMPLETED.md"),*files]:
+    for href in re.findall(r'\]\(([^\s)]+)\)',read(f)):
+        u=urlparse(href)
+        if u.scheme or u.netloc:continue
+        p=((f.parent/unquote(u.path)) if u.path else f).resolve()
+        check(p.is_file(),f"{f}: missing {href}")
+        if u.fragment:check(unquote(u.fragment) in doc_anchors(p),f"{f}: missing #{u.fragment}")
+print(f"PASS: {len(done)} completed, {len(cards)} pending, {len(seen)} DAG nodes, 54 blocks, {len(positions)} exclusive command positions, historical source ancestry, reproduction targets and internal links.")
+print(dict(statuses))
+```

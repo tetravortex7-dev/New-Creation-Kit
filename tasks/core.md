@@ -1,0 +1,147 @@
+# core — task cards
+
+[Unified register](../TASKS.md) · [Claim and result policy](../TASKS-BACKLOG.md) · [Verified backend contracts](../API.md) · [Errors](../API_ERRORS.md)
+
+<a id="c01"></a>
+### C01 · Export one verified synthetic GLOB plugin
+
+- **Block(s), priority, snapshot:** 01,02,11; P0 / core; Available · not claimed.
+- **Depends on:** [NCK-70](../TASKS-COMPLETED.md#nck-70).
+- **Deliver:** Connect the accepted byte builder to a new-destination export; one masterless ordinary ESP only. No general Save, overwrite, native acceptance or game installation.
+- **Outside scope:** Only the stated verified format, owner and operations; no general native parity or neighboring feature by implication.
+- **Cases and expected evidence:** Write to a new temp destination, compare every byte with the in-memory oracle, reopen read-only, then repeat against an existing/unwritable target: no original/prior file changes.
+- **How to check:** Existing regression floor at repository root: `cargo test --manifest-path rust-loader/ck-save/Cargo.toml --locked --offline --test export` (repeat with `--release`). Add planned `rust-loader/ck-save/tests/register_c01.rs` or equivalent named regression in the contract-owning crate; execute its actual named target in both profiles. The existing suite alone does not test this new case.
+- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
+- **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
+
+<a id="c02"></a>
+### C02 · Read back the new plugin through the public CLI
+
+- **Block(s), priority, snapshot:** 01,11,13; P0 / core; Blocked · prerequisites.
+- **Depends on:** [C01](../tasks/core.md#c01).
+- **Deliver:** Exercise real CLI input/exit, TES4 header and one GLOB identity/value against an independent expected record, not a call back into the builder. No native claims.
+- **Outside scope:** Only the stated verified format, owner and operations; no general native parity or neighboring feature by implication.
+- **Cases and expected evidence:** One generated fixture must yield exactly the expected header/group/GLOB; corrupt size or group bounds must produce a stable failure, never partial success.
+- **How to check:** Existing regression floor at repository root: `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test catalog_e2e` (repeat with `--release`). Add planned `rust-loader/ck-cli/tests/register_c02.rs` or equivalent named regression in the contract-owning crate; execute its actual named target in both profiles. The existing suite alone does not test this new case.
+- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
+- **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
+
+<a id="c03"></a>
+### C03 · Observe native CK acceptance of the generated plugin
+
+- **Block(s), priority, snapshot:** 01,11; P0 / core; Blocked · prerequisites.
+- **Depends on:** [C02](../tasks/core.md#c02).
+- **Deliver:** Open a disposable byte-identical copy in the installed supported Fallout 4 CK; log load warnings, active-file selection and GLOB identity/value. No native write-back to original data.
+- **Outside scope:** No production edits, runtime or inferred native semantics.
+- **Cases and expected evidence:** Compare known-good control, generated copy and malformed copy. Record actual acceptance or refusal and hashes; refusal blocks compatibility and requires correction/retest, not a promoted PASS.
+- **How to check:** Manual evidence procedure: execute the cases above on identified fixtures twice; compare independent observations, measurements or byte/state traces against explicit controls. From the repository root run `git diff --check` on the added report. No production code or Rust green count required for a report-only change.
+- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Record disagreement or unavailable behavior as a limit, not as support.
+- **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
+
+<a id="c04"></a>
+### C04 · Create the first new form in a live transaction
+
+- **Block(s), priority, snapshot:** 02,11; P0 / core; Blocked · prerequisites.
+- **Depends on:** [C03](../tasks/core.md#c03).
+- **Deliver:** Implement verified single-GLOB create against active ordinary ESP with a revision-bound identity reservation; do not add other record families or external masters.
+- **Outside scope:** Only the stated verified format, owner and operations; no general native parity or neighboring feature by implication.
+- **Cases and expected evidence:** Cancel, collision, exhausted namespace and stale transaction leave allocator/history/hash unchanged; committed create appears exactly once with the observed group/header updates.
+- **How to check:** Existing regression floor at repository root: `cargo test --manifest-path rust-loader/ck-edit/Cargo.toml --locked --offline --test lifecycle` (repeat with `--release`). Add planned `rust-loader/ck-edit/tests/register_c04.rs` or equivalent named regression in the contract-owning crate; execute its actual named target in both profiles. The existing suite alone does not test this new case.
+- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
+- **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
+
+<a id="c05"></a>
+### C05 · Carry a created form through undo, redo and save/reopen
+
+- **Block(s), priority, snapshot:** 02,09,11; P0 / core; Blocked · prerequisites.
+- **Depends on:** [C04](../tasks/core.md#c04).
+- **Deliver:** Integrate the C04 operation with one history unit and safe Save As; no destructive source overwrite.
+- **Outside scope:** Only the stated verified format, owner and operations; no general native parity or neighboring feature by implication.
+- **Cases and expected evidence:** Create, undo, redo, save to new file and fresh reopen: same FormID/raw value, exactly one group and consistent next ID; injected publication failure keeps pending state.
+- **How to check:** Existing regression floor at repository root: `cargo test --manifest-path rust-loader/ck-document/Cargo.toml --locked --offline --lib` (repeat with `--release`). Add planned `rust-loader/ck-document/tests/register_c05.rs` or equivalent named regression in the contract-owning crate; execute its actual named target in both profiles. The existing suite alone does not test this new case.
+- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
+- **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
+
+<a id="c06"></a>
+### C06 · Gate the minimal headless authoring workflow
+
+- **Block(s), priority, snapshot:** 01,02,12,52; P0 / core; Blocked · prerequisites.
+- **Depends on:** [C05](../tasks/core.md#c05).
+- **Deliver:** One documented reproducible public CLI flow from open through create/edit/inspect/validate to save and fresh reopen, with expected positive/negative transcripts and no implicit CK dependence.
+- **Outside scope:** Only the stated verified format, owner and operations; no general native parity or neighboring feature by implication.
+- **Cases and expected evidence:** A contributor executes it on clean synthetic data; a failed mutation produces nonzero exit and no output. Separately in an isolated FO4 game profile, load only the disposable exported plugin plus required masters, confirm the exact new GLOB owner/EDID and raw-equivalent value with a documented in-game lookup and a control without the plugin, then restore the profile and verify original hashes. Log game build, active file order, observation and limitations. Native CK load (C03), file parsing and the running game are distinct gates; no game run means C06 is not accepted.
+- **How to check:** Existing regression floor at repository root: `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test catalog_e2e` (repeat with `--release`). Add planned `rust-loader/ck-cli/tests/register_c06.rs` or equivalent named regression in the contract-owning crate; execute its actual named target in both profiles. The existing suite alone does not test this new case.
+- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
+- **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
+
+<a id="c07"></a>
+### C07 · Separate incremental loading from initial open
+
+- **Block(s), priority, snapshot:** 01,49; P0 / core; Blocked · prerequisites.
+- **Depends on:** [C06](../tasks/core.md#c06).
+- **Deliver:** Define a standalone public load/reload contract covering stage/commit/cancel, master dependencies and generation, using existing crates rather than duplicating the loader.
+- **Outside scope:** Only the stated verified format, owner and operations; no general native parity or neighboring feature by implication.
+- **Cases and expected evidence:** Reload new file order and cancel mid-request; previous published session remains available until the new generation commits; missing masters do not replace it.
+- **How to check:** Existing regression floor at repository root: `cargo test --manifest-path rust-loader/ck-session/Cargo.toml --locked --offline --test publication` (repeat with `--release`). Add planned `rust-loader/ck-session/tests/register_c07.rs` or equivalent named regression in the contract-owning crate; execute its actual named target in both profiles. The existing suite alone does not test this new case.
+- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
+- **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
+
+<a id="c08"></a>
+### C08 · Exercise installed combinations and preserve original files
+
+- **Block(s), priority, snapshot:** 01,02,52; P0 / core; Blocked · prerequisites.
+- **Depends on:** [C07](../tasks/core.md#c07).
+- **Deliver:** Run permitted FO4/DLC and separately available authorized mod copies against the declared read/edit subset; report available/missing fixtures. Do not redistribute originals.
+- **Outside scope:** Only the stated verified format, owner and operations; no general native parity or neighboring feature by implication.
+- **Cases and expected evidence:** Vary load order, remove a master and reload; compare catalog/reference results and open/save/reopen of the supported form to independently recorded expectations; hash all originals before/after.
+- **How to check:** Existing regression floor at repository root: `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test catalog_e2e` (repeat with `--release`). Add planned `rust-loader/ck-cli/tests/register_c08.rs` or equivalent named regression in the contract-owning crate; execute its actual named target in both profiles. The existing suite alone does not test this new case.
+- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
+- **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
+
+<a id="c09"></a>
+### C09 · Measure native and standalone loading separately
+
+- **Block(s), priority, snapshot:** 01; P0 / core; Blocked · prerequisites.
+- **Depends on:** [R06](../tasks/published-and-census.md#r06), [C08](../tasks/core.md#c08).
+- **Deliver:** Produce same-fixture report with explicit readiness boundaries, host and warm/cold conditions; never substitute CLI wall time for original editor time. No runtime patching or fallback toggle.
+- **Outside scope:** No production edits, runtime or inferred native semantics.
+- **Cases and expected evidence:** Match hashes/options, recheck equivalent outputs, then report repeated baseline/candidate samples and variance; non-equivalence prevents an improvement claim.
+- **How to check:** Manual evidence procedure: execute the cases above on identified fixtures twice; compare independent observations, measurements or byte/state traces against explicit controls. From the repository root run `git diff --check` on the added report. No production code or Rust green count required for a report-only change.
+- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Record disagreement or unavailable behavior as a limit, not as support.
+- **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
+
+<a id="c10"></a>
+### C10 · Prove or explicitly refuse strict Linux source locality
+
+- **Block(s), priority, snapshot:** 01,02,49; P0 / core; Blocked · prerequisites.
+- **Depends on:** [R07B](../tasks/published-and-census.md#r07b), [R07D](../tasks/published-and-census.md#r07d).
+- **Deliver:** Implement only the source-proof design accepted under R07B, for verified deployment/filesystem classes. No weakening guard or blanket native parity claim.
+- **Outside scope:** Only the stated verified format, owner and operations; no general native parity or neighboring feature by implication.
+- **Cases and expected evidence:** Inject replace/truncate/link/mount ambiguity around open and verified copy. Unproven sources refuse, supported paths keep all previously documented integrity guarantees.
+- **How to check:** Existing regression floor at repository root: `cargo test --manifest-path rust-loader/ck-io/Cargo.toml --locked --offline --test source_and_window` (repeat with `--release`). Add planned `rust-loader/ck-io/tests/register_c10.rs` or equivalent named regression in the contract-owning crate; execute its actual named target in both profiles. The existing suite alone does not test this new case.
+- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
+- **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
+
+<a id="c11"></a>
+### C11 · Verify actual Linux file-backed export/reopen
+
+- **Block(s), priority, snapshot:** 02,49; P0 / core; Blocked · prerequisites.
+- **Depends on:** [C10](../tasks/core.md#c10).
+- **Deliver:** Run released-path tests on a verified supported Linux storage context. Distinguish Windows baselines and synthetic in-memory checks from installed strict IO.
+- **Outside scope:** Only the stated verified format, owner and operations; no general native parity or neighboring feature by implication.
+- **Cases and expected evidence:** A positive test really reads and saves a disposable source under proof, reopens it and compares bytes. A refused source publishes nothing. If platform proof unavailable, record Blocked, not PASS.
+- **How to check:** Existing regression floor at repository root: `cargo test --manifest-path rust-loader/ck-save/Cargo.toml --locked --offline --test export` (repeat with `--release`). Add planned `rust-loader/ck-save/tests/register_c11.rs` or equivalent named regression in the contract-owning crate; execute its actual named target in both profiles. The existing suite alone does not test this new case.
+- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
+- **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
+
+<a id="c12"></a>
+### C12 · Triage the remaining loader performance hypotheses
+
+- **Block(s), priority, snapshot:** 01,49; P0 / core; Blocked · prerequisites.
+- **Depends on:** [C09](../tasks/core.md#c09).
+- **Deliver:** Use PLAN's loader profiling scope to record measurable bottlenecks; include OPT-18 as deferred unless a reproducible reason to revisit appears. No unmeasured optimization accepted.
+- **Outside scope:** No production edits, runtime or inferred native semantics.
+- **Cases and expected evidence:** Rank 5–10 distinct hypotheses with workload and falsifier; test top hypothesis against baseline/independent equivalence and record rejection as a valid experiment outcome.
+- **How to check:** Manual evidence procedure: execute the cases above on identified fixtures twice; compare independent observations, measurements or byte/state traces against explicit controls. From the repository root run `git diff --check` on the added report. No production code or Rust green count required for a report-only change.
+- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](../TASKS-BACKLOG.md#completion). Record disagreement or unavailable behavior as a limit, not as support.
+- **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
