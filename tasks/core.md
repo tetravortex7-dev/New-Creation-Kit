@@ -77,19 +77,19 @@
 <a id="c07"></a>
 ### C07 · Separate incremental loading from initial open
 
-- **Block(s), priority, snapshot:** 01,49; P0 / core; Available · not claimed.
+- **Block(s), priority, snapshot:** 01,49; P0 / core; Done · accepted.
 - **Depends on:** [C06](../tasks/core.md#c06).
 - **Deliver:** Define a standalone public load/reload contract covering stage/commit/cancel, master dependencies and generation, using existing crates rather than duplicating the loader.
 - **Outside scope:** Only the stated verified format, owner and operations; no general native parity or neighboring feature by implication.
 - **Cases and expected evidence:** Reload new file order and cancel mid-request; previous published session remains available until the new generation commits; missing masters do not replace it.
-- **How to check:** Existing regression floor at repository root: `cargo test --manifest-path rust-loader/ck-session/Cargo.toml --locked --offline --test publication` (repeat with `--release`). Add planned `rust-loader/ck-session/tests/register_c07.rs` or equivalent named regression in the contract-owning crate; execute its actual named target in both profiles. The existing suite alone does not test this new case.
-- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
-- **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
+- **How to check:** Existing regression floor at repository root: `cargo test --manifest-path rust-loader/ck-session/Cargo.toml --locked --offline --test publication` (repeat with `--release`). Run the implemented `rust-loader/ck-session/tests/register_c07.rs` named regression in the contract-owning crate; execute its actual named target in both profiles. The existing suite alone does not test this new case.
+- **Acceptance:** [x] scoped deliverable and evidence above; [x] actual positive and negative/control results with fixture identity; [x] independent review and [common completion gate](TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
+- **Actual:** Accepted as [NCK-77](TASKS-COMPLETED.md#nck-77), source `03e31cb6fe6abbe937ef553de7f7cfab93c5ab83`, [issue #45](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/45). Independent GO; full checkpoint 42 format/check PASS, Linux 893 PASS / 81 matching prior strict locality refusals / 81 ignored per profile; Windows 749 Release + 394 Debug + 77 installed E2E + 1 independent file-backed reorder PASS, zero failed; 26 hashes unchanged. C07 file-origin replacement rejected on Windows, old generation preserved, fresh retry published; independent file-backed reorder published only on commit. [Detailed report](../reports/C07.md). No C08, public CLI reload endpoint, parsed-record reuse, Linux file-backed success or performance claim.
 
 <a id="c08"></a>
 ### C08 · Exercise installed combinations and preserve original files
 
-- **Block(s), priority, snapshot:** 01,02,52; P0 / core; Blocked · prerequisites.
+- **Block(s), priority, snapshot:** 01,02,52; P0 / core; Available · not claimed.
 - **Depends on:** [C07](../tasks/core.md#c07).
 - **Deliver:** Run permitted FO4/DLC and separately available authorized mod copies against the declared read/edit subset; report available/missing fixtures. Do not redistribute originals.
 - **Outside scope:** Only the stated verified format, owner and operations; no general native parity or neighboring feature by implication.

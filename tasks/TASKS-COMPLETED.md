@@ -759,6 +759,14 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Profile and boundary detail:** Fallout4.exe 1.11.240.0, disposable isolated QASmoke session. Control without Probe.esp: `help "C06_Probe" 3` returned no global; `help "Timescale" 3` returned TimeScale = 20.00. Sole added explicit active plugin Probe.esp: `help "C06_Probe" 3` returned `C06_Probe = 42.50`; `GetGlobalValue C06_Probe` returned 42.50 (exact f32 422A0000). Owner and local ID 0x800 independently verified from exact 116-byte plugin and isolated difference; game console does not print a numeric FormID for filter 3. Explicit load-order file Fallout4.esm then Probe.esp; engine-managed official content not separately enumerated. Both game runs closed without saving; 7 profile SHA-256 entries restored and 7 original ESM hashes unchanged, 11 original save file metadata unchanged, test ESP removed. [Detailed report](../reports/C06.md).
 **Verification details:** `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test register_c06` (Debug and Release), targeted catalog/document/previous controls; actual Windows independent scripts and runtime observation. [API](../API.md), [errors](../API_ERRORS.md), [test policy](../TESTING.md).
 
+<a id="nck-77"></a>
+### NCK-77 - Incremental load and atomic reload
+
+**Status:** Done. **Public source/acceptance:** [`03e31cb6fe6abbe937ef553de7f7cfab93c5ab83`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/03e31cb6fe6abbe937ef553de7f7cfab93c5ab83). [Issue #45](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/45).
+**Scope and acceptance:** [C07](core.md#c07): stage, cancel, commit incremental changes or exact reorder through the shared session loader; exact current view, source coherence, generation, dependency and limits checks; previously published data remains visible until commit.
+**Actual historical verification:** Author 73 PASS per Debug/Release; independent review GO and 49 PASS per profile. Early full checkpoint required by shared publication changes: 42 fmt/check PASS, Linux 893 PASS, 81 pre-existing strict locality failures, 81 ignored in each profile; exact failing test identities match stage 75. Windows 749 Release +394 Debug +77 installed E2E +1 independent file-origin reorder = 1,221 PASS, zero failed. All 26 original/cache/oracle SHA-256 hashes unchanged. Positive file-backed incremental replacement refusal and fresh retry, and separate coherent file-backed reorder PASS.
+**Remaining limits:** No CLI incremental command or complete native parity; no positive Linux strict file-source support, no parsed-record reuse or performance claim. C08 remains separate. [Report](../reports/C07.md).
+
 ## Additional evidence and accepted work outside numbered stages
 
 - [NCK-R01](../reverse.md): FURN evidence incorporated in NCK-43/44; no separate numbered stage.

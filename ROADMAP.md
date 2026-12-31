@@ -2,7 +2,7 @@
 
 New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creation Kit workflow. The goal is a responsive editor, parallel processing where measurements justify it, lower memory use, and a shared command/API layer for both a Rust GUI and Model Context Protocol (MCP) clients. The GUI, its visual design, a complete editing workflow and MCP are planned, not implemented. No finalized UI design exists.
 
-The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 76 numbered engineering stages are individual implementation slices, not complete functional blocks. The [development task queue](tasks/TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
+The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 77 numbered engineering stages are individual implementation slices, not complete functional blocks. The [development task queue](tasks/TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
 
 ## Development priorities
 
@@ -16,7 +16,9 @@ Then expand backend feature parity incrementally. Expose the shared commands thr
 
 ## Latest accepted stage
 
-Stage 76 ([Issue #44](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/44), source `354a465`): [C06](tasks/core.md#c06), bounded actual CLI create/edit/validate/save/reopen, independent GO; 26/26 Windows Release PASS and four standalone CLI processes. Actual Fallout 4 1.11.240.0 lookup: C06_Probe absent without the disposable plugin, 42.50 with it (help and GetGlobalValue); exact 116-byte output, profile restored, seven ESM hashes unchanged. [Report](reports/C06.md). [C07](tasks/core.md#c07) next.
+Stage 77 ([Issue #45](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/45), source `03e31cb`): [C07](tasks/core.md#c07), incremental load/reload through the shared session pipeline; cancellation/errors preserve the previous publication. Independent GO, full checkpoint 42 formatting/check PASS, Linux 893 PASS / 81 prior refusals / 81 ignored per profile, Windows 1,221 PASS (749 Release + 394 Debug + 77 installed E2E + 1 independent file-origin reorder); 26/26 hashes unchanged. [Report](reports/C07.md). [C08](tasks/core.md#c08) next.
+
+Stage 76 ([Issue #44](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/44), source `354a465`): [C06](tasks/core.md#c06), bounded actual CLI create/edit/validate/save/reopen, independent GO; 26/26 Windows Release PASS and four standalone CLI processes. Actual Fallout 4 1.11.240.0 lookup: C06_Probe absent without the disposable plugin, 42.50 with it (help and GetGlobalValue); exact 116-byte output, profile restored, seven ESM hashes unchanged. [Report](reports/C06.md). [C07](tasks/core.md#c07) since accepted.
 
 Stage 75 ([Issue #43](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/43), source `8b2fa6b`): [C05](tasks/core.md#c05), single exclusive creation history unit, undo/redo, safe Save As and fresh Windows reopen. Independent GO; checkpoint 42 fmt/check PASS, Linux 875 cargo-reported PASS / 81 known strict locality refusals / 81 ignored per profile, Windows 730 Release + 386 Debug + 77 installed E2E PASS and 26 hashes unchanged. [Report](reports/C05.md). No running game acceptance at that stage; [C06](tasks/core.md#c06) now accepted.
 

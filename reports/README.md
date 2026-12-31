@@ -4,6 +4,7 @@
 - [C04: live revision-bound GLOB creation](C04.md)
 - [C05: GLOB creation history and safe save/reopen](C05.md)
 - [C06: public CLI GLOB authoring and actual Fallout 4 lookup](C06.md)
+- [C07: incremental load and atomic reload](C07.md)
 - [R08: shared GUI/MCP command contract design](R08.md)
 
 See the [task register](../tasks/TASKS.md) for acceptance status and detailed cards. Keep standalone evidence reports here; do not treat a report as implementation or acceptance without its verified gate.
