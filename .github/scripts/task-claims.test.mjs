@@ -6,18 +6,20 @@ import { normalize, bodyId, parseRegister, decide } from "./task-claims.mjs";
 const user = { type: "User", login: "contributor" };
 const other = { type: "User", login: "second" };
 const bot = { type: "Bot", login: "robot[bot]" };
-const register = parseRegister(fs.readFileSync("TASKS.md", "utf8"));
+const liveRegister = parseRegister(fs.readFileSync("TASKS.md", "utf8"));
+const register = new Map(liveRegister);
+register.set("C01", "Available · not claimed");
+register.set("C02", "Blocked · prerequisites");
+register.set("R02", "Ready · published");
 const body = id => "### Task ID\n\n" + id + "\n\n### Exact scope and planned result\n\nExample";
 const issue = (number, id, changes = {}) => ({ number, body: body(id), user, state: "open", labels: [{ name: "status: ready" }], assignees: [], ...changes });
 const claim = (live, id, who = user) => ({ action: "created", sender: who, comment: { user: who, body: "CLAIM " + id }, issue: live });
 const reply = (live, id, all = [live], who = user) => decide("issue_comment", claim(live, id, who), live, all, register);
 const opened = (live, all = [live]) => decide("issues", { action: "opened", sender: user, issue: live }, live, all, register);
 
-test("real register snapshot: 7 existing ready, 52 available, 303 blocked", () => {
-  assert.equal(register.size, 362);
-  assert.equal([...register.values()].filter(x=>x==="Ready · published").length,7);
-  assert.equal([...register.values()].filter(x=>x==="Available · not claimed").length,52);
-  assert.equal([...register.values()].filter(x=>x==="Blocked · prerequisites").length,303);
+test("real register contains stable structured task rows; fixture controls are independent of future status updates", () => {
+  assert.ok(liveRegister.size > 0);
+  assert.ok([...liveRegister.keys()].every(id => normalize(id) === id));
 });
 test("exact aliases only", () => {
   assert.equal(normalize("NCK-R07D"),"R07D");
@@ -79,4 +81,30 @@ test("ordinary comments, PRs, bots and edited events ignored", () => {
   assert.equal(reply(live,"C01",[live],bot),null);
   assert.equal(decide("issue_comment",{...claim(live,"C01"),action:"edited"},live,[live],register),null);
   assert.equal(decide("issues",{action:"opened",sender:bot,issue:live},live,[live],register),null);
+});
+
+test("legacy numbered closed issue warns rather than treating it as newly claimable", () => {
+  const live = issue(31,"ignored",{body:"### Task ID / roadmap block\n\nNCK-70 / core form creation",state:"closed",labels:[{name:"status: done"}]});
+  assert.match(reply(live,"NCK-70"),/closed or done/);
+});
+test("matching occupied task warns even if snapshot status is changed or entry is archived", () => {
+  const stale = issue(39,"C01",{labels:[{name:"status: in progress"}]});
+  assert.match(decide("issue_comment",claim(stale,"C01",other),stale,[stale],new Map()),/already claimed/);
+  const parsed=parseRegister("| [C01](tasks/core.md#c01) | A | B | In progress · assigned |");
+  assert.equal(parsed.get("C01"),"In progress · assigned");
+});
+test("untriaged duplicate cannot displace a maintainer-triaged canonical issue", () => {
+  const untriaged=issue(39,"C01",{labels:[]});
+  const triaged=issue(41,"C01",{labels:[{name:"status: in progress"}]});
+  assert.match(reply(untriaged,"C01",[untriaged,triaged]),/canonical issue #41/);
+  assert.match(reply(triaged,"C01",[untriaged,triaged]),/already claimed/);
+});
+
+test("new issue for a completed historical ID is warned even if no earlier issue exists", () => {
+  const live=issue(39,"NCK-01",{labels:[]});
+  assert.match(opened(live,[live]),/already completed/);
+});
+test("new issue for blocked ID receives a prerequisite warning", () => {
+  const live=issue(39,"C02",{labels:[]});
+  assert.match(opened(live,[live]),/blocked by prerequisites/);
 });
