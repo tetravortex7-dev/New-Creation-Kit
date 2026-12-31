@@ -22,6 +22,11 @@ pub enum StaleReason {
     ObjectIdentityChanged,
     PathTargetReplaced,
     PathMissing,
+    #[cfg(target_os = "linux")]
+    LinkCountChanged {
+        recorded: u32,
+        actual: u32,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

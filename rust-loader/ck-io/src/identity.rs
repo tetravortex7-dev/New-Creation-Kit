@@ -344,3 +344,31 @@ pub fn validate_path_against_identity(
         reason: UnprovenReason::HandleReleased,
     })
 }
+
+#[cfg(target_os = "linux")]
+impl ImmutabilityGuarantee {
+    pub(crate) fn for_linux_file(self) -> Self {
+        match self {
+            Self::MetadataOnlyUnproven { .. } => self,
+            Self::OwnedImmutableMemory | Self::StableHandleExcludedWriters => {
+                Self::MetadataOnlyUnproven {
+                    reason: UnprovenReason::NonExclusiveSharing,
+                }
+            }
+        }
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn register_c10_metadata_policy_cannot_supply_linux_writer_exclusion() {
+    use ImmutabilityGuarantee::*;
+    for strong in [StableHandleExcludedWriters, OwnedImmutableMemory] {
+        assert_eq!(
+            strong.for_linux_file(),
+            MetadataOnlyUnproven {
+                reason: UnprovenReason::NonExclusiveSharing
+            }
+        );
+    }
+}

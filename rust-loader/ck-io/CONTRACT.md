@@ -56,6 +56,12 @@ Every opened `FileSource` captures `(volume_serial, volume_serial_32, file_index
 4. **In-place overwrite under `SharedAll` or post-close**: Metadata alone cannot prove unchanged bytes when a writer modifies in-place and restores `LastWriteTime`. `ReadWindow` never caches or overlaps bytes from `SharedAll`, and publication fails closed unless the source held an exclusive-writer guarantee.
 5. **Non-Windows fallback**: `ck-pal/src/fallback.rs` sets `StorageLocality::Unknown` and `file_id_128: None`, so `ck-io` automatically downgrades to `MetadataOnlyUnproven`. Unix snapshots carry a weak device/inode pair and the observed hard-link count. Distinct pairs signal a changed target even at equal size and mtime; matching values are observations, not immutable identity or content proofs. See the [PAL contract](../ck-pal/CONTRACT.md#unix-regular-file-metadata-preview-only).
 
+## C10 Linux file admission
+
+The [Linux decision](../../API.md#c10-linux-file-admission) is an explicit refusal. The cross-platform `classify_open_file` describes metadata policy. Linux applies a separate restriction at concrete descriptor open, preserving every unproven reason and refusing any stronger classification because the PAL cannot exclude writers. This covers both share modes, path-based snapshot construction and window reuse. Closed handles still report `HandleReleased` for the guarantee.
+
+Only the live Linux file path check adds [link-count transition detection](../../API_ERRORS.md#c10-linux-file-admission). A change on the same target between open and either preview boundary fails with the original generation. Handle-only reads and released-origin probes retain their previous semantics. A change reversed between probes can be invisible. The guard never promotes a matching observation. No verified Linux file class exists for this API. See [test setup](../../PORTABILITY.md#c10-linux-refusal-controls).
+
 ## Local Optimizations Applied & Cross-Module Proposals
 
 ### Applied Locally (with Evidence)

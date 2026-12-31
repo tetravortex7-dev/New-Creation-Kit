@@ -461,6 +461,18 @@ See [external API reference](API.md) for operation inputs and outputs.
 
 When storage locality is unknown, `ck-cli` exits 1 in `phase=Input` with `ImmutabilityUnproven` before framing or publication, including with `--save-copy`. `Document::open` returns `Error::SourceLoad` with the plugin name and snapshot diagnostic. After a refused first open, `save_as` returns `Error::NoDocument`. After a refused replacement, callers can continue using the prior view and revision. Keep any unproven snapshot in preview-only use. Treat the exact diagnostic text in the [synthetic reproduction](PORTABILITY.md#r07a-linux-source-refusal) as test evidence.
 
+### C10 Linux file admission
+
+For [Linux file inputs](API.md#c10-linux-file-admission), keep the current publication and discard any failed candidate. No supported strict Linux disk fallback is available.
+
+| Condition | Result and recovery |
+|---|---|
+| Ordinary autonomous open on unverified storage | Strict use returns `ImmutabilityUnproven` with `NonLocalOrUnknownStorage { locality: Unknown }`. Reopening, a single observed link, read-only permissions, a recognized filesystem name and matching hashes cannot certify it. Use preview only. |
+| Shared open or a metadata classification that would otherwise admit a Linux file | `NonExclusiveSharing` means enforced writer exclusion is unavailable. Preserve the failure. Linux OS errors 32/33 have no Windows sharing interpretation. |
+| Changed hard-link count with the same observed path target, size and timestamp | Linux live path validation returns `StaleSource { reason: LinkCountChanged { recorded, actual }, generation }` for either direction. Discard any partial copy and re-resolve for preview. A new open starts a new observation. |
+| Missing or changed target, truncation or extension | Existing `PathMissing`, `PathTargetReplaced`, `Truncated` or `Extended` diagnostics take precedence over a link change. Treat the previous observation as stale. |
+| Preview rejected for publication | The error uses the preview generation and the unproven reason. Do not rewrap unverified file bytes as trusted caller-owned data. `Cancelled` and `BudgetExceeded` during bounded copying return no snapshot. |
+
 ## Empty ESP header errors
 
 `ck_masters::empty_esp::EmptyEsp::serialize` returns `ck_masters::empty_esp::Error` directly. No partial bytes escape. `Identity` distinguishes the destination from a zero-based master index.

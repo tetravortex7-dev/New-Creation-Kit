@@ -36,6 +36,8 @@ Controlling specification: `ASTRA-FINAL-PLAN.md` (§3.2, §5.1, §7.2, §9).
 
 Different observed device/inode pairs distinguish different targets. A matching pair is not a content identity: an inode can be reused after release; a writer can change an existing inode; a path can change after a probe. Hard-link aliases of the same inode compare alike. Neither share mode enforces Unix writer exclusion; locality stays `Unknown`. This change adds no strong identity or strict publication capability. Windows mappings are unchanged.
 
+On Linux, `PalError::from_io_error` uses the Rust I/O error kind and retains the raw OS code. In particular, Linux x86_64 EPIPE (32) and EDOM (33) map to `UnexpectedOsError`. Neither indicates a Windows sharing violation. The existing Windows interpretation is unchanged. The [Linux file admission rule](../../API.md#c10-linux-file-admission) treats observed metadata separately from enforced writer exclusion.
+
 ## Fingerprinting immutable bytes
 
 `sha256(bytes: &[u8]) -> Option<[u8; 32]>` borrows the slice for one synchronous call. The maximum length is `u32::MAX` on the two supported implementations; the result does not certify the origin of those bytes. Windows keeps its existing `bcrypt!BCryptHash` implementation.

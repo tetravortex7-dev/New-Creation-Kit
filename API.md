@@ -447,6 +447,14 @@ See [error reference](API_ERRORS.md) for the result/error contract. The future M
 
 An ordinary file passed to `ck-cli`, including with `--save-copy`, or selected through `PluginInput::from_file` for `Document::open` requires source coherence before publication. Linux reports unknown storage locality in the [synthetic reproduction](PORTABILITY.md#r07a-linux-source-refusal). An observed device/inode pair and a matching preview digest still leave the origin unproven. The GNU/Linux fingerprint provider is scoped to trusted, unprivileged deployments described in the [PAL contract](rust-loader/ck-pal/CONTRACT.md#fingerprinting-immutable-bytes).
 
+### C10 Linux file admission
+
+Linux currently has **no verified file-backed deployment class** under the [R07B requirements](PORTABILITY.md#c10-handoff). The restriction applies to both share modes and to file-backed document and CLI paths. The Linux `FileSource` open path explicitly limits the actual guarantee to `MetadataOnlyUnproven` even if a descriptor metadata classifier could otherwise return a strong result. Opening a descriptor still allows inspection and bounded preview.
+
+- `validate_for_publication`, `snapshot_coherent_within_budget` and `RequireGuaranteeOrFailClosed` reject unproven inputs. A strict copy validates before reading payload bytes. Caller-owned immutable memory retains the existing positive bounded-copy contract.
+- `snapshot_source_within_budget` can return a preview. The copy has a distinct instance and the requested snapshot generation. Its recorded file origin retains the open generation. Even after cloning or another bounded copy, the preview retains unproven coherence. A digest can identify the copied sequence, including a mixture of chunks from different file states.
+- `FileSource::validate_path_target` through `ByteSource` also compares the observed hard-link count on Linux after checking identity, length and modification time. The preview copy checks the live handle and path before and after reading. Stable observations cannot certify an intervening interval, a single bound name, mount continuity or writer exclusion. See [refusals](API_ERRORS.md#c10-linux-file-admission).
+
 ## Empty ESP header in memory (NCK-66)
 
 The standalone Rust entry point `ck_masters::empty_esp::EmptyEsp::serialize(&self, max_bytes: usize) -> Result<Vec<u8>, Error>` constructs one ordinary, non-localized TES4 record. Supply every field explicitly. The only supported [synthetic profile](reverse.md#nck-66-empty-esp-evidence) has `internal_version: u16 = 131`, `version_bits: u32 = 0x3F800000` and `next_form_id: u32 = 0x800`. No native defaults are implied.

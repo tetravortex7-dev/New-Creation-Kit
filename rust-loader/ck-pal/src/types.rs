@@ -127,6 +127,7 @@ impl PalError {
     pub fn from_io_error(err: &io::Error) -> Self {
         let os_code = err.raw_os_error();
         let kind = match os_code {
+            #[cfg(not(target_os = "linux"))]
             Some(32) | Some(33) => PalErrorKind::SharingViolation,
             _ => match err.kind() {
                 io::ErrorKind::NotFound => PalErrorKind::NotFound,

@@ -638,6 +638,8 @@ impl FileSource {
         let path_ref = path.as_ref();
         let (file, snapshot) = open_read_only(path_ref, share_mode)?;
         let guarantee = ImmutabilityGuarantee::classify_open_file(&snapshot, share_mode);
+        #[cfg(target_os = "linux")]
+        let guarantee = guarantee.for_linux_file();
         let file_identity = FileObjectIdentity {
             snapshot,
             share_mode,
@@ -763,6 +765,17 @@ impl ByteSource for FileSource {
             &actual,
             true,
             self.identity.generation,
-        )
+        )?;
+        #[cfg(target_os = "linux")]
+        if actual.link_count != self.file_identity.snapshot.link_count {
+            return Err(SourceError::StaleSource {
+                reason: StaleReason::LinkCountChanged {
+                    recorded: self.file_identity.snapshot.link_count,
+                    actual: actual.link_count,
+                },
+                generation: self.identity.generation,
+            });
+        }
+        Ok(())
     }
 }

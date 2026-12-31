@@ -205,3 +205,25 @@ Inject replacement, truncation, link and mount ambiguity around open and verifie
 ### R07B independent review and acceptance
 
 Fresh independent review of exact report candidate `ea8c790531a28e5a6ee13e8f26dc7431eee0d514` returned GO for report-only evidence, with no blocking findings. On the same Linux configuration, all four test suites passed 47/47 in two Debug and two Release runs (188 executions), no failed, ignored or filtered tests. The reviewer independently repeated all 16 CLI refusal controls with the same synthetic fixture digest, unchanged directory entries, contents, link counts and descriptor identity. Formatting, compile checks and `git diff --check` passed; the Rust tree remained `0dab1c0d70e5e87dabe89958499e99b43a1e374a`. Windows and installed files were not tested because the card evaluates Linux-only proof limitations. R07B report accepted; C10 is eligible for separate scoped work, but no positive strict Linux storage class was established.
+
+## C10 Linux refusal controls
+
+The [implementation](rust-loader/ck-io/CONTRACT.md#c10-linux-file-admission) admits no Linux disk deployment for strict publication. No fixture or mount type supplies all of the [R07B proofs](#c10-handoff). The positive copy control uses independently constructed immutable memory. Linux file preview is a separate, untrusted operation.
+
+Use two existing private writable scratch locations on different filesystems. Set `TMPDIR` to the first and `NCK_C10_SECOND_ROOT` to the second. Both must permit regular files and the first must support symlinks, hard links and timestamp restoration. The Linux GNU digest control requires the trusted provider described under [R07D](#r07d-provider-verification). From the repository root run these commands and repeat with `--release` before the test selector.
+
+```sh
+cargo test --manifest-path rust-loader/ck-io/Cargo.toml --locked --offline --lib
+cargo test --manifest-path rust-loader/ck-io/Cargo.toml --locked --offline --test source_and_window
+cargo test --manifest-path rust-loader/ck-io/Cargo.toml --locked --offline --test register_c10 -- --include-ignored --nocapture --test-threads=1
+cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test linux_source_refusal
+```
+
+Require the [cross-filesystem test](rust-loader/ck-io/tests/register_c10.rs) to execute. It checks distinct device numbers, opens through an ancestor symlink and switches that route to the second fixture after the first preview read. A missing second location or the same device fails this explicit test. A default run skips it. The test changes only disposable names. It does not remount storage or test a privileged mount race.
+
+Each original consists of 262181 bytes of 0x41 (one 256 KiB chunk and 37 bytes), SHA-256 `f68f452036a9b070d68a7976071f18beec52469b980a3e909c3a258958dae0ab`. The controls require all of the following.
+
+- A real autonomous descriptor permits both pre-existing and new write-capable handles. Neither matching device/inode nor the preview digest permits strict use. Strict source generation 13 and preview generation 17 fail independently.
+- The read observer delegates to the actual open descriptor, including all guarantee and validation calls. Strict copy refuses before the first payload read. Only the bounded preview reaches the deliberate mutation. Replacement at equal size and mtime and cross-device retargeting invalidate the path. Truncation, unlink and link transitions 1 → 2 and 2 → 1 discard the preview.
+- An ancestor substitution that resolves to the same target and a same-inode rewrite with restored mtime can escape metadata detection. The latter yields a mixed preview with first byte 0x41 and last byte 0x42. Both remain unpublishable. No positive continuity, path containment, mapping exclusion or alias-free interval is inferred.
+- Verify cancellation between reads, the size ceiling, and a successful independent owned-memory copy with a new instance and generation. Keep Windows and installed verification separate.
