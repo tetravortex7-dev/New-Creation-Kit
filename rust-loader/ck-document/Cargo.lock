@@ -133,6 +133,7 @@ dependencies = [
  "ck-fields",
  "ck-io",
  "ck-masters",
+ "ck-pal",
  "ck-session",
  "ck-store",
  "ck-validate",

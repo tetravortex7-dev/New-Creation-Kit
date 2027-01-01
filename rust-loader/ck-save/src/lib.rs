@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod stage;
 mod verify;
 
 use ck_edit::Editor;
@@ -7,8 +8,7 @@ use ck_io::{validate_for_publication, ByteSource, MemorySource, SourceGeneration
 use ck_masters::SourceRevision;
 use ck_session::{Plugin, Session, TableCoverage};
 use ck_validate::UsageEvidence;
-use std::fs;
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug)]
@@ -162,33 +162,12 @@ pub fn save_copy_checked(
         return Err(Error::Output);
     }
     let patches = verify::patches(editor, input.source)?;
-    let dir = workspace.canonicalize()?.join(directory);
-    fs::create_dir(&dir)?;
-    let tmp = dir.join(".ck-save-part");
-    let dest = dir.join(name);
-    let mut own_tmp = false;
-    let result = (|| {
-        let mut f = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&tmp)?;
-        own_tmp = true;
-        let mut cursor = 0;
-        for &(offset, value) in &patches {
-            f.write_all(&original[cursor..offset])?;
-            f.write_all(&value.to_le_bytes())?;
-            cursor = offset + 4;
-        }
-        f.write_all(&original[cursor..])?;
-        f.sync_all()?;
-        drop(f);
+    stage::transaction(workspace, directory, name, |stage| {
+        stage.write(original, &patches)?;
         if !continue_after_stage() {
             return Err(Error::Cancelled);
         }
-        let written = fs::read(&tmp)?;
-        if written.len() != original.len() {
-            return Err(Error::Mismatch);
-        }
+        let written = stage.readback(original.len())?;
         let mut cursor = 0;
         for &(offset, value) in &patches {
             if original[cursor..offset] != written[cursor..offset]
@@ -209,9 +188,9 @@ pub fn save_copy_checked(
             .load(&reload)
             .map_err(Error::Reload)?;
         verify::projection(editor, &view, &source)?;
-        fs::hard_link(&tmp, &dest)?;
+        stage.publish()?;
         Ok(Report {
-            output: dest,
+            output: stage.dest.clone(),
             bytes: original.len(),
             changed_slots: editor.changes().len(),
             changed_globs: editor.glob_changes().len(),
@@ -221,14 +200,7 @@ pub fn save_copy_checked(
             changed_gmsts: editor.gmst_changes().len(),
             edit_sequence: editor.revision().sequence(),
         })
-    })();
-    if own_tmp {
-        let _ = fs::remove_file(tmp);
-    }
-    if result.is_err() {
-        let _ = fs::remove_dir(dir);
-    }
-    result
+    })
 }
 
 #[derive(Debug)]

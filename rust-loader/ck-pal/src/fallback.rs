@@ -38,6 +38,22 @@ fn descriptor_identity(_: &std::fs::Metadata) -> Result<(FileIdentity, u32), Pal
     Err(PalError::new(PalErrorKind::IdentityUnavailable, None))
 }
 
+pub fn open_directory_identity(path: &Path) -> Result<(File, FileIdentity), PalError> {
+    if !std::fs::symlink_metadata(path)
+        .map_err(|e| PalError::from_io_error(&e))?
+        .is_dir()
+    {
+        return Err(PalError::new(PalErrorKind::IdentityUnavailable, None));
+    }
+    let file = File::open(path).map_err(|e| PalError::from_io_error(&e))?;
+    let meta = file.metadata().map_err(|e| PalError::from_io_error(&e))?;
+    if !meta.is_dir() {
+        return Err(PalError::new(PalErrorKind::IdentityUnavailable, None));
+    }
+    let (identity, _) = descriptor_identity(&meta)?;
+    Ok((file, identity))
+}
+
 pub fn inspect_file_handle(file: &File) -> Result<DescriptorSnapshot, PalError> {
     let meta = file.metadata().map_err(|e| PalError::from_io_error(&e))?;
     if meta.is_dir() {

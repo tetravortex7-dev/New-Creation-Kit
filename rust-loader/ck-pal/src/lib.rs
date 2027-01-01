@@ -14,10 +14,14 @@ pub use types::{
 };
 
 #[cfg(windows)]
-pub use win32::{inspect_file_handle, inspect_path, open_read_only, read_at_once};
+pub use win32::{
+    inspect_file_handle, inspect_path, open_directory_identity, open_read_only, read_at_once,
+};
 
 #[cfg(not(windows))]
-pub use fallback::{inspect_file_handle, inspect_path, open_read_only, read_at_once};
+pub use fallback::{
+    inspect_file_handle, inspect_path, open_directory_identity, open_read_only, read_at_once,
+};
 
 #[cfg(windows)]
 pub use win32::sha256;

@@ -260,6 +260,64 @@ fn probe_storage_locality(raw: *mut c_void, file_attributes: u32) -> StorageLoca
     }
 }
 
+fn handle_identity(
+    raw: *mut c_void,
+    info: &ByHandleFileInformation,
+) -> Result<FileIdentity, PalError> {
+    let mut id_info: FileIdInfo = unsafe { zeroed() };
+    let id_ok = unsafe {
+        GetFileInformationByHandleEx(
+            raw,
+            FILE_ID_INFO_CLASS,
+            (&mut id_info as *mut FileIdInfo).cast::<c_void>(),
+            size_of::<FileIdInfo>() as u32,
+        )
+    };
+
+    let (volume_serial, file_id_128) = if id_ok != 0 {
+        (id_info.volume_serial_number, Some(id_info.file_id))
+    } else {
+        let err = unsafe { GetLastError() };
+        match err {
+            ERROR_INVALID_FUNCTION | ERROR_NOT_SUPPORTED | ERROR_INVALID_PARAMETER => {
+                (info.volume_serial_number as u64, None)
+            }
+            _ => return Err(map_win32_error(err)),
+        }
+    };
+
+    Ok(FileIdentity {
+        volume_serial,
+        volume_serial_32: info.volume_serial_number,
+        file_index_64: combine_u64(info.file_index_high, info.file_index_low),
+        file_id_128,
+    })
+}
+
+pub fn open_directory_identity(path: &Path) -> Result<(File, FileIdentity), PalError> {
+    let file = OpenOptions::new()
+        .access_mode(FILE_READ_ATTRIBUTES)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+        .custom_flags(0x0200_0000 | 0x0020_0000)
+        .open(path)
+        .map_err(|e| PalError::from_io_error(&e))?;
+    let raw = file.as_raw_handle();
+    let mut info: ByHandleFileInformation = unsafe { zeroed() };
+    if unsafe { GetFileInformationByHandle(raw, &mut info) } == 0 {
+        return Err(map_win32_error(unsafe { GetLastError() }));
+    }
+    if info.file_attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)
+        != FILE_ATTRIBUTE_DIRECTORY
+    {
+        return Err(PalError::new(PalErrorKind::IdentityUnavailable, None));
+    }
+    let identity = handle_identity(raw, &info)?;
+    if !identity.has_strong_file_id() {
+        return Err(PalError::new(PalErrorKind::IdentityUnavailable, None));
+    }
+    Ok((file, identity))
+}
+
 pub fn inspect_file_handle(file: &File) -> Result<DescriptorSnapshot, PalError> {
     let raw = file.as_raw_handle();
     let invalid_handle = (-1isize) as *mut c_void;
@@ -293,43 +351,17 @@ pub fn inspect_file_handle(file: &File) -> Result<DescriptorSnapshot, PalError> 
         return Err(PalError::new(PalErrorKind::DirectoryNotAllowed, None));
     }
 
-    let mut id_info: FileIdInfo = unsafe { zeroed() };
-    let id_ok = unsafe {
-        GetFileInformationByHandleEx(
-            raw,
-            FILE_ID_INFO_CLASS,
-            (&mut id_info as *mut FileIdInfo).cast::<c_void>(),
-            size_of::<FileIdInfo>() as u32,
-        )
-    };
-
-    let (volume_serial, file_id_128) = if id_ok != 0 {
-        (id_info.volume_serial_number, Some(id_info.file_id))
-    } else {
-        let err = unsafe { GetLastError() };
-        match err {
-            ERROR_INVALID_FUNCTION | ERROR_NOT_SUPPORTED | ERROR_INVALID_PARAMETER => {
-                (by_handle.volume_serial_number as u64, None)
-            }
-            _ => return Err(map_win32_error(err)),
-        }
-    };
+    let identity = handle_identity(raw, &by_handle)?;
 
     let storage_locality = probe_storage_locality(raw, by_handle.file_attributes);
     let byte_len = combine_u64(by_handle.file_size_high, by_handle.file_size_low);
-    let file_index_64 = combine_u64(by_handle.file_index_high, by_handle.file_index_low);
     let mtime_100ns = combine_u64(
         by_handle.last_write_time.high_date_time,
         by_handle.last_write_time.low_date_time,
     );
 
     Ok(DescriptorSnapshot {
-        identity: FileIdentity {
-            volume_serial,
-            volume_serial_32: by_handle.volume_serial_number,
-            file_index_64,
-            file_id_128,
-        },
+        identity,
         byte_len,
         modified: FileTimestamp::WindowsFileTime100ns(mtime_100ns),
         file_attributes: by_handle.file_attributes,
