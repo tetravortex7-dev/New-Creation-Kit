@@ -1,6 +1,6 @@
-# Completed NCK stages (01–96)
+# Completed NCK stages (01–97)
 
-This is the complete historical numbered-stage ledger at the stage-96 checkpoint (on publication to main). Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
+This is the complete historical numbered-stage ledger at the stage-97 checkpoint (on publication to main). Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
 
 Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 
@@ -102,6 +102,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 | [NCK-94](#nck-94) | Bounded failure recovery and save/close safety | [`9df93a3`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/9df93a305cb1f6b59be79a2b3de5db6e7b2e98da) | Historical acceptance below |
 | [NCK-95](#nck-95) | Exposed validation and diagnostics | [`c180a723`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/c180a723717950cfd1b0e45fe0aabd1ce670059d) | Historical acceptance below |
 | [NCK-96](#nck-96) | Object catalog search and filtering | [`65a93c83`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/65a93c83efadfe3eb960bdde6111542e2fcd5bff) | Historical acceptance below |
+| [NCK-97](#nck-97) | Bounded KYWD metadata and safe EDID edit | [`bac68ff3`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/bac68ff39bececc70b8c7d85e9358b0afe5095b8) | Historical acceptance below |
 
 ## Detailed completed tasks
 
@@ -936,6 +937,14 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** [C29](core.md#c29). Bounded owner-qualified catalog search: filter active physical winning plugin separately from owner, exact/prefix/contains EDID modes, preserve old registry-only substring default. Explicit modes can prove current unblocked uncompressed GLOB/KYWD v131 names from bound typed decoding up to 4,096 payload bytes. Conjunctive filters, canonical ordering, pagination, stale/foreign revision and cursor refusal, duplicate identities separated by owner. A15 acceptance on verified publication.
 **Actual historical verification:** Independent Astra 6.2 High Sub GO on `65a93c83`: Linux 59 PASS (including separate synthetic measurement) plus 2 independent PASS, 6 exact prior strict locality refusals, 30 raw ignored each Debug/Release (measurement opt-in subsequently run); 2 fmt/4 check. Windows Release all 50 targeted Cargo tests, including 21 installed catalog selectors, plus 2 independent actual CLI E2E passed; first GMST attempt NotFound due missing two BA2 cache files, exact repeat using verified installed originals read-only PASS. All six former Linux file cases passed. Real installed exact GLOB/prefix KYWD, FLST name unavailable and one skip, independent physical file oracle. Multi-master same local ID distinct owners and winning ESP, unchanged sources. All 725 source files, 8 cached ESM and 7 original ESM/2 BA2 identities unchanged; no BA2 copied. [Report](../reports/C29.md).
 **Remaining limits:** No arbitrary opaque field guessing, complete EDID coverage, native category/parity, registry/loading redesign, unbounded scans, positive strict Linux file-backed operation, GUI/MCP. A16 next.
+
+<a id="nck-97"></a>
+### NCK-97 - Bounded KYWD metadata and safe EDID edit
+
+**Source:** [`bac68ff3`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/bac68ff39bececc70b8c7d85e9358b0afe5095b8) · [Issue #65](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/65).
+**Scope and acceptance:** [C30](core.md#c30). New bounded variable-length KYWD EDID route, common supported `Document::set_edid` and CLI `set-edid`; legacy GLOB route retained. Complete proof of unique active-owned definitions, unchanged FormID, scalar fields and other bytes; one history unit, no-op and case-only semantics, exact Save As/reopen and proven catalog name. A16 acceptance on verified publication.
+**Actual historical verification:** Independent Astra 6.2 High Sub GO on `bac68ff3`: Linux 127 distinct PASS including two independent byte-oracle probes, 52 exact prior strict locality refusals (25 relevant; 27 broader GMST CLI), 54 ignored in each Debug/Release; all 52 same name, panic site and reason on exact base, 4 fmt/8 check. Windows Release 132 PASS, 0 FAIL, 12 opt-in ignored, including C30 10/10 and all 25 relevant strict Linux cases; 27 broader unrelated GMST CLI cases were not repeated on Windows. Two separate actual CLI processes verified 216-to-223-byte exact independently generated ESP, preserved neighboring forms and raw CNAM/TNAM. Original isolated CK 1.11.246.0 read Before 00000800, NckNewKeyword 00000801, After 00000802, RGB 129/153/170 and Component Tech Level. Closed without save; all six stock/prepared/deployed identities and 727 extracted source hashes unchanged. No full regression; next planned NCK-105. [Report](../reports/C30.md).
+**Remaining limits:** Only a clean revision and ordinary masterless KYWD v131 ESP up to 1,024 bytes, one flat group and consecutive own IDs; canonical EDID plus CNAM and/or TNAM. No arbitrary layouts, overrides, KYWD declared masters, compact/localized/flagged/compressed records, mixed unsupported edits, native writer parity, GUI or MCP. A17 next.
 
 ## Additional evidence and accepted work outside numbered stages
 
