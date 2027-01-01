@@ -341,7 +341,7 @@
 <a id="c29"></a>
 ### C29 · Object catalog search and filtering
 
-- **Block(s), priority, snapshot:** 07,08; P0 / core; Ready · published. Canonical [issue #64](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/64). Proposed branch `feat/nck-c29-a15-catalog-search`; base NCK-95.
+- **Block(s), priority, snapshot:** 07,08; P0 / core; In progress · assigned. Canonical [issue #64](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/64). Confirmed owner tetravortex7-dev on `feat/nck-c29-a15-catalog-search`; base NCK-95.
 - **Depends on:** [C14](core.md#c14), [C28](core.md#c28).
 - **Deliver:** A15 bounded extension of the existing document catalog and actual CLI: active physical winner plugin filter distinct from owning namespace; exact/prefix proven EditorID search in addition to existing substring mode. Conjunctive filters, deterministic canonical pagination and owner-qualified disambiguation, stable selection, explicit stale/foreign refusal. Preserve proven/unavailable EditorID coverage and resource budgets.
 - **Outside scope:** Full B07/B08 parity, arbitrary names from opaque data, native object categories, registry/loading redesign, unbounded scanning/indexing, GUI/MCP.
