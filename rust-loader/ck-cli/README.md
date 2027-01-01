@@ -769,7 +769,7 @@ Get-ChildItem $env:NCK_C26_NATIVE_DIR -File -Recurse | Get-FileHash -Algorithm S
 
 In isolated stock Creation Kit 1.11.246.0 load disposable copies of Z26.esm, A26.esm and **out/NckC26.esp** in that order, child active. Leave X26.esm out. Never overwrite existing files. Inspect the unnamed FormList 02000801 for ordered GLOB members NckC26Z 00000800, NckC26A 01000800 and NckC26Value 02000800. Check NckC26Value for 12.5 (41480000) where safely visible. Record actual indices, warnings and any unavailable observation. Close without saving. Verify file identities and hashes before and after, including installed inputs. No wider native equivalence is implied.
 
-Installed Windows Release verification remains pending. With CK_CLI_DATA pointing at the verified local fixture copies, include these read-only checks alongside applicable installed coverage and the existing strict CLI controls (document_e2e, redo_e2e and gmst_cli).
+Accepted Windows Release verification: 81 distinct installed E2E PASS, three exact repeat invocations PASS. The read-only original CK observed the expected ordered members and own GLOB 12.500000; all fifteen fingerprints unchanged. See [C26 report](../../reports/C26.md). With CK_CLI_DATA pointing at the verified local fixture copies, include these read-only checks alongside applicable installed coverage and the existing strict CLI controls (document_e2e, redo_e2e and gmst_cli).
 
 ```powershell
 cargo test --release --offline --locked --manifest-path rust-loader/ck-document/Cargo.toml --lib -- --ignored --exact glob_tests::glob_installed
