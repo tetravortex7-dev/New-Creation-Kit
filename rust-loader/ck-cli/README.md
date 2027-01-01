@@ -742,3 +742,37 @@ For the native gate set `NCK_C25_NATIVE_DIR` to a new absolute local Windows dir
 | out/NckC25.esp | 248 | 08c6eb81b57406368b6009724514acef2e8d0ee167c8aec353557979b12a643f |
 
 In isolated stock CK 1.11.246.0 use only disposable copies of Z25.esm, A25.esm and out/NckC25.esp in that order, child active. Never overwrite existing files. Find the unnamed FormList by FormID 02000801. Its body has no EDID. Expect three ordered GLOB members NckC25Z 00000800, NckC25A 01000800 and NckC25C 02000800. X25.esm is only a load-plan control. Record actual load indices, identities, warnings and any visibility limitations. Close without saving and recheck original identities and hashes. See [C25 report](../../reports/C25.md) for actual stock CK observations and installed E2E; repeat for future changes.
+
+### C26 bounded Save As and fresh reopen
+
+In a document script, use `save_as <gen>:<seq> <workspace> <directory> [cancel=Publish]`. The literal optional token cancels a valid staged save before readback and publication. Retry the same revision with no token. Other phases and extra arguments are invalid. Use a trusted private workspace and an unused leaf. On `save_as_reopen`, even `cancel=Publish` targets **reopen**. ReopenFailedAfterSave leaves the verified copy and the old draft intact. See [errors](../../API_ERRORS.md#c26-bounded-save-as).
+
+Run from repository root on strict local Windows storage in Release. Use a new absolute path under an existing trusted directory for preparation. The regular target includes `file::windows_fresh_process`, `file::windows_clean_generation`, `file::windows_source_substitution` (identical replacement and same-length in-place changes with restored timestamp for every input) and `file::windows_clean_copy_uses_pin`. Require nonzero execution and no failures. Preparation must run exactly one test. Linux checks memory-backed success and explicit strict file refusal separately.
+
+```powershell
+cargo test --release --offline --locked --manifest-path rust-loader/ck-cli/Cargo.toml --test register_c26 -- --test-threads=1 --nocapture
+$env:NCK_C26_NATIVE_DIR = Join-Path $env:TEMP ("NckC26-" + [guid]::NewGuid())
+cargo test --release --offline --locked --manifest-path rust-loader/ck-cli/Cargo.toml --test register_c26 -- --ignored --exact file::prepare_stock_observation --nocapture
+Get-ChildItem $env:NCK_C26_NATIVE_DIR -File -Recurse | Get-FileHash -Algorithm SHA256
+```
+
+[The two scripts](tests/register_c26/file.rs) run separate `ck-cli --document-script commands.txt` processes. The first loads Z/X/A/child, remaps slot 1 to A, batches five scalar edits, edits again and undoes, tests both cancellation boundaries, saves and reopens to 2:0, then edits and saves again. The second loads X/Z/A/out-child and checks slots, canonical owners and clean scalars before another edit. Physical master order stays Z/A. Expected bytes come from the [independent test encoder](tests/register_c26.rs). To emit only expected images, set `NCK_C26_ORACLE_DIR` to another new absolute directory and substitute `file::emit_expected_images` for the preparation test. Use the actual CLI output for native observation.
+
+| File | Bytes | Expected SHA-256 |
+| --- | ---: | --- |
+| Z26.esm | 114 | 6d32ce1b92fcce02a3ae6d54cc7f0ade03f2adbc6300bce9f0da79e3d930bc4f |
+| X26.esm | 114 | 9d3bba2a8007cdef193f8d1f3f96a953648d7f0f3f4ee634e2e30823649647c4 |
+| A26.esm | 114 | c727e4151361d5293f32ef78ab163ee123572b35f36723a566f0e91028ae96c0 |
+| NckC26.esp | 670 | 9bcc24f9804566ac04e906133318184e750389a28dd4c80b48014857b6e3a980 |
+| out, kept, reopened / NckC26.esp | 670 | 287db2c07cecdedab65ba3855a49d734e7947815422363759cc46fd15a5196eb |
+| next, fresh / NckC26.esp | 670 | 16f7c4269eb55565cf495f3058a7662f3395fbbe2cc5b80ad292a27140b35c40 |
+
+In isolated stock Creation Kit 1.11.246.0 load disposable copies of Z26.esm, A26.esm and **out/NckC26.esp** in that order, child active. Leave X26.esm out. Never overwrite existing files. Inspect the unnamed FormList 02000801 for ordered GLOB members NckC26Z 00000800, NckC26A 01000800 and NckC26Value 02000800. Check NckC26Value for 12.5 (41480000) where safely visible. Record actual indices, warnings and any unavailable observation. Close without saving. Verify file identities and hashes before and after, including installed inputs. No wider native equivalence is implied.
+
+Installed Windows Release verification remains pending. With CK_CLI_DATA pointing at the verified local fixture copies, include these read-only checks alongside applicable installed coverage and the existing strict CLI controls (document_e2e, redo_e2e and gmst_cli).
+
+```powershell
+cargo test --release --offline --locked --manifest-path rust-loader/ck-document/Cargo.toml --lib -- --ignored --exact glob_tests::glob_installed
+cargo test --release --offline --locked --manifest-path rust-loader/ck-cli/Cargo.toml --test incoming_installed -- --ignored --exact installed_outgoing_cli_hc_rules_and_mixed_origins
+cargo test --release --offline --locked --manifest-path rust-loader/ck-cli/Cargo.toml --test catalog_installed -- --ignored --exact installed_fallout4_cli_catalog_select_and_inspect_hc_rules
+```

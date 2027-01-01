@@ -319,7 +319,7 @@ impl Draft {
 }
 
 fn saved(r: &ck_document::SaveAsReport, root: &Path, leaf: &str) {
-    assert_eq!(r.output, root.join(leaf).join(C));
+    assert_eq!(r.output, root.canonicalize().unwrap().join(leaf).join(C));
     assert_eq!(
         (
             r.changed_slots,
@@ -555,4 +555,87 @@ status",
         fs::read(root.0.join("retry/Probe.esp")).unwrap(),
         fs::read(root.0.join("published/Probe.esp")).unwrap()
     );
+}
+
+#[test]
+fn verifier_reload_budget_refuses_before_publication() {
+    use ck_io::{MemorySource, SourceGeneration};
+    let root = Scratch::new("reload");
+    let sources =
+        FIRST.map(|n| MemorySource::from_vec(image(n, ORIGINAL), SourceGeneration::new(1)));
+    let inputs: Vec<_> = FIRST
+        .iter()
+        .zip(&sources)
+        .map(|(&name, source)| ck_save::Input {
+            name: name.as_bytes(),
+            revision: ck_masters::SourceRevision(1),
+            source,
+            active: name == C,
+        })
+        .collect();
+    let mut session = ck_session::Session::new(1, 32 << 20);
+    let view = session
+        .load(
+            &inputs
+                .iter()
+                .map(ck_save::Input::plugin)
+                .collect::<Vec<_>>(),
+        )
+        .unwrap();
+    let list = view
+        .forms()
+        .iter()
+        .find(|row| {
+            row.winner
+                .active_version()
+                .and_then(|v| view.registry().version(v).ok())
+                .is_some_and(|v| v.raw_form_id() == OWN + 1)
+        })
+        .unwrap()
+        .handle;
+    let mut editor = ck_edit::Editor::new(&mut session, 8).unwrap();
+    let rev = editor
+        .apply(
+            &editor.revision(),
+            ck_edit::Operation::ReplaceListSlot {
+                form: list,
+                index: 1,
+                original_value_from: 2,
+            },
+        )
+        .unwrap();
+    assert!(matches!(
+        ck_save::save_copy(&editor, &inputs, &root.0, "low", 8192, 1),
+        Err(ck_save::Error::Reload(_))
+    ));
+    assert_eq!(fs::read_dir(&root.0).unwrap().count(), 0);
+    assert_eq!(editor.projected_slot(list, 1).unwrap().raw, OWN);
+    editor.undo(&rev).unwrap();
+    for (n, src) in FIRST.iter().zip(&sources) {
+        assert_eq!(src.as_slice(), image(n, ORIGINAL));
+    }
+}
+
+#[path = "register_c26/file.rs"]
+mod file;
+
+#[test]
+fn flagged_active_modified_copy_is_refused() {
+    let root = Scratch::new("flags");
+    let mut bytes = image(C, ORIGINAL);
+    bytes[8] = 0x80;
+    let mut d = open(memory(FIRST, bytes));
+    let list = own(&d, 0x801);
+    d.copy_current_list_slot(&d.revision(), list, 2, 1).unwrap();
+    d.select_handle(&d.revision(), list).unwrap();
+    let before = d.status();
+    let req = SaveAsRequest::new(root.0.clone(), "unsupported");
+    assert!(matches!(
+        d.save_as(&d.revision(), &req),
+        Err(Error::Save(ck_save::Error::Unsupported))
+    ));
+    assert_eq!(d.status(), before);
+    assert_eq!(d.current_selection().unwrap().unwrap().handle(), list);
+    assert_eq!(d.projected_slots(list).unwrap()[1].raw, OWN);
+    assert_eq!(fs::read_dir(&root.0).unwrap().count(), 0);
 }
