@@ -11,6 +11,7 @@
 - [C14: revision-bound document reload and lifecycle](C14.md)
 - [C15: ordinary active ESP and ordered master list](C15.md)
 - [C18: bounded GLOB duplicate and override](C18.md)
+- [C19: bounded GLOB structural foundation](C19.md)
 - [R08: shared GUI/MCP command contract design](R08.md)
 
 See the [task register](../tasks/TASKS.md) for acceptance status and detailed cards. Keep standalone evidence reports here; do not treat a report as implementation or acceptance without its verified gate.

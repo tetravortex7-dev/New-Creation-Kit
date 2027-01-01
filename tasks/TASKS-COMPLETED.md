@@ -1,6 +1,6 @@
-# Completed NCK stages (01–85)
+# Completed NCK stages (01–86)
 
-This is the complete historical numbered-stage ledger at the stage-85 checkpoint (on publication to main). Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
+This is the complete historical numbered-stage ledger at the stage-86 checkpoint (on publication to main). Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
 
 Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 
@@ -836,6 +836,14 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** [C10](core.md#c10), refuse strict Linux file sources without proof of writer exclusion; retain preview diagnostics and owned-memory copy. No alpha slice credit.
 **Actual historical verification:** Integrated source `324853e`: Linux Debug and Release each 945 PASS, 81 previously known strict locality refusals (exact failure multiset unchanged), 95 ignored; 42/42 fmt/check. Explicit C10 controls 11/11 in both profiles, including distinct-device ancestor retarget. Windows Debug and Release each 1,011 PASS, 0 failures, 85 ignored; 81 installed E2E PASS, 41 file identities unchanged. Independent Astra 6.2 High Sub GO. No positive strict Linux file-backed admission or publication; C11 remains blocked until affirmative isolation proof. [Report](../reports/C10.md).
 **Remaining limits:** Linux preview is not a strict snapshot. No filesystem is proven sufficient, positive C11 and PORT-GATE remain open, no positive Linux installed-E2E claim. Windows source proof remains unchanged.
+
+<a id="nck-86"></a>
+### NCK-86 - Bounded in-memory GLOB group insertion foundation
+
+**Status:** Done on verified publication. **Public source/acceptance:** [`7eb5fc3b12d45914f6bc9d0471cd6bf6c2853868`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/7eb5fc3b12d45914f6bc9d0471cd6bf6c2853868). [Issue #54](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/54).
+**Scope and acceptance:** [C19](core.md#c19), structural extraction and validation of existing masterless GLOB insertion; bounded C17 declared-parent envelope in memory. Independent prerequisite, no alpha slot credit.
+**Actual historical verification:** Integrated Linux source `d652cc6`: 960 PASS, 81 exact previous strict locality refusals, 95 ignored per profile; 42/42 fmt/check. All 15 C19 tests PASS per profile. Windows 1,026 PASS Debug + 1,026 PASS Release; 81 installed E2E PASS; C04 native control and C17 preparation one PASS each (2,135 total). 41 installed identities and 10 stock/source/deployed identities unchanged. Stock CK 1.11.246.0 loaded C17 active ESP, declared masters Z then A, globals 00000800=11.25 and 01000800=22.5; closed without saving. Independent Astra 6.2 High Sub GO. [Report](../reports/C19.md).
+**Remaining limits:** No new public authoring operation, direct multi-record declared-master editing, arbitrary/nested groups, full A08, MCP/GUI, native writer equivalence, or positive strict Linux file-backed support.
 
 ## Additional evidence and accepted work outside numbered stages
 
