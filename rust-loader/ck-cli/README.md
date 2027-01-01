@@ -731,7 +731,7 @@ slots NckC25.esp:801
 save_as 1:2 . out
 ```
 
-For the pending native gate set `NCK_C25_NATIVE_DIR` to a new absolute local Windows directory under a trusted existing parent. Run `cargo test --release --offline --locked --manifest-path rust-loader/ck-cli/Cargo.toml --test register_c25 prepare_stock_observation -- --ignored --exact --nocapture`. Verify SHA-256 before and after observation.
+For the native gate set `NCK_C25_NATIVE_DIR` to a new absolute local Windows directory under a trusted existing parent. Run `cargo test --release --offline --locked --manifest-path rust-loader/ck-cli/Cargo.toml --test register_c25 prepare_stock_observation -- --ignored --exact --nocapture`. Verify SHA-256 before and after observation.
 
 | File | Bytes | SHA-256 |
 |---|---:|---|
@@ -741,4 +741,4 @@ For the pending native gate set `NCK_C25_NATIVE_DIR` to a new absolute local Win
 | NckC25.esp | 248 | ac5d8899fbb103d5d86fede959f958cd585ec7586a0ac70742a853b7b8963347 |
 | out/NckC25.esp | 248 | 08c6eb81b57406368b6009724514acef2e8d0ee167c8aec353557979b12a643f |
 
-In isolated stock CK 1.11.246.0 use only disposable copies of Z25.esm, A25.esm and out/NckC25.esp in that order, child active. Never overwrite existing files. Find the unnamed FormList by FormID 02000801. Its body has no EDID. Expect three ordered GLOB members NckC25Z 00000800, NckC25A 01000800 and NckC25C 02000800. X25.esm is only a load-plan control. Record actual load indices, identities, warnings and any visibility limitations. Close without saving and recheck original identities and hashes. Native display and installed E2E remain pending.
+In isolated stock CK 1.11.246.0 use only disposable copies of Z25.esm, A25.esm and out/NckC25.esp in that order, child active. Never overwrite existing files. Find the unnamed FormList by FormID 02000801. Its body has no EDID. Expect three ordered GLOB members NckC25Z 00000800, NckC25A 01000800 and NckC25C 02000800. X25.esm is only a load-plan control. Record actual load indices, identities, warnings and any visibility limitations. Close without saving and recheck original identities and hashes. See [C25 report](../../reports/C25.md) for actual stock CK observations and installed E2E; repeat for future changes.

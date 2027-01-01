@@ -1,6 +1,6 @@
-# Completed NCK stages (01–91)
+# Completed NCK stages (01–92)
 
-This is the complete historical numbered-stage ledger at the stage-91 checkpoint (on publication to main). Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
+This is the complete historical numbered-stage ledger at the stage-92 checkpoint (on publication to main). Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
 
 Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 
@@ -97,6 +97,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 | [NCK-89](#nck-89) | Grow the canonical declared-master GLOB group after reopen | [`32649ad`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/32649adbdb0d1b310824b470383b1cd4d7a9ca49) | Historical acceptance below |
 | [NCK-90](#nck-90) | Bounded revision-bound GLOB v131 EDID edit | [`b6ed809`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/b6ed809a60c1c7c1c28667ad46ff9a1ee84f6db1) | Historical acceptance below |
 | [NCK-91](#nck-91) | Atomic two-record GLOB EDID transaction | [`29ca00e`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/29ca00e6630171f334104e0e187ec813a8240a2b) | Historical acceptance below |
+| [NCK-92](#nck-92) | Bounded owner-qualified FLST reference remap | [`8a2a2f7`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/8a2a2f71a96b58ce6815b891447ab8d1da56e162) | Historical acceptance below |
 
 ## Detailed completed tasks
 
@@ -891,6 +892,14 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** [C24](core.md#c24), bounded revision-bound atomic EDID edits of two distinct active-owned canonical ordinary GLOB v131 records, preserving raw/projected identities, FLTV, HEDR, master order and unrelated bytes; one revision and history unit, exact no-op and all-or-neither refusal. A10 acceptance on verified publication.
 **Actual historical verification:** Independent Astra 6.2 High Sub GO. Full Linux: 999 PASS, 81 exact prior strict locality refusals, 103 ignored per Debug/Release; 42/42 fmt/check. Windows full Debug and Release each 1,067 PASS, zero failures, 88 ignored; 42/42 fmt/check. C24 10 PASS and one ignored per profile; native preparation executed separately 1/1 PASS. Installed E2E 81/81 PASS, 41 fixture identities and 705 source file identities unchanged. Stock CK 1.11.246.0 read-only opened NckC24.esp with Z24 then A24; B24 02000801=11.25, LongerName24 02000800=-0.000000, NckC24A 01000800=22.5, NckC24Z 00000800=11.25. Twelve original/source/deployed/stock plugin identities unchanged. [Report](../reports/C24.md).
 **Remaining limits:** No arbitrary record, cross-document transaction or compact/light edit, master declaration changes, general reference remapping, general Save As, native writer parity, GUI/MCP, runtime game proof or positive strict Linux file-backed support. A11 next.
+
+<a id="nck-92"></a>
+### NCK-92 - Bounded owner-qualified FLST reference remap
+
+**Status:** Done on verified publication. **Public source/acceptance:** [`8a2a2f71a96b58ce6815b891447ab8d1da56e162`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/8a2a2f71a96b58ce6815b891447ab8d1da56e162). [Issue #60](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/60).
+**Scope and acceptance:** [C25](core.md#c25). Bounded owner-qualified replacement of one existing ordinary active-owned FLST v131 LNAM slot by current revision-bound handles. Encode a declared-master ordinal or own slot, not global load position; preserve repeats, unrelated bytes, header/master order and history; refuse unsupported/missing/stale targets and atomic failure/no-op without mutation. A11 acceptance on verified publication.
+**Actual historical verification:** Independent Astra 6.2 High Sub GO. Full Linux: 1,009 PASS, 81 exact prior strict locality refusals, 106 ignored per Debug/Release; 42/42 fmt/check. Windows full Debug and Release each 1,078 PASS, zero failures, 89 ignored; 42/42 fmt/check. C25 register 10 PASS/1 ignored per profile; native preparation executed separately 1/1 PASS. Installed E2E 81/81 PASS, 41 fixture and 708 extracted source identities unchanged. Stock CK 1.11.246.0 read-only opened unnamed FLST 02000801 with Z25 then A25; ordered members NckC25Z 00000800, NckC25A 01000800, NckC25C 02000800. All eleven source, original, deployed and stock plugin identities unchanged. [Report](../reports/C25.md).
+**Remaining limits:** No arbitrary or opaque reference types/layouts, compact/light forms, master edits, general B12 use reporting, A12 general Save As, A18 FLST growth/removal, native writer parity, GUI/MCP, runtime game proof or positive strict Linux file-backed support. A12 next.
 
 ## Additional evidence and accepted work outside numbered stages
 

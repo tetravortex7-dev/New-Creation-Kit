@@ -2,7 +2,7 @@
 
 New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creation Kit workflow. The goal is a responsive editor, parallel processing where measurements justify it, lower memory use, and a shared command/API layer for both a Rust GUI and Model Context Protocol (MCP) clients. The GUI, its visual design, a complete editing workflow and MCP are planned, not implemented. No finalized UI design exists.
 
-The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 91 numbered engineering stages are individual implementation or evidence slices, not complete functional blocks. The [development task queue](tasks/TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
+The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 92 numbered engineering stages are individual implementation or evidence slices, not complete functional blocks. The [development task queue](tasks/TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
 
 ## Development priorities
 
@@ -17,6 +17,8 @@ After stage 65, prioritize a minimal Windows CLI that can create, edit and verif
 Then expand backend feature parity incrementally. Expose the shared commands through MCP first and build the GUI after MCP.
 
 ## Latest accepted stage
+
+Stage 92 ([Issue #60](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/60), source `8a2a2f7`): [C25](tasks/core.md#c25). Independent Astra 6.2 High Sub GO. Full Linux: 1,009 PASS, 81 exact prior strict locality refusals, 106 ignored per Debug/Release; 42/42 fmt/check. Windows full Debug and Release each 1,078 PASS, zero failures, 89 ignored; 42/42 fmt/check. C25 register 10 PASS/1 ignored per profile; native preparation executed separately 1/1 PASS. Installed E2E 81/81 PASS, 41 fixture and 708 extracted source identities unchanged. Stock CK 1.11.246.0 read-only opened unnamed FLST 02000801 with Z25 then A25; ordered members NckC25Z 00000800, NckC25A 01000800, NckC25C 02000800. All eleven source, original, deployed and stock plugin identities unchanged. [Report](reports/C25.md). Alpha 11/40 on verified publication; A12 next.
 
 Stage 91 ([Issue #59](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/59), source `29ca00e`): [C24](tasks/core.md#c24). Independent Astra 6.2 High Sub GO. Full Linux: 999 PASS, 81 exact prior strict locality refusals, 103 ignored per Debug/Release; 42/42 fmt/check. Windows full Debug and Release each 1,067 PASS, zero failures, 88 ignored; 42/42 fmt/check. C24 10 PASS and one ignored per profile; native preparation executed separately 1/1 PASS. Installed E2E 81/81 PASS, 41 fixture identities and 705 source file identities unchanged. Stock CK 1.11.246.0 read-only opened NckC24.esp with Z24 then A24; B24 02000801=11.25, LongerName24 02000800=-0.000000, NckC24A 01000800=22.5, NckC24Z 00000800=11.25. Twelve original/source/deployed/stock plugin identities unchanged. [Report](reports/C24.md). Alpha 10/40 on verified publication; A11 next.
 

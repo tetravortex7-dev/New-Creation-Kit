@@ -17,6 +17,7 @@
 - [C22: canonical declared-master GLOB group growth](C22.md)
 - [C23: bounded revision-bound GLOB EDID edit](C23.md)
 - [C24: atomic two-record GLOB EDID transaction](C24.md)
+- [C25: bounded owner-qualified FLST reference remap](C25.md)
 - [R08: shared GUI/MCP command contract design](R08.md)
 
 See the [task register](../tasks/TASKS.md) for acceptance status and detailed cards. Keep standalone evidence reports here; do not treat a report as implementation or acceptance without its verified gate.
