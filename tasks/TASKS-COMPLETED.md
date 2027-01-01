@@ -1,6 +1,6 @@
-# Completed NCK stages (01–95)
+# Completed NCK stages (01–96)
 
-This is the complete historical numbered-stage ledger at the stage-95 checkpoint (on publication to main). Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
+This is the complete historical numbered-stage ledger at the stage-96 checkpoint (on publication to main). Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
 
 Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 
@@ -101,6 +101,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 | [NCK-93](#nck-93) | General bounded Save As and fresh-process reopen | [`b9ace683`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/b9ace683c3471ebca90e6737c5ce2710f1c2dbf7) | Historical acceptance below |
 | [NCK-94](#nck-94) | Bounded failure recovery and save/close safety | [`9df93a3`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/9df93a305cb1f6b59be79a2b3de5db6e7b2e98da) | Historical acceptance below |
 | [NCK-95](#nck-95) | Exposed validation and diagnostics | [`c180a723`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/c180a723717950cfd1b0e45fe0aabd1ce670059d) | Historical acceptance below |
+| [NCK-96](#nck-96) | Object catalog search and filtering | [`65a93c83`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/65a93c83efadfe3eb960bdde6111542e2fcd5bff) | Historical acceptance below |
 
 ## Detailed completed tasks
 
@@ -927,6 +928,14 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** [C28](core.md#c28). Revision-bound read-only FLST v131 LNAM validation and diagnostics through document API and CLI; loaded baseline and current draft, owner-qualified target and physical winning record provenance, explicit native-only, inactive, blocked, inconsistent and limit refusals (256 slots, 8,192 retained fields). A14 acceptance on verified publication.
 **Actual historical verification:** Independent Astra 6.2 High Sub GO on `c180a723`: Linux 25 PASS, 0 FAIL, 3 opt-in ignored each Debug/Release; 2 fmt and 4 check --tests. Windows 21 PASS, 0 FAIL, 2 opt-in ignored each Debug/Release; 2 fmt and 4 check --tests. Two standalone Release CLI E2E: installed Fallout4.esm HC_Rules 00000876, 9/9 ordered LNAM targets matched prior CK oracle, raw bytes and physical GLOB headers/offsets; source SHA-256/size/UTC mtime unchanged. Separate 222-byte synthetic ESP swap/undo/redo, stale and dirty-close refusal, input unchanged. All 721 source identities unchanged on Windows. [Report](../reports/C28.md).
 **Remaining limits:** No independent FormID re-encoding, whole-file/native validation, positive strict Linux file-backed admission, unrelated record types, writer/loader redesign, game-runtime proof, full B52 parity or GUI/MCP. A15 next.
+
+<a id="nck-96"></a>
+### NCK-96 - Object catalog search and filtering
+
+**Status:** Done on verified publication. **Public source/acceptance:** [`65a93c83efadfe3eb960bdde6111542e2fcd5bff`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/65a93c83efadfe3eb960bdde6111542e2fcd5bff). [Issue #64](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/64).
+**Scope and acceptance:** [C29](core.md#c29). Bounded owner-qualified catalog search: filter active physical winning plugin separately from owner, exact/prefix/contains EDID modes, preserve old registry-only substring default. Explicit modes can prove current unblocked uncompressed GLOB/KYWD v131 names from bound typed decoding up to 4,096 payload bytes. Conjunctive filters, canonical ordering, pagination, stale/foreign revision and cursor refusal, duplicate identities separated by owner. A15 acceptance on verified publication.
+**Actual historical verification:** Independent Astra 6.2 High Sub GO on `65a93c83`: Linux 59 PASS (including separate synthetic measurement) plus 2 independent PASS, 6 exact prior strict locality refusals, 30 raw ignored each Debug/Release (measurement opt-in subsequently run); 2 fmt/4 check. Windows Release all 50 targeted Cargo tests, including 21 installed catalog selectors, plus 2 independent actual CLI E2E passed; first GMST attempt NotFound due missing two BA2 cache files, exact repeat using verified installed originals read-only PASS. All six former Linux file cases passed. Real installed exact GLOB/prefix KYWD, FLST name unavailable and one skip, independent physical file oracle. Multi-master same local ID distinct owners and winning ESP, unchanged sources. All 725 source files, 8 cached ESM and 7 original ESM/2 BA2 identities unchanged; no BA2 copied. [Report](../reports/C29.md).
+**Remaining limits:** No arbitrary opaque field guessing, complete EDID coverage, native category/parity, registry/loading redesign, unbounded scans, positive strict Linux file-backed operation, GUI/MCP. A16 next.
 
 ## Additional evidence and accepted work outside numbered stages
 

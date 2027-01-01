@@ -19,7 +19,7 @@ def check(ok,msg):
 base="e0595bef879131607da12486b08cdb76ca43622c"
 index=read("tasks/TASKS.md");hist=read("tasks/TASKS-COMPLETED.md");back=read("tasks/TASKS-BACKLOG.md")
 done=re.findall(r'^<a id="nck-(\d\d)"></a>\n### NCK-\1 [—-] ',hist,re.M)
-check(len(done)==95 and set(done)=={f"{i:02d}" for i in range(1,96)},"historical gaps")
+check(len(done)==96 and set(done)=={f"{i:02d}" for i in range(1,97)},"historical gaps")
 for n,body in re.findall(r'<a id="nck-(\d\d)"></a>(.*?)(?=<a id="nck-|## Additional)',hist,re.S):
     sh=re.search('/commit/([a-f0-9]{40})',body)
     check(sh and subprocess.run(["git","merge-base","--is-ancestor",sh[1],"HEAD"]).returncode==0,f"{n}: acceptance source")
@@ -58,7 +58,7 @@ for f in files:
             check(path.is_file() and "#[test]" in path.read_text(),k+": missing/empty baseline target")
 known={"NCK-"+i for i in done}|{"R05"};seen=set()
 accepted={k for k,st in card_status.items() if st=="Done · accepted"}
-check(accepted=={"C01","C02","C03","C04","C05","C06","C07","C08","C10","C13","C14","C15","C16","C17","C18","C19","C20","C21","C22","C23","C24","C25","C26","C27","C28","R07B","R07D","R08"},"accepted roadmap card IDs")
+check(accepted=={"C01","C02","C03","C04","C05","C06","C07","C08","C10","C13","C14","C15","C16","C17","C18","C19","C20","C21","C22","C23","C24","C25","C26","C27","C28","C29","R07B","R07D","R08"},"accepted roadmap card IDs")
 for k,st in card_status.items():
     if st in {"Available · not claimed","In progress · assigned","Done · accepted","Ready · published"}:
         check(all(p in known or p in accepted for p in dep[k]),k+": marked eligible before dependencies")
@@ -70,7 +70,7 @@ def visit(k,trail):
     for p in dep[k]:visit(p,trail+[k])
     seen.add(k)
 for k in cards:visit(k,[])
-check({k for k,st in card_status.items() if st=="In progress · assigned"}=={"C29"},"in progress roadmap card IDs")
+check({k for k,st in card_status.items() if st=="In progress · assigned"}==set(),"in progress roadmap card IDs")
 check(dep["C29"]==["C14","C28"],"C29 catalog dependencies")
 check(dep["C28"]==["C25","C26","C27"],"C28 validation dependencies")
 check(dep["C27"]==["C14","C21","C26"],"C27 recovery dependencies")

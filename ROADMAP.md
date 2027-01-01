@@ -2,7 +2,7 @@
 
 New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creation Kit workflow. The goal is a responsive editor, parallel processing where measurements justify it, lower memory use, and a shared command/API layer for both a Rust GUI and Model Context Protocol (MCP) clients. The GUI, its visual design, a complete editing workflow and MCP are planned, not implemented. No finalized UI design exists.
 
-The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 95 numbered engineering stages are individual implementation or evidence slices, not complete functional blocks. The [development task queue](tasks/TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
+The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 96 numbered engineering stages are individual implementation or evidence slices, not complete functional blocks. The [development task queue](tasks/TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
 
 ## Development priorities
 
@@ -17,6 +17,8 @@ After stage 65, prioritize a minimal Windows CLI that can create, edit and verif
 Then expand backend feature parity incrementally. Expose the shared commands through MCP first and build the GUI after MCP.
 
 ## Latest accepted stage
+
+Stage 96 ([Issue #64](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/64), source `65a93c83`): [C29](tasks/core.md#c29). Independent Astra 6.2 High Sub GO on `65a93c83`: Linux 59 PASS (including separate synthetic measurement) plus 2 independent PASS, 6 exact prior strict locality refusals, 30 raw ignored each Debug/Release (measurement opt-in subsequently run); 2 fmt/4 check. Windows Release all 50 targeted Cargo tests, including 21 installed catalog selectors, plus 2 independent actual CLI E2E passed; first GMST attempt NotFound due missing two BA2 cache files, exact repeat using verified installed originals read-only PASS. All six former Linux file cases passed. Real installed exact GLOB/prefix KYWD, FLST name unavailable and one skip, independent physical file oracle. Multi-master same local ID distinct owners and winning ESP, unchanged sources. All 725 source files, 8 cached ESM and 7 original ESM/2 BA2 identities unchanged; no BA2 copied. [Report](reports/C29.md). Alpha 15/40 on verified publication; A16 next.
 
 Stage 95 ([Issue #63](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/63), source `c180a723`): [C28](tasks/core.md#c28). Independent Astra 6.2 High Sub GO on `c180a723`: Linux 25 PASS, 0 FAIL, 3 opt-in ignored each Debug/Release; 2 fmt and 4 check --tests. Windows 21 PASS, 0 FAIL, 2 opt-in ignored each Debug/Release; 2 fmt and 4 check --tests. Two standalone Release CLI E2E: installed Fallout4.esm HC_Rules 00000876, 9/9 ordered LNAM targets matched prior CK oracle, raw bytes and physical GLOB headers/offsets; source SHA-256/size/UTC mtime unchanged. Separate 222-byte synthetic ESP swap/undo/redo, stale and dirty-close refusal, input unchanged. All 721 source identities unchanged on Windows. [Report](reports/C28.md). Alpha 14/40 on verified publication; A15 next.
 
