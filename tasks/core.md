@@ -353,7 +353,7 @@
 <a id="c30"></a>
 ### C30 · Bounded KYWD metadata and safe EDID edit
 
-- **Block(s), priority, snapshot:** 11; P0 / core; Ready · published. Canonical [issue #65](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/65). Proposed branch `feat/nck-c30-a16-kywd-edid`; base NCK-96.
+- **Block(s), priority, snapshot:** 11; P0 / core; In progress · assigned. Canonical [issue #65](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/65). Confirmed owner tetravortex7-dev on `feat/nck-c30-a16-kywd-edid`; base NCK-96.
 - **Depends on:** [C23](core.md#c23), [C24](core.md#c24), [C26](core.md#c26), [C27](core.md#c27), [C29](core.md#c29).
 - **Deliver:** A16 real additional metadata route beyond accepted GLOB EDID: validated variable-length EDID edit of one unique active-owned ordinary KYWD v131 with canonical EDID followed by ordinary CNAM and/or TNAM four-byte fields. Reuse verified bounded serialization, draft publication/history, Save As and fresh reopen; preserve other bytes, owner/FormID, HEDR count and cursor. Common revision-bound metadata/EDID route and actual CLI for supported GLOB/KYWD where feasible without duplicating existing commands. Typed and explicit scope/refusal.
 - **Outside scope:** Full B11 parity, arbitrary KYWD or opaque layouts, overrides/compact/localized/flags, general native writer or loader redesign, mixed unsupported edits, GUI/MCP.
