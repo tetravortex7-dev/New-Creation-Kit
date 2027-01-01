@@ -9,6 +9,8 @@ mod active_masters;
 pub use active_masters::ActiveMasterList;
 mod batch;
 mod scalar;
+mod typed_scalar;
+pub use typed_scalar::{ScalarValue, TypedScalar, TypedScalarField};
 #[cfg(test)]
 mod scalar_tests;
 pub use ck_edit::{MAX_SCALAR_EDITS, SCALAR_HISTORY_BYTES, SCALAR_REPLAY_BYTES};

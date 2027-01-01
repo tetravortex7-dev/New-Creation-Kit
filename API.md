@@ -774,3 +774,31 @@ KYWD accepts just one pinned, active, nonlocalized regular masterless ESP. Sourc
 Require a clean current revision without undo, live reservation or usage index, and a history slot. Exact equality validates without changing selection, revision or redo. A change charges the separate image against remaining source budget, revalidates pins and publishes once, clearing selection and redo. One undo/redo unit exchanges the complete images. Only EDID data, short length, record data size and group size can differ. PendingChange::KywdEdid { source } appears under All and Kywd. Save As counts one changed_kywds and preserves the original. Reopen the saved copy for further editing and use C29 exact search. See [refusals](API_ERRORS.md#c30-bounded-edid-edit).
 
 `ck_fields::kywd_v131_edid(record: &[u8]) -> Result<&str, GlobEdidError>` validates one exact record and borrows the name. `ck_fields::build_kywd_v131_edid_candidate(record: &[u8], replacement: &str, max_output_bytes: usize) -> Result<Vec<u8>, GlobEdidError>` returns a separate record up to 306 bytes without identity or collision authority. `ck_edit::build_kywd_edid_edit(view: &View, sources: &[(&MemorySource, SourceRevision)], target: FormHandle, replacement: &str, max_bytes: usize) -> Result<KywdEdidEdit, CreateGlobError>` requires the matching sole pin and returns raw, published and optional complete bytes within both limits (None on equality). Only Document authorizes publication.
+
+### C31 typed scalar values
+
+Use `Document::projected_typed_scalar(&revision, form, field) -> Result<TypedScalar, Error>` on a current handle in the active ordinary ESP. The result contains effective `bits: u32` and `value: Option<ScalarValue>`. A nonfinite float has exact bits and `None`. All v131 physical, provenance and layout restrictions of the corresponding raw operations apply. No inference from value ranges or from a caller-supplied kind is permitted.
+
+| TypedScalarField | CLI field | ScalarValue | CLI kind and input |
+|---|---|---|---|
+| GlobFltv | FLTV | Float(f32) | `f32 -0` |
+| GmstData, proven Float | DATA | Float(f32) | `f32 0.1` |
+| GmstData, proven IntegerI | DATA | Signed(i32) | `i32 -2147483648` |
+| GmstData, proven IntegerU | DATA | Unsigned(u32) | `u32 4294967295` |
+| KywdCnam | CNAM | Rgb([u8; 3]) | `rgb 0,128,255` in physical R,G,B order, preserving the effective fourth byte |
+| KywdTnam | TNAM | Unsigned(u32) | `u32 1` with no enum interpretation |
+
+`Document::set_typed_scalar(&revision, form, field, value) -> Result<CommandOutput, Error>` returns `Edited { revision, is_dirty, change_count }`. Both current and requested floats must be finite. Each change uses one scalar batch entry and its history and replay charges. Equal bits preserve selection, revision and redo. Signed zeros have different bits. Undo, redo and Save As use the existing draft. No new record layouts or game recognition of arbitrary setting names are implied.
+
+In `ck-cli --document-script`, use `scalar <gen>:<seq> <ns>:<hex> <field>` to read, or `set-scalar <gen>:<seq> <ns>:<hex> <field> <kind> <value>` to edit. Fields and kinds are case sensitive. Use decimal integers in the named type's range, RGB as three comma-separated decimal bytes without spaces, or decimal floats with optional exponent parsed directly to binary32 (rounding can include underflow to signed zero). Finite display values parse back to the same bits. Both commands print generation, edit_sequence, form, field, kind, value, the eight-digit hexadecimal bits, dirty, changes and undo/redo depths. Nonfinite reads print `value=unavailable reason=nonfinite`. Existing raw commands and physical inspection retain their contracts.
+
+```text
+new-esp C31.esp Probe 00000000
+set-scalar 1:0 C31.esp:800 FLTV f32 -0
+scalar 1:1 C31.esp:800 FLTV
+undo 1:1
+redo 1:2
+save_as 1:3 . copy
+```
+
+See [typed scalar errors](API_ERRORS.md#c31-typed-scalar-values).

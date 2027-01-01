@@ -49,11 +49,20 @@ impl Document {
         revision: &DocumentRevision,
         form: FormHandle,
     ) -> Result<u32, Error> {
+        Ok(self.projected_gmst_numeric(revision, form)?.1)
+    }
+
+    pub(crate) fn projected_gmst_numeric(
+        &self,
+        revision: &DocumentRevision,
+        form: FormHandle,
+    ) -> Result<(GmstNumericKind, u32), Error> {
         let proof = self.gmst_proof(revision, form)?;
-        Ok(self
+        let bits = self
             .gmst_changes()
             .iter()
             .find(|c| c.form == form)
-            .map_or(proof.original(), |c| c.after))
+            .map_or(proof.original(), |c| c.after);
+        Ok((proof.kind(), bits))
     }
 }

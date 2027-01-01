@@ -17,6 +17,7 @@ mod outgoing_cli;
 mod pending_changes_cli;
 mod remap_cli;
 mod typed_inspect_cli;
+mod typed_scalar_cli;
 mod typed_version_cli;
 mod validation_cli;
 use ck_document::{
