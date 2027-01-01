@@ -29,7 +29,7 @@ The [full register](TASKS.md) remains intact. Existing P0 and Bxx cards are refe
 | A13 / 90 | [C27](core.md#c27) bounded failure recovery and save/close safety; A12; B02/B52 subset | Real write/sync, non-replacing hard-link or validation failure retains previous valid copy; recovery refuses foreign staging, dirty close explicit. |
 | A14 / 91 | [C28](core.md#c28) exposed validation and diagnostics; A11–13; B52 subset | Stable typed errors/coverage; unsupported operations explicitly refuse; no unchecked success. |
 | A15 / 92 | [C29](core.md#c29) object catalog/search/filter/pagination; A03/A14; B07/B08 subset | Deterministic paging/selection across masters; duplicate names distinguished, stale selection refused. |
-| A16 / 93 | Common supported metadata and safe EDID operations; A09–15; B11 subset | Validated identifier changes, duplicate/encoding boundaries, raw untouched fields and fresh reopen. |
+| A16 / 93 | [C30](core.md#c30) common supported metadata and safe EDID operations; A09–15; B11 subset | Validated identifier changes, duplicate/encoding boundaries, raw untouched fields and fresh reopen. |
 | A17 / 94 | Complete bounded scalar workflow for GLOB, KYWD, GMST; A09–16; B13 subset | Current verified layouts only, actual typed read/edit/save and independent negative controls; native/game checks. |
 | A18 / 95 | Bounded FLST creation/ordered slot edit/removal; A11–17; B13 subset | Native-observed ordering and count, exact raw reference ownership after undo/reload, invalid owner rejected. |
 | A19 / 96 | General simple item/object authoring (one verified MISC/STAT slice); A16–18; B16/B22 subset | Define exact current-version fields from native fixture; edit/save/reopen plus byte-preservation/refusal. |
