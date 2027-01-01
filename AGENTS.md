@@ -23,7 +23,7 @@
 
 ## Verification and release
 
-- Preserve existing tests; add meaningful negative, boundary and regression coverage. Follow [TESTING.md](TESTING.md): focused cloud Debug/Release and necessary Windows Release E2E per stage; full regression every ten accepted stages, at release/feature-block boundaries and for critical shared changes or uncertain impact. Verify nonzero test counts, report exact SHA, scope and deferred checks. Reuse verified immutable fixture copies, copy only required assets, and minimize SSD writes. Do not weaken tests or fabricate evidence.
+- Preserve existing tests; add meaningful negative, boundary and regression coverage. Follow [TESTING.md](TESTING.md): focused cloud Debug/Release and necessary Windows Release E2E per stage; full regression every fifteen accepted numbered stages (next NCK-105), before release, after changes to critical shared mechanisms, or when rechecking a detected full-regression failure. Verify nonzero test counts, report exact SHA, scope and deferred checks. Reuse verified immutable fixture copies, copy only required assets, and minimize SSD writes. Do not weaken tests or fabricate evidence.
 - Measure optimizations with controlled A/B runs on equivalent fixtures; distinguish measured results from hypotheses and avoid claims about native CK or GUI without measurements.
 - Merge only after independent review and successful tests/E2E. Push accepted main immediately to the existing origin, verify the remote SHA, and branch the next task from that main. Never mark a rejected, unverified or local-only candidate Done.
 - Update `tasks/TASKS.md` and `ROADMAP.md` with accepted scope, commit/test evidence and limitations; mark the issue Done and close it after verified publication. Clean only disposable artifacts.

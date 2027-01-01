@@ -21,7 +21,7 @@ Set the documented fixture environment variables for the selected tests first. E
 
 ## Full regression checkpoints
 
-Run the full seven-crate formatting/check/Debug/Release and installed E2E regression at every ten accepted numbered stages (next checkpoint: stage 60), at feature-block/release boundaries, or earlier when shared parser, loader, storage, save/transaction, memory or safety semantics change, or when dependency impact cannot be confidently bounded. Run the suites in separate sequential groups when helpful. A failed checkpoint blocks further feature progression until resolved. Never skip a required gate due to quota or disk pressure; report the blocker and resolve it.
+Run the full formatting/check/Debug/Release regression across all current crates (21 at NCK-95) plus installed E2E every fifteen accepted numbered stages (next scheduled checkpoint: NCK-105, then NCK-120), before release, after actual changes to critical shared parser, loader, storage, save/transaction, memory or safety mechanisms, or when rechecking a detected full-regression failure. Otherwise use the focused stage-level gate; a feature-block boundary alone is not a full-regression trigger. Run the suites in separate sequential groups when helpful. A failed checkpoint blocks further feature progression until resolved. Never skip a required gate due to quota or disk pressure; report the blocker and resolve it.
 
 ## Windows fixture and build footprint
 

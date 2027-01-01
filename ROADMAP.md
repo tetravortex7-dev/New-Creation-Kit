@@ -2,7 +2,7 @@
 
 New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creation Kit workflow. The goal is a responsive editor, parallel processing where measurements justify it, lower memory use, and a shared command/API layer for both a Rust GUI and Model Context Protocol (MCP) clients. The GUI, its visual design, a complete editing workflow and MCP are planned, not implemented. No finalized UI design exists.
 
-The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 94 numbered engineering stages are individual implementation or evidence slices, not complete functional blocks. The [development task queue](tasks/TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
+The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 95 numbered engineering stages are individual implementation or evidence slices, not complete functional blocks. The [development task queue](tasks/TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
 
 ## Development priorities
 
@@ -17,6 +17,8 @@ After stage 65, prioritize a minimal Windows CLI that can create, edit and verif
 Then expand backend feature parity incrementally. Expose the shared commands through MCP first and build the GUI after MCP.
 
 ## Latest accepted stage
+
+Stage 95 ([Issue #63](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/63), source `c180a723`): [C28](tasks/core.md#c28). Independent Astra 6.2 High Sub GO on `c180a723`: Linux 25 PASS, 0 FAIL, 3 opt-in ignored each Debug/Release; 2 fmt and 4 check --tests. Windows 21 PASS, 0 FAIL, 2 opt-in ignored each Debug/Release; 2 fmt and 4 check --tests. Two standalone Release CLI E2E: installed Fallout4.esm HC_Rules 00000876, 9/9 ordered LNAM targets matched prior CK oracle, raw bytes and physical GLOB headers/offsets; source SHA-256/size/UTC mtime unchanged. Separate 222-byte synthetic ESP swap/undo/redo, stale and dirty-close refusal, input unchanged. All 721 source identities unchanged on Windows. [Report](reports/C28.md). Alpha 14/40 on verified publication; A15 next.
 
 Stage 94 ([Issue #62](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/62), source `9df93a3`): [C27](tasks/core.md#c27). Independent Astra 6.2 High Sub GO on corrected `9df93a3`: 18 PASS, zero failures per Debug/Release, 3 fmt and 6 check --tests. Full Linux: 1,022 PASS, 81 exact prior strict locality refusals, 112 ignored per profile, all 42 fmt/check; old C05 collision test restored to PASS, six new checks passed, no new failures. Windows full: 1,093 PASS, 0 FAIL, 91 ignored per profile, 42/42 fmt/check, all 1,088 previous PASS and 91 ignored preserved. Installed Release E2E 81/81 PASS, three exact repeat invocations 3/3, all 41 input identities and 715 extracted source hashes unchanged. Actual successful retry from isolated Windows helper 1/1: Draft.esp read in stock CK 1.11.246.0, active masterless ESP, GLOB Probe 00000800 = -7.500000; six stock/prepared/deployed fingerprints unchanged. [Report](reports/C27.md). Alpha 13/40 on verified publication; A14 next.
 
