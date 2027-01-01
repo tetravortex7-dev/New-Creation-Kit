@@ -678,3 +678,34 @@ Get-ChildItem $env:NCK_C23_NATIVE_DIR -File -Recurse | Get-FileHash -Algorithm S
 ```
 
 Require one preparation pass. Select only Z23.esm, A23.esm and out/NckC23.esp in that order with the child active. Expect NckC23Z 00000800 at 11.25, NckC23A 01000800 override at 22.5, Longer23 02000800 at zero and Again23 02000801 at 11.25. Check that Clone23 is absent. The synthetic CLI includes Other.esm so the child's projected slot there is 03. Record warnings and identities, close without saving and compare hashes again. See [C23 report](../../reports/C23.md) for the actual observed results; rerun the independent observation for future changes.
+
+### C24 atomic GLOB EDID pair
+
+Use `set-glob-edid-pair <generation>:<sequence> <namespace>:<hex> <edid> <namespace>:<hex> <edid> [cancel=Publish]`. Two result lines share one revision and follow request order. See [limits and history](../../API.md#c24-atomic-glob-edid-pair) and [errors](../../API_ERRORS.md#c24-atomic-glob-edid-pair).
+
+```text
+open active=NckC24.esp Z24.esm Other.esm A24.esm NckC24.esp
+set-glob-edid-pair 1:0 NckC24.esp:800 LongerName24 NckC24.esp:801 B24
+undo 2:1
+redo 3:2
+save_as 4:3 . out
+```
+
+On Windows from the repository root run the ordinary Release suite then require exactly one preparation pass in a fresh location.
+
+```powershell
+cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --release --test register_c24
+$env:NCK_C24_NATIVE_DIR = Join-Path $env:TEMP ("nck-c24-" + [guid]::NewGuid())
+cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --release --test register_c24 -- --ignored --exact prepare_stock_observation
+Get-ChildItem $env:NCK_C24_NATIVE_DIR -File -Recurse | Get-FileHash -Algorithm SHA256
+```
+
+| Expected file | Bytes | SHA-256 |
+|---|---:|---|
+| Z24.esm | 114 | e1f270ccc38162268a07a3a5bdd4cb567c791cf02aa42206c2047a8cb07a73a0 |
+| Other.esm | 42 | c9f80b27ddde1de4c165f0fe8ca5ef667ceb02e257f2e9ef4a27eaef04a91c31 |
+| A24.esm | 114 | 1465d40ce551ce3dea43c32d4d5a0a050df9ebf07d75f19194a6889c4d100ac4 |
+| NckC24.esp | 266 | 9dfd3c34e670ac62e2ae62490470f8e1c204f473e24aef2e84e4567e1ed31aea |
+| out/NckC24.esp | 267 | 7df880d2b5dfd8f19a66fd2bd3b49a4003f5d82160f262a9be6de257a5634d20 |
+
+Use isolated disposable copies in stock CK. Select only Z24.esm, A24.esm and out/NckC24.esp in order with the child active. Expect NckC24Z 00000800 at 11.25, NckC24A 01000800 override at 22.5, LongerName24 02000800 at zero (bits 80000000 in bytes), B24 02000801 at 11.25, no Clone24 or Again24. CLI includes Other.esm so projected own slot is 03. HEDR count 4 and next 00000802. Record actual warnings and identities, close without saving, recheck hashes and original identities. Native verification is pending.

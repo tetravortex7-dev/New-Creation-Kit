@@ -85,7 +85,7 @@ impl EditHistory {
         &self.changes.slots
     }
     pub(crate) fn change_count(&self) -> usize {
-        self.undo_creation_count()
+        self.structural_changes()
             + self.changes.slots.len()
             + self.changes.globs.len()
             + self.changes.avifs.len()

@@ -713,7 +713,7 @@ impl Document {
             output: report.output,
             bytes: report.bytes,
             changed_slots: report.changed_slots,
-            changed_globs: report.changed_globs + usize::from(state.history.created().is_some()),
+            changed_globs: report.changed_globs + state.history.structural_changes(),
             changed_avifs: report.changed_avifs,
             changed_facts: report.changed_facts,
             changed_kywds: report.changed_kywds,

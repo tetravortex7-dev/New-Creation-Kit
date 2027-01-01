@@ -184,7 +184,17 @@ fn verify_edit(
 
 enum Operation<'a> {
     Copy(Option<&'a str>),
-    Edit(&'a str),
+    Edit(&'a str, Option<(FormHandle, &'a str)>),
+}
+impl GlobCopy {
+    fn from_change(c: GlobEdidChange) -> Self {
+        Self {
+            form: c.form,
+            raw_form_id: c.raw_form_id,
+            published_form_id: c.published_form_id,
+            bits: c.bits,
+        }
+    }
 }
 impl Document {
     pub fn duplicate_glob(
@@ -195,6 +205,7 @@ impl Document {
         cancel: CancelControl,
     ) -> Result<GlobCopy, Error> {
         self.change_glob(revision, from, Operation::Copy(Some(edid)), cancel)
+            .map(|r| GlobCopy::from_change(r.0))
     }
     pub fn override_glob(
         &mut self,
@@ -203,6 +214,7 @@ impl Document {
         cancel: CancelControl,
     ) -> Result<GlobCopy, Error> {
         self.change_glob(revision, from, Operation::Copy(None), cancel)
+            .map(|r| GlobCopy::from_change(r.0))
     }
     pub fn set_glob_edid(
         &mut self,
@@ -211,14 +223,19 @@ impl Document {
         replacement: &str,
         cancel: CancelControl,
     ) -> Result<GlobEdidChange, Error> {
-        let result = self.change_glob(revision, form, Operation::Edit(replacement), cancel)?;
-        Ok(GlobEdidChange {
-            form: result.form,
-            raw_form_id: result.raw_form_id,
-            published_form_id: result.published_form_id,
-            bits: result.bits,
-            changed: self.is_dirty(),
-        })
+        self.change_glob(revision, form, Operation::Edit(replacement, None), cancel)
+            .map(|r| r.0)
+    }
+    pub fn set_glob_edid_pair(
+        &mut self,
+        revision: &DocumentRevision,
+        requests: [(FormHandle, &str); 2],
+        cancel: CancelControl,
+    ) -> Result<[GlobEdidChange; 2], Error> {
+        let [(form, name), second] = requests;
+        let (first, other) =
+            self.change_glob(revision, form, Operation::Edit(name, Some(second)), cancel)?;
+        Ok([first, other.expect("pair validated")])
     }
     fn change_glob(
         &mut self,
@@ -226,8 +243,8 @@ impl Document {
         from: FormHandle,
         op: Operation<'_>,
         cancel: CancelControl,
-    ) -> Result<GlobCopy, Error> {
-        let edid_edit = matches!(op, Operation::Edit(_));
+    ) -> Result<(GlobEdidChange, Option<GlobEdidChange>), Error> {
+        let edid_edit = matches!(op, Operation::Edit(..));
         let error = if edid_edit {
             Error::GlobEdid
         } else {
@@ -303,6 +320,8 @@ impl Document {
                 .sum(),
         );
 
+        let mut second = None;
+        let mut changed = true;
         let (bytes, raw, published, bits, owner, copy) = match op {
             Operation::Copy(rename) => {
                 let ck_edit::DeclaredGlobCopy {
@@ -329,20 +348,33 @@ impl Document {
                     Some((group, rename.is_some())),
                 )
             }
-            Operation::Edit(name) => {
-                let ck_edit::GlobEdidEdit {
-                    bytes,
-                    raw,
-                    published,
-                    bits,
-                } = ck_edit::build_glob_edid_edit(
-                    &state.view,
-                    &sources,
-                    from,
-                    name,
-                    usize::try_from(remaining).unwrap_or(usize::MAX),
-                )
-                .map_err(error)?;
+            Operation::Edit(name, other) => {
+                let limit = usize::try_from(remaining).unwrap_or(usize::MAX);
+                let (bytes, raw, published, bits) = if let Some((handle, replacement)) = other {
+                    reg.form(handle).map_err(|_| Error::StaleHandle)?;
+                    let pair = ck_edit::build_glob_edid_pair(
+                        &state.view,
+                        &sources,
+                        [(from, name), (handle, replacement)],
+                        limit,
+                    )
+                    .map_err(error)?;
+                    let [a, b] = pair.rows;
+                    changed = a.changed;
+                    second = Some(GlobEdidChange {
+                        form: handle,
+                        raw_form_id: b.raw,
+                        published_form_id: b.published,
+                        bits: b.bits,
+                        changed: b.changed,
+                    });
+                    (pair.bytes, a.raw, a.published, a.bits)
+                } else {
+                    let edit =
+                        ck_edit::build_glob_edid_edit(&state.view, &sources, from, name, limit)
+                            .map_err(error)?;
+                    (edit.bytes, edit.raw, edit.published, edit.bits)
+                };
                 let Some(bytes) = bytes else {
                     if cancel.should_cancel(Phase::Publish) {
                         return Err(Error::Cancelled {
@@ -353,12 +385,16 @@ impl Document {
                             },
                         });
                     }
-                    return Ok(GlobCopy {
-                        form: from,
-                        raw_form_id: raw,
-                        published_form_id: published,
-                        bits,
-                    });
+                    return Ok((
+                        GlobEdidChange {
+                            changed: false,
+                            form: from,
+                            raw_form_id: raw,
+                            published_form_id: published,
+                            bits,
+                        },
+                        second,
+                    ));
                 };
                 let owner = reg
                     .form(from)
@@ -409,6 +445,7 @@ impl Document {
         inputs[index] = created.as_session_plugin();
         let mut diagnostics = CandidateDiagnostics::default();
         let mut target = None;
+        let mut second_target = None;
         let mut failure = None;
         let view = self
             .session
@@ -421,7 +458,7 @@ impl Document {
                             return false;
                         }
                         if phase == Phase::Publish {
-                            if target.is_none() {
+                            if target.is_none() || (second.is_some() && second_target.is_none()) {
                                 failure = Some(error(Failure::Verification));
                                 return false;
                             }
@@ -437,6 +474,17 @@ impl Document {
                                 state, &created, reports, reg, group, raw, published, *duplicate,
                             ),
                             None => {
+                                second_target = second.as_ref().and_then(|b| {
+                                    verify_edit(
+                                        state,
+                                        &created,
+                                        reports,
+                                        reg,
+                                        b.form,
+                                        b.raw_form_id,
+                                        b.published_form_id,
+                                    )
+                                });
                                 verify_edit(state, &created, reports, reg, from, raw, published)
                             }
                         };
@@ -457,17 +505,71 @@ impl Document {
             alternate,
             applied: true,
             edid_edit,
-            local: raw & 0xffffff,
+            local: if changed {
+                raw & 0xffffff
+            } else {
+                second.as_ref().expect("changed second").raw_form_id & 0xffffff
+            },
+            second_local: second
+                .as_ref()
+                .filter(|b| changed && b.changed)
+                .map(|b| b.raw_form_id & 0xffffff),
             bits,
         });
         state.install_creation_view(view, sequence);
         self.next_source_generation = next_generation;
         self.next_source_revision = next_revision;
-        Ok(GlobCopy {
-            form: target.expect("verified before publication"),
-            raw_form_id: raw,
-            published_form_id: published,
-            bits,
-        })
+        if let Some(b) = &mut second {
+            b.form = second_target.expect("verified before publication");
+        }
+        Ok((
+            GlobEdidChange {
+                changed,
+                form: target.expect("verified before publication"),
+                raw_form_id: raw,
+                published_form_id: published,
+                bits,
+            },
+            second,
+        ))
+    }
+}
+
+#[test]
+fn register_c24_revision_exhaustion_before_publication() {
+    use crate::{OpenRequest, PluginInput};
+    for field in 0..3 {
+        let mut bytes = ck_fields::build_single_glob_esp("Pair.esp", "One", 1.0, 362)
+            .unwrap()
+            .bytes;
+        let mut other = ck_fields::build_single_glob_esp("Pair.esp", "Two", 2.0, 362)
+            .unwrap()
+            .bytes;
+        other[78] = 1;
+        bytes.extend_from_slice(&other[66..]);
+        bytes[34] = 3;
+        bytes[38] = 2;
+        bytes[46] = (bytes.len() - 42) as u8;
+        let mut d = Document::new(Default::default());
+        d.open(
+            OpenRequest::new(vec![PluginInput::from_memory("Pair.esp", bytes, true)]),
+            CancelControl::none(),
+        )
+        .unwrap();
+        match field {
+            0 => d.state.as_mut().unwrap().edit_sequence = u64::MAX,
+            1 => d.next_source_revision = u64::MAX,
+            _ => d.next_source_generation = u64::MAX,
+        }
+        let r = d.revision();
+        let a = d.select_form(&r, "Pair.esp", 0x800).unwrap().handle();
+        let b = d.find_form("Pair.esp", 0x801).unwrap();
+        let before = d.status();
+        assert!(matches!(
+            d.set_glob_edid_pair(&r, [(a, "Other"), (b, "B")], CancelControl::none()),
+            Err(Error::RevisionExhausted)
+        ));
+        assert_eq!(before, d.status());
+        assert_eq!(d.current_selection().unwrap().unwrap().handle(), a);
     }
 }

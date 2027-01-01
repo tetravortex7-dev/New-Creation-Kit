@@ -13,11 +13,16 @@ pub(crate) struct Creation {
     pub(crate) alternate: PinnedPlugin,
     pub(crate) applied: bool,
     pub(crate) edid_edit: bool,
+    pub(crate) second_local: Option<u32>,
     pub(crate) local: u32,
     pub(crate) bits: u32,
 }
 
 impl EditHistory {
+    pub(crate) fn structural_changes(&self) -> usize {
+        self.created()
+            .map_or(0, |c| 1 + usize::from(c.second_local.is_some()))
+    }
     pub(crate) fn created(&self) -> Option<&Creation> {
         self.creation.as_ref().filter(|c| c.applied)
     }
@@ -118,6 +123,7 @@ impl Document {
             alternate,
             applied: true,
             edid_edit: false,
+            second_local: None,
             local: result.key.local().raw(),
             bits: fltv.to_bits(),
         });
@@ -204,7 +210,7 @@ impl Document {
             revision: self.revision(),
             applied_steps: 1,
             is_dirty: redo,
-            change_count: usize::from(redo),
+            change_count: self.status().change_count,
             undo_depth: self.undo_depth(),
             redo_depth: self.redo_depth(),
         })

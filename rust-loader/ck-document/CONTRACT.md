@@ -287,3 +287,7 @@ Apply existing availability checks (inactive, blocked, deleted, ignored, tombsto
 ### C23 GLOB EDID edit
 
 The [EDID edit](../../API.md#c23-glob-edid-edit) uses the C22 layout checks and C20 record serializer. A changed image retains the original pin for history and Save As verification. The edit never advances the own cursor. [Refusals](../../API_ERRORS.md#c23-glob-edid-edit) leave prior state intact.
+
+### C24 atomic GLOB EDID pair
+
+The [two-record operation](../../API.md#c24-atomic-glob-edid-pair) validates both original handles and builds at most one C23 image. One history step holds the alternate image even when two GLOB.EDID rows change. [Refusals and recovery](../../API_ERRORS.md#c24-atomic-glob-edid-pair) apply to the entire pair.

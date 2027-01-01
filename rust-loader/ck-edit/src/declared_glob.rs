@@ -358,6 +358,60 @@ pub fn build_glob_edid_edit(
     replacement: &str,
     max_bytes: usize,
 ) -> Result<GlobEdidEdit, CreateGlobError> {
+    let (bytes, [row]) = edit_records(view, sources, [(target, replacement)], max_bytes)?;
+    Ok(GlobEdidEdit {
+        bytes,
+        raw: row.raw,
+        published: row.published,
+        bits: row.bits,
+    })
+}
+
+#[derive(Clone, Copy)]
+pub struct GlobEdidRow {
+    pub raw: u32,
+    pub published: u32,
+    pub bits: u32,
+    pub changed: bool,
+}
+
+pub struct GlobEdidPair {
+    pub bytes: Option<Vec<u8>>,
+    pub rows: [GlobEdidRow; 2],
+}
+
+pub fn build_glob_edid_pair(
+    view: &View,
+    sources: &[(&MemorySource, SourceRevision)],
+    requests: [(FormHandle, &str); 2],
+    max_bytes: usize,
+) -> Result<GlobEdidPair, CreateGlobError> {
+    let [(a, x), (b, y)] = requests;
+    let reg = view.registry();
+    if reg.form(a).map_err(|_| Binding)?.stable_key == reg.form(b).map_err(|_| Binding)?.stable_key
+    {
+        return Err(Binding);
+    }
+    if x.len() <= ck_fields::MAX_GLOB_EDID_LEN && x.eq_ignore_ascii_case(y) {
+        return Err(EditorIdCollision);
+    }
+    let (bytes, rows) = edit_records(view, sources, requests, max_bytes)?;
+    Ok(GlobEdidPair { bytes, rows })
+}
+
+struct Patch {
+    start: usize,
+    after: usize,
+    bytes: Vec<u8>,
+    row: GlobEdidRow,
+}
+
+fn edit_records<const N: usize>(
+    view: &View,
+    sources: &[(&MemorySource, SourceRevision)],
+    requests: [(FormHandle, &str); N],
+    max_bytes: usize,
+) -> Result<(Option<Vec<u8>>, [GlobEdidRow; N]), CreateGlobError> {
     let reg = view.registry();
     let (active, parents) = reg.plugins().split_last().ok_or(UnsupportedPlugin)?;
     if !active.role.is_active
@@ -386,14 +440,20 @@ pub fn build_glob_edid_edit(
             return Err(Binding);
         }
     }
-    let f = reg.form(target).map_err(|_| Binding)?;
-    let [id] = f.versions.as_slice() else {
-        return Err(Binding);
+    let resolve = |target| {
+        let f = reg.form(target).map_err(|_| Binding)?;
+        let [id] = f.versions.as_slice() else {
+            return Err(Binding);
+        };
+        if f.namespace_idx != active.idx || f.defining_plugin_idx != Some(active.idx) {
+            return Err(Binding);
+        }
+        let v = reg.version(*id).map_err(|_| Binding)?;
+        Ok((f, v))
     };
-    if f.namespace_idx != active.idx || f.defining_plugin_idx != Some(active.idx) {
-        return Err(Binding);
+    for (target, _) in requests {
+        resolve(target)?;
     }
-    let v = reg.version(*id).map_err(|_| Binding)?;
     let resolved = crate::own_form::resolved_masters(reg, active).map_err(|_| Binding)?;
     if resolved.len() > 2
         || resolved
@@ -422,32 +482,55 @@ pub fn build_glob_edid_edit(
     let source = sources.last().ok_or(Binding)?.0;
     let (group_start, end) =
         active_layout(reg, active, source, &masters, &mut defs)?.ok_or(UnsupportedLayout)?;
-    let original = defs.iter().find(|d| d.form == target).ok_or(Binding)?;
-    let start = usize::try_from(v.header_span.offset).map_err(|_| Limit)?;
-    let after = usize::try_from(v.payload_span.checked_end().ok_or(Limit)?).map_err(|_| Limit)?;
     let base = source.as_slice();
-    let record = base.get(start..after).ok_or(UnsupportedLayout)?;
-    let candidate =
-        ck_fields::build_glob_v131_edid_candidate(record, replacement, 296).map_err(Edid)?;
-    if defs
-        .iter()
-        .any(|d| d.form != target && d.name.eq_ignore_ascii_case(replacement))
-    {
-        return Err(EditorIdCollision);
+    let mut patches = Vec::new();
+    patches.try_reserve_exact(N).map_err(|_| Allocation)?;
+    for (target, replacement) in requests {
+        let (f, v) = resolve(target)?;
+        let original = defs.iter().find(|d| d.form == target).ok_or(Binding)?;
+        let start = usize::try_from(v.header_span.offset).map_err(|_| Limit)?;
+        let after =
+            usize::try_from(v.payload_span.checked_end().ok_or(Limit)?).map_err(|_| Limit)?;
+
+        let record = base.get(start..after).ok_or(UnsupportedLayout)?;
+        let candidate =
+            ck_fields::build_glob_v131_edid_candidate(record, replacement, 296).map_err(Edid)?;
+        if defs
+            .iter()
+            .any(|d| d.form != target && d.name.eq_ignore_ascii_case(replacement))
+        {
+            return Err(EditorIdCollision);
+        }
+
+        patches.push(Patch {
+            start,
+            after,
+            row: GlobEdidRow {
+                raw: v.raw_form_id(),
+                published: u32::from(active.slot.slot_index()) << 24 | f.stable_key.local().raw(),
+                bits: original.bits,
+                changed: candidate != record,
+            },
+            bytes: candidate,
+        });
     }
-    let mut edit = GlobEdidEdit {
-        bytes: None,
-        raw: v.raw_form_id(),
-        published: u32::from(active.slot.slot_index()) << 24 | f.stable_key.local().raw(),
-        bits: original.bits,
-    };
-    if candidate == record {
-        return Ok(edit);
+    let rows = std::array::from_fn(|i| patches[i].row);
+    if !rows.iter().any(|r| r.changed) {
+        return Ok((None, rows));
     }
-    let total = end
-        .checked_sub(record.len())
-        .and_then(|n| n.checked_add(candidate.len()))
-        .ok_or(Limit)?;
+    patches.sort_unstable_by_key(|p| p.start);
+    let mut total = end;
+    let mut cursor = group_start.checked_add(24).ok_or(Limit)?;
+    for p in &patches {
+        if p.start < cursor || p.after > end {
+            return Err(UnsupportedLayout);
+        }
+        cursor = p.after;
+        total = total
+            .checked_sub(p.after - p.start)
+            .and_then(|n| n.checked_add(p.bytes.len()))
+            .ok_or(Limit)?;
+    }
     let limit = max_bytes.min(LIMIT);
     if total > limit {
         return Err(Limit);
@@ -458,10 +541,14 @@ pub fn build_glob_edid_edit(
     if out.capacity() > limit {
         return Err(Limit);
     }
-    out.extend_from_slice(&base[..start]);
-    out.extend_from_slice(&candidate);
-    out.extend_from_slice(&base[after..]);
+
+    let mut cursor = 0;
+    for p in patches {
+        out.extend_from_slice(&base[cursor..p.start]);
+        out.extend_from_slice(&p.bytes);
+        cursor = p.after;
+    }
+    out.extend_from_slice(&base[cursor..]);
     out[group_start + 4..group_start + 8].copy_from_slice(&size.to_le_bytes());
-    edit.bytes = Some(out);
-    Ok(edit)
+    Ok((Some(out), rows))
 }

@@ -281,7 +281,7 @@
 <a id="c24"></a>
 ### C24 · Atomically edit EDIDs of two supported GLOB records
 
-- **Block(s), priority, snapshot:** 09,11,52; P0 / core; Ready · published. Canonical [issue #59](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/59). Prerequisites accepted; canonical claim required before development.
+- **Block(s), priority, snapshot:** 09,11,52; P0 / core; In progress · assigned. Canonical [issue #59](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/59). Confirmed owner tetravortex7-dev on `feat/nck-c24-a10-atomic-edid-batch`. Independent review and verification pending.
 - **Depends on:** [C18](core.md#c18), [C22](core.md#c22), [C23](core.md#c23).
 - **Deliver:** Bounded A10 atomic two-record EDID transaction on distinct active-owned canonical ordinary GLOB v131 records of a supported reopened ordinary ESP; reuse C23/C20 and existing document history. Validate both handles against the one starting revision, name uniqueness, checked aggregate size and cancellation. Preserve raw/projected FormIDs, FLTV bits, header/master bytes and order, HEDR count/successor and unrelated bytes. One changing transaction, one revision and one undo unit.
 - **Outside scope:** Generic arbitrary field/record or cross-document transactions, compact/light records, master edits, A11/A12/A16, native writer parity, MCP, GUI and full editor parity.

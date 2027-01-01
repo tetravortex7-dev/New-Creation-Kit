@@ -221,6 +221,26 @@ pub fn rename(doc: &mut Document, tokens: &[String]) -> Result<Vec<String>, Erro
         }
         args => (args, CancelControl::none()),
     };
+    if tokens[0] == "set-glob-edid-pair" {
+        let [rev, a, x, b, y] = args else {
+            return Err(Error::InvalidSelection(
+                "expected revision and two owner:hex EDID pairs".into(),
+            ));
+        };
+        let revision = parse_revision(doc, rev)?;
+        doc.check_revision(&revision)?;
+        let resolve = |spec: &str| {
+            let (ns, id) = parse_form_spec(spec)?;
+            Ok::<_, Error>(doc.resolve_selection_by_key(&revision, ns, id)?.handle())
+        };
+        let rows =
+            doc.set_glob_edid_pair(&revision, [(resolve(a)?, x), (resolve(b)?, y)], cancel)?;
+        let current = doc.revision();
+        return rows.into_iter().zip([x,y]).map(|(row,name)|{
+            let selection=doc.resolve_selection_by_handle(&current,row.form)?;
+            Ok(format!("cmd=set-glob-edid-pair status=ok generation={} edit_sequence={} form={}:{:06X} raw={:08X} published={:08X} effective_bits={:08X} edid={name:?} changed={}",current.generation(),current.edit_sequence(),selection.namespace(),selection.local_id(),row.raw_form_id,row.published_form_id,row.bits,row.changed))
+        }).collect();
+    }
     let [rev, spec, name] = args else {
         return Err(Error::InvalidSelection(
             "usage: set-glob-edid <gen>:<seq> <owner>:<hex> <edid> [cancel=Publish]".into(),
