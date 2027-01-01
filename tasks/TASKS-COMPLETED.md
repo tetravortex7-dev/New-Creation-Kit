@@ -1,6 +1,6 @@
-# Completed NCK stages (01–89)
+# Completed NCK stages (01–90)
 
-This is the complete historical numbered-stage ledger at the stage-89 checkpoint (on publication to main). Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
+This is the complete historical numbered-stage ledger at the stage-90 checkpoint (on publication to main). Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
 
 Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 
@@ -90,6 +90,13 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 | [NCK-82](#nck-82) | Revision-bound ordinary ESP own FormID reservation | [`38e0608`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/38e060813b9f09b521d7e9362498366f3ee6438c) | Historical acceptance below |
 | [NCK-83](#nck-83) | Ordinary ESP initialization with ordered declared masters | [`6cf34c1`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/6cf34c154fb9d04edf50666ff9d140c225e9d584) | Historical acceptance below |
 | [NCK-84](#nck-84) | Bounded ordinary GLOB duplicate and override | [`a9f1d23`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/a9f1d236fab97a1b019a5c975f2a33e52a546a52) | Historical acceptance below |
+
+| [NCK-85](#nck-85) | Explicit strict Linux source locality refusal | [`324853e`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/324853e0f6459701c988f0e1a208d8161d61ba45) | Historical acceptance below |
+| [NCK-86](#nck-86) | Bounded in-memory GLOB group insertion foundation | [`7eb5fc3`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/7eb5fc3b12d45914f6bc9d0471cd6bf6c2853868) | Historical acceptance below |
+| [NCK-87](#nck-87) | Bounded in-memory GLOB EDID serialization | [`bcbc9d3`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/bcbc9d3a126d419e9f3ae7f5b7d1fa36ee0cb5b2) | Historical acceptance below |
+| [NCK-88](#nck-88) | Interrupted save staging and safe retry evidence | [`fd29113`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/fd29113fd4b768d4ba0fa2d02fcd81603b85b40b) | Historical acceptance below |
+| [NCK-89](#nck-89) | Grow the canonical declared-master GLOB group after reopen | [`32649ad`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/32649adbdb0d1b310824b470383b1cd4d7a9ca49) | Historical acceptance below |
+| [NCK-90](#nck-90) | Bounded revision-bound GLOB v131 EDID edit | [`b6ed809`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/b6ed809a60c1c7c1c28667ad46ff9a1ee84f6db1) | Historical acceptance below |
 
 ## Detailed completed tasks
 
@@ -868,6 +875,14 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** [C22](core.md#c22), bounded duplicate and override through Document and CLI on a clean reopened ordinary ESP with an existing canonical flat GLOB group and one or two ordinary declared masters. A08 acceptance on verified publication.
 **Actual historical verification:** Independent Astra 6.2 High Sub GO. Full Linux checkpoint: 981 PASS, 81 exact previous strict locality refusals, 97 ignored per Debug/Release; 42/42 fmt/check. Windows full Debug and Release 1,047 PASS each, zero failures, 86 normal ignored each; 42/42 fmt/check. Separately C22 Release 9 PASS and native preparation 1 PASS. Installed E2E 81/81 PASS, 41 identities unchanged. Stock CK 1.11.246.0 read-only opened NckC22.esp with Z22 then A22; exact four Globals NckC22Z 00000800=11.25, NckC22A 01000800=22.5, Clone22 02000800=11.25, Again22 02000801=11.25; sources and deployed files unchanged. [Report](../reports/C22.md).
 **Remaining limits:** No arbitrary group or record editing, compact/light active files, editing master declarations, general field serialization, native CK writer parity, game runtime proof, GUI/MCP or positive strict Linux file-backed support. A09 next.
+
+<a id="nck-90"></a>
+### NCK-90 - Bounded revision-bound GLOB v131 EDID edit
+
+**Status:** Done on verified publication. **Public source/acceptance:** [`b6ed809a60c1c7c1c28667ad46ff9a1ee84f6db1`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/b6ed809a60c1c7c1c28667ad46ff9a1ee84f6db1). [Issue #58](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/58).
+**Scope and acceptance:** [C23](core.md#c23), bounded EDID grow/shrink through Document and public CLI, preserving raw and resolved identity, FLTV bits, HEDR counts/cursor, master order/metadata and unrelated bytes, with revision-bound checked history, no-op and verified save/reopen. A09 acceptance on verified publication.
+**Actual historical verification:** Independent Astra 6.2 High Sub GO. Full Linux #90: 989 PASS, 81 exact prior strict locality refusals, 100 ignored per Debug/Release; 42/42 fmt/check. Windows full Debug and Release each 1,056 PASS, zero failures, 87 ignored; 42/42 fmt/check. Separately C23 Release 9 PASS and native preparation 1 PASS. Installed E2E 81/81 PASS, 41 identities matched. Stock CK 1.11.246.0 read-only opened NckC23.esp with Z23 then A23; Longer23 02000800=-0.000000 retained raw identity/value, Clone23 absent; NckC23Z 00000800=11.25, NckC23A 01000800=22.5, Again23 02000801=11.25. Sources/deployed/stock ESPs unchanged. [Report](../reports/C23.md).
+**Remaining limits:** No arbitrary field or record editing, compact/light active files, master declaration edits, generic cross-record transactions, native writer parity, GUI/MCP, game runtime validation or positive strict Linux file-backed support. A10 next.
 
 ## Additional evidence and accepted work outside numbered stages
 
