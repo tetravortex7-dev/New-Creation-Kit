@@ -16,6 +16,15 @@ pub struct GlobCopy {
     pub bits: u32,
 }
 
+#[derive(Debug)]
+pub struct GlobEdidChange {
+    pub form: FormHandle,
+    pub raw_form_id: u32,
+    pub published_form_id: u32,
+    pub bits: u32,
+    pub changed: bool,
+}
+
 fn verify_prior(
     state: &OpenState,
     created: &PinnedPlugin,
@@ -201,8 +210,15 @@ impl Document {
         form: FormHandle,
         replacement: &str,
         cancel: CancelControl,
-    ) -> Result<GlobCopy, Error> {
-        self.change_glob(revision, form, Operation::Edit(replacement), cancel)
+    ) -> Result<GlobEdidChange, Error> {
+        let result = self.change_glob(revision, form, Operation::Edit(replacement), cancel)?;
+        Ok(GlobEdidChange {
+            form: result.form,
+            raw_form_id: result.raw_form_id,
+            published_form_id: result.published_form_id,
+            bits: result.bits,
+            changed: self.is_dirty(),
+        })
     }
     fn change_glob(
         &mut self,

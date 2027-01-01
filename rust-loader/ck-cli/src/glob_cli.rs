@@ -233,5 +233,5 @@ pub fn rename(doc: &mut Document, tokens: &[String]) -> Result<Vec<String>, Erro
     let result = doc.set_glob_edid(&revision, form, name, cancel)?;
     let current = doc.revision();
     let selection = doc.resolve_selection_by_handle(&current, result.form)?;
-    Ok(vec![format!("cmd=set-glob-edid status=ok generation={} edit_sequence={} form={}:{:06X} raw={:08X} published={:08X} effective_bits={:08X} edid={name:?} changed={}",current.generation(),current.edit_sequence(),selection.namespace(),selection.local_id(),result.raw_form_id,result.published_form_id,result.bits,doc.is_dirty())])
+    Ok(vec![format!("cmd=set-glob-edid status=ok generation={} edit_sequence={} form={}:{:06X} raw={:08X} published={:08X} effective_bits={:08X} edid={name:?} changed={}",current.generation(),current.edit_sequence(),selection.namespace(),selection.local_id(),result.raw_form_id,result.published_form_id,result.bits,result.changed)])
 }

@@ -370,10 +370,10 @@ pub fn build_glob_edid_edit(
     {
         return Err(UnsupportedPlugin);
     }
-    if sources.len() != reg.plugins().len()
-        || sources.len() > 4
-        || sources.iter().any(|(s, _)| s.len() > LIMIT as u64)
-    {
+    if sources.len() != reg.plugins().len() {
+        return Err(Binding);
+    }
+    if sources.len() > 4 || sources.iter().any(|(s, _)| s.len() > LIMIT as u64) {
         return Err(Limit);
     }
     for (p, &(s, r)) in reg.plugins().iter().zip(sources) {

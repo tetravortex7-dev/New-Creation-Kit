@@ -466,6 +466,11 @@ fn full_image_ceiling() {
     let r = d.revision();
     let h = d.find_form(CHILD, 0x800).unwrap();
     let status = d.status();
+    assert!(
+        !d.set_glob_edid(&r, h, "Q", CancelControl::none())
+            .unwrap()
+            .changed
+    );
     assert_eq!(build(255).len(), 1024);
     let mut oversized = build(255);
     oversized.push(0);

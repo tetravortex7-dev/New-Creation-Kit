@@ -89,7 +89,7 @@ mod catalog;
 mod command;
 mod creation;
 mod glob_copy;
-pub use glob_copy::GlobCopy;
+pub use glob_copy::{GlobCopy, GlobEdidChange};
 mod document;
 mod edit_history;
 mod history;
