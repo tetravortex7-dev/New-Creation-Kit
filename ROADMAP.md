@@ -2,7 +2,7 @@
 
 New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creation Kit workflow. The goal is a responsive editor, parallel processing where measurements justify it, lower memory use, and a shared command/API layer for both a Rust GUI and Model Context Protocol (MCP) clients. The GUI, its visual design, a complete editing workflow and MCP are planned, not implemented. No finalized UI design exists.
 
-The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 87 numbered engineering stages are individual implementation or evidence slices, not complete functional blocks. The [development task queue](tasks/TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
+The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 88 numbered engineering stages are individual implementation or evidence slices, not complete functional blocks. The [development task queue](tasks/TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
 
 ## Development priorities
 
@@ -17,6 +17,8 @@ After stage 65, prioritize a minimal Windows CLI that can create, edit and verif
 Then expand backend feature parity incrementally. Expose the shared commands through MCP first and build the GUI after MCP.
 
 ## Latest accepted stage
+
+Stage 88 ([Issue #56](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/56), source `fd29113`): [C21](tasks/core.md#c21). Original author and independent Astra 6.2 High Sub GO on `7b51cba`: 24 PASS Debug and 24 Release, 0 failed/ignored, including Unix permission control. Independent process probes verify exact intentional exit 73 after staging callback, invalid child invocation exit 101 with no write, 110 staged bytes exact, no final and original unchanged. Integrated cloud `4824d95` 24 PASS each profile; Windows Release 23 PASS, zero failed/ignored (Unix-only permission case cfg-excluded), fmt/check PASS. [Report](reports/C21.md). Alpha remains 7/40.
 
 Stage 87 ([Issue #55](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/55), source `bcbc9d3`): [C20](tasks/core.md#c20). Author and independent Astra 6.2 High Sub: 166 PASS Debug and 166 Release on original `444c639`. Independent exact byte oracle all 65,025 old/new length pairs, 65,025 insufficient-budget refusals, and 256 old-name byte controls. Integrated Linux `aa4cf2b` 264 PASS per profile, 0 fail, 6 Windows-only deferred; 8 fmt/check PASS. Windows integrated `4824d95` 267 PASS per profile, 0 fail, 2 native prep ignored per profile; 8 fmt/check PASS. Entire production Rust tree matches the acceptance source. No native direct route in this scope. [Report](reports/C20.md). Alpha remains 7/40.
 

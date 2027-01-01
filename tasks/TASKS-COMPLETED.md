@@ -1,6 +1,6 @@
-# Completed NCK stages (01–87)
+# Completed NCK stages (01–88)
 
-This is the complete historical numbered-stage ledger at the stage-87 checkpoint (on publication to main). Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
+This is the complete historical numbered-stage ledger at the stage-88 checkpoint (on publication to main). Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
 
 Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 
@@ -852,6 +852,14 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** [C20](core.md#c20), exact ordinary zero-flags GLOB v131 record EDID grow/shrink/same length, preserve raw FormID/header/FLTV; independent A09 foundation only.
 **Actual historical verification:** Author and independent Astra 6.2 High Sub: 166 PASS Debug and 166 Release on original `444c639`. Independent exact byte oracle all 65,025 old/new length pairs, 65,025 insufficient-budget refusals, and 256 old-name byte controls. Integrated Linux `aa4cf2b` 264 PASS per profile, 0 fail, 6 Windows-only deferred; 8 fmt/check PASS. Windows integrated `4824d95` 267 PASS per profile, 0 fail, 2 native prep ignored per profile; 8 fmt/check PASS. Entire production Rust tree matches the acceptance source. No native direct route in this scope. [Report](../reports/C20.md).
 **Remaining limits:** No group/header envelope edit, public Document/CLI edit, file save, native writer equivalence or A09 acceptance; A09 depends on A08.
+
+<a id="nck-88"></a>
+### NCK-88 - Interrupted save staging and safe retry evidence
+
+**Status:** Done on verified publication. **Public source/acceptance:** [`fd29113fd4b768d4ba0fa2d02fcd81603b85b40b`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/fd29113fd4b768d4ba0fa2d02fcd81603b85b40b). [Issue #56](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/56).
+**Scope and acceptance:** [C21](core.md#c21), test-only evidence after existing ck-save post-sync checkpoint; no production Rust changes. Independent A13 prerequisite, no alpha slice credit.
+**Actual historical verification:** Original author and independent Astra 6.2 High Sub GO on `7b51cba`: 24 PASS Debug and 24 Release, 0 failed/ignored, including Unix permission control. Independent process probes verify exact intentional exit 73 after staging callback, invalid child invocation exit 101 with no write, 110 staged bytes exact, no final and original unchanged. Integrated cloud `4824d95` 24 PASS each profile; Windows Release 23 PASS, zero failed/ignored (Unix-only permission case cfg-excluded), fmt/check PASS. [Report](../reports/C21.md).
+**Remaining limits:** No power-loss/crash durability, recovery/removal of abandoned files, ownership proof, multi-file transactions, or A13 acceptance. A13 still depends on A12.
 
 ## Additional evidence and accepted work outside numbered stages
 
