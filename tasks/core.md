@@ -365,7 +365,7 @@
 <a id="c31"></a>
 ### C31 · Bounded typed scalar values for GLOB, KYWD and GMST
 
-- **Block(s), priority, snapshot:** 13; P0 / core; Ready · published. Canonical [issue #66](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/66); base NCK-97.
+- **Block(s), priority, snapshot:** 13; P0 / core; In progress · assigned. Canonical [issue #66](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/66). Confirmed owner tetravortex7-dev on `feat/nck-c31-a17-typed-scalar-values`; base NCK-97.
 - **Depends on:** [C23](core.md#c23), [C24](core.md#c24), [C26](core.md#c26), [C27](core.md#c27), [C28](core.md#c28), [C29](core.md#c29), [C30](core.md#c30).
 - **Deliver:** A17 new revision-bound typed read/edit facade and actual standalone CLI for already proven writable v131 GLOB FLTV (finite round-trippable f32), numeric GMST DATA (finite float/checked signed and unsigned 32-bit by proven kind), KYWD RGB with the untouched fourth CNAM byte preserved, explicit numeric TNAM (no guessed enum). Show raw bits alongside typed values and unsupported/unavailable states. Reuse existing validated scalar operations, pin checks, history, undo/redo, Save As and fresh reopen. Preserve legacy raw and batch API/CLI and assertions; no duplicate credit.
 - **Outside scope:** Arbitrary layouts or field/type guessing, localized/string GMST writes, unsupported flags/overrides, generalized writer/loader change, whole B13 parity, MCP/GUI.
