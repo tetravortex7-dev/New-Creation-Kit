@@ -1,6 +1,6 @@
-# Completed NCK stages (01–88)
+# Completed NCK stages (01–89)
 
-This is the complete historical numbered-stage ledger at the stage-88 checkpoint (on publication to main). Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
+This is the complete historical numbered-stage ledger at the stage-89 checkpoint (on publication to main). Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
 
 Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 
@@ -860,6 +860,14 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** [C21](core.md#c21), test-only evidence after existing ck-save post-sync checkpoint; no production Rust changes. Independent A13 prerequisite, no alpha slice credit.
 **Actual historical verification:** Original author and independent Astra 6.2 High Sub GO on `7b51cba`: 24 PASS Debug and 24 Release, 0 failed/ignored, including Unix permission control. Independent process probes verify exact intentional exit 73 after staging callback, invalid child invocation exit 101 with no write, 110 staged bytes exact, no final and original unchanged. Integrated cloud `4824d95` 24 PASS each profile; Windows Release 23 PASS, zero failed/ignored (Unix-only permission case cfg-excluded), fmt/check PASS. [Report](../reports/C21.md).
 **Remaining limits:** No power-loss/crash durability, recovery/removal of abandoned files, ownership proof, multi-file transactions, or A13 acceptance. A13 still depends on A12.
+
+<a id="nck-89"></a>
+### NCK-89 - Grow the canonical declared-master GLOB group after reopen
+
+**Status:** Done on verified publication. **Public source/acceptance:** [`32649adbdb0d1b310824b470383b1cd4d7a9ca49`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/32649adbdb0d1b310824b470383b1cd4d7a9ca49). [Issue #57](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/57).
+**Scope and acceptance:** [C22](core.md#c22), bounded duplicate and override through Document and CLI on a clean reopened ordinary ESP with an existing canonical flat GLOB group and one or two ordinary declared masters. A08 acceptance on verified publication.
+**Actual historical verification:** Independent Astra 6.2 High Sub GO. Full Linux checkpoint: 981 PASS, 81 exact previous strict locality refusals, 97 ignored per Debug/Release; 42/42 fmt/check. Windows full Debug and Release 1,047 PASS each, zero failures, 86 normal ignored each; 42/42 fmt/check. Separately C22 Release 9 PASS and native preparation 1 PASS. Installed E2E 81/81 PASS, 41 identities unchanged. Stock CK 1.11.246.0 read-only opened NckC22.esp with Z22 then A22; exact four Globals NckC22Z 00000800=11.25, NckC22A 01000800=22.5, Clone22 02000800=11.25, Again22 02000801=11.25; sources and deployed files unchanged. [Report](../reports/C22.md).
+**Remaining limits:** No arbitrary group or record editing, compact/light active files, editing master declarations, general field serialization, native CK writer parity, game runtime proof, GUI/MCP or positive strict Linux file-backed support. A09 next.
 
 ## Additional evidence and accepted work outside numbered stages
 
