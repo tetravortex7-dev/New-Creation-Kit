@@ -115,7 +115,7 @@ fn explicit_failures_keep_prior_commit_and_fresh_process_reopens_retry() {
                     matches!(result,Err(Error::Io(e)) if e.kind()==std::io::ErrorKind::AlreadyExists)
                 );
                 assert_eq!(fs::read(dir.join(NAME)).unwrap(), b"prior output");
-                assert_eq!(fs::read(dir.join(PART)).unwrap(), image(after));
+                assert!(!dir.join(PART).try_exists().unwrap());
             }
             "foreign" => {
                 assert!(matches!(result, Err(Error::Output)));

@@ -48,7 +48,9 @@ pub(crate) fn transaction<T>(
 ) -> Result<T, Error> {
     let mut stage = Stage::create(root, directory, name)?;
     let result = body(&mut stage);
-    stage.cleanup(result.is_ok());
+    let collision =
+        matches!(&result, Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::AlreadyExists);
+    stage.cleanup(result.is_ok(), collision);
     result
 }
 
@@ -155,11 +157,34 @@ impl Stage {
         Ok(())
     }
 
-    fn cleanup(self, published: bool) {
-        if !self.cleanable || self.check(false, published).is_err() {
+    fn plain_collision(&self) -> Result<(), Error> {
+        self.pinned_dir()?;
+        let m = fs::symlink_metadata(&self.dest)?;
+        if !m.is_file() || linked(&m) {
+            return Err(Error::Output);
+        }
+        let dest = ck_pal::inspect_path(&self.dest).map_err(|_| Error::Output)?;
+        if dest.link_count != 1
+            || dest.is_reparse_point
+            || (cfg!(windows) && !dest.identity.has_strong_file_id())
+        {
+            return Err(Error::Output);
+        }
+        Ok(())
+    }
+
+    fn cleanup(self, published: bool, collision: bool) {
+        if !self.cleanable
+            || (collision && self.plain_collision().is_err())
+            || self.check(collision, published).is_err()
+        {
             return;
         }
-        if fs::remove_file(self.dir.join(PART)).is_ok() && !published && self.pinned_dir().is_ok() {
+        if fs::remove_file(self.dir.join(PART)).is_ok()
+            && !published
+            && !collision
+            && self.pinned_dir().is_ok()
+        {
             drop(self.file);
             let _ = fs::remove_dir(&self.dir);
         }

@@ -117,7 +117,7 @@ fn byte_equality_is_not_file_identity_and_extra_hard_links_preclude_ownership() 
     let alias = root.join("also-owned-elsewhere");
     fs::hard_link(&part, &alias).unwrap();
     assert!(matches!(stage.check(false, false), Err(Error::Output)));
-    stage.cleanup(false);
+    stage.cleanup(false, false);
     for path in [&part, &alias, &independent] {
         assert_eq!(fs::read(path).unwrap(), ORIGINAL);
     }
