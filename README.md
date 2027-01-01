@@ -22,9 +22,9 @@ You will be able to use the editor without AI.
 
 - A standalone Rust loader and an experimental command-line interface (CLI).
 - Loading plugins, resolving master files, indexing records, tracking where records come from, reporting problems and limiting memory use.
-- Reading and comparing some records; making limited changes with undo and redo; saving a copy and checking it opens again. Some archives and string tables are supported.
+- Reading and comparing some records; making limited changes that either apply in full or not at all, with undo and redo; saving a copy and checking it opens again. Some archives and string tables are supported.
 
-The core is still in development. Arbitrary editing, scene editing, a production GUI, MCP and full Creation Kit feature parity are not ready. The interface design is not final, and file-backed editing on Linux has not been verified. The [roadmap](ROADMAP.md) lists what has actually been tested and what is still missing.
+The core is still in development. Arbitrary editing, scene editing, a production GUI, MCP and full Creation Kit feature parity are not ready. The interface design is not final, and file-backed support on Linux has not been verified. The [roadmap](ROADMAP.md) lists what has actually been tested and what is still missing.
 
 ## Performance
 
@@ -51,7 +51,7 @@ Rust developers, modders, testers and people who use AI coding tools are welcome
 
 1. Pick a Ready task from the [task queue](tasks/TASKS.md). All tasks are in [tasks/](tasks/); test reports are in [reports/](reports/). See the [functional roadmap](ROADMAP.md) for the bigger picture.
 2. Check [issues](https://github.com/tetravortex7-dev/New-Creation-Kit/issues) and [pull requests](https://github.com/tetravortex7-dev/New-Creation-Kit/pulls) to avoid doing the same work as someone else.
-3. Follow the [claim protocol](tasks/TASKS-BACKLOG.md#claim-and-ownership-confirmation). Wait for the maintainer to confirm your claim before starting. Do not work on tasks already marked In progress or Done.
+3. Follow the [claim protocol](tasks/TASKS-BACKLOG.md#claim-and-ownership-confirmation). Wait for the maintainer to confirm your claim before starting. Do not claim a task that is already taken or Done.
 4. Read [AGENTS.md](AGENTS.md), fork the repository and submit a pull request.
 
 The core comes first. External PR reviews are queued until the core is established. Changes are merged only after an independent review and successful tests.
