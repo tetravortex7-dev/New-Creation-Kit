@@ -1,6 +1,6 @@
-# Completed NCK stages (01–93)
+# Completed NCK stages (01–94)
 
-This is the complete historical numbered-stage ledger at the stage-93 checkpoint (on publication to main). Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
+This is the complete historical numbered-stage ledger at the stage-94 checkpoint (on publication to main). Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
 
 Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 
@@ -99,6 +99,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 | [NCK-91](#nck-91) | Atomic two-record GLOB EDID transaction | [`29ca00e`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/29ca00e6630171f334104e0e187ec813a8240a2b) | Historical acceptance below |
 | [NCK-92](#nck-92) | Bounded owner-qualified FLST reference remap | [`8a2a2f7`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/8a2a2f71a96b58ce6815b891447ab8d1da56e162) | Historical acceptance below |
 | [NCK-93](#nck-93) | General bounded Save As and fresh-process reopen | [`b9ace683`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/b9ace683c3471ebca90e6737c5ce2710f1c2dbf7) | Historical acceptance below |
+| [NCK-94](#nck-94) | Bounded failure recovery and save/close safety | [`9df93a3`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/9df93a305cb1f6b59be79a2b3de5db6e7b2e98da) | Historical acceptance below |
 
 ## Detailed completed tasks
 
@@ -909,6 +910,14 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** [C26](core.md#c26). Bounded general Save As and fresh-process reopen of a supported ordinary active ESP with mixed owner-qualified FLST and scalar edits, existing verified publication path and deterministic CLI prepublication cancellation. Preserve untouched bytes, original inputs, selection/revision/history, canonical ownership; separate postpublication reopen failure preserves independently verified output and old draft. A12 acceptance on verified publication.
 **Actual historical verification:** Independent Astra 6.2 High Sub GO on corrected `099c7eb` (same Rust as `b9ace683`). Focused Linux Debug and Release each 393 PASS, 75 exact prior strict locality refusals, 110 ignored (base 386/75/104); all 565 previous outcomes unchanged. Windows Debug and Release each 476 PASS, 0 failures, 89 ignored across ck-cli, ck-document, ck-save; 6/6 fmt/check. C26 register 10 PASS/2 opt-in ignored; native preparation 1/1 PASS separately. Installed Release E2E 81/81 PASS and three exact repeated checks 3/3; 41 installed input identities and 711 extracted source identities unchanged. Stock CK 1.11.246.0 read-only loaded NckC26.esp with Z26 then A26, resolved three FLST entries NckC26Z 00000800, NckC26A 01000800, NckC26Value 02000800, own GLOB 12.500000; 15 stock/prepared/deployed fingerprints unchanged. [Report](../reports/C26.md).
 **Remaining limits:** No arbitrary record layouts, opaque field edits, compact/light or master edits, save-in-place, multi-file/crash recovery and dirty close (A13), native writer equivalence, generalized editor parity, GUI/MCP, actual game runtime proof or positive strict Linux file-backed support. A13 next.
+
+<a id="nck-94"></a>
+### NCK-94 - Bounded failure recovery and save/close safety
+
+**Status:** Done on verified publication. **Public source/acceptance:** [`9df93a305cb1f6b59be79a2b3de5db6e7b2e98da`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/9df93a305cb1f6b59be79a2b3de5db6e7b2e98da). [Issue #62](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/62).
+**Scope and acceptance:** [C27](core.md#c27). Bounded failure recovery and save/close safety in an exclusive private workspace. Separate interrupted/unverified staging from confirmed publication; pin stage/directory identity and check exact bytes, links and entry set. A plain single-link destination collision permits cleanup of only the proven owned stage while leaving the competing output and directory intact; reject ambiguous/foreign/replaced stages, unsafe paths and unknown contents. Preserve previous committed bytes and draft/history/selection, retry to a fresh unused leaf and reopen; dirty close/reload requires explicit discard. Preserve existing distinct postpublication reopen error. A13 acceptance on verified publication.
+**Actual historical verification:** Initial full checkpoint `67df5fe` rejected because old C05 retained a verified owned stage after ordinary destination collision. Corrected without weakening prior assertions. Independent Astra 6.2 High Sub GO on corrected `9df93a3`: 18 PASS, zero failures per Debug/Release, 3 fmt and 6 check --tests. Full Linux: 1,022 PASS, 81 exact prior strict locality refusals, 112 ignored per profile, all 42 fmt/check; old C05 collision test restored to PASS, six new checks passed, no new failures. Windows full: 1,093 PASS, 0 FAIL, 91 ignored per profile, 42/42 fmt/check, all 1,088 previous PASS and 91 ignored preserved. Installed Release E2E 81/81 PASS, three exact repeat invocations 3/3, all 41 input identities and 715 extracted source hashes unchanged. Actual successful retry from isolated Windows helper 1/1: Draft.esp read in stock CK 1.11.246.0, active masterless ESP, GLOB Probe 00000800 = -7.500000; six stock/prepared/deployed fingerprints unchanged. [Report](../reports/C27.md).
+**Remaining limits:** No automatic/recursive debris deletion or adoption of unproven files, no concurrent namespace/privileged-adversary protection or power-loss/crash durability, no save-in-place, multi-file recovery, arbitrary record layouts, general B02/B52 parity, native writer equivalence, game runtime proof, positive strict Linux file-backed support, GUI/MCP. A14 next.
 
 ## Additional evidence and accepted work outside numbered stages
 

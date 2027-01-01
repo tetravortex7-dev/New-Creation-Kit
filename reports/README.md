@@ -19,6 +19,7 @@
 - [C24: atomic two-record GLOB EDID transaction](C24.md)
 - [C25: bounded owner-qualified FLST reference remap](C25.md)
 - [C26: general bounded Save As and fresh-process reopen](C26.md)
+- [C27: bounded failure recovery and save/close safety](C27.md)
 - [R08: shared GUI/MCP command contract design](R08.md)
 
 See the [task register](../tasks/TASKS.md) for acceptance status and detailed cards. Keep standalone evidence reports here; do not treat a report as implementation or acceptance without its verified gate.
