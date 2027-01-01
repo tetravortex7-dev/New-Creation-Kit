@@ -773,3 +773,9 @@ The [observed session method](API.md#revision-bound-reload-c14) shares [C07 sess
 ### C24 atomic GLOB EDID pair
 
 [Document, byte helper and CLI](API.md#c24-atomic-glob-edid-pair) retain the [C23 diagnostics and recovery](#c23-glob-edid-edit). Either stale or foreign handle gives StaleHandle in Document, and a wrong revision gives StaleRevision. Resolve both again in one current view. Duplicate keys and non-own targets give Binding. Supply distinct active definitions. EditorIdCollision includes equal folded final names, swaps and reuse of a departing name. Choose independent fresh names. Limit includes combined final growth after both replacements. Reduce the final length or increase source budget within the image ceiling. On any edit refusal both original records, revision, selection, cursors and history including redo remain current. Refresh stale selections and cursors after a successful change. A later Save As refusal keeps the entire draft for retry to a new destination.
+
+## C26 bounded Save As
+
+For [document scripts](API.md), an extra token, missing argument or any fifth token except literal `cancel=Publish` on `save_as` yields InvalidSelection. Correct the syntax. Refresh stale coordinates on StaleRevision. Save(Cancelled) means the staged copy was stopped before publication. Retry without the token against the unchanged revision. Earlier checks can still fail. For Save(Output) or occupied output choose a fresh safe leaf, for Save(Budget) or Save(Reload) check byte and verifier limits and input validity, and for Save(Binding) reconcile the changed file identities or bytes before retrying. Preserve foreign files and the working draft.
+
+On `save_as_reopen` cancellation targets the subsequent open. ReopenFailedAfterSave identifies an already verified copy. Keep that path, inspect the inner cause and retry opening separately on supported storage. The old draft remains live. Never assume this error rolled back the saved output.

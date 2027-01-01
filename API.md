@@ -437,7 +437,7 @@ A script uses one document, one command per line; quote paths and keys containin
 | revert-form <gen>:<seq> <ns>:<hex> | Revert one form. |
 | revert-all <gen>:<seq> | Revert all draft changes. |
 | undo <gen>:<seq> [<steps>] / redo <gen>:<seq> [<steps>] | One history step (legacy syntax/output), or atomic multi-step undo/redo when `<steps>` (`1..=available`) is given. |
-| save_as <gen>:<seq> <workspace> <directory> | Export verified copy. |
+| save_as <gen>:<seq> <workspace> <directory> [cancel=Publish] | Export a verified copy using the current open revision, configured byte limit and a fresh directory under a trusted private workspace. Only the exact optional token cancels before publication. Returns the usual SaveAsReport fields on success. |
 | save_as_reopen <gen>:<seq> <workspace> <directory> [cancel=<Phase>] | Export and reopen. |
 
 `changes-all` starts a separate query. `changes-all-next` inherits options from the last successful page. Each command accepts each of `ns`, `scope` and `limit` at most once. A continuation may change its page size. The legacy `changes` cursor remains independent. Failures preserve the continuation. The header reports generation, edit_sequence, dirty, total, matching, start, next, returned and has_more. Each `cmd=change_all_row` includes kind (FLST.LNAM, GLOB.FLTV, KYWD.CNAM, KYWD.TNAM, GMST.DATA, AVIF.NAM0, AVIF.AVFL, AVIF.NAM1 or FACT.DATA), source_row, source (canonical namespace and six-digit hex local ID), source_class, decimal offset and eight-digit hex before_raw/after_raw. FLST includes all legacy change_row fields including slot and both targets.

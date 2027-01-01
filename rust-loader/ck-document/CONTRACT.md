@@ -292,3 +292,7 @@ The [EDID edit](../../API.md#c23-glob-edid-edit) uses the C22 layout checks and 
 ### C24 atomic GLOB EDID pair
 
 The [two-record operation](../../API.md#c24-atomic-glob-edid-pair) validates both original handles and builds at most one C23 image. One history step holds the alternate image even when two GLOB.EDID rows change. [Refusals and recovery](../../API_ERRORS.md#c24-atomic-glob-edid-pair) apply to the entire pair.
+
+### Bounded Save As cancellation (C26)
+
+The CLI routes both forms of `save_as` through `Document::save_as_cancellable`. An unset control preserves ordinary SaveAs behavior, including pinned-source clean copies. A set flag or Publish control stops after staging before readback and publication. Save alone preserves the revision, selection, cursor validity and both history stacks. The same Publish phase on SaveAsAndReopen applies to opening the already published copy. See [recovery](../../API_ERRORS.md#c26-bounded-save-as).

@@ -528,20 +528,19 @@ fn dispatch(
             unreachable!()
         }
         "save_as" => {
-            if tokens.len() != 4 {
-                return Err(Error::InvalidSelection(
-                    "usage: save_as <gen>:<seq> <workspace> <directory>".into(),
-                ));
-            }
+            let cancel = match tokens.get(4..) {
+                Some([]) => CancelControl::none(),
+                Some([arg]) if arg == "cancel=Publish" => CancelControl::at_phase(Phase::Publish),
+                _ => {
+                    return Err(Error::InvalidSelection(
+                        "usage: save_as <gen>:<seq> <workspace> <directory> [cancel=Publish]"
+                            .into(),
+                    ))
+                }
+            };
             let rev = parse_revision(doc, &tokens[1])?;
             let request = SaveAsRequest::new(PathBuf::from(&tokens[2]), tokens[3].clone());
-            let CommandOutput::Saved(report) = doc.execute(Command::SaveAs {
-                revision: rev,
-                request,
-            })?
-            else {
-                unreachable!()
-            };
+            let report = doc.save_as_cancellable(&rev, &request, cancel)?;
             Ok(vec![format!(
                 "cmd=save_as status=ok output={:?} bytes={} changed_slots={} edit_sequence={}{}",
                 report.output,

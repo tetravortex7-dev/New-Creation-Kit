@@ -139,7 +139,7 @@ Non-numbered accepted work: [R01, R05, R07A/B/C/D/E, R08 and the 21 crate founda
 | [C23](core.md#c23) | Edit a supported GLOB v131 EDID through the document and CLI | 11,13 | Done · accepted |
 | [C24](core.md#c24) | Atomically edit EDIDs of two supported GLOB records | 09,11,52 | Done · accepted |
 | [C25](core.md#c25) | Remap and validate a bounded owner-qualified FLST LNAM reference | 09,12,52 | Done · accepted |
-| [C26](core.md#c26) | General bounded Save As and fresh-process reopen | 02,09,52 | Ready · published |
+| [C26](core.md#c26) | General bounded Save As and fresh-process reopen | 02,09,52 | In progress |
 
 ### P0 / published evidence
 
