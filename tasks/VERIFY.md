@@ -70,7 +70,7 @@ def visit(k,trail):
     for p in dep[k]:visit(p,trail+[k])
     seen.add(k)
 for k in cards:visit(k,[])
-check({k for k,st in card_status.items() if st=="In progress · assigned"}==set(),"in progress roadmap card IDs")
+check({k for k,st in card_status.items() if st=="In progress · assigned"}=={"C26"},"in progress roadmap card IDs")
 check(dep["C26"]==["C05","C22","C23","C24","C25"],"C26 save/reopen dependencies")
 check(dep["C25"]==["C15","C18","C22","C23","C24"],"C25 reference dependencies")
 check(dep["C24"]==["C18","C22","C23"],"C24 EDID dependencies")
@@ -78,7 +78,7 @@ check(dep["C23"]==["C05","C06","C20","C22"],"C23 EDID dependencies")
 check(dep["C22"]==["C05","C06","C16","C17","C18","C19"],"C22 growth dependencies")
 check(dep["C19"]==["C04","C05","C16","C17"],"C19 foundation dependencies")
 check(len(cards)==376 and len(seen)==376,"unexpected card count at this baseline")
-check({k for k,(f,body) in cards.items() if "Ready · published" in body}=={"R02","R03","R04","R06","C26"},"published issue count")
+check({k for k,(f,body) in cards.items() if "Ready · published" in body}=={"R02","R03","R04","R06"},"published issue count")
 for i in range(1,55):
     b=f"B{i:02d}"
     for s in ["E","R","I","A1","Q","U"]:check(b+"-"+s in cards,b+": missing implementation/evidence/UI responsibility")
