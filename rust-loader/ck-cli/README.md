@@ -605,3 +605,54 @@ cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --release --locked --of
 | override/NckC18Child.esp | 196 | `b33b56cb58f167931312e52a8d7c278d0d87970c909b29460e57b34608f674f2` |
 
 Require one passing preparation test. For separate stock CK 1.11.246.0 read-only observations, use isolated runs with just Z, A and one generated child at a time. Preserve basenames, never overwrite anything and omit Other.esm and the initial ESP. Select the child as active. Record parent order, loaded identity, warnings, Global rows and active contributions. Expect NckC15ZGlobal 11.25 and NckC15AGlobal 22.5 in both cases. Only the duplicate should add NckC18Clone 22.5. Check the override against A's existing identity. Equal values alone cannot prove override identity. Close without saving and compare lengths and hashes before and after. Remove only disposable copies. The synthetic test establishes no native behavior.
+
+### C22 declared GLOB growth
+
+[Use the C18 commands](#c18-glob-duplicate-and-override) in fresh processes with [C22 inputs](../../API.md#c22-declared-glob-growth). The older C18 parent count of one only supports an empty child. Growth requires two including the group. Use a private local Windows workspace supporting hard links. The ordinary test exercises both orders. The optional test leaves a forward sequence for isolated stock CK read-only observation.
+
+```powershell
+cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --release --test register_c22 -- --nocapture --test-threads=1
+$env:NCK_C22_NATIVE_DIR = Join-Path $env:TEMP ("nck-c22-" + [guid]::NewGuid())
+cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --release --test register_c22 -- --ignored --exact prepare_stock_observation --nocapture --test-threads=1
+Get-ChildItem $env:NCK_C22_NATIVE_DIR -File -Recurse | Get-FileHash -Algorithm SHA256
+```
+
+Require one passing preparation case. Copy only the three generated ESM files into a fresh workspace for manual CLI reproduction. Run each block separately through `ck-cli.exe --document-script`.
+
+```text
+open Z22.esm A22.esm
+init-esp 1:0 . seed NckC22.esp Z22.esm A22.esm
+```
+
+```text
+open active=NckC22.esp Z22.esm Other.esm A22.esm seed/NckC22.esp
+duplicate-glob 1:0 Z22.esm:800 Clone22
+save_as 2:1 . step0
+```
+
+```text
+open active=NckC22.esp Z22.esm Other.esm A22.esm step0/NckC22.esp
+override-glob 1:0 A22.esm:800
+save_as 2:1 . step1
+```
+
+```text
+open active=NckC22.esp Z22.esm Other.esm A22.esm step1/NckC22.esp
+inspect-typed A22.esm:800
+duplicate-glob 1:0 Z22.esm:800 Again22
+save_as 2:1 . step2
+```
+
+Other.esm separates raw and projected IDs. Expect `02000800/03000800`, `01000800/02000800` and `02000801/03000801` in order. The final child has HEDR count four, cursor 000802 and group size 168.
+
+| Forward fixture | Bytes | SHA-256 |
+|---|---:|---|
+| Z22.esm | 114 | `221b363091c187e93b1d7ea80fec93458abecaf459b02db432ddc0a9704ffb0e` |
+| A22.esm | 114 | `e37ef59444736119bcdbfbe4b2cd7dfba53ebd2fd55c25f6da2fb36436963da7` |
+| Other.esm | 42 | `c9f80b27ddde1de4c165f0fe8ca5ef667ceb02e257f2e9ef4a27eaef04a91c31` |
+| seed/NckC22.esp | 98 | `42e9f735d0ba4210769aa026fbb18d7da6737ff7a2193e94a48e97093ed5f578` |
+| step0/NckC22.esp | 170 | `1c2516112c9d74d036ab66a2ced6729a4bf808639a2696c532c83d9589dfa296` |
+| step1/NckC22.esp | 218 | `3fd7a2f753e383774a3d9732f1de8633bd1f8d0d1e860ab15236c85cba1637e8` |
+| step2/NckC22.esp | 266 | `042805f838498f85a30a7658e16b667c068963b47270a4907090357e5d6aa784` |
+
+For isolated stock CK select only Z22.esm, A22.esm and the step2 child in that order. Check Globals NckC22Z `00000800` 11.25, NckC22A `01000800` 22.5, Clone22 `02000800` 11.25 and Again22 `02000801` 11.25. Child physical order is Clone22, NckC22A override, Again22. Verify hashes before and after. Do not save from CK. These expectations require independent observation.

@@ -279,3 +279,7 @@ Apply existing availability checks (inactive, blocked, deleted, ignored, tombsto
 ### C18 GLOB duplicate and override
 
 [Bounded GLOB copy](../../API.md#c18-glob-duplicate-and-override) holds the document's C16 lease while verifying one canonical parent definition and publishing an active image. Structural history keeps one alternate active pin and the logical owner for pending queries. Replay keeps the selected master pins in order. Existing C05 masterless creation and overlay exclusions remain in effect. See [refusals](../../API_ERRORS.md#c18-glob-duplicate-and-override).
+
+### C22 declared GLOB growth
+
+[Copy and override](src/glob_copy.rs) compare the [candidate](../../API.md#c22-declared-glob-growth) plan with the live C16 lease. Before publishing check prior stable keys, headers, spans, payloads, roles, slots and immutable source identities. Require one new physical version, one additional logical form only for duplicate, clean active winners, matching new record bytes, projected identity, count and cursor. Recheck files at Publish. C05 alternate-image history and Save As verification still apply. Reopen after saving before another addition.

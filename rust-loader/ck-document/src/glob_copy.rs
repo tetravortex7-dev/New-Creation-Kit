@@ -3,14 +3,10 @@ use crate::{
     CancelControl, CandidateDiagnostics, Document, DocumentRevision, Error, FormHandle, Phase,
 };
 use ck_edit::CreateGlobError as Failure;
-use ck_fields::{build_single_glob_esp, SingleGlobEspError};
-use ck_io::{MemorySource, SourceGeneration};
-use ck_masters::{
-    empty_esp::{EmptyEsp, Master},
-    SourceRevision,
-};
+use ck_io::{ByteSource, MemorySource, SourceGeneration};
+use ck_masters::SourceRevision;
 use ck_session::Progress;
-use ck_store::{ContributionKind, FormRegistry, PluginRecord};
+use ck_store::{ContributionKind, FormRegistry};
 
 #[derive(Debug)]
 pub struct GlobCopy {
@@ -24,194 +20,91 @@ fn layout() -> Error {
     Error::Creation(Failure::UnsupportedLayout)
 }
 
-fn group(name: &str, edid: &str, bits: u32, raw: u32) -> Result<Vec<u8>, Error> {
-    let candidate =
-        build_single_glob_esp(name, edid, f32::from_bits(bits), 362).map_err(|e| match e {
-            SingleGlobEspError::Group(c) => Error::Creation(Failure::Candidate(c)),
-            _ => layout(),
-        })?;
-    let mut bytes = candidate.bytes;
-    let mut group = bytes.split_off(42);
-    group[36..40].copy_from_slice(&raw.to_le_bytes());
-    Ok(group)
-}
-
-fn parent(
-    doc: &Document,
-    reg: &FormRegistry,
-    p: &PluginRecord,
-    pin: &PinnedPlugin,
-    dest: &str,
-) -> Result<Option<(FormHandle, String, u32)>, Error> {
-    crate::declared_esp::check_master(p)
-        .map_err(|_| Error::Creation(Failure::UnsupportedPlugin))?;
-    let bytes = pin.source.as_slice();
-    if p.tes4.as_ref().ok_or_else(layout)?.header.data_size != 18
-        || bytes.get(24..30) != Some(b"HEDR\x0c\0")
-    {
-        return Err(layout());
-    }
-    if p.versions.is_empty() && bytes.len() == 42 {
-        return Ok(None);
-    }
-    let [id] = p.versions.as_slice() else {
-        return Err(layout());
-    };
-    let v = reg.version(*id).map_err(|_| layout())?;
-    let f = reg.form(v.form_handle).map_err(|_| layout())?;
-    if v.contribution_kind != ContributionKind::InitialOwnDefinition
-        || f.versions.as_slice() != [*id]
-        || f.defining_plugin_idx != Some(p.idx)
-        || f.stable_key.namespace() != &p.key
-        || v.raw_form_id() != f.stable_key.local().raw()
-        || !(0x800..=0xffffff).contains(&v.raw_form_id())
-        || !(108..=362).contains(&bytes.len())
-    {
-        return Err(layout());
-    }
-    let info = doc.inspect_typed_form(&doc.revision(), f.handle)?;
-    let crate::TypedInspectionPayload::GlobV131 { fields, .. } = info.payload else {
-        return Err(layout());
-    };
-    let edid = fields.edid.ok_or_else(layout)?;
-    let text = std::str::from_utf8(edid.raw_bytes().strip_suffix(&[0]).ok_or_else(layout)?)
-        .map_err(|_| layout())?;
-    let bits = fields.fltv.ok_or_else(layout)?.raw_bits();
-    if bytes[42..] != group(dest, text, bits, v.raw_form_id())? {
-        return Err(layout());
-    }
-    Ok(Some((f.handle, text.to_owned(), bits)))
-}
-
-struct Candidate {
-    index: usize,
-    bytes: Vec<u8>,
-    raw: u32,
-    published: u32,
-    bits: u32,
-    owner: String,
-}
-
-fn candidate(
-    doc: &Document,
+fn verify_prior(
     state: &OpenState,
-    masters: &[&str],
-    from: FormHandle,
-    rename: Option<&str>,
-    plan: &ck_edit::OwnFormPlan,
-) -> Result<Candidate, Error> {
-    let reg = state.view.registry();
-    let active = reg
-        .plugin(reg.active_plugin_idx().ok_or_else(layout)?)
-        .ok_or_else(layout)?;
-    let index = state
-        .pinned
-        .iter()
-        .position(|p| p.active)
-        .ok_or_else(layout)?;
-    let base = state.pinned[index].source.as_slice();
-    let dest = active.key.raw_name();
-    if masters.is_empty()
-        || masters.len() > 2
-        || reg.plugins().len() > 4
-        || !active.versions.is_empty()
-        || active.hedr.next_form_id != 0x800
-        || plan.cursor != 0x800
-        || plan.key.local().raw() != 0x800
+    created: &PinnedPlugin,
+    reg: &FormRegistry,
+    duplicate: bool,
+) -> Option<()> {
+    let old = state.view.registry();
+    if old.plugins().len() != reg.plugins().len()
+        || old.forms_in_encounter_order().len() + usize::from(duplicate)
+            != reg.forms_in_encounter_order().len()
     {
-        return Err(layout());
+        return None;
     }
-    let mut ordered = reg.plugins().iter().take(active.plan_index);
-    for name in masters {
-        if !ordered.any(|p| p.key.raw_name() == *name) {
-            return Err(Error::Creation(Failure::Binding));
+    for (p, q) in old.plugins().iter().zip(reg.plugins()) {
+        let pin = state.pinned.iter().find(|x| x.name == p.key.raw_name())?;
+        let active = p.role.is_active;
+        let expected = if active { created } else { pin };
+        if p.key != q.key
+            || p.slot.slot_index() != q.slot.slot_index()
+            || p.role != q.role
+            || expected.source.identity() != &q.source_identity
+            || q.revision != Some(expected.revision)
+            || q.versions.len() != p.versions.len() + usize::from(active)
+        {
+            return None;
         }
-    }
-    let declarations: Vec<_> = masters
-        .iter()
-        .map(|name| Master { name, data: 0 })
-        .collect();
-    let mut bytes = EmptyEsp {
-        destination: dest,
-        internal_version: 131,
-        version_bits: 1f32.to_bits(),
-        next_form_id: 0x800,
-        masters: &declarations,
-    }
-    .serialize(1024)
-    .map_err(|_| layout())?;
-    bytes[22..24].copy_from_slice(base.get(22..24).ok_or_else(layout)?);
-    if bytes != base {
-        return Err(layout());
-    }
-    let f = reg.form(from).map_err(|_| Error::StaleHandle)?;
-    let owner = reg.plugin(f.namespace_idx).ok_or_else(layout)?;
-    let ordinal = masters
-        .iter()
-        .position(|&name| name == owner.key.raw_name())
-        .ok_or(Error::Creation(Failure::Binding))?;
-    let mut source = None;
-    let mut seen: Vec<String> = Vec::new();
-    for p in reg.plugins().iter().filter(|p| p.idx != active.idx) {
-        let pin = state
-            .pinned
-            .iter()
-            .find(|pin| pin.name == p.key.raw_name())
-            .ok_or_else(layout)?;
-        if let Some((handle, id, bits)) = parent(doc, reg, p, pin, dest)? {
-            if rename.is_some_and(|s| s.eq_ignore_ascii_case(&id))
-                || seen.iter().any(|s| id.eq_ignore_ascii_case(s))
+        for (&before, &after) in p.versions.iter().zip(&q.versions) {
+            let a = old.version(before).ok()?;
+            let b = reg.version(after).ok()?;
+            if a.raw_header != b.raw_header
+                || a.header_span != b.header_span
+                || a.payload_span != b.payload_span
+                || a.contribution_kind != b.contribution_kind
+                || old.form(a.form_handle).ok()?.stable_key
+                    != reg.form(b.form_handle).ok()?.stable_key
+                || a.payload_span.slice(0, pin.source.as_slice()).ok()?
+                    != b.payload_span.slice(0, expected.source.as_slice()).ok()?
             {
-                return Err(Error::Creation(Failure::EditorIdCollision));
-            }
-            seen.push(id.clone());
-            if handle == from {
-                source = Some((id, bits));
+                return None;
             }
         }
     }
-    let (id, bits) = source.ok_or_else(layout)?;
-    let local = f.stable_key.local().raw();
-    let (raw, published, namespace, next) = if rename.is_some() {
-        (
-            plan.raw_form_id,
-            plan.published_form_id,
-            &active.key,
-            plan.key.local().raw() + 1,
-        )
-    } else {
-        (
-            (ordinal as u32) << 24 | local,
-            u32::from(owner.slot.slot_index()) << 24 | local,
-            &owner.key,
-            plan.cursor,
-        )
-    };
-    bytes[34..38].copy_from_slice(&2u32.to_le_bytes());
-    bytes[38..42].copy_from_slice(&next.to_le_bytes());
-    bytes.extend(group(dest, rename.unwrap_or(&id), bits, raw)?);
-    Ok(Candidate {
-        index,
-        bytes,
-        raw,
-        published,
-        bits,
-        owner: namespace.canonical_name().to_owned(),
-    })
+    Some(())
 }
 
 fn verify(
+    state: &OpenState,
+    created: &PinnedPlugin,
+    reports: &[ck_validate::FormReport],
     reg: &FormRegistry,
-    owner: &str,
+    group: &ck_fields::GlobGroupCandidate,
     raw: u32,
     published: u32,
     duplicate: bool,
 ) -> Option<FormHandle> {
     let active = reg.plugin(reg.active_plugin_idx()?)?;
-    let [id] = active.versions.as_slice() else {
+    verify_prior(state, created, reg, duplicate)?;
+    let old = state.view.registry();
+    let prior = old.plugin(old.active_plugin_idx()?)?;
+    let id = *active.versions.last()?;
+    for &handle in &active.versions {
+        let v = reg.version(handle).ok()?;
+        let report = reports.iter().find(|r| r.form == v.form_handle)?;
+        if !report.diagnostics.is_empty() || report.winner.active_version() != Some(handle) {
+            return None;
+        }
+    }
+    let version = reg.version(id).ok()?;
+    let [g] = active.all_groups.as_slice() else {
         return None;
     };
-    let version = reg.version(*id).ok()?;
+    let node = reg.group(*g).ok()?;
+    if version.parent_group != Some(*g)
+        || node.header.label != *b"GLOB"
+        || node.header.group_type_raw != 0
+        || node.total_span.checked_end() != Some(created.source.len())
+        || version.payload_span.checked_end() != Some(created.source.len())
+        || created
+            .source
+            .as_slice()
+            .get(version.header_span.offset as usize..)?
+            != group.bytes.get(24..)?
+    {
+        return None;
+    }
     let form = reg.form(version.form_handle).ok()?;
     let namespace = reg.plugin(form.namespace_idx)?;
     let kind = if duplicate {
@@ -219,7 +112,7 @@ fn verify(
     } else {
         ContributionKind::OverrideOfOwnDefinition
     };
-    (form.stable_key.namespace().canonical_name() == owner
+    (form.stable_key == group.key
         && form.stable_key.local().raw() == raw & 0xffffff
         && form.defining_plugin_idx == Some(namespace.idx)
         && version.raw_form_id() == raw
@@ -227,8 +120,9 @@ fn verify(
         && form.versions.len() == if duplicate { 1 } else { 2 }
         && (u32::from(namespace.slot.slot_index()) << 24 | form.stable_key.local().raw())
             == published
-        && active.hedr.num_records == 2
-        && active.hedr.next_form_id == 0x800 + u32::from(duplicate))
+        && active.root_groups.len() == 1
+        && active.hedr.num_records as usize == active.versions.len() + 1
+        && active.hedr.next_form_id == prior.hedr.next_form_id.checked_add(u32::from(duplicate))?)
     .then_some(form.handle)
 }
 
@@ -284,23 +178,43 @@ impl Document {
             return Err(Error::Creation(Failure::SourceMismatch));
         }
         let ticket = self.reserve_own_form(revision)?;
-        let list = self.active_master_list(revision)?;
         let state = self.state.as_ref().unwrap();
-        let Candidate {
-            index,
+        let reg = state.view.registry();
+        reg.form(from).map_err(|_| Error::StaleHandle)?;
+        let index = state
+            .pinned
+            .iter()
+            .position(|p| p.active)
+            .ok_or_else(layout)?;
+        let mut sources = Vec::new();
+        sources
+            .try_reserve_exact(state.pinned.len())
+            .map_err(|_| Error::Creation(Failure::Allocation))?;
+        for p in reg.plugins() {
+            if !p.role.is_active {
+                crate::declared_esp::check_master(p)
+                    .map_err(|_| Error::Creation(Failure::UnsupportedPlugin))?;
+            }
+            let pin = state
+                .pinned
+                .iter()
+                .find(|x| x.name == p.key.raw_name())
+                .ok_or_else(layout)?;
+            sources.push((&pin.source, pin.revision));
+        }
+        let ck_edit::DeclaredGlobCopy {
             bytes,
             raw,
             published,
             bits,
-            owner,
-        } = candidate(
-            self,
-            state,
-            &list.declared_masters,
-            from,
-            rename,
-            ticket.plan(),
-        )?;
+            group,
+            plan,
+        } = ck_edit::build_declared_glob_copy(&state.view, &sources, from, rename)
+            .map_err(Error::Creation)?;
+        if &plan != ticket.plan() {
+            return Err(Error::Creation(Failure::Binding));
+        }
+        let owner = group.key.namespace().canonical_name().to_owned();
         let remaining = self.config.source_budget.saturating_sub(
             state
                 .pinned
@@ -370,14 +284,16 @@ impl Document {
                         }
                     }
                     Progress::Validated(reg, reports) => {
-                        target =
-                            verify(reg, &owner, raw, published, rename.is_some()).filter(|&form| {
-                                reports.iter().any(|r| {
-                                    r.form == form
-                                        && r.diagnostics.is_empty()
-                                        && r.winner.active_version().is_some()
-                                })
-                            });
+                        target = verify(
+                            state,
+                            &created,
+                            reports,
+                            reg,
+                            &group,
+                            raw,
+                            published,
+                            rename.is_some(),
+                        );
                     }
                     _ => {}
                 }

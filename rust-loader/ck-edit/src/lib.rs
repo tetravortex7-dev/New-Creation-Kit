@@ -9,6 +9,7 @@ pub use fact::{prove_fact, FactChange, FactProof};
 mod batch;
 mod create_glob;
 mod glob_envelope;
+pub use glob_envelope::{build_declared_glob_copy, DeclaredGlobCopy};
 mod own_form;
 pub use own_form::{plan_own_form, EditorOwnReservation, LeaseSlot, OwnFormError, OwnFormPlan};
 mod flst;

@@ -253,3 +253,15 @@
 - **How to check:** Run `cargo test --manifest-path rust-loader/ck-save/Cargo.toml --locked --offline --test register_c21` in Debug and Release. Include ck-save library, export, export_boundaries and register_c01 floors, formatting, compilation and register verification. Require independent review and Windows Release confirmation in a private hard-link-capable workspace.
 - **Acceptance:** [x] bounded evidence above, [x] independent review and Windows confirmation, [x] [common completion gate](TASKS-BACKLOG.md#completion).
 - **Actual:** Accepted as [NCK-88](TASKS-COMPLETED.md#nck-88) upon publication; [Issue #56](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/56). Original author and independent Astra 6.2 High Sub GO on `7b51cba`: 24 PASS Debug and 24 Release, 0 failed/ignored, including Unix permission control. Independent process probes verify exact intentional exit 73 after staging callback, invalid child invocation exit 101 with no write, 110 staged bytes exact, no final and original unchanged. Integrated cloud `4824d95` 24 PASS each profile; Windows Release 23 PASS, zero failed/ignored (Unix-only permission case cfg-excluded), fmt/check PASS. [Report](../reports/C21.md). A13 still open, no alpha credit.
+
+<a id="c22"></a>
+### C22 · Grow the canonical declared-master GLOB group after reopen
+
+- **Block(s), priority, snapshot:** 11, P0 / core, In progress · claimed. Canonical [issue #57](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/57), owner tetravortex7-dev, branch `feat/nck-c22-a08-glob-group-growth`, base `c8fdb93d4522afc06fff02f0389930d34d9c7342`.
+- **Depends on:** [C05](core.md#c05), [C06](core.md#c06), [C16](core.md#c16), [C17](core.md#c17), [C18](core.md#c18), [C19](core.md#c19).
+- **Deliver:** [A08](ALPHA-ROADMAP.md) bounded GLOB growth through Document and CLI duplicate and override commands on a reopened clean child with one or two independent ordinary masters. Reuse C19 geometry. Preserve prior bytes, order and identity.
+- **Outside scope:** Other layouts, caller-supplied offsets or raw IDs, master changes, compact/light active files, general serialization, GUI, MCP, native writer parity or game runtime.
+- **Cases and expected evidence:** Both operation orders through fresh saves, third duplicate, second override, raw and projected slots, exact GRUP and HEDR, signed zero, opaque header, history, stale requests, occupied output, cancellation, limits, collisions, unsupported topology, prior override mismatch and invalid parents.
+- **How to check:** Run `cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test register_c22` in Debug and Release with C04–06 and C15–21 floors. Follow [Windows and stock fixture instructions](../rust-loader/ck-cli/README.md#c22-declared-glob-growth). Require the full critical checkpoint before merge.
+- **Acceptance:** [ ] implementation and independent byte evidence, [ ] independent review, full checkpoint and Windows/native confirmation, [ ] [common completion gate](TASKS-BACKLOG.md#completion).
+- **Actual:** Not run/Pending. No numbered stage or A08 credit until all gates pass.

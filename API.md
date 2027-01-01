@@ -690,7 +690,7 @@ parity.
 
 ### C18 GLOB duplicate and override
 
-Use a clean document and its current owner-bound revision and form handle. Both methods take `&mut self`, return `Result<GlobCopy, Error>` and stage a single reversible structural change in memory. Neither method takes a caller-supplied raw ID or writes a file.
+For the initial empty child use a clean document and its current owner-bound revision and form handle. For subsequent growth see [C22](#c22-declared-glob-growth). Both methods take `&mut self`, return `Result<GlobCopy, Error>` and stage a single reversible structural change in memory. Neither method takes a caller-supplied raw ID or writes a file.
 
 | Method | Effect |
 |---|---|
@@ -710,3 +710,13 @@ See [commands and fixtures](rust-loader/ck-cli/README.md#c18-glob-duplicate-and-
 `ck_fields::build_glob_v131_edid_candidate(record: &[u8], replacement: &str, max_output_bytes: usize) -> Result<Vec<u8>, GlobEdidError>` returns a separate, complete record in memory. Pass one zero-flags GLOB v131 with short EDID then short four-byte FLTV only. Both names require 1–255 ASCII letters, digits or underscores. Supply the replacement without a terminator. The original must have exactly one trailing NUL. A same-name request returns an identical copy. Allow 41 plus the new name length in bytes, including the record header, up to 296 bytes.
 
 Only the record data size, EDID short length and EDID payload can change. Raw FormID bytes remain uninterpreted. This operation offers no proof of identity, namespace, collision freedom, uniqueness or revision. It cannot authorize an edit, update a group, publish a document or save a plugin. See the [record contract](rust-loader/ck-fields/CONTRACT.md#glob-edid-candidate-c20) and [errors](API_ERRORS.md#glob-edid-candidate-errors-c20).
+
+### C22 declared GLOB growth
+
+The existing [duplicate and override](#c18-glob-duplicate-and-override) calls and [script commands](rust-loader/ck-cli/README.md#c22-declared-glob-growth) also accept a freshly opened clean child with one canonical nonempty GLOB group after its C17 header. Save As and reopen after each structural change. Select a declared parent form with exactly one physical definition. Active own forms and already overridden forms cannot be copy sources.
+
+- Keep the C18 limit of four inputs. Each input and the resulting active image must fit 1024 bytes. Use one or two exact MAST names in selected order with zero DATA. Each independent ESM is empty or contains one canonical definition. For growth each parent's HEDR count includes the group, so a single record requires two. The legacy C18 count of one remains eligible only for the initial empty-child operation.
+- Require exact flat framing, zero group tail, ordinary uncompressed canonical v131 records and no extra fields. Preserve TES4 bytes 22–23. Own locals follow physical encounter order starting at 000800. Next ID equals 000800 plus the count of own definitions. An existing override must reproduce the declared parent's exact EDID and finite FLTV bits. Only that same identity may share an EDID. Compare all other names without ASCII case.
+- Append at group end. HEDR counts every child plus one group. Duplicate consumes the current leased own ID and advances the cursor once. Override uses the parent's MAST ordinal and local without advancing the cursor. Report projected IDs using session slots. Preserve earlier bytes apart from count, cursor and inclusive group size. Each operation gives one history unit.
+
+`ck_edit::build_declared_glob_copy(view: &View, sources: &[(&MemorySource, SourceRevision)], from: FormHandle, rename: Option<&str>) -> Result<DeclaredGlobCopy, CreateGlobError>` requires sources in registry order with matching identities and revisions and the active child last. `Some` proposes a duplicate and `None` an override. The result contains separate `bytes`, canonical single-record `group` with stable key, `raw`, `published`, `bits` and the recomputed C16 `plan`. This helper does not reserve or publish. Use Document for physical pin checks, lease, budget, verification and history. See [errors](API_ERRORS.md#c22-declared-glob-growth).

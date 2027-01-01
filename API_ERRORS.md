@@ -707,10 +707,10 @@ The [observed session method](API.md#revision-bound-reload-c14) shares [C07 sess
 | Error | Cause and recovery |
 |---|---|
 | `NoDocument`, `StaleRevision`, `StaleHandle`, `FormNotFound`, `InvalidSelection` | Reopen if needed. Resolve the source by owner and local ID in the current revision. Supply an EDID only for duplicate. |
-| `Creation(DraftNotClean)`, `Edit(HistoryLimit)`, `Edit(UsageNotRebuildable)` | An applied operation, disabled history or supplied usage blocks replacement. Use an independent clean empty draft with history enabled. Undo an applied addition before retrying. |
+| `Creation(DraftNotClean)`, `Edit(HistoryLimit)`, `Edit(UsageNotRebuildable)` | An applied operation, disabled history or supplied usage blocks replacement. Use a clean supported draft with history enabled. Undo an applied addition before retrying. |
 | `OwnForm(Reserved)`, other `OwnForm` | Release the live lease. For role, binding, occupancy or proposal errors check C16 inputs and use a regular active ESP. Missing masters can already fail at open. |
 | `Creation(Binding)`, `Creation(SourceMismatch)`, `Save(Binding)` | Owner absent from exact declarations, wrong order, mismatched basename, changed identity or bytes. Reload a verified set. Never substitute a session index for a MAST ordinal. |
-| `Creation(UnsupportedPlugin)`, `Creation(UnsupportedLayout)`, typed inspection errors | Use only the documented standalone ESM and empty C17 active envelope. Existing active records, including an already saved override, cannot be inserted again. Preserve unsupported files untouched. |
+| `Creation(UnsupportedPlugin)`, `Creation(UnsupportedLayout)`, typed inspection errors | Use the documented standalone ESM with an empty C17 child or the [C22 growth subset](#c22-declared-glob-growth). A previously overridden parent cannot be selected as the source. Preserve unsupported files untouched. |
 | `Creation(EditorIdCollision)`, `Creation(Candidate(InvalidEdid))`, `Creation(Candidate(NonFiniteFltv))` | Select distinct valid names and finite source data. The same serializer checks existing parent records. |
 | `Creation(Limit)`, `SourceBudgetExceeded`, `RevisionExhausted` | Check input count, per-file and combined image limits. Start a fresh document if counters are exhausted. |
 | `Cancelled`, `Creation(Session(...))`, `Creation(Verification)` | Check the failed phase, retained generations and load limits. Retry cancellation with fresh control. Stop on a mismatched identity or winner. |
@@ -729,3 +729,15 @@ The [observed session method](API.md#revision-bound-reload-c14) shares [C07 sess
 | `OutputLimit` | The result or reserved capacity exceeds the lower of the caller budget and 296 bytes. Choose a shorter valid name or check the available budget. |
 | `SizeOverflow` | A length calculation or narrowing failed. Stop and check the input and implementation bounds. |
 | `AllocationFailed` | Output reservation failed. Retry only when memory is available. |
+
+### C22 declared GLOB growth
+
+[Growth](API.md#c22-declared-glob-growth) retains the [C18 refusals](#c18-glob-duplicate-and-override). Document wraps candidate errors in `Creation`. Open or C16 may reject invalid sources earlier. On refusal retain the previous publication and history.
+
+| CreateGlobError | Recovery |
+|---|---|
+| `Binding`, `UnsupportedPlugin` | Check regular roles, exact revisions, identities, occupancy, declared owner and order. Reopen the verified selection. |
+| `UnsupportedLayout` | Check parent counts, one flat group, sequential own locals, cursor, prior override payloads and record framing. Choose an unoverridden parent. Leave unsupported files intact. |
+| `EditorIdCollision`, `Candidate` | Supply a unique valid duplicate name and check finite parent bits. Overrides retain the original EDID. |
+| `Limit`, `Allocation` | Keep four inputs or fewer and at most 1024 bytes per image, including the result. Check available memory and combined document budget. |
+| `Verification` | Stop on changed prior records, stale bindings, wrong record bytes or logical winner. Do not reuse the candidate. |

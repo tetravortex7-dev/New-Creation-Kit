@@ -94,10 +94,17 @@ fn inventory(
     Ok((live, deleted))
 }
 
+#[derive(Clone, Copy)]
+enum Scope {
+    OwnOnly,
+    DeclaredChild,
+}
+
 fn insertion(
     source: &MemorySource,
     registry: &FormRegistry,
     plugin: &PluginRecord,
+    scope: Scope,
 ) -> Result<Option<(usize, usize)>, CreateGlobError> {
     let header = plugin.tes4.as_ref().ok_or(UnsupportedLayout)?;
     let bytes = source.as_slice();
@@ -160,7 +167,7 @@ fn insertion(
                 || versions.next() != Some(id)
                 || v.parent_group != Some(handle)
                 || v.plugin_idx != plugin.idx
-                || v.namespace_idx != plugin.idx
+                || (matches!(scope, Scope::OwnOnly) && v.namespace_idx != plugin.idx)
                 || ck_format::parse_record_header(physical(v.header_span)?, offset)
                     .map_err(|_| UnsupportedLayout)?
                     != v.raw_header
@@ -240,7 +247,7 @@ fn verify_declared(
         {
             return Err(UnsupportedPlugin);
         }
-        insertion(parent, reg, p)?;
+        insertion(parent, reg, p, Scope::OwnOnly)?;
         inventory(parent, reg, p, edid)?;
         declarations.push(Master { name, data: 0 });
         snapshots.push(snapshot);
@@ -333,7 +340,7 @@ impl<'a> GlobEnvelope<'a> {
         {
             return Err(UnsupportedLayout);
         }
-        let existing = insertion(source, reg, p)?;
+        let existing = insertion(source, reg, p, Scope::OwnOnly)?;
         let (live, deleted) = inventory(source, reg, p, edid)?;
         let mut snapshots = Vec::new();
         snapshots
@@ -457,3 +464,7 @@ impl<'a> GlobEnvelope<'a> {
 #[cfg(test)]
 #[path = "register_c19.rs"]
 mod register_c19;
+
+#[path = "declared_glob.rs"]
+mod declared;
+pub use declared::{build_declared_glob_copy, DeclaredGlobCopy};

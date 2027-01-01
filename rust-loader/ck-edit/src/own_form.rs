@@ -81,7 +81,7 @@ fn verify_inputs(registry: &FormRegistry, inputs: &[Plugin<'_>]) -> Result<(), O
     Ok(())
 }
 
-fn resolved_masters(
+pub(crate) fn resolved_masters(
     registry: &FormRegistry,
     record: &PluginRecord,
 ) -> Result<Vec<ResolvedMasterRef>, OwnFormError> {
