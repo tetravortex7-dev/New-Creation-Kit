@@ -745,7 +745,7 @@ In isolated stock CK 1.11.246.0 use only disposable copies of Z25.esm, A25.esm a
 
 ### C26 bounded Save As and fresh reopen
 
-In a document script, use `save_as <gen>:<seq> <workspace> <directory> [cancel=Publish]`. The literal optional token cancels a valid staged save before readback and publication. Retry the same revision with no token. Other phases and extra arguments are invalid. Use a trusted private workspace and an unused leaf. On `save_as_reopen`, even `cancel=Publish` targets **reopen**. ReopenFailedAfterSave leaves the verified copy and the old draft intact. See [errors](../../API_ERRORS.md#c26-bounded-save-as).
+In a document script, use `save_as <gen>:<seq> <workspace> <directory> [cancel=Publish]`. The literal optional token cancels a valid staged save before verifier reload and publication; bounded byte/identity checks still guard cleanup. Retry the same revision with no token. Other phases and extra arguments are invalid. Use a trusted private workspace and an unused leaf. On `save_as_reopen`, even `cancel=Publish` targets **reopen**. ReopenFailedAfterSave leaves the verified copy and the old draft intact. See [errors](../../API_ERRORS.md#c26-bounded-save-as).
 
 Run from repository root on strict local Windows storage in Release. Use a new absolute path under an existing trusted directory for preparation. The regular target includes `file::windows_fresh_process`, `file::windows_clean_generation`, `file::windows_source_substitution` (identical replacement and same-length in-place changes with restored timestamp for every input) and `file::windows_clean_copy_uses_pin`. Require nonzero execution and no failures. Preparation must run exactly one test. Linux checks memory-backed success and explicit strict file refusal separately.
 
