@@ -1,6 +1,6 @@
-# Completed NCK stages (01–84)
+# Completed NCK stages (01–85)
 
-This is the complete historical numbered-stage ledger at the stage-84 checkpoint (on publication to main). Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
+This is the complete historical numbered-stage ledger at the stage-85 checkpoint (on publication to main). Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
 
 Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 
@@ -828,6 +828,14 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** [C18](core.md#c18), alpha A07, duplicate own identity and inherited override in a supported empty ordinary ESP, exact bytes, validated transaction/history and real Windows CLI Save As/reopen.
 **Actual historical verification:** Author Astra 6.3 Medium and independent Astra 6.2 High Sub: each Debug and Release 319 PASS, 12 unchanged strict Linux locality failures (NonLocalOrUnknownStorage), 37 ignored; C18 alone 9 PASS and 3 Windows-only deferred per profile. Windows Release 35 PASS, 0 FAIL: C18 10 PASS/1 ignored, C17 8 PASS/1 ignored, C16 10 PASS, C15 6 PASS/1 ignored, and 1 separately selected native preparation PASS. Two stock CK 1.11.246.0 read-only observations with NckC18Child.esp active and Parent Masters Z then A: duplicate adds Clone 02000800 = 22.5 with active contribution; override instead marks inherited A 01000800 = 22.5 as active, with Clone absent. Four stock Data originals, six prepared fixture identities and both separately deployed sets unchanged; no CK save. [Report](../reports/C18.md).
 **Remaining limits:** Empty ordinary C17 ESP with one or two declared masters and canonical GLOB v131 only; no general writer/group parity, arbitrary signatures, variable-length field edits except bounded GLOB construction, compact/light active authoring, master-declaration editing, native writer equivalence, GUI/MCP or positive strict Linux file-backed support.
+
+<a id="nck-85"></a>
+### NCK-85 - Explicit strict Linux source locality refusal
+
+**Status:** Done on verified publication. **Public source/acceptance:** [`324853e0f6459701c988f0e1a208d8161d61ba45`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/324853e0f6459701c988f0e1a208d8161d61ba45). [Issue #53](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/53).
+**Scope and acceptance:** [C10](core.md#c10), refuse strict Linux file sources without proof of writer exclusion; retain preview diagnostics and owned-memory copy. No alpha slice credit.
+**Actual historical verification:** Integrated source `324853e`: Linux Debug and Release each 945 PASS, 81 previously known strict locality refusals (exact failure multiset unchanged), 95 ignored; 42/42 fmt/check. Explicit C10 controls 11/11 in both profiles, including distinct-device ancestor retarget. Windows Debug and Release each 1,011 PASS, 0 failures, 85 ignored; 81 installed E2E PASS, 41 file identities unchanged. Independent Astra 6.2 High Sub GO. No positive strict Linux file-backed admission or publication; C11 remains blocked until affirmative isolation proof. [Report](../reports/C10.md).
+**Remaining limits:** Linux preview is not a strict snapshot. No filesystem is proven sufficient, positive C11 and PORT-GATE remain open, no positive Linux installed-E2E claim. Windows source proof remains unchanged.
 
 ## Additional evidence and accepted work outside numbered stages
 

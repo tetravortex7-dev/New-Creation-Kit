@@ -113,14 +113,14 @@
 <a id="c10"></a>
 ### C10 · Prove or explicitly refuse strict Linux source locality
 
-- **Block(s), priority, snapshot:** 01,02,49; P0 / core; Available · not claimed.
+- **Block(s), priority, snapshot:** 01,02,49; P0 / core; Done · accepted.
 - **Depends on:** [R07B](../tasks/published-and-census.md#r07b), [R07D](../tasks/published-and-census.md#r07d).
 - **Deliver:** Implement only the source-proof design accepted under R07B, for verified deployment/filesystem classes. No weakening guard or blanket native parity claim.
 - **Outside scope:** Only the stated verified format, owner and operations; no general native parity or neighboring feature by implication.
 - **Cases and expected evidence:** Inject replace/truncate/link/mount ambiguity around open and verified copy. Unproven sources refuse, supported paths keep all previously documented integrity guarantees.
 - **How to check:** Existing regression floor at repository root: `cargo test --manifest-path rust-loader/ck-io/Cargo.toml --locked --offline --test source_and_window` (repeat with `--release`). Add planned `rust-loader/ck-io/tests/register_c10.rs` or equivalent named regression in the contract-owning crate; execute its actual named target in both profiles. The existing suite alone does not test this new case.
-- **Acceptance:** [ ] scoped deliverable and evidence above; [ ] actual positive and negative/control results with fixture identity; [ ] independent review and [common completion gate](TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
-- **Actual:** Not run/Pending. No candidate or test result is asserted for this card.
+- **Acceptance:** [x] scoped deliverable and evidence above; [x] actual positive and negative/control results with fixture identity; [x] independent review and [common completion gate](TASKS-BACKLOG.md#completion). Mandatory failed or unexecuted scenarios prevent acceptance.
+- **Actual:** Accepted as [NCK-85](TASKS-COMPLETED.md#nck-85) upon publication; [Issue #53](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/53). Integrated source `324853e`: Linux Debug and Release each 945 PASS, 81 previously known strict locality refusals (exact failure multiset unchanged), 95 ignored; 42/42 fmt/check. Explicit C10 controls 11/11 in both profiles, including distinct-device ancestor retarget. Windows Debug and Release each 1,011 PASS, 0 failures, 85 ignored; 81 installed E2E PASS, 41 file identities unchanged. Independent Astra 6.2 High Sub GO. No positive strict Linux file-backed admission or publication; C11 remains blocked until affirmative isolation proof. [Report](../reports/C10.md).
 
 <a id="c11"></a>
 ### C11 · Verify actual Linux file-backed export/reopen

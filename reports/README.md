@@ -6,6 +6,7 @@
 - [C06: public CLI GLOB authoring and actual Fallout 4 lookup](C06.md)
 - [C07: incremental load and atomic reload](C07.md)
 - [C08: installed combinations and original preservation](C08.md)
+- [C10: strict Linux source refusal and Windows critical regression](C10.md)
 - [C13: Windows alpha routes and standalone baseline](C13.md)
 - [C14: revision-bound document reload and lifecycle](C14.md)
 - [C15: ordinary active ESP and ordered master list](C15.md)

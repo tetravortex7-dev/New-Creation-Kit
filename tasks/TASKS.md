@@ -1,6 +1,6 @@
 # New Creation Kit · complete task register
 
-**At a glance:** 84 accepted numbered stages (on publication to main); 368 roadmap cards (351 open/planned, seventeen accepted) for the known roadmap. Four have public Ready issues. These are different units: a historical numbered stage is an accepted slice; a roadmap card may be evidence, implementation or verification. Counts are **not** a percentage of editor parity.
+**At a glance:** 85 accepted numbered stages (on publication to main); 368 roadmap cards (350 open/planned, eighteen accepted) for the known roadmap. Four have public Ready issues. These are different units: a historical numbered stage is an accepted slice; a roadmap card may be evidence, implementation or verification. Counts are **not** a percentage of editor parity.
 
 **First priority:** [alpha A08: supported group insertion and record envelope writer](ALPHA-ROADMAP.md). [C01](core.md#c01) exports the bounded ESP; [C02](core.md#c02) verifies its read-back through the actual standalone CLI; [C03](core.md#c03) verifies native CK reading for that masterless scope. [C04](core.md#c04) verifies revision-bound live GLOB creation. [C05](core.md#c05) verifies one creation history unit and safe save/reopen. [C06](core.md#c06) verifies a bounded public CLI workflow and isolated game interoperability. [C07](core.md#c07) verifies atomic incremental load and reload through the shared session API. [C08](core.md#c08) verifies installed combinations, load/reload and isolated ESP preservation. [C13](core.md#c13) records the tested Windows alpha route matrix, AC standalone baseline and strict Linux refusal. [C14](core.md#c14) verifies revision-bound document open/reload/close. [C15](core.md#c15) verifies ordinary active ESP and declared master order. [C16](core.md#c16) verifies revision-bound own FormID reservation. [C17](core.md#c17) verifies ordinary ESP initialization with declared masters and native read-back. [C18](core.md#c18) verifies bounded ordinary GLOB duplicate and override on Windows and native read-back. Next prove supported group insertion and record envelope writing. Follow the [approved 40-slice alpha plan](ALPHA-ROADMAP.md) (A01 is C08, A02 is C13, A03 is C14, A04 is C15, A05 is C16, A06 is C17, A07 is C18). A bounded backend gate precedes MCP, June acceptance precedes GUI, and full parity remains separate. Other games are later, independent discovery.
 
@@ -96,8 +96,9 @@
 | [NCK-82](TASKS-COMPLETED.md#nck-82) | Revision-bound own FormID reservation for ordinary ESP | Done in recorded scope |
 | [NCK-83](TASKS-COMPLETED.md#nck-83) | Ordinary ESP initialization with ordered declared masters | Done in recorded scope |
 | [NCK-84](TASKS-COMPLETED.md#nck-84) | Bounded ordinary GLOB duplicate and override | Done in recorded scope |
+| [NCK-85](TASKS-COMPLETED.md#nck-85) | Explicit strict Linux source locality refusal | Done in recorded scope |
 
-Non-numbered accepted work: [R01, R05, R07A/B/C/D/E, R08 and the 21 crate foundations](TASKS-COMPLETED.md#additional-evidence-and-accepted-work-outside-numbered-stages). These are **not added** to the 84. R07B and R07D are accepted evidence reports; strict Linux source proof remains a separate C10 implementation task.
+Non-numbered accepted work: [R01, R05, R07A/B/C/D/E, R08 and the 21 crate foundations](TASKS-COMPLETED.md#additional-evidence-and-accepted-work-outside-numbered-stages). These are **not added** to the 85. R07B and R07D are accepted evidence reports; C10 now implements explicit fail-closed refusal; positive strict Linux source proof remains unestablished.
 
 <a id="all-future-task-cards"></a>
 ## All roadmap task cards
@@ -115,7 +116,7 @@ Non-numbered accepted work: [R01, R05, R07A/B/C/D/E, R08 and the 21 crate founda
 | [C07](core.md#c07) | Separate incremental loading from initial open | 01,49 | Done · accepted |
 | [C08](core.md#c08) | Exercise installed combinations and preserve original files | 01,02,52 | Done · accepted |
 | [C09](core.md#c09) | Measure native and standalone loading separately | 01 | Blocked · prerequisites |
-| [C10](core.md#c10) | Prove or explicitly refuse strict Linux source locality | 01,02,49 | Available · not claimed |
+| [C10](core.md#c10) | Prove or explicitly refuse strict Linux source locality | 01,02,49 | Done · accepted |
 | [C11](core.md#c11) | Verify actual Linux file-backed export/reopen | 02,49 | Blocked · prerequisites |
 | [C12](core.md#c12) | Triage the remaining loader performance hypotheses | 01,49 | Blocked · prerequisites |
 | [C13](core.md#c13) | Record the bounded Windows alpha platform and standalone baseline | 01,02,49,52 | Done · accepted |

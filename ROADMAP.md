@@ -2,7 +2,7 @@
 
 New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creation Kit workflow. The goal is a responsive editor, parallel processing where measurements justify it, lower memory use, and a shared command/API layer for both a Rust GUI and Model Context Protocol (MCP) clients. The GUI, its visual design, a complete editing workflow and MCP are planned, not implemented. No finalized UI design exists.
 
-The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 84 numbered engineering stages are individual implementation or evidence slices, not complete functional blocks. The [development task queue](tasks/TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
+The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 85 numbered engineering stages are individual implementation or evidence slices, not complete functional blocks. The [development task queue](tasks/TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
 
 ## Development priorities
 
@@ -17,6 +17,8 @@ After stage 65, prioritize a minimal Windows CLI that can create, edit and verif
 Then expand backend feature parity incrementally. Expose the shared commands through MCP first and build the GUI after MCP.
 
 ## Latest accepted stage
+
+Stage 85 ([Issue #53](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/53), source `324853e`): [C10](tasks/core.md#c10). Integrated source `324853e`: Linux Debug and Release each 945 PASS, 81 previously known strict locality refusals (exact failure multiset unchanged), 95 ignored; 42/42 fmt/check. Explicit C10 controls 11/11 in both profiles, including distinct-device ancestor retarget. Windows Debug and Release each 1,011 PASS, 0 failures, 85 ignored; 81 installed E2E PASS, 41 file identities unchanged. Independent Astra 6.2 High Sub GO. No positive strict Linux file-backed admission or publication; C11 remains blocked until affirmative isolation proof. [Report](reports/C10.md). Alpha remains 7/40; A08 next.
 
 Stage 84 ([Issue #52](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/52), source `a9f1d23`): [C18](tasks/core.md#c18), bounded GLOB duplicate and override. Author Astra 6.3 Medium and independent Astra 6.2 High Sub: each Debug and Release 319 PASS, 12 unchanged strict Linux locality failures (NonLocalOrUnknownStorage), 37 ignored; C18 alone 9 PASS and 3 Windows-only deferred per profile. Windows Release 35 PASS, 0 FAIL: C18 10 PASS/1 ignored, C17 8 PASS/1 ignored, C16 10 PASS, C15 6 PASS/1 ignored, and 1 separately selected native preparation PASS. Two stock CK 1.11.246.0 read-only observations with NckC18Child.esp active and Parent Masters Z then A: duplicate adds Clone 02000800 = 22.5 with active contribution; override instead marks inherited A 01000800 = 22.5 as active, with Clone absent. Four stock Data originals, six prepared fixture identities and both separately deployed sets unchanged; no CK save. [Report](reports/C18.md). Alpha A07, 7/40 on publication; A08 next.
 
