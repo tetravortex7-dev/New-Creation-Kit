@@ -329,7 +329,7 @@
 <a id="c28"></a>
 ### C28 · Exposed validation and diagnostics
 
-- **Block(s), priority, snapshot:** 52; P0 / core; Ready · published. Canonical [issue #63](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/63). Proposed branch `feat/nck-c28-a14-validation-diagnostics`; base NCK-94.
+- **Block(s), priority, snapshot:** 52; P0 / core; In progress · assigned. Canonical [issue #63](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/63). Confirmed owner tetravortex7-dev on `feat/nck-c28-a14-validation-diagnostics`; base NCK-94.
 - **Depends on:** [C25](core.md#c25), [C26](core.md#c26), [C27](core.md#c27).
 - **Deliver:** A14 bounded revision-bound read-only document and actual CLI validation/diagnostic queries. Explicitly distinguish loaded baseline from current projected edits; checked supported scope, unavailable/blocked, inactive and native-only coverage; typed errors and owner-qualified provenance. Expose only evidence actually checked. Unsupported or unverified operations must refuse, never imply full validation.
 - **Outside scope:** Full B52 parity, native-only layouts, new record editors, writer/recovery/loading redesign, full native validation or GUI/MCP.
