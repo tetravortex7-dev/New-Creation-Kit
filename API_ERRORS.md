@@ -715,3 +715,17 @@ The [observed session method](API.md#revision-bound-reload-c14) shares [C07 sess
 | `Creation(Limit)`, `SourceBudgetExceeded`, `RevisionExhausted` | Check input count, per-file and combined image limits. Start a fresh document if counters are exhausted. |
 | `Cancelled`, `Creation(Session(...))`, `Creation(Verification)` | Check the failed phase, retained generations and load limits. Retry cancellation with fresh control. Stop on a mismatched identity or winner. |
 | `Save(Cancelled)`, `Save(Io)`, other Save As failures | Check original pins and choose a new private output directory. Retry the existing pending change without reapplying it. |
+
+## GLOB EDID candidate errors (C20)
+
+[Candidate generation](API.md#glob-edid-candidate-c20) returns `GlobEdidError` without partial output or source mutation.
+
+| Variant | Cause and recovery |
+|---|---|
+| `UnsupportedHeader` | Require GLOB, internal version 131 and flags zero. Keep other records read-only. |
+| `InvalidLayout` | The header is truncated, the declared size differs, the record exceeds 296 bytes or the exact two short fields are absent, misordered, malformed, extended or followed by more data. Verify the complete original record span. Never trim unknown bytes to force acceptance. |
+| `InvalidSourceEdid` | The original field lacks a single final NUL or fails the bounded ASCII policy. Keep it unchanged. |
+| `InvalidReplacement` | Supply 1–255 ASCII letters, digits or underscores without a NUL. |
+| `OutputLimit` | The result or reserved capacity exceeds the lower of the caller budget and 296 bytes. Choose a shorter valid name or check the available budget. |
+| `SizeOverflow` | A length calculation or narrowing failed. Stop and check the input and implementation bounds. |
+| `AllocationFailed` | Output reservation failed. Retry only when memory is available. |

@@ -8,6 +8,8 @@ The [full register](TASKS.md) remains intact. Existing P0 and Bxx cards are refe
 
 [C19](core.md#c19) is an accepted independent structural prerequisite for A08 (NCK-86). It extracts bounded GLOB insertion from C04 and tests the C17 header in memory. A07 and A08 retain their acceptance requirements below. C19 adds no alpha slice or completion credit.
 
+[C20](core.md#c20) isolates the record-level EDID byte candidate for A09. It adds no acceptance slice. A09 still depends on A08.
+
 | Alpha slice / projected stage | Scope and prerequisite | Acceptance oracle (in addition to normal gates) |
 |---|---|---|
 | A01 / 78 | C08 installed combinations; C07 accepted | Real base and DLC/authorized mod sets load, reload and cancel; verify installed fixture hashes, ordered identity and diagnostics. |

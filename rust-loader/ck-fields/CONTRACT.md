@@ -159,3 +159,11 @@ The output follows the narrow [ck-edit GLOB proof](../ck-edit/src/glob.rs) layou
 [build_single_glob_esp](../../API.md#single-glob-esp-in-memory-nck-70) serializes a new masterless EmptyEsp, inspects its complete 42-byte memory source and binds it through the single active standalone catalog plan, conservative key session and trusted snapshot. The header-only source has no occupied definitions and this operation owns no deletions or reservations. The group builder receives that empty occupancy and the fixed 0x800 cursor. Its resolver encodes the persistent ID.
 
 Only a fresh output vector receives the typed TES4 and HEDR serialization, with count one group plus one record and checked successor of the proposed local. The unchanged 66–320 byte group follows at 42, with its child at 66 and payload at 90. Check the inclusive total against 108–362 and the caller limit before final reservation. [Failure](../../API_ERRORS.md#single-glob-esp-errors) exposes no partial result. No existing source is edited or published.
+
+## GLOB EDID candidate (C20)
+
+The [record-only operation](../../API.md#glob-edid-candidate-c20) parses the 24-byte physical header and exact payload through ck-format. It shares the [creation](src/new_glob.rs) identifier predicate. The first field is short EDID with text at offset 30 and one final NUL. The second is short FLTV with exactly four raw bytes through EOF. Extended fields, extra fields and opaque neighbors are outside this proof. No decoding or normalization of FLTV occurs, including signed zero and NaN payloads.
+
+For `n` replacement bytes, write `n + 17` as a little-endian u32 at offset 4 and `n + 1` as a little-endian u16 at offset 28. Preserve bytes 0–3 and 8–27 including flags, FormID, timestamp, version control, version, unknown word and EDID tag. Copy the final ten bytes verbatim after the terminated name. Check the full 42–296 byte result and budget before output allocation, then check reserved capacity and final length. See [refusals](../../API_ERRORS.md#glob-edid-candidate-errors-c20) and [literal controls](tests/register_c20.rs).
+
+The isolated candidate has no source binding. Integration must establish ownership, namespace, uniqueness, revision, transaction and enclosing sizes before any save or publication. No document or CLI mutation path is provided.

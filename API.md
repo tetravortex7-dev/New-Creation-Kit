@@ -704,3 +704,9 @@ Use a clean document and its current owner-bound revision and form handle. Both 
 - The C05 exclusive structural history rules apply. `PendingChange::CreatedGlob` describes the physical addition under its logical owner's namespace, including an inherited override. Use typed inspection for inherited values. Active-own scalar editing retains its existing restrictions. Use Save As to a fresh directory and reopen with the same parents. A failed save leaves the draft pending. No master edits, arbitrary group insertion, override editing or removal, or native writer equivalence.
 
 See [commands and fixtures](rust-loader/ck-cli/README.md#c18-glob-duplicate-and-override) and [errors](API_ERRORS.md#c18-glob-duplicate-and-override).
+
+## GLOB EDID candidate (C20)
+
+`ck_fields::build_glob_v131_edid_candidate(record: &[u8], replacement: &str, max_output_bytes: usize) -> Result<Vec<u8>, GlobEdidError>` returns a separate, complete record in memory. Pass one zero-flags GLOB v131 with short EDID then short four-byte FLTV only. Both names require 1–255 ASCII letters, digits or underscores. Supply the replacement without a terminator. The original must have exactly one trailing NUL. A same-name request returns an identical copy. Allow 41 plus the new name length in bytes, including the record header, up to 296 bytes.
+
+Only the record data size, EDID short length and EDID payload can change. Raw FormID bytes remain uninterpreted. This operation offers no proof of identity, namespace, collision freedom, uniqueness or revision. It cannot authorize an edit, update a group, publish a document or save a plugin. See the [record contract](rust-loader/ck-fields/CONTRACT.md#glob-edid-candidate-c20) and [errors](API_ERRORS.md#glob-edid-candidate-errors-c20).

@@ -25,6 +25,11 @@ pub enum GlobCandidateError {
     AllocationFailed,
 }
 
+pub(crate) fn valid_glob_edid(text: &[u8]) -> bool {
+    (1..=MAX_GLOB_EDID_LEN).contains(&text.len())
+        && text.iter().all(|&b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
 pub fn build_glob_v131_candidate(
     context: BoundPluginContext<'_>,
     start: u32,
@@ -38,10 +43,7 @@ pub fn build_glob_v131_candidate(
     if flags != 0 {
         return Err(UnsupportedPluginFlags(flags));
     }
-    if edid.is_empty()
-        || edid.len() > MAX_GLOB_EDID_LEN
-        || !edid.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-    {
+    if !valid_glob_edid(edid.as_bytes()) {
         return Err(InvalidEdid);
     }
     if !fltv.is_finite() {
