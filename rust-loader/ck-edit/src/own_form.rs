@@ -160,21 +160,12 @@ pub(crate) fn resolved_masters(
     Ok(masters)
 }
 
-pub fn plan_own_form(view: &View, inputs: &[Plugin<'_>]) -> Result<OwnFormPlan, OwnFormError> {
+pub(crate) fn active_keys(
+    registry: &FormRegistry,
+    active: &PluginRecord,
+) -> Result<KeySession, OwnFormError> {
     use OwnFormError::*;
-    let registry = view.registry();
-    let active_idx = registry.active_plugin_idx().ok_or(UnsupportedPlugin)?;
-    let active = registry.plugin(active_idx).ok_or(Binding)?;
-    if active.header_flags.raw != 0
-        || !active.role.is_active
-        || active.role.is_effective_master
-        || active.role.is_base_master
-        || active.role.slot_class != PluginSlotClass::Regular
-        || active.key.extension() != PluginExtension::Esp
-    {
-        return Err(UnsupportedPlugin);
-    }
-    verify_inputs(registry, inputs)?;
+    let active_idx = active.idx;
     let records = registry.plugins();
     let mut ordered_plugins = Vec::new();
     ordered_plugins
@@ -251,6 +242,25 @@ pub fn plan_own_form(view: &View, inputs: &[Plugin<'_>]) -> Result<OwnFormPlan, 
             return Err(Binding);
         }
     }
+    Ok(keys)
+}
+
+pub fn plan_own_form(view: &View, inputs: &[Plugin<'_>]) -> Result<OwnFormPlan, OwnFormError> {
+    use OwnFormError::*;
+    let registry = view.registry();
+    let active_idx = registry.active_plugin_idx().ok_or(UnsupportedPlugin)?;
+    let active = registry.plugin(active_idx).ok_or(Binding)?;
+    if active.header_flags.raw != 0
+        || !active.role.is_active
+        || active.role.is_effective_master
+        || active.role.is_base_master
+        || active.role.slot_class != PluginSlotClass::Regular
+        || active.key.extension() != PluginExtension::Esp
+    {
+        return Err(UnsupportedPlugin);
+    }
+    verify_inputs(registry, inputs)?;
+    let keys = active_keys(registry, active)?;
     let mut live = Vec::new();
     let mut deleted = Vec::new();
     for &handle in registry.forms_in_encounter_order() {

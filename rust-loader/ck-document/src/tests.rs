@@ -457,3 +457,35 @@ fn tight_budget_refuses_gen2_retains_gen1_and_close_reclaims() {
     assert_eq!(open2.generation, 2);
     assert_eq!(reader.current().unwrap().generation(), 2);
 }
+
+#[test]
+fn remap_revision_overflow_keeps_redo_and_selection() {
+    let mut d = Document::new(Default::default());
+    d.open(
+        OpenRequest::new(vec![
+            PluginInput::from_memory("Base.esm", master_bytes(), false),
+            PluginInput::from_memory("Mod.esp", child_esp_bytes(&[0x801]), true),
+        ]),
+        CancelControl::none(),
+    )
+    .unwrap();
+    let list = d.find_form("Mod.esp", 0x801).unwrap();
+    let old = d.find_form("Base.esm", 0x801).unwrap();
+    let new = d.find_form("Base.esm", 0x802).unwrap();
+    d.remap_list_slot(&d.revision(), list, 0, new, CancelControl::none())
+        .unwrap();
+    d.undo_steps(&d.revision(), 1).unwrap();
+    d.set_edit_sequence_for_test(u64::MAX);
+    d.select_handle(&d.revision(), list).unwrap();
+    let prior = d.status();
+    assert_eq!(prior.redo_depth, 1);
+    assert!(matches!(
+        d.remap_list_slot(&d.revision(), list, 0, new, CancelControl::none()),
+        Err(Error::RevisionExhausted)
+    ));
+    d.remap_list_slot(&d.revision(), list, 0, old, CancelControl::none())
+        .unwrap();
+    assert_eq!(prior, d.status());
+    assert_eq!(d.current_selection().unwrap().unwrap().handle(), list);
+    assert_eq!(d.projected_slots(list).unwrap()[0].raw, 0x801);
+}

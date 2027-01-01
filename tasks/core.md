@@ -293,7 +293,7 @@
 <a id="c25"></a>
 ### C25 · Remap and validate a bounded owner-qualified FLST LNAM reference
 
-- **Block(s), priority, snapshot:** 09,12,52; P0 / core; Ready · published. Canonical [issue #60](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/60). Prerequisites accepted; canonical claim required before development.
+- **Block(s), priority, snapshot:** 09,12,52; P0 / core; In progress · assigned. Canonical [issue #60](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/60). Confirmed owner `tetravortex7-dev` on `feat/nck-c25-a11-flst-reference-remap`.
 - **Depends on:** [C15](core.md#c15), [C18](core.md#c18), [C22](core.md#c22), [C23](core.md#c23), [C24](core.md#c24).
 - **Deliver:** Bounded A11 existing supported ordinary active-owned FLST v131 LNAM slot replacement through the Document and public CLI on a reopened ordinary ESP. Reuse existing slot editor, links, session/history and save contracts; inspect existing operations first and implement only missing owner-qualified replacement/remapping. Resolve current canonical owner and local ID or revision-bound handle; encode the destination physical file's declared master ordinal or own slot, not global load position. Preserve raw unrelated bytes and draft semantics.
 - **Outside scope:** Arbitrary types/opaque reference fields, compact/light references, master edits, generalized B12 use report, A12 general Save As, A18 FLST growth/removal, GUI/MCP and native writer parity. No duplicate coverage credit.

@@ -15,6 +15,7 @@ mod init_esp_cli;
 mod kywd_cli;
 mod outgoing_cli;
 mod pending_changes_cli;
+mod remap_cli;
 mod typed_inspect_cli;
 mod typed_version_cli;
 use ck_document::{

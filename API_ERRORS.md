@@ -401,6 +401,20 @@ The public document error wraps these as Edit(reason). Failed and no-op edits pr
 | HistoryBudgetExceeded { requested_bytes, budget_bytes } | Cumulative grouped history payload (`RevertFormChanges` on FLST, AVIF and FACT, `SetAvifScalar`, `SetFactData`, `SwapListSlots`, `BatchCopyListSlots`, `BatchSetScalars`, `MoveListSlot`, and mixed FLST+GLOB+KYWD+GMST+AVIF+FACT `RevertAllChanges`, including multi-step redo replay) exceeds budget. | Reduce scope or step count if semantically acceptable; otherwise preserve state and report required/configured bytes. |
 | RevisionExhausted | Edit-sequence counter exhausted (`u64::MAX`, checked before mutating single-step or multi-step operations). | Stop edits and preserve draft; export/reopen only through supported workflow. |
 
+## Owner-qualified FLST remap (C25)
+
+`Document::remap_list_slot` and CLI `remap` leave the draft, revision, selection, cursors and both stacks intact on failure. The document wraps editor causes in `Edit`.
+
+| Error | Cause and recovery |
+|---|---|
+| NoDocument, StaleRevision, StaleHandle | Open a document or resolve both handles again against its current revision. Handles cannot cross documents or generations. |
+| InvalidSelection, FormNotFound | Correct CLI arity, revision, decimal slot or owner-qualified hexadecimal local ID. Resolve the exact loaded key. A missing owner or local number has no fallback. |
+| Edit(UnknownForm), Edit(NoActiveFile), Edit(NotActiveOwnDefinition), Edit(IncompleteSchema), Edit(NoSlot), Edit(UsageNotRebuildable) | Check editor snapshot handles, active own definition, root layout, flags, version, usage evidence and existing slot bounds. Select a supported list. |
+| Edit(UnsupportedRemap) | Unsupported ESP or key plan, inactive, ambiguous, deleted, nonunique, light, undeclared or unencodable target. Choose a unique physical winner with a declared or active owner. Blocked and unresolved links can already fail OpenFailed at Validate. |
+| Save(Binding), Creation(DraftNotClean) | Reopen verified unchanged inputs or finish the structural draft before an overlay. A byte-identical replacement can fail identity checks. |
+| Cancelled at Publish, Edit(HistoryLimit), RevisionExhausted, Edit(RevisionExhausted) | Retry cancellation with a fresh control. Preserve work and start a new document history on exhaustion. Exact no-ops need no history capacity. |
+| Save(InvalidChange), Save(Mismatch), Save(Io(AlreadyExists)) | Check physical target proof and reload results. For occupied output choose a new directory. Duplicate memberships are valid. |
+
 ## Save causes
 
 The public document error wraps these as Save(reason). Failed export before publication does not publish an output; staging cleanup is attempted. Process interruption may leave staging debris. ReopenFailedAfterSave is different: output was saved and must be preserved.

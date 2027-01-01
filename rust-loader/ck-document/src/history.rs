@@ -14,10 +14,43 @@ use ck_store::FormHandle;
 use std::mem::size_of;
 
 impl Document {
+    pub fn remap_list_slot(
+        &mut self,
+        revision: &DocumentRevision,
+        form: FormHandle,
+        index: usize,
+        target: FormHandle,
+        cancel: crate::CancelControl,
+    ) -> Result<CommandOutput, Error> {
+        self.check_overlay_revision(revision)?;
+        let state = self.state.as_ref().unwrap();
+        canonical_row_for_handle(&state.view, form)?;
+        canonical_row_for_handle(&state.view, target)?;
+        state.verify_files()?;
+        self.apply_edit_checked(
+            revision,
+            Operation::RemapListSlot {
+                form,
+                index,
+                target,
+            },
+            Some(cancel),
+        )
+    }
+
     pub(crate) fn apply_edit(
         &mut self,
         revision: &DocumentRevision,
         op: Operation,
+    ) -> Result<CommandOutput, Error> {
+        self.apply_edit_checked(revision, op, None)
+    }
+
+    fn apply_edit_checked(
+        &mut self,
+        revision: &DocumentRevision,
+        op: Operation,
+        cancel: Option<crate::CancelControl>,
     ) -> Result<CommandOutput, Error> {
         self.check_overlay_revision(revision)?;
         let ops = self.state.as_ref().unwrap().history.applied_ops();
@@ -33,6 +66,15 @@ impl Document {
         let next_changes = crate::edit_history::Draft::capture(&editor);
         drop(editor);
         let state = self.state.as_mut().unwrap();
+        if cancel.is_some_and(|c| c.should_cancel(ck_session::Phase::Publish)) {
+            return Err(Error::Cancelled {
+                phase: ck_session::Phase::Publish,
+                diagnostics: crate::CandidateDiagnostics {
+                    cancelled_at: Some(ck_session::Phase::Publish),
+                    ..Default::default()
+                },
+            });
+        }
         if changed {
             let next_seq = state
                 .edit_sequence

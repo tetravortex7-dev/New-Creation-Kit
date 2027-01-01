@@ -267,6 +267,7 @@ fn dispatch(
                 raw.join(",")
             )])
         }
+        "remap" => crate::remap_cli::run(doc, tokens),
         "replace" => {
             if tokens.len() != 5 {
                 return Err(Error::InvalidSelection(

@@ -39,7 +39,13 @@ pub(crate) fn patches(
             || v.is_compressed
             || v.raw_flags().raw() != 0
             || slots.get(c.index) != Some(&c.before)
-            || !slots.contains(&c.after)
+            || (!slots.contains(&c.after)
+                && c.after
+                    .target
+                    .physical()
+                    .and_then(|h| reg.version(h).ok())
+                    .and_then(|t| e.remapped_slot(c.form, t.form_handle).ok())
+                    != Some(c.after))
             || e.projected_slot(c.form, c.index) != Ok(c.after)
         {
             return Err(Error::InvalidChange);

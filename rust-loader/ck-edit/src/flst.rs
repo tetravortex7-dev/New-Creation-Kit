@@ -224,3 +224,80 @@ impl Editor<'_> {
         Ok(self.revision())
     }
 }
+
+impl Editor<'_> {
+    pub fn remapped_slot(&self, form: FormHandle, target: FormHandle) -> Result<Slot, Error> {
+        use ck_keys::FormNamespaceClass;
+        use ck_masters::{PluginExtension, PluginSlotClass};
+        use Error::{IncompleteSchema, UnsupportedRemap};
+        let reg = self.base.registry();
+        let active = reg.plugin(self.active).ok_or(Error::NoActiveFile)?;
+
+        if !active.role.is_active
+            || active.role.is_base_master
+            || active.role.is_effective_master
+            || active.key.extension() != PluginExtension::Esp
+            || active.role.slot_class != PluginSlotClass::Regular
+            || active.header_flags.raw != 0
+            || active.file_localized
+        {
+            return Err(UnsupportedRemap);
+        }
+        let row = self.form_row(form)?;
+        let (_, v) = validate_flst_header(&self.base, self.active, row, form, self.has_usage)?;
+        let group = reg
+            .group(v.parent_group.ok_or(IncompleteSchema)?)
+            .map_err(|_| IncompleteSchema)?;
+        let slots = self.base.slots_at(row).ok_or(IncompleteSchema)?;
+        if group.parent_group.is_some()
+            || group.header.group_type_raw != 0
+            || group.header.label != *b"FLST"
+            || v.raw_header.internal_version != 131
+            || v.record_type().0 != *b"FLST"
+            || slots.is_empty()
+            || slots.len().checked_mul(10) != Some(v.payload_span.len as usize)
+            || validate_flst_lnam_entries(v, slots)?
+                .iter()
+                .enumerate()
+                .any(|(i, entry)| {
+                    entry_data_offset(entry) != v.payload_span.offset + 10 * i as u64 + 6
+                })
+        {
+            return Err(IncompleteSchema);
+        }
+        let state = &self.base.forms()[self.form_row(target)?];
+        let winner = state.winner.active_version().ok_or(UnsupportedRemap)?;
+        let version = reg.version(winner).map_err(|_| UnsupportedRemap)?;
+        let key = reg.form(target).map_err(|_| Error::UnknownForm)?;
+        let owner = reg.plugin(version.namespace_idx).ok_or(UnsupportedRemap)?;
+        if matches!(state.scope, Scope::Blocked | Scope::Inactive)
+            || key.versions.as_slice() != [winner]
+            || version.contribution_kind != ContributionKind::InitialOwnDefinition
+            || version.plugin_idx != owner.idx
+            || key.defining_plugin_idx != Some(owner.idx)
+            || version.target_class != FormNamespaceClass::Regular
+            || key.stable_key.namespace() != &owner.key
+            || version.raw_flags().is_deleted()
+        {
+            return Err(UnsupportedRemap);
+        }
+        let keys = crate::own_form::active_keys(reg, active).map_err(|_| UnsupportedRemap)?;
+        let context = ck_keys::RawFormContext::field_reference(
+            Some(v.record_type()),
+            Some(ck_format::FourCc(*b"LNAM")),
+            Some(v.record_seq),
+            None,
+        );
+        let raw = keys
+            .encode_raw(&active.key, &key.stable_key, context)
+            .map_err(|_| UnsupportedRemap)?
+            .raw();
+        if raw >> 24 >= 0xfe {
+            return Err(UnsupportedRemap);
+        }
+        Ok(Slot {
+            raw,
+            target: ck_session::Target::Physical(winner),
+        })
+    }
+}

@@ -709,3 +709,36 @@ Get-ChildItem $env:NCK_C24_NATIVE_DIR -File -Recurse | Get-FileHash -Algorithm S
 | out/NckC24.esp | 267 | 7df880d2b5dfd8f19a66fd2bd3b49a4003f5d82160f262a9be6de257a5634d20 |
 
 Use isolated disposable copies in stock CK. Select only Z24.esm, A24.esm and out/NckC24.esp in order with the child active. Expect NckC24Z 00000800 at 11.25, NckC24A 01000800 override at 22.5, LongerName24 02000800 at zero (bits 80000000 in bytes), B24 02000801 at 11.25, no Clone24 or Again24. CLI includes Other.esm so projected own slot is 03. HEDR count 4 and next 00000802. Record actual warnings and identities, close without saving, recheck hashes and original identities. See [C24 report](../../reports/C24.md) for actual native observations; repeat for future changes.
+
+## C25 · Existing FLST reference remap
+
+In `--document-script`, use `remap <generation>:<sequence> <owner>:<local_hex> <zero_based_index> <target_owner>:<local_hex>`. Both forms must be current. A unique physical target may be absent from the original slots. The source must be an active ordinary ESP's own top-level FLST v131 with only ordinary LNAM slots. The command preserves repeated memberships. See [API](../../API.md) and [errors](../../API_ERRORS.md).
+
+Run from the repository root and repeat with `--release`.
+
+```sh
+cargo test --offline --locked --manifest-path rust-loader/ck-cli/Cargo.toml --test register_c15 --test register_c24 --test register_c25
+cargo test --offline --locked --manifest-path rust-loader/ck-document/Cargo.toml --lib remap_revision_overflow
+```
+
+[register_c25](tests/register_c25.rs) compares all 248 bytes, including declared Z25.esm then A25.esm, record IDs and unrelated GLOB. Linux strictly refuses file-backed opening on unknown storage. Memory-backed document tests and CLI refusals are separate. The positive file-backed Windows gate runs the following sequence and opens the result in a fresh process with X25.esm first.
+
+```text
+open active=NckC25.esp Z25.esm X25.esm A25.esm NckC25.esp
+remap 1:0 NckC25.esp:801 1 A25.esm:800
+remap 1:1 NckC25.esp:801 2 NckC25.esp:800
+slots NckC25.esp:801
+save_as 1:2 . out
+```
+
+For the pending native gate set `NCK_C25_NATIVE_DIR` to a new absolute local Windows directory under a trusted existing parent. Run `cargo test --release --offline --locked --manifest-path rust-loader/ck-cli/Cargo.toml --test register_c25 prepare_stock_observation -- --ignored --exact --nocapture`. Verify SHA-256 before and after observation.
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| Z25.esm | 114 | 054f99097579b416cd680f84486e4dc0ff9f4ac91f3b94fc8a759e31bd6c56d7 |
+| A25.esm | 114 | 6f10f40e24741b4ea9c814c3db9b532f79119286eec9c22af763138ee543fd62 |
+| X25.esm | 114 | 92a689c990e7c15698ce0cec930305fbe4d76dbab1562a92998440a6809e8cea |
+| NckC25.esp | 248 | ac5d8899fbb103d5d86fede959f958cd585ec7586a0ac70742a853b7b8963347 |
+| out/NckC25.esp | 248 | 08c6eb81b57406368b6009724514acef2e8d0ee167c8aec353557979b12a643f |
+
+In isolated stock CK 1.11.246.0 use only disposable copies of Z25.esm, A25.esm and out/NckC25.esp in that order, child active. Never overwrite existing files. Find the unnamed FormList by FormID 02000801. Its body has no EDID. Expect three ordered GLOB members NckC25Z 00000800, NckC25A 01000800 and NckC25C 02000800. X25.esm is only a load-plan control. Record actual load indices, identities, warnings and any visibility limitations. Close without saving and recheck original identities and hashes. Native display and installed E2E remain pending.

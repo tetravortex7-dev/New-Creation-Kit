@@ -143,6 +143,11 @@ pub enum Operation {
     SetGmstData(GmstProof, u32),
     SetKywdScalar(KywdProof, u32),
     RevertKywdForm(KywdFormProof),
+    RemapListSlot {
+        form: FormHandle,
+        index: usize,
+        target: FormHandle,
+    },
     ReplaceListSlot {
         form: FormHandle,
         index: usize,
@@ -192,6 +197,7 @@ struct SwapSlotPrior {
 }
 
 enum SlotSource {
+    Target(FormHandle),
     Original(usize),
     Current(usize),
 }
@@ -442,6 +448,11 @@ impl<'s> Editor<'s> {
             Operation::SetGmstData(proof, bits) => self.set_gmst(proof, bits),
             Operation::SetKywdScalar(proof, value) => self.set_kywd(proof, value),
             Operation::RevertKywdForm(proof) => self.revert_kywd_form(proof),
+            Operation::RemapListSlot {
+                form,
+                index,
+                target,
+            } => self.apply_slot_write(form, index, SlotSource::Target(target)),
             Operation::ReplaceListSlot {
                 form,
                 index,
@@ -486,6 +497,7 @@ impl<'s> Editor<'s> {
         let slots = self.base.slots_at(row).unwrap();
         let original = *slots.get(index).ok_or(Error::NoSlot)?;
         let replacement = match source {
+            SlotSource::Target(target) => self.remapped_slot(form, target)?,
             SlotSource::Original(i) => *slots.get(i).ok_or(Error::NoSlot)?,
             SlotSource::Current(i) => self.value((row, i), *slots.get(i).ok_or(Error::NoSlot)?),
         };
