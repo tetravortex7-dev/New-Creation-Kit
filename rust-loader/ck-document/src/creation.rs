@@ -12,13 +12,17 @@ pub(crate) struct Creation {
     pub(crate) owner: String,
     pub(crate) alternate: PinnedPlugin,
     pub(crate) applied: bool,
-    pub(crate) edid_edit: bool,
+    pub(crate) edid_edit: Option<ck_format::FourCc>,
     pub(crate) second_local: Option<u32>,
     pub(crate) local: u32,
     pub(crate) bits: u32,
 }
 
 impl EditHistory {
+    pub(crate) fn has_kywd_edid(&self) -> bool {
+        self.created().and_then(|c| c.edid_edit) == Some(ck_fields::FOURCC_KYWD)
+    }
+
     pub(crate) fn structural_changes(&self) -> usize {
         self.created()
             .map_or(0, |c| 1 + usize::from(c.second_local.is_some()))
@@ -122,7 +126,7 @@ impl Document {
             owner: result.key.namespace().canonical_name().to_owned(),
             alternate,
             applied: true,
-            edid_edit: false,
+            edid_edit: None,
             second_local: None,
             local: result.key.local().raw(),
             bits: fltv.to_bits(),
@@ -184,7 +188,13 @@ impl Document {
             .edit_sequence
             .checked_add(1)
             .ok_or(Error::RevisionExhausted)?;
-        if state.pinned.len() > 1 || state.history.creation.as_ref().is_some_and(|c| c.edid_edit) {
+        if state.pinned.len() > 1
+            || state
+                .history
+                .creation
+                .as_ref()
+                .is_some_and(|c| c.edid_edit.is_some())
+        {
             state.verify_files()?;
         }
         let creation = state.history.creation.as_mut().unwrap();

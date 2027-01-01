@@ -39,6 +39,9 @@ impl Default for AllPendingChangesQuery {
 
 #[derive(Debug, Clone)]
 pub enum PendingChange {
+    KywdEdid {
+        source: FormSelection,
+    },
     GlobEdid {
         source: FormSelection,
     },
@@ -135,8 +138,10 @@ impl Document {
         let kywds = self.kywd_changes();
         let gmsts = self.gmst_changes();
         let created = state.history.created();
-        let glob_end = slots.len() + globs.len() + state.history.structural_changes();
-        let kywd_end = glob_end + kywds.len();
+        let kywd_edid = state.history.has_kywd_edid();
+        let structural_end = slots.len() + globs.len() + state.history.structural_changes();
+        let glob_end = structural_end - usize::from(kywd_edid);
+        let kywd_end = structural_end + kywds.len();
         let gmst_end = kywd_end + gmsts.len();
         let avifs = self.avif_changes();
         let avif_end = gmst_end + avifs.len();
@@ -183,7 +188,9 @@ impl Document {
                     c.second_local.ok_or(Error::StaleHandle)?
                 };
                 let source = self.resolve_selection_by_key(revision, &c.owner, local)?;
-                if c.edid_edit {
+                if kywd_edid {
+                    PendingChange::KywdEdid { source }
+                } else if c.edid_edit.is_some() {
                     PendingChange::GlobEdid { source }
                 } else {
                     PendingChange::CreatedGlob {

@@ -91,7 +91,7 @@ mod creation;
 mod glob_copy;
 #[cfg(test)]
 mod register_c29;
-pub use glob_copy::{GlobCopy, GlobEdidChange};
+pub use glob_copy::{EdidChange, GlobCopy, GlobEdidChange};
 mod document;
 mod edit_history;
 mod history;

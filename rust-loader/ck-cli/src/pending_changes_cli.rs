@@ -226,6 +226,15 @@ fn run_all(
                 ));
                 continue;
             }
+            PendingChange::KywdEdid { source } => {
+                lines.push(format!(
+                    "cmd=change_all_row kind=KYWD.EDID source_row={} source={}:{:06X}",
+                    source.canonical_row(),
+                    source.namespace(),
+                    source.local_id()
+                ));
+                continue;
+            }
             PendingChange::GlobEdid { source } => {
                 lines.push(format!(
                     "cmd=change_all_row kind=GLOB.EDID source_row={} source={}:{:06X}",

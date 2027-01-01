@@ -153,16 +153,40 @@ fn unique(defs: &[Definition], name: &str) -> Result<(), CreateGlobError> {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Family {
+    Glob,
+    Kywd,
+}
+
 fn active_layout(
     reg: &FormRegistry,
     active: &PluginRecord,
     source: &MemorySource,
     masters: &[Master<'_>],
     defs: &mut Vec<Definition>,
+    family: Family,
 ) -> Result<Option<(usize, usize)>, CreateGlobError> {
     let dest = active.key.raw_name();
     let base = source.as_slice();
-    let existing = insertion(source, reg, active, Scope::DeclaredChild)?;
+    let existing = if family == Family::Kywd {
+        if !masters.is_empty() || active.root_groups.len() != 1 {
+            return Err(UnsupportedLayout);
+        }
+        insertion(source, reg, active, Scope::OwnOnly)?;
+        let group = reg
+            .group(active.root_groups[0])
+            .map_err(|_| UnsupportedLayout)?;
+        if group.header.label != *b"KYWD" {
+            return Err(UnsupportedLayout);
+        }
+        Some((
+            usize::try_from(group.total_span.offset).map_err(|_| Limit)?,
+            base.len(),
+        ))
+    } else {
+        insertion(source, reg, active, Scope::DeclaredChild)?
+    };
     let mut header = EmptyEsp {
         destination: dest,
         internal_version: 131,
@@ -190,7 +214,21 @@ fn active_layout(
         let v = reg.version(id).map_err(|_| UnsupportedLayout)?;
         let f = reg.form(v.form_handle).map_err(|_| UnsupportedLayout)?;
         let ns = reg.plugin(f.namespace_idx).ok_or(Binding)?;
-        let d = definition(reg, source, id, dest)?;
+        let d = match family {
+            Family::Glob => definition(reg, source, id, dest)?,
+            Family::Kywd => {
+                let start = usize::try_from(v.header_span.offset).map_err(|_| Limit)?;
+                let end = usize::try_from(v.payload_span.checked_end().ok_or(Limit)?)
+                    .map_err(|_| Limit)?;
+                let record = base.get(start..end).ok_or(UnsupportedLayout)?;
+                let name = ck_fields::kywd_v131_edid(record).map_err(Edid)?;
+                Definition {
+                    form: v.form_handle,
+                    name: name.to_owned(),
+                    bits: 0,
+                }
+            }
+        };
         if f.stable_key.namespace() != &ns.key
             || f.defining_plugin_idx != Some(ns.idx)
             || v.namespace_idx != ns.idx
@@ -294,7 +332,7 @@ pub fn build_declared_glob_copy(
         }
     }
     let source = sources.last().ok_or(Binding)?.0;
-    let existing = active_layout(reg, active, source, &masters, &mut defs)?;
+    let existing = active_layout(reg, active, source, &masters, &mut defs, Family::Glob)?;
     let def = defs
         .iter()
         .find(|d| d.form == from)
@@ -351,6 +389,34 @@ pub struct GlobEdidEdit {
     pub bits: u32,
 }
 
+#[derive(Debug)]
+pub struct KywdEdidEdit {
+    pub bytes: Option<Vec<u8>>,
+    pub raw: u32,
+    pub published: u32,
+}
+
+pub fn build_kywd_edid_edit(
+    view: &View,
+    sources: &[(&MemorySource, SourceRevision)],
+    target: FormHandle,
+    replacement: &str,
+    max_bytes: usize,
+) -> Result<KywdEdidEdit, CreateGlobError> {
+    let (bytes, [row]) = edit_records(
+        view,
+        sources,
+        [(target, replacement)],
+        max_bytes,
+        Family::Kywd,
+    )?;
+    Ok(KywdEdidEdit {
+        bytes,
+        raw: row.raw,
+        published: row.published,
+    })
+}
+
 pub fn build_glob_edid_edit(
     view: &View,
     sources: &[(&MemorySource, SourceRevision)],
@@ -358,7 +424,13 @@ pub fn build_glob_edid_edit(
     replacement: &str,
     max_bytes: usize,
 ) -> Result<GlobEdidEdit, CreateGlobError> {
-    let (bytes, [row]) = edit_records(view, sources, [(target, replacement)], max_bytes)?;
+    let (bytes, [row]) = edit_records(
+        view,
+        sources,
+        [(target, replacement)],
+        max_bytes,
+        Family::Glob,
+    )?;
     Ok(GlobEdidEdit {
         bytes,
         raw: row.raw,
@@ -395,7 +467,7 @@ pub fn build_glob_edid_pair(
     if x.len() <= ck_fields::MAX_GLOB_EDID_LEN && x.eq_ignore_ascii_case(y) {
         return Err(EditorIdCollision);
     }
-    let (bytes, rows) = edit_records(view, sources, requests, max_bytes)?;
+    let (bytes, rows) = edit_records(view, sources, requests, max_bytes, Family::Glob)?;
     Ok(GlobEdidPair { bytes, rows })
 }
 
@@ -411,6 +483,7 @@ fn edit_records<const N: usize>(
     sources: &[(&MemorySource, SourceRevision)],
     requests: [(FormHandle, &str); N],
     max_bytes: usize,
+    family: Family,
 ) -> Result<(Option<Vec<u8>>, [GlobEdidRow; N]), CreateGlobError> {
     let reg = view.registry();
     let (active, parents) = reg.plugins().split_last().ok_or(UnsupportedPlugin)?;
@@ -455,7 +528,8 @@ fn edit_records<const N: usize>(
         resolve(target)?;
     }
     let resolved = crate::own_form::resolved_masters(reg, active).map_err(|_| Binding)?;
-    if resolved.len() > 2
+    if (family == Family::Kywd && !parents.is_empty())
+        || resolved.len() > 2
         || resolved
             .windows(2)
             .any(|w| w[0].target_plan_index >= w[1].target_plan_index)
@@ -480,8 +554,8 @@ fn edit_records<const N: usize>(
         }
     }
     let source = sources.last().ok_or(Binding)?.0;
-    let (group_start, end) =
-        active_layout(reg, active, source, &masters, &mut defs)?.ok_or(UnsupportedLayout)?;
+    let (group_start, end) = active_layout(reg, active, source, &masters, &mut defs, family)?
+        .ok_or(UnsupportedLayout)?;
     let base = source.as_slice();
     let mut patches = Vec::new();
     patches.try_reserve_exact(N).map_err(|_| Allocation)?;
@@ -493,8 +567,11 @@ fn edit_records<const N: usize>(
             usize::try_from(v.payload_span.checked_end().ok_or(Limit)?).map_err(|_| Limit)?;
 
         let record = base.get(start..after).ok_or(UnsupportedLayout)?;
-        let candidate =
-            ck_fields::build_glob_v131_edid_candidate(record, replacement, 296).map_err(Edid)?;
+        let candidate = match family {
+            Family::Glob => ck_fields::build_glob_v131_edid_candidate(record, replacement, 296),
+            Family::Kywd => ck_fields::build_kywd_v131_edid_candidate(record, replacement, 306),
+        }
+        .map_err(Edid)?;
         if defs
             .iter()
             .any(|d| d.form != target && d.name.eq_ignore_ascii_case(replacement))

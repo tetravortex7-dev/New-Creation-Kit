@@ -25,6 +25,15 @@ pub struct GlobEdidChange {
     pub changed: bool,
 }
 
+#[derive(Debug)]
+pub struct EdidChange {
+    pub record_type: ck_format::FourCc,
+    pub form: FormHandle,
+    pub raw_form_id: u32,
+    pub published_form_id: u32,
+    pub changed: bool,
+}
+
 fn verify_prior(
     state: &OpenState,
     created: &PinnedPlugin,
@@ -183,6 +192,7 @@ fn verify_edit(
 }
 
 enum Operation<'a> {
+    Kywd(&'a str),
     Copy(Option<&'a str>),
     Edit(&'a str, Option<(FormHandle, &'a str)>),
 }
@@ -216,6 +226,43 @@ impl Document {
         self.change_glob(revision, from, Operation::Copy(None), cancel)
             .map(|r| GlobCopy::from_change(r.0))
     }
+    pub fn set_edid(
+        &mut self,
+        revision: &DocumentRevision,
+        form: FormHandle,
+        replacement: &str,
+        cancel: CancelControl,
+    ) -> Result<EdidChange, Error> {
+        self.check_open_revision(revision)?;
+        let record_type = self
+            .state
+            .as_ref()
+            .unwrap()
+            .view
+            .registry()
+            .form(form)
+            .map_err(|_| Error::StaleHandle)?
+            .type_state
+            .uniform_type();
+        let result = match record_type {
+            Some(ck_fields::FOURCC_GLOB) => {
+                self.set_glob_edid(revision, form, replacement, cancel)?
+            }
+            Some(ck_fields::FOURCC_KYWD) => {
+                self.change_glob(revision, form, Operation::Kywd(replacement), cancel)?
+                    .0
+            }
+            _ => return Err(Error::GlobEdid(Failure::UnsupportedLayout)),
+        };
+        Ok(EdidChange {
+            record_type: record_type.unwrap(),
+            form: result.form,
+            raw_form_id: result.raw_form_id,
+            published_form_id: result.published_form_id,
+            changed: result.changed,
+        })
+    }
+
     pub fn set_glob_edid(
         &mut self,
         revision: &DocumentRevision,
@@ -244,7 +291,8 @@ impl Document {
         op: Operation<'_>,
         cancel: CancelControl,
     ) -> Result<(GlobEdidChange, Option<GlobEdidChange>), Error> {
-        let edid_edit = matches!(op, Operation::Edit(..));
+        let kywd = matches!(op, Operation::Kywd(_));
+        let edid_edit = !matches!(op, Operation::Copy(_));
         let error = if edid_edit {
             Error::GlobEdid
         } else {
@@ -348,9 +396,14 @@ impl Document {
                     Some((group, rename.is_some())),
                 )
             }
-            Operation::Edit(name, other) => {
+            Operation::Edit(name, _) | Operation::Kywd(name) => {
                 let limit = usize::try_from(remaining).unwrap_or(usize::MAX);
-                let (bytes, raw, published, bits) = if let Some((handle, replacement)) = other {
+                let (bytes, raw, published, bits) = if kywd {
+                    let edit =
+                        ck_edit::build_kywd_edid_edit(&state.view, &sources, from, name, limit)
+                            .map_err(error)?;
+                    (edit.bytes, edit.raw, edit.published, 0)
+                } else if let Operation::Edit(_, Some((handle, replacement))) = op {
                     reg.form(handle).map_err(|_| Error::StaleHandle)?;
                     let pair = ck_edit::build_glob_edid_pair(
                         &state.view,
@@ -504,7 +557,11 @@ impl Document {
             owner,
             alternate,
             applied: true,
-            edid_edit,
+            edid_edit: edid_edit.then_some(if kywd {
+                ck_fields::FOURCC_KYWD
+            } else {
+                ck_fields::FOURCC_GLOB
+            }),
             local: if changed {
                 raw & 0xffffff
             } else {

@@ -167,3 +167,7 @@ The [record-only operation](../../API.md#glob-edid-candidate-c20) parses the 24-
 For `n` replacement bytes, write `n + 17` as a little-endian u32 at offset 4 and `n + 1` as a little-endian u16 at offset 28. Preserve bytes 0–3 and 8–27 including flags, FormID, timestamp, version control, version, unknown word and EDID tag. Copy the final ten bytes verbatim after the terminated name. Check the full 42–296 byte result and budget before output allocation, then check reserved capacity and final length. See [refusals](../../API_ERRORS.md#glob-edid-candidate-errors-c20) and [literal controls](tests/register_c20.rs).
 
 The isolated candidate has no source binding. Integration must establish ownership, namespace, uniqueness, revision, transaction and enclosing sizes before any save or publication. No document or CLI mutation path is provided.
+
+### C30 bounded EDID edit
+
+Follow the [C30 API](../../API.md#c30-bounded-edid-edit) and [errors](../../API_ERRORS.md#c30-bounded-edid-edit). The single-record KYWD validator and candidate preserve the complete ordinary CNAM/TNAM suffix. The edit layer requires complete coverage of the sole active masterless KYWD image before excluding collisions. Document publishes one revision-bound change, reports it under KYWD and retains the original for verification and undo. GLOB continues through C23. No mixed draft or new scalar interpretation is supported.

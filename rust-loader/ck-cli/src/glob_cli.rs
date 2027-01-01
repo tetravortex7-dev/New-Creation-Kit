@@ -242,14 +242,26 @@ pub fn rename(doc: &mut Document, tokens: &[String]) -> Result<Vec<String>, Erro
         }).collect();
     }
     let [rev, spec, name] = args else {
-        return Err(Error::InvalidSelection(
-            "usage: set-glob-edid <gen>:<seq> <owner>:<hex> <edid> [cancel=Publish]".into(),
-        ));
+        return Err(Error::InvalidSelection(format!(
+            "usage: {} <gen>:<seq> <owner>:<hex> <edid> [cancel=Publish]",
+            tokens[0]
+        )));
     };
     let revision = parse_revision(doc, rev)?;
     doc.check_revision(&revision)?;
     let (ns, id) = parse_form_spec(spec)?;
     let form = doc.resolve_selection_by_key(&revision, ns, id)?.handle();
+    if tokens[0] == "set-edid" {
+        let result = doc.set_edid(&revision, form, name, cancel)?;
+        let current = doc.revision();
+        let selection = doc.resolve_selection_by_handle(&current, result.form)?;
+        let kind = if result.record_type == ck_fields::FOURCC_KYWD {
+            "KYWD"
+        } else {
+            "GLOB"
+        };
+        return Ok(vec![format!("cmd=set-edid status=ok generation={} edit_sequence={} type={kind} form={}:{:06X} raw={:08X} published={:08X} edid={name:?} changed={}",current.generation(),current.edit_sequence(),selection.namespace(),selection.local_id(),result.raw_form_id,result.published_form_id,result.changed)]);
+    }
     let result = doc.set_glob_edid(&revision, form, name, cancel)?;
     let current = doc.revision();
     let selection = doc.resolve_selection_by_handle(&current, result.form)?;

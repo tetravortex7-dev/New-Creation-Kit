@@ -71,3 +71,7 @@ The [EDID edit](../../API.md#c23-glob-edid-edit) uses the C22 layout checks and 
 ### C24 atomic GLOB EDID pair
 
 The [two-record operation](../../API.md#c24-atomic-glob-edid-pair) validates both original handles and builds at most one C23 image. One history step holds the alternate image even when two GLOB.EDID rows change. [Refusals and recovery](../../API_ERRORS.md#c24-atomic-glob-edid-pair) apply to the entire pair.
+
+### C30 bounded EDID edit
+
+Follow the [C30 API](../../API.md#c30-bounded-edid-edit) and [errors](../../API_ERRORS.md#c30-bounded-edid-edit). The single-record KYWD validator and candidate preserve the complete ordinary CNAM/TNAM suffix. The edit layer requires complete coverage of the sole active masterless KYWD image before excluding collisions. Document publishes one revision-bound change, reports it under KYWD and retains the original for verification and undo. GLOB continues through C23. No mixed draft or new scalar interpretation is supported.

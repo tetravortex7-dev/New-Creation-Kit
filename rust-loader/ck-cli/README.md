@@ -784,3 +784,15 @@ After opening a selection, use `diagnose 1:0 Mod.esp:801` to inspect loaded scop
 ### C29 catalog search
 
 `catalog ns=A.esm winner=Patch.esp type=GLOB edid=Twin mode=exact limit=1` filters canonical owner keys by active physical winner. Use `next` while `has_more=true`, including empty pages. Select by owner and local ID. Explicit `contains`, `prefix` and `exact` modes enable bounded typed evidence from current GLOB and KYWD v131 winners. Omitted mode keeps registry-only substring behavior. See [API and coverage](../../API.md#c29-catalog-search) and [recovery](../../API_ERRORS.md#c29-catalog-search).
+
+### C30 bounded EDID edit
+
+Use `set-edid <gen>:<seq> <owner>:<hex> <edid> [cancel=Publish]` for one current KYWD or GLOB. Output includes type, form, raw and published IDs, name and changed flag. Legacy set-glob-edid remains GLOB-only. See [layouts and limits](../../API.md#c30-bounded-edid-edit) and [refusals](../../API_ERRORS.md#c30-bounded-edid-edit). Example for the synthetic register_c30 input in a disposable Windows directory:
+
+```text
+open active=NckC30.esp NckC30.esp
+set-edid 1:0 NckC30.esp:801 NckNewKeyword
+changes-all 2:1 scope=kywd
+save_as_reopen 2:1 . out
+catalog type=KYWD edid=NckNewKeyword mode=exact
+```

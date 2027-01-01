@@ -306,3 +306,7 @@ C27 relies on the verified [bounded Save As recovery](../ck-save/CONTRACT.md#bou
 ### C29 catalog search
 
 `catalog ns=A.esm winner=Patch.esp type=GLOB edid=Twin mode=exact limit=1` filters canonical owner keys by active physical winner. Use `next` while `has_more=true`, including empty pages. Select by owner and local ID. Explicit `contains`, `prefix` and `exact` modes enable bounded typed evidence from current GLOB and KYWD v131 winners. Omitted mode keeps registry-only substring behavior. See [API and coverage](../../API.md#c29-catalog-search) and [recovery](../../API_ERRORS.md#c29-catalog-search).
+
+### C30 bounded EDID edit
+
+Follow the [C30 API](../../API.md#c30-bounded-edid-edit) and [errors](../../API_ERRORS.md#c30-bounded-edid-edit). The single-record KYWD validator and candidate preserve the complete ordinary CNAM/TNAM suffix. The edit layer requires complete coverage of the sole active masterless KYWD image before excluding collisions. Document publishes one revision-bound change, reports it under KYWD and retains the original for verification and undo. GLOB continues through C23. No mixed draft or new scalar interpretation is supported.

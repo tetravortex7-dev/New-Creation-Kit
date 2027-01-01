@@ -468,6 +468,6 @@ mod register_c19;
 #[path = "declared_glob.rs"]
 mod declared;
 pub use declared::{
-    build_declared_glob_copy, build_glob_edid_edit, build_glob_edid_pair, DeclaredGlobCopy,
-    GlobEdidEdit, GlobEdidPair, GlobEdidRow,
+    build_declared_glob_copy, build_glob_edid_edit, build_glob_edid_pair, build_kywd_edid_edit,
+    DeclaredGlobCopy, GlobEdidEdit, GlobEdidPair, GlobEdidRow, KywdEdidEdit,
 };
