@@ -133,7 +133,7 @@ Non-numbered accepted work: [R01, R05, R07A/B/C/D/E, R08 and the 21 crate founda
 | [C20](core.md#c20) | Serialize one bounded GLOB v131 EDID replacement in memory | 11,13 | Done · accepted |
 | [C21](core.md#c21) | Verify interrupted save staging and safe retry | 02,52 | Done · accepted |
 | [C22](core.md#c22) | Grow the canonical declared-master GLOB group after reopen | 11 | Done · accepted |
-| [C23](core.md#c23) | Edit a supported GLOB v131 EDID through the document and CLI | 11,13 | In progress · claimed |
+| [C23](core.md#c23) | Edit a supported GLOB v131 EDID through the document and CLI | 11,13 | In progress · assigned |
 
 ### P0 / published evidence
 

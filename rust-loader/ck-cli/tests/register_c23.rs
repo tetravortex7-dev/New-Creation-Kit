@@ -352,8 +352,9 @@ fn malformed_or_unsupported_sources() {
 #[test]
 fn memory_cli_actual_entry() {
     let root = Scratch::new("memory");
-    let out=run(&root.0,"new-esp Probe.esp Old 80000000\nset-glob-edid 1:0 Probe.esp:800 Old\nexpect_err set-glob-edid 1:0 Probe.esp:800 Bad-Name\nexpect_err set-glob-edid 1:0 Probe.esp:800 Longer cancel=Publish\nset-glob-edid 1:0 Probe.esp:800 Longer\nexpect_err set-glob-edid 1:0 Probe.esp:800 Failed\nundo 2:1\nredo 3:2\nvalidate-glob 4:3 Probe.esp:800 Longer 80000000\nsave_as 4:3 . copy",0);
+    let out=run(&root.0,"new-esp Probe.esp Old 80000000\nset-glob-edid 1:0 Probe.esp:800 Old\nexpect_err set-glob-edid 1:0 Probe.esp:800 Bad-Name\nexpect_err set-glob-edid 1:0 Probe.esp:800 Longer cancel=Publish\nset-glob-edid 1:0 Probe.esp:800 Longer\nexpect_err set-glob-edid 1:0 Probe.esp:800 Failed\nundo 2:1\nredo 3:2\nchanges-all 4:3 scope=glob\nvalidate-glob 4:3 Probe.esp:800 Longer 80000000\nsave_as 4:3 . copy",0);
     for s in [
+        "kind=GLOB.EDID",
         "changed=false",
         "InvalidReplacement",
         "Cancelled phase=Publish",
@@ -524,4 +525,47 @@ fn changed_file_refuses_edit_and_save() {
         assert_eq!(fs::read(root.join(CHILD)).unwrap(), image("Other23"));
         assert!(!root.join("out").exists());
     }
+}
+
+#[test]
+fn edit_last_own_after_reopen_and_preserve_redo_on_noop() {
+    let root = Scratch::new("last");
+    let mut d = open(inputs(image(OLD)));
+    let h = d.find_form(CHILD, 0x800).unwrap();
+    d.set_glob_edid(&d.revision(), h, "Previous23", CancelControl::none())
+        .unwrap();
+    let bytes = save(&root, &mut d, "first");
+    assert_eq!(bytes, image("Previous23"));
+    let mut d = open(inputs(bytes));
+    let other = open(inputs(image(OLD)));
+    let h = d.find_form(CHILD, 0x801).unwrap();
+    assert!(matches!(
+        d.set_glob_edid(&other.revision(), h, "Foreign", CancelControl::none()),
+        Err(Error::StaleRevision)
+    ));
+    let edit = d
+        .set_glob_edid(&d.revision(), h, "B", CancelControl::none())
+        .unwrap();
+    assert!(edit.changed);
+    assert_eq!(
+        (edit.raw_form_id, edit.published_form_id, edit.bits),
+        (0x02000801, 0x03000801, 0x41340000)
+    );
+    let mut expected = image("Previous23");
+    expected.truncate(expected.len() - 48);
+    expected.extend(record(0x02000801, "B", 0x41340000));
+    let group_size = (expected.len() - 98) as u32;
+    expected[102..106].copy_from_slice(&group_size.to_le_bytes());
+    assert_eq!(save(&root, &mut d, "second"), expected);
+    d.undo_steps(&d.revision(), 1).unwrap();
+    let prior = d.status();
+    let current = d.find_form(CHILD, 0x801).unwrap();
+    assert!(
+        !d.set_glob_edid(&d.revision(), current, "Again23", CancelControl::none())
+            .unwrap()
+            .changed
+    );
+    assert_eq!(prior, d.status());
+    d.redo_steps(&d.revision(), 1).unwrap();
+    assert_eq!(save(&root, &mut d, "again"), expected);
 }

@@ -269,7 +269,7 @@
 <a id="c23"></a>
 ### C23 · Edit a supported GLOB v131 EDID through the document and CLI
 
-- **Block(s), priority, snapshot:** 11,13; P0 / core; In progress · claimed. Canonical [issue #58](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/58). Confirmed owner tetravortex7-dev on `feat/nck-c23-a09-edid-edit`.
+- **Block(s), priority, snapshot:** 11,13; P0 / core; In progress · assigned. Canonical [issue #58](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/58). Confirmed owner tetravortex7-dev on `feat/nck-c23-a09-edid-edit`.
 - **Depends on:** [C05](core.md#c05), [C06](core.md#c06), [C20](core.md#c20), [C22](core.md#c22).
 - **Deliver:** Bounded A09 revision-bound EDID replacement on an active-owned canonical ordinary GLOB v131 in a clean reopened ordinary ESP. Reuse C20 serialization. Preserve raw and resolved FormID, FLTV bits, unrelated and opaque bytes, masters, header metadata, order, HEDR record count and next-object cursor; update only required field, record and group size framing.
 - **Outside scope:** Arbitrary field or record edits, nested/unknown topology, compact/light active files, master declaration editing, creation/copy, A16, native writer parity, MCP and GUI.
