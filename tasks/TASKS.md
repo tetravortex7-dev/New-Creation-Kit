@@ -106,7 +106,7 @@
 | [NCK-92](TASKS-COMPLETED.md#nck-92) | Bounded owner-qualified FLST reference remap | Done in recorded scope |
 | [NCK-93](TASKS-COMPLETED.md#nck-93) | General bounded Save As and fresh-process reopen | Done in recorded scope |
 
-Non-numbered accepted work: [R01, R05, R07A/B/C/D/E, R08 and the 21 crate foundations](TASKS-COMPLETED.md#additional-evidence-and-accepted-work-outside-numbered-stages). These are **not added** to the 92. R07B and R07D are accepted evidence reports; C10 now implements explicit fail-closed refusal; positive strict Linux source proof remains unestablished.
+Non-numbered accepted work: [R01, R05, R07A/B/C/D/E, R08 and the 21 crate foundations](TASKS-COMPLETED.md#additional-evidence-and-accepted-work-outside-numbered-stages). These are **not added** to the 93. R07B and R07D are accepted evidence reports; C10 now implements explicit fail-closed refusal; positive strict Linux source proof remains unestablished.
 
 <a id="all-future-task-cards"></a>
 ## All roadmap task cards
