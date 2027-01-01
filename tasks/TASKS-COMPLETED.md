@@ -1,6 +1,6 @@
-# Completed NCK stages (01–90)
+# Completed NCK stages (01–91)
 
-This is the complete historical numbered-stage ledger at the stage-90 checkpoint (on publication to main). Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
+This is the complete historical numbered-stage ledger at the stage-91 checkpoint (on publication to main). Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
 
 Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 
@@ -96,6 +96,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 | [NCK-88](#nck-88) | Interrupted save staging and safe retry evidence | [`fd29113`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/fd29113fd4b768d4ba0fa2d02fcd81603b85b40b) | Historical acceptance below |
 | [NCK-89](#nck-89) | Grow the canonical declared-master GLOB group after reopen | [`32649ad`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/32649adbdb0d1b310824b470383b1cd4d7a9ca49) | Historical acceptance below |
 | [NCK-90](#nck-90) | Bounded revision-bound GLOB v131 EDID edit | [`b6ed809`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/b6ed809a60c1c7c1c28667ad46ff9a1ee84f6db1) | Historical acceptance below |
+| [NCK-91](#nck-91) | Atomic two-record GLOB EDID transaction | [`29ca00e`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/29ca00e6630171f334104e0e187ec813a8240a2b) | Historical acceptance below |
 
 ## Detailed completed tasks
 
@@ -882,6 +883,14 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** [C23](core.md#c23), bounded EDID grow/shrink through Document and public CLI, preserving raw and resolved identity, FLTV bits, HEDR counts/cursor, master order/metadata and unrelated bytes, with revision-bound checked history, no-op and verified save/reopen. A09 acceptance on verified publication.
 **Actual historical verification:** Independent Astra 6.2 High Sub GO. Full Linux #90: 989 PASS, 81 exact prior strict locality refusals, 100 ignored per Debug/Release; 42/42 fmt/check. Windows full Debug and Release each 1,056 PASS, zero failures, 87 ignored; 42/42 fmt/check. Separately C23 Release 9 PASS and native preparation 1 PASS. Installed E2E 81/81 PASS, 41 identities matched. Stock CK 1.11.246.0 read-only opened NckC23.esp with Z23 then A23; Longer23 02000800=-0.000000 retained raw identity/value, Clone23 absent; NckC23Z 00000800=11.25, NckC23A 01000800=22.5, Again23 02000801=11.25. Sources/deployed/stock ESPs unchanged. [Report](../reports/C23.md).
 **Remaining limits:** No arbitrary field or record editing, compact/light active files, master declaration edits, generic cross-record transactions, native writer parity, GUI/MCP, game runtime validation or positive strict Linux file-backed support. A10 next.
+
+<a id="nck-91"></a>
+### NCK-91 - Atomic two-record GLOB EDID transaction
+
+**Status:** Done on verified publication. **Public source/acceptance:** [`29ca00e6630171f334104e0e187ec813a8240a2b`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/29ca00e6630171f334104e0e187ec813a8240a2b). [Issue #59](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/59).
+**Scope and acceptance:** [C24](core.md#c24), bounded revision-bound atomic EDID edits of two distinct active-owned canonical ordinary GLOB v131 records, preserving raw/projected identities, FLTV, HEDR, master order and unrelated bytes; one revision and history unit, exact no-op and all-or-neither refusal. A10 acceptance on verified publication.
+**Actual historical verification:** Independent Astra 6.2 High Sub GO. Full Linux: 999 PASS, 81 exact prior strict locality refusals, 103 ignored per Debug/Release; 42/42 fmt/check. Windows full Debug and Release each 1,067 PASS, zero failures, 88 ignored; 42/42 fmt/check. C24 10 PASS and one ignored per profile; native preparation executed separately 1/1 PASS. Installed E2E 81/81 PASS, 41 fixture identities and 705 source file identities unchanged. Stock CK 1.11.246.0 read-only opened NckC24.esp with Z24 then A24; B24 02000801=11.25, LongerName24 02000800=-0.000000, NckC24A 01000800=22.5, NckC24Z 00000800=11.25. Twelve original/source/deployed/stock plugin identities unchanged. [Report](../reports/C24.md).
+**Remaining limits:** No arbitrary record, cross-document transaction or compact/light edit, master declaration changes, general reference remapping, general Save As, native writer parity, GUI/MCP, runtime game proof or positive strict Linux file-backed support. A11 next.
 
 ## Additional evidence and accepted work outside numbered stages
 

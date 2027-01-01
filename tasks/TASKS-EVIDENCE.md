@@ -2,7 +2,7 @@
 
 Preserved from the [stage-70 queue](https://github.com/tetravortex7-dev/New-Creation-Kit/blob/e0595bef879131607da12486b08cdb76ca43622c/TASKS.md). This is a historical snapshot, not the current claim list. Use the [complete register](TASKS.md) for ownership and status.
 
-Newer acceptance evidence: [C18 / NCK-84 read-only stock CK and Windows verification](../reports/C18.md); [C10 / NCK-85 Linux refusal and Windows critical regression](../reports/C10.md); [C19 / NCK-86 structural foundation](../reports/C19.md); [C20 / NCK-87 record EDID foundation](../reports/C20.md); [C21 / NCK-88 interrupted save evidence](../reports/C21.md); [C22 / NCK-89 GLOB group growth and stock CK evidence](../reports/C22.md); [C23 / NCK-90 GLOB EDID edit and full checkpoint](../reports/C23.md). The stage-70 fixture evidence below remains historical and unchanged.
+Newer acceptance evidence: [C18 / NCK-84 read-only stock CK and Windows verification](../reports/C18.md); [C10 / NCK-85 Linux refusal and Windows critical regression](../reports/C10.md); [C19 / NCK-86 structural foundation](../reports/C19.md); [C20 / NCK-87 record EDID foundation](../reports/C20.md); [C21 / NCK-88 interrupted save evidence](../reports/C21.md); [C22 / NCK-89 GLOB group growth and stock CK evidence](../reports/C22.md); [C23 / NCK-90 GLOB EDID edit and full checkpoint](../reports/C23.md); [C24 / NCK-91 atomic GLOB EDID pair and full checkpoint](../reports/C24.md). The stage-70 fixture evidence below remains historical and unchanged.
 
 ### NCK-41: independently observed CONT evidence
 
