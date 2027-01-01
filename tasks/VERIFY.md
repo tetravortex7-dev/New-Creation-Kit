@@ -43,7 +43,7 @@ for f in files:
         check(all(titlebody.count("**"+x+"**")==1 for x in fields),k+": missing field")
         d=re.search(r'\*\*Depends on:\*\* ([^\n]+)',titlebody)[1]
         dep[k]=re.findall(r'\[([A-Za-z0-9-]+)\]\(',d)
-        st=re.search(r'(Ready · published|Available · not claimed|Blocked · prerequisites|Done · accepted)',titlebody)[1]
+        st=re.search(r'(Ready · published|Available · not claimed|In progress · claimed|Blocked · prerequisites|Done · accepted)',titlebody)[1]
         card_status[k]=st
         statuses[st]+=1
         if st=="Done · accepted":
@@ -60,7 +60,7 @@ known={"NCK-"+i for i in done}|{"R05"};seen=set()
 accepted={k for k,st in card_status.items() if st=="Done · accepted"}
 check(accepted=={"C01","C02","C03","C04","C05","C06","C07","C08","C10","C13","C14","C15","C16","C17","C18","R07B","R07D","R08"},"accepted roadmap card IDs")
 for k,st in card_status.items():
-    if st in {"Available · not claimed","Done · accepted","Ready · published"}:
+    if st in {"Available · not claimed","In progress · claimed","Done · accepted","Ready · published"}:
         check(all(p in known or p in accepted for p in dep[k]),k+": marked eligible before dependencies")
     check(re.search(r"^\| \["+re.escape(k)+r"\]\([^\n]+ \| "+re.escape(st)+r" \|$",index,re.M),k+": status mismatch in index")
 def visit(k,trail):
@@ -70,7 +70,9 @@ def visit(k,trail):
     for p in dep[k]:visit(p,trail+[k])
     seen.add(k)
 for k in cards:visit(k,[])
-check(len(cards)==368 and len(seen)==368,"unexpected card count at this baseline")
+check({k for k,st in card_status.items() if st=="In progress · claimed"}=={"C19"},"in progress roadmap card IDs")
+check(dep["C19"]==["C04","C05","C16","C17"],"C19 foundation dependencies")
+check(len(cards)==369 and len(seen)==369,"unexpected card count at this baseline")
 check({k for k,(f,body) in cards.items() if "Ready · published" in body}=={"R02","R03","R04","R06"},"published issue count")
 for i in range(1,55):
     b=f"B{i:02d}"

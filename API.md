@@ -529,6 +529,12 @@ Use a standalone `ck_edit::Editor` on a clean, published session. `ck_session::S
 
 The generic `Operation::CreateForm` refusal remains. There is no Document command, creation undo/redo, file publication, Save As or reopen workflow here. [C03](C03.md) covers the bounded single-record native read only. Multi-record preservation is tested synthetically. No game-runtime or general CK behavior is asserted. See [creation failures](API_ERRORS.md#transactional-glob-creation-errors-c04).
 
+### C19 internal GLOB envelope
+
+The [shared structural helper](rust-loader/ck-edit/CONTRACT.md#c19-glob-envelope) is private to ck-edit. C04 uses it to prepare and render one bound candidate. Public reservation still requires the exact standalone masterless source, clean revision and exclusive lease. Size reporting, commit floors and the session verification barrier remain in effect. C05 and the document script retain the same entry points.
+
+The internal ordered-header test covers an empty C17 image with one or two independent ESM parents. Their order determines the active own raw index. Each parent must have a complete flat inventory with unique group labels, an exact HEDR record-plus-group count and physically matching children owned by that parent. No caller can pass a byte offset, raw record, foreign identity or master list to C04. The helper cannot publish, save or modify its inputs. See [refusals](API_ERRORS.md#c19-glob-envelope).
+
 ## Document GLOB history and Save As (C05)
 
 Call `Document::create_glob(&mut self, revision: &DocumentRevision, edid: &str, fltv: f32) -> Result<FormHandle, Error>` on one clean active ordinary masterless ESP with no applied history. All [C04](#transactional-glob-creation-in-memory-c04) physical, identity, EDID, occupancy, finite FLTV, count, byte and cursor checks apply. A file input must have passed normal strict open and must still match its pinned physical identity and bytes. The original and resulting immutable sources together must fit `source_budget`. Reserve at least one history step and enough session capacity for replacement while the current generation remains live. Retaining older views can require additional capacity.

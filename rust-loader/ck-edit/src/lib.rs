@@ -8,6 +8,7 @@ mod fact;
 pub use fact::{prove_fact, FactChange, FactProof};
 mod batch;
 mod create_glob;
+mod glob_envelope;
 mod own_form;
 pub use own_form::{plan_own_form, EditorOwnReservation, LeaseSlot, OwnFormError, OwnFormPlan};
 mod flst;

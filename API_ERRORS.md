@@ -575,6 +575,10 @@ For a single input, invalid outer framing exits 1 with `phase=Input reason=forma
 | `Verification` | New record, parent, header, winner or validated row inventory failed prepublication checks. | Preserve both the original and diagnostics and report the inconsistency. |
 | `Session(error)` | Session admission, build, validation or publication failed. | Inspect the phase and detail. Release unused views or provision sufficient retention and stage budgets for two generations. Resolve validation failures before retry. |
 
+### C19 GLOB envelope
+
+The [internal renderer](API.md#c19-internal-glob-envelope) uses the C04 errors above. Public multi-plugin reservation still fails with `UnsupportedPlugin`. For a stale source instance or revision, reacquire the exact bound source. For `UnsupportedLayout`, verify complete group coverage, child labels, physical sizes and HEDR counts before starting a new transaction. For each internal C17 parent, a count mismatch, nested or repeated group label, wrong child membership, ownership or byte coverage yields `UnsupportedLayout`. Incomplete ingestion and unkeyed parent records yield `UnsupportedPlugin`. Ambiguous groups and unsupported headers are never repaired. For `Limit` or `Allocation`, discard the attempt and keep the original. A successful size observation does not guarantee commit capacity. A malformed stream may already fail at session load before reservation.
+
 ## Document GLOB history errors (C05)
 
 [Document creation and history](API.md#document-glob-history-and-save-as-c05) preserve the current revision, selection, history, pending state and published reader on failure. Attempted validation can consume internal session generation tokens. No operation authorizes overwriting the original or an existing destination.
