@@ -2,6 +2,8 @@
 
 Preserved from the [stage-70 queue](https://github.com/tetravortex7-dev/New-Creation-Kit/blob/e0595bef879131607da12486b08cdb76ca43622c/TASKS.md). This is a historical snapshot, not the current claim list. Use the [complete register](TASKS.md) for ownership and status.
 
+Newer acceptance evidence: [C18 / NCK-84 read-only stock CK and Windows verification](../reports/C18.md). The stage-70 fixture evidence below remains historical and unchanged.
+
 ### NCK-41: independently observed CONT evidence
 
 On eight local read-only ESM files: 725 physical CONT records, 701 v131 and 24 older versions (base only). v131 counts in order Fallout4, DLCRobot, DLCworkshop01, DLCCoast, DLCworkshop02, DLCworkshop03, DLCNukaWorld, SimSettlements: 447, 15, 2, 37, 33, 20, 57, 90. Older versions: 121:2, 127:14, 128:3, 129:1, 130:4. Legacy is outside the first task.

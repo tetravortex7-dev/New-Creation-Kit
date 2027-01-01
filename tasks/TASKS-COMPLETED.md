@@ -1,6 +1,6 @@
-# Completed NCK stages (01–83)
+# Completed NCK stages (01–84)
 
-This is the complete historical numbered-stage ledger at the stage-83 checkpoint. Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
+This is the complete historical numbered-stage ledger at the stage-84 checkpoint (on publication to main). Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
 
 Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 
@@ -89,6 +89,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 | [NCK-81](#nck-81) | Ordinary ESP active role and declared master list | [`b89722a`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/b89722ace78e3a69e8acc640ecbe049af9d45f76) | Historical acceptance below |
 | [NCK-82](#nck-82) | Revision-bound ordinary ESP own FormID reservation | [`38e0608`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/38e060813b9f09b521d7e9362498366f3ee6438c) | Historical acceptance below |
 | [NCK-83](#nck-83) | Ordinary ESP initialization with ordered declared masters | [`6cf34c1`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/6cf34c154fb9d04edf50666ff9d140c225e9d584) | Historical acceptance below |
+| [NCK-84](#nck-84) | Bounded ordinary GLOB duplicate and override | [`a9f1d23`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/a9f1d236fab97a1b019a5c975f2a33e52a546a52) | Historical acceptance below |
 
 ## Detailed completed tasks
 
@@ -819,6 +820,14 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** [C17](core.md#c17), alpha A06, new isolated ordinary ESP with a validated ordered list of declared masters, exact TES4/MAST/DATA/HEDR and fresh reopen.
 **Actual historical verification:** Author Astra 6.3 Medium and independent Astra 6.2 High Sub: each Debug and Release 324 PASS, 12 unchanged known strict Linux locality refusals, 34 ignored; C17 7 PASS per profile. Windows Release 25 PASS (C17 8, C15 6, C16 10, native preparation 1), zero FAIL. Original CK 1.11.246.0 loaded NckC17Empty.esp as Active File with declared order Z then A, read NckC15ZGlobal 00000800 = 11.25 and NckC15AGlobal 01000800 = 22.5; closed without saving. 7 stock Data file SHA-256/length identities unchanged, including 3 deployed disposable fixtures. 21 startup warnings plus one MASTERFILE separator; no new substantive warning. [Report](../reports/C17.md).
 **Remaining limits:** No existing-master edits, arbitrary records/overrides, compact/light active authoring, broader native writer equivalence, GUI, MCP or positive strict Linux file-backed support.
+
+<a id="nck-84"></a>
+### NCK-84 - Bounded ordinary GLOB duplicate and override
+
+**Status:** Done on verified publication. **Public source/acceptance:** [`a9f1d236fab97a1b019a5c975f2a33e52a546a52`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/a9f1d236fab97a1b019a5c975f2a33e52a546a52). [Issue #52](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/52).
+**Scope and acceptance:** [C18](core.md#c18), alpha A07, duplicate own identity and inherited override in a supported empty ordinary ESP, exact bytes, validated transaction/history and real Windows CLI Save As/reopen.
+**Actual historical verification:** Author Astra 6.3 Medium and independent Astra 6.2 High Sub: each Debug and Release 319 PASS, 12 unchanged strict Linux locality failures (NonLocalOrUnknownStorage), 37 ignored; C18 alone 9 PASS and 3 Windows-only deferred per profile. Windows Release 35 PASS, 0 FAIL: C18 10 PASS/1 ignored, C17 8 PASS/1 ignored, C16 10 PASS, C15 6 PASS/1 ignored, and 1 separately selected native preparation PASS. Two stock CK 1.11.246.0 read-only observations with NckC18Child.esp active and Parent Masters Z then A: duplicate adds Clone 02000800 = 22.5 with active contribution; override instead marks inherited A 01000800 = 22.5 as active, with Clone absent. Four stock Data originals, six prepared fixture identities and both separately deployed sets unchanged; no CK save. [Report](../reports/C18.md).
+**Remaining limits:** Empty ordinary C17 ESP with one or two declared masters and canonical GLOB v131 only; no general writer/group parity, arbitrary signatures, variable-length field edits except bounded GLOB construction, compact/light active authoring, master-declaration editing, native writer equivalence, GUI/MCP or positive strict Linux file-backed support.
 
 ## Additional evidence and accepted work outside numbered stages
 
