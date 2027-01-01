@@ -34,6 +34,7 @@ All bounded reads use the current revision; cursors are opaque and must be reuse
 
 | Operation | Input | Returns / behavior |
 |---|---|---|
+| `catalog_page_with_search` | revision, CatalogQuery, &CatalogSearch, optional CatalogCursor | Same CatalogPage and bounds. See [C29](#c29-catalog-search). |
 | `catalog_page` | revision, CatalogQuery, optional CatalogCursor | CatalogPage containing identity/type/scope/winner, EDID evidence, slot counts, pagination and scanned counts. |
 | `resolve_selection_by_key` | revision, namespace, local ID | FormSelection (no selection change). |
 | `resolve_selection_by_handle` | revision, FormHandle | FormSelection (no selection change). |
@@ -755,3 +756,11 @@ Results in request order include current handles, raw and projected IDs, FLTV bi
 Only `CheckedLnam` covers a complete FLST v131 projected list, including empty lists. In occurrence order it returns loaded and current raw IDs, owner/local keys and physical records (absent for builtin targets). It checks retained LNAM raw IDs and count against published slots, overlay version, offset and prior slot, and physical target winner identity. It trusts published bindings, builtin identities and editor encoding. No independent re-encoding, native, whole-file, save or unrelated scalar validation. Maximum 8192 retained fields and 256 slots per form. No partial success.
 
 Script `diagnose <gen>:<seq> <owner>:<local_hex>` reports coverage. `validate` takes the same arguments and requires `current=checked_lnam`. Physical values use quoted filename, #sequence/offset, raw ID, kind and version. See [refusals](API_ERRORS.md#c28-projection-refusals).
+
+### C29 catalog search
+
+`Document::catalog_page_with_search(&self, &DocumentRevision, &CatalogQuery, &CatalogSearch, Option<&CatalogCursor>) -> Result<CatalogPage, Error>` shares the canonical scan with `catalog_page`. Default options preserve that method and all existing query literals. Combine owner namespace, type, scope, local ID and EDID with `CatalogSearch { winner_plugin: Option<String>, editor_id_match: Option<EditorIdMatch> }`. The physical active winner may be a master or an override. Deleted, inactive and unresolved winners cannot match a plugin. Use owner and local ID for selection.
+
+`winner=` uses namespace policy (1–256 printable ASCII bytes, no trimming). Explicit `mode=contains|exact|prefix` maps to `Contains|Exact|Prefix`, requires `edid=` (1–256 bytes before trimming, nonblank, no NUL) and folds only ASCII case. Omitted mode retains registry-only substring search. Explicit modes also use the existing bound typed decoder for current unblocked, uncompressed GLOB/KYWD v131 winners up to 4096 payload bytes. Only valid UTF-8 terminated EDIDs without interior NUL qualify there. Unread or malformed fields supply no name. Explicit searches report registry availability augmented by proof in the current scan window and count candidates without evidence after other filters. An empty page alone cannot prove absence.
+
+Use `catalog winner=Patch.esp edid=Twin mode=prefix limit=10` then `next`. Each call returns at most 256 rows (default 100), scans at most 8192 candidates and checks a 1 MiB result budget. Continue even through empty pages while a cursor exists. Only limits may vary after normalization. See [errors](API_ERRORS.md#c29-catalog-search).

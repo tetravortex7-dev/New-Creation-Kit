@@ -1,15 +1,16 @@
 use crate::document_cli::{format_scope, parse_revision};
 use ck_document::{
     ActiveWinnerKind, CatalogCursor, CatalogPage, CatalogQuery, CatalogRow, CatalogScopeFilter,
-    Document, EditorIdAvailability, Error, FormInspector, FormNamespaceClass, FormSelection,
-    FormTypeSummary, FourCc, InspectorProjection, ProvenEditorIdStatus, SemanticActionStatus,
-    SemanticUnsupportedReason, SlotRange, SlotTargetOrigin, VersionParseState, WinnerOutcome,
-    WinnerSummary, DEFAULT_INSPECTOR_SLOT_LIMIT,
+    CatalogSearch, Document, EditorIdAvailability, EditorIdMatch, Error, FormInspector,
+    FormNamespaceClass, FormSelection, FormTypeSummary, FourCc, InspectorProjection,
+    ProvenEditorIdStatus, SemanticActionStatus, SemanticUnsupportedReason, SlotRange,
+    SlotTargetOrigin, VersionParseState, WinnerOutcome, WinnerSummary,
+    DEFAULT_INSPECTOR_SLOT_LIMIT,
 };
 
 #[derive(Default)]
 pub struct CatalogScriptState {
-    last_query: Option<CatalogQuery>,
+    last_query: Option<(CatalogQuery, CatalogSearch)>,
     last_cursor: Option<CatalogCursor>,
     last_selection: Option<FormSelection>,
 }
@@ -41,9 +42,10 @@ fn run_catalog(
 ) -> Result<Vec<String>, Error> {
     let (rev, rest) = take_optional_revision(doc, args)?;
     let mut query = CatalogQuery::default();
-    apply_query_args(&mut query, rest)?;
-    let page = doc.catalog_page(&rev, &query, None)?;
-    state.last_query = Some(query);
+    let mut search = CatalogSearch::default();
+    apply_query_args(&mut query, &mut search, rest)?;
+    let page = doc.catalog_page_with_search(&rev, &query, &search, None)?;
+    state.last_query = Some((query, search));
     state.last_cursor = page.next_cursor.clone();
     Ok(format_catalog_page("catalog", &page))
 }
@@ -58,9 +60,9 @@ fn run_next(
         .last_cursor
         .clone()
         .ok_or_else(|| Error::InvalidSelection("no active catalog cursor".into()))?;
-    let mut query = state.last_query.clone().unwrap_or_default();
-    apply_query_args(&mut query, rest)?;
-    let page = doc.catalog_page(&rev, &query, Some(&cursor))?;
+    let (mut query, mut search) = state.last_query.clone().unwrap_or_default();
+    apply_query_args(&mut query, &mut search, rest)?;
+    let page = doc.catalog_page_with_search(&rev, &query, &search, Some(&cursor))?;
     state.last_cursor = page.next_cursor.clone();
     Ok(format_catalog_page("next", &page))
 }
@@ -171,12 +173,25 @@ pub(crate) fn parse_form_spec(spec: &str) -> Result<(&str, u32), Error> {
     Ok((ns, local_id))
 }
 
-fn apply_query_args(query: &mut CatalogQuery, args: &[String]) -> Result<(), Error> {
+fn apply_query_args(
+    query: &mut CatalogQuery,
+    search: &mut CatalogSearch,
+    args: &[String],
+) -> Result<(), Error> {
     for arg in args {
         let (key, value) = arg
             .split_once('=')
             .ok_or_else(|| Error::InvalidQuery(format!("unexpected catalog arg {arg}")))?;
         match key {
+            "winner" => search.winner_plugin = Some(value.to_owned()),
+            "mode" => {
+                search.editor_id_match = Some(match value {
+                    "exact" => EditorIdMatch::Exact,
+                    "prefix" => EditorIdMatch::Prefix,
+                    "contains" => EditorIdMatch::Contains,
+                    _ => return Err(Error::InvalidQuery("invalid EDID match mode".into())),
+                })
+            }
             "ns" => query.namespace = Some(value.to_owned()),
             "type" => query.record_type = Some(parse_fourcc(value)?),
             "scope" => query.scope = Some(parse_scope_filter(value)?),
@@ -494,4 +509,46 @@ fn format_unsupported_reason(reason: SemanticUnsupportedReason) -> &'static str 
         SemanticUnsupportedReason::UnsupportedRemap => "unsupported_remap",
         SemanticUnsupportedReason::IncompleteDependencies => "incomplete_dependencies",
     }
+}
+
+#[cfg(test)]
+#[path = "../tests/c29/fixture.rs"]
+mod fixture;
+
+#[test]
+fn register_c29_memory_script() {
+    use ck_document::{CancelControl, OpenRequest, PluginInput};
+    let mut d = Document::new(Default::default());
+    let inputs = fixture::files()
+        .into_iter()
+        .map(|(name, data)| PluginInput::from_memory(name, data, name == "M29.esp"))
+        .collect();
+    d.open(OpenRequest::new(inputs), CancelControl::none())
+        .unwrap();
+    let mut state = CatalogScriptState::default();
+    let mut lines = Vec::new();
+    for line in fixture::SCRIPT.lines() {
+        let (fail, cmd) = line
+            .strip_prefix("expect_err ")
+            .map_or((false, line), |s| (true, s));
+        let tokens = cmd
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        let before = d.status();
+        let result = dispatch(&mut d, &mut state, &tokens).unwrap();
+        if !cmd.starts_with("select ") {
+            assert_eq!(before, d.status());
+        }
+        if fail {
+            if cmd.contains("bad") || cmd.starts_with("catalog") {
+                assert!(matches!(result, Err(Error::InvalidQuery(_))));
+            } else {
+                assert!(matches!(result, Err(Error::CursorFilterMismatch)));
+            }
+        } else {
+            lines.extend(result.unwrap());
+        }
+    }
+    fixture::verify(&lines);
 }

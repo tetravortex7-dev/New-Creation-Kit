@@ -1,10 +1,14 @@
 use crate::command::Error;
+use crate::document::{Document, OpenState};
+use crate::read_model::MAX_RESULT_ALLOCATION_BYTES;
 use crate::read_model::{
     form_type_summary, proven_edid_for_form, FormTypeSummary, ProvenEditorIdStatus, ResultBudget,
     SharedName,
 };
 use crate::selection::{canonical_row_for_key, shared_plugin_name};
+use crate::typed_inspector::decode_version_typed_output;
 use crate::types::DocumentRevision;
+use ck_fields::{TypedEditorId, TypedRecordKind};
 use ck_format::FourCc;
 use ck_keys::{FormNamespaceClass, LocalFormNumber, StableFormKey, REGULAR_LOCAL_MAX};
 use ck_masters::NamePolicyVersion;
@@ -132,6 +136,50 @@ impl CatalogQuery {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EditorIdMatch {
+    Contains,
+    Exact,
+    Prefix,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CatalogSearch {
+    pub winner_plugin: Option<String>,
+    pub editor_id_match: Option<EditorIdMatch>,
+}
+
+impl Document {
+    pub fn catalog_page_with_search(
+        &self,
+        revision: &DocumentRevision,
+        query: &CatalogQuery,
+        search: &CatalogSearch,
+        cursor: Option<&CatalogCursor>,
+    ) -> Result<CatalogPage, Error> {
+        self.search_catalog_with_budget(
+            revision,
+            query,
+            search,
+            cursor,
+            MAX_RESULT_ALLOCATION_BYTES,
+        )
+    }
+
+    pub(crate) fn search_catalog_with_budget(
+        &self,
+        revision: &DocumentRevision,
+        query: &CatalogQuery,
+        search: &CatalogSearch,
+        cursor: Option<&CatalogCursor>,
+        budget_limit: usize,
+    ) -> Result<CatalogPage, Error> {
+        self.check_open_revision(revision)?;
+        let state = self.state.as_ref().ok_or(Error::NoDocument)?;
+        query_catalog_page(state, self.revision(), query, search, cursor, budget_limit)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct NormalizedCatalogFilter {
     namespace: Option<String>,
@@ -139,6 +187,7 @@ struct NormalizedCatalogFilter {
     scope: Option<CatalogScopeFilter>,
     local_id: Option<u32>,
     editor_id_lower: Option<Vec<u8>>,
+    search: CatalogSearch,
 }
 
 struct NormalizedCatalogQuery {
@@ -258,6 +307,7 @@ fn normalize_editor_id_filter(raw: &str) -> Result<Vec<u8>, Error> {
 }
 
 fn normalize_query(
+    search: &CatalogSearch,
     query: &CatalogQuery,
     name_policy: NamePolicyVersion,
 ) -> Result<NormalizedCatalogQuery, Error> {
@@ -288,6 +338,17 @@ fn normalize_query(
         .as_deref()
         .map(normalize_editor_id_filter)
         .transpose()?;
+    if search.editor_id_match.is_some() && editor_id_lower.is_none() {
+        return Err(Error::InvalidQuery("EDID match mode requires edid".into()));
+    }
+    let winner_plugin = search
+        .winner_plugin
+        .as_deref()
+        .map(|name| {
+            normalize_namespace_filter(name, name_policy)
+                .map_err(|_| Error::InvalidQuery("invalid winner plugin name".into()))
+        })
+        .transpose()?;
     Ok(NormalizedCatalogQuery {
         filter: NormalizedCatalogFilter {
             namespace,
@@ -295,22 +356,28 @@ fn normalize_query(
             scope: query.scope,
             local_id: query.local_id,
             editor_id_lower,
+            search: CatalogSearch {
+                winner_plugin,
+                editor_id_match: search.editor_id_match,
+            },
         },
         page_size: query.page_size,
         max_candidates: query.max_candidates,
     })
 }
 
-pub(crate) fn query_catalog_page(
-    view: &View,
-    plugin_names: &[SharedName],
+fn query_catalog_page(
+    state: &OpenState,
     current_revision: DocumentRevision,
     query: &CatalogQuery,
+    search: &CatalogSearch,
     cursor: Option<&CatalogCursor>,
     budget_limit: usize,
 ) -> Result<CatalogPage, Error> {
+    let view = &state.view;
+    let plugin_names = &state.plugin_names;
     let reg = view.registry();
-    let normalized = normalize_query(query, reg.name_policy())?;
+    let normalized = normalize_query(search, query, reg.name_policy())?;
     let forms = view.forms();
     if let Some(c) = cursor {
         if !current_revision.matches(&c.revision) {
@@ -325,7 +392,7 @@ pub(crate) fn query_catalog_page(
     }
     let mut budget = ResultBudget::new(budget_limit);
     budget.charge(size_of::<CatalogPage>())?;
-    let edid_availability =
+    let mut edid_availability =
         if reg.edid_exact_keys_sorted().is_empty() && reg.empty_edid_versions().is_empty() {
             EditorIdAvailability::UnavailableNoProvenEditorIds
         } else {
@@ -368,25 +435,57 @@ pub(crate) fn query_catalog_page(
                 continue;
             }
         }
+        let active = form
+            .winner
+            .active_version()
+            .and_then(|vh| reg.version(vh).ok());
+        if let Some(name) = normalized.filter.search.winner_plugin.as_deref() {
+            if matches!(form.scope, Scope::Inactive)
+                || active
+                    .and_then(|v| reg.plugin(v.plugin_idx))
+                    .map(|p| p.key.canonical_name())
+                    != Some(name)
+            {
+                continue;
+            }
+        }
+        let mut typed = None;
         if let Some(needle) = normalized.filter.editor_id_lower.as_deref() {
-            let active_ver = form
-                .winner
-                .active_version()
-                .and_then(|vh| reg.version(vh).ok());
-            match active_ver.and_then(|v| v.editor_id()) {
-                Some(edid) => {
-                    if !contains_ascii_ci(edid.text_bytes(), needle) {
-                        continue;
-                    }
+            let mode = search.editor_id_match;
+            let registered = active.and_then(|v| v.editor_id());
+            if registered.is_none()
+                && mode.is_some()
+                && !matches!(form.scope, Scope::Inactive | Scope::Blocked)
+            {
+                if let Some(ver) = active {
+                    typed = typed_editor_id(state, ver)?;
                 }
-                None => {
-                    edid_unavailable_skipped += 1;
-                    continue;
-                }
+            }
+            let Some(bytes) = registered
+                .map(|id| id.text_bytes())
+                .or_else(|| typed.as_ref().map(TypedEditorId::text_bytes))
+            else {
+                edid_unavailable_skipped += 1;
+                continue;
+            };
+            edid_availability = EditorIdAvailability::ProvenSchemaOnly;
+            let matches = match mode.unwrap_or(EditorIdMatch::Contains) {
+                EditorIdMatch::Contains => contains_ascii_ci(bytes, needle),
+                EditorIdMatch::Exact => bytes.eq_ignore_ascii_case(needle),
+                EditorIdMatch::Prefix => bytes
+                    .get(..needle.len())
+                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case(needle)),
+            };
+            if !matches {
+                continue;
             }
         }
         reserve_row_slot(&mut rows, normalized.page_size, &mut budget)?;
-        let row = build_catalog_row(view, plugin_names, row_index, form, entry, &mut budget)?;
+        let mut row = build_catalog_row(view, plugin_names, row_index, form, entry, &mut budget)?;
+        if let Some(id) = typed {
+            budget.charge(id.text_len())?;
+            row.editor_id = ProvenEditorIdStatus::Proven(id.text_utf8().unwrap().to_owned());
+        }
         rows.push(row);
     }
     let exhausted = pos >= window_end;
@@ -394,6 +493,22 @@ pub(crate) fn query_catalog_page(
     let next_cursor = if exhausted {
         None
     } else {
+        budget.charge(normalized.filter.namespace.as_ref().map_or(0, String::len))?;
+        budget.charge(
+            normalized
+                .filter
+                .editor_id_lower
+                .as_ref()
+                .map_or(0, Vec::len),
+        )?;
+        budget.charge(
+            normalized
+                .filter
+                .search
+                .winner_plugin
+                .as_ref()
+                .map_or(0, String::len),
+        )?;
         Some(CatalogCursor {
             revision: current_revision.clone(),
             filter: normalized.filter,
@@ -442,7 +557,8 @@ fn resolve_scan_window(
     edid_availability: EditorIdAvailability,
 ) -> (usize, usize) {
     let forms = view.forms();
-    if filter.editor_id_lower.is_some()
+    if filter.search.editor_id_match.is_none()
+        && filter.editor_id_lower.is_some()
         && edid_availability == EditorIdAvailability::UnavailableNoProvenEditorIds
     {
         return (forms.len(), forms.len());
@@ -623,4 +739,41 @@ fn build_catalog_row(
         slot_count: view.slots_at(row_index).map_or(0, |s| s.len()),
         is_active_own,
     })
+}
+
+fn typed_editor_id(
+    state: &OpenState,
+    ver: &ck_store::VersionRecord,
+) -> Result<Option<TypedEditorId>, Error> {
+    if !matches!(
+        ver.record_type(),
+        ck_fields::FOURCC_GLOB | ck_fields::FOURCC_KYWD
+    ) || ver.raw_header.internal_version != 131
+        || ver.is_compressed
+        || ver.payload_span.len > 4096
+    {
+        return Ok(None);
+    }
+    let mut scratch = ResultBudget::new(MAX_RESULT_ALLOCATION_BYTES);
+    let output = match decode_version_typed_output(
+        state,
+        ver,
+        MAX_RESULT_ALLOCATION_BYTES,
+        &mut scratch,
+        "missing catalog winner pin",
+    ) {
+        Ok(value) => value,
+        Err(Error::MalformedRecord(e))
+            if !matches!(e.kind, crate::TypedRecordErrorKind::SourceBindingMismatch) =>
+        {
+            return Ok(None)
+        }
+        Err(e) => return Err(e),
+    };
+    let name = match output.fields {
+        TypedRecordKind::GlobV131(fields) => fields.edid,
+        TypedRecordKind::KywdV131(fields) => fields.edid,
+        _ => None,
+    };
+    Ok(name.filter(|id| id.nul_terminated() && !id.has_interior_nul() && id.is_utf8_valid()))
 }

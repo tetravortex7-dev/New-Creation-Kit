@@ -180,7 +180,7 @@ Atomic single-step revert of every pending active-own `FLST` v131 `LNAM` slot ov
   - `redo <gen>:<seq> [<steps>]`: without `<steps>`, replays one LIFO undone draft step (`Command::Redo`) with legacy output `cmd=redo status=ok generation=<g> edit_sequence=<s> dirty=<bool> changes=<n> undo_depth=<u> redo_depth=<r>` (`error=Edit reason=NoHistory` when empty); with `<steps>` (`1..=redo_depth`), atomically replays `<steps>` logical steps (`Command::RedoSteps`) and prints `cmd=redo status=ok generation=<g> edit_sequence=<s> steps=<k> dirty=<bool> changes=<n> undo_depth=<u> redo_depth=<r>`. Invalid `<steps>` returns `InvalidSelection` (malformed), `Edit(InvalidStepCount { requested: 0 })` (zero), or `Edit(InsufficientHistory { requested, available })` (exceeding depth).
   - `status`: appends `redo_depth=<r>` after `forms=<n>` without changing prior field ordering.
 - Read-only Object Window script commands:
-  - `catalog [<gen>:<seq>] [ns=<name>] [type=<FOURCC>] [scope=<partial_flst|native_only|inactive|blocked>] [local=<hex>] [edid=<text>] [limit=<1..=256>] [candidates=<1..=8192>]`
+  - `catalog [<gen>:<seq>] [ns=<name>] [type=<FOURCC>] [scope=<partial_flst|native_only|inactive|blocked>] [local=<hex>] [winner=<name>] [edid=<text> [mode=contains|exact|prefix]] [limit=<1..=256>] [candidates=<1..=8192>]`
   - `next [<gen>:<seq>] [ns=...] [type=...] [scope=...] [local=...] [edid=...] [limit=...] [candidates=...]`
   - `select [<gen>:<seq>] <namespace>:<local_hex>`
   - `inspect [<gen>:<seq>] [<namespace>:<local_hex>] [offset=<N>] [limit=<1..=256>]`
@@ -302,3 +302,7 @@ C27 relies on the verified [bounded Save As recovery](../ck-save/CONTRACT.md#bou
 ## C28 selected projection
 
 [validate_projection](../../API.md#c28-selected-projection-diagnostics) uses the same revision and selection checks as outgoing references. The baseline belongs to the published view. Only net changes of the requested list participate. The query uses a binary search over ordered changes and bounded traversal of retained fields and slots. It neither rereads files nor retains the view. [Refusals](../../API_ERRORS.md#c28-projection-refusals) preserve selection, revision, history and source bytes.
+
+### C29 catalog search
+
+`catalog ns=A.esm winner=Patch.esp type=GLOB edid=Twin mode=exact limit=1` filters canonical owner keys by active physical winner. Use `next` while `has_more=true`, including empty pages. Select by owner and local ID. Explicit `contains`, `prefix` and `exact` modes enable bounded typed evidence from current GLOB and KYWD v131 winners. Omitted mode keeps registry-only substring behavior. See [API and coverage](../../API.md#c29-catalog-search) and [recovery](../../API_ERRORS.md#c29-catalog-search).

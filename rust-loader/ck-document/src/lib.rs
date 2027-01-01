@@ -89,6 +89,8 @@ mod catalog;
 mod command;
 mod creation;
 mod glob_copy;
+#[cfg(test)]
+mod register_c29;
 pub use glob_copy::{GlobCopy, GlobEdidChange};
 mod document;
 mod edit_history;
@@ -161,7 +163,7 @@ mod tests;
 
 pub use catalog::{
     ActiveWinnerKind, CatalogCursor, CatalogPage, CatalogQuery, CatalogRow, CatalogScopeFilter,
-    EditorIdAvailability, WinnerSummary, DEFAULT_CATALOG_PAGE_SIZE,
+    CatalogSearch, EditorIdAvailability, EditorIdMatch, WinnerSummary, DEFAULT_CATALOG_PAGE_SIZE,
     MAX_CATALOG_CANDIDATES_PER_CALL, MAX_CATALOG_PAGE_SIZE, MAX_FILTER_INPUT_LEN,
 };
 pub use ck_edit::{

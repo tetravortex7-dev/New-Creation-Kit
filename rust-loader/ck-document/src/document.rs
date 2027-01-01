@@ -1,4 +1,4 @@
-use crate::catalog::{query_catalog_page, CatalogCursor, CatalogPage, CatalogQuery};
+use crate::catalog::{CatalogCursor, CatalogPage, CatalogQuery};
 use crate::command::{Command, CommandOutput, Error};
 use crate::history::{build_replayed_editor, EditHistory};
 use crate::inspector::{inspect_row, FormInspector, SlotRange};
@@ -221,16 +221,7 @@ impl Document {
         cursor: Option<&CatalogCursor>,
         budget_limit: usize,
     ) -> Result<CatalogPage, Error> {
-        self.check_open_revision(revision)?;
-        let state = self.state.as_ref().ok_or(Error::NoDocument)?;
-        query_catalog_page(
-            &state.view,
-            &state.plugin_names,
-            self.revision(),
-            query,
-            cursor,
-            budget_limit,
-        )
+        self.search_catalog_with_budget(revision, query, &Default::default(), cursor, budget_limit)
     }
 
     pub fn resolve_selection_by_key(
