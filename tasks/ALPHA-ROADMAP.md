@@ -10,6 +10,8 @@ The [full register](TASKS.md) remains intact. Existing P0 and Bxx cards are refe
 
 [C20](core.md#c20) is the accepted independent foundation for the record-level EDID byte candidate for A09 (NCK-87). It adds no acceptance slice. A09 still depends on A08.
 
+[C21](core.md#c21) provides bounded test coverage for interrupted staging before publication. A13 still requires A12 and the full recovery and close-safety checks below. C21 adds no acceptance slice.
+
 | Alpha slice / projected stage | Scope and prerequisite | Acceptance oracle (in addition to normal gates) |
 |---|---|---|
 | A01 / 78 | C08 installed combinations; C07 accepted | Real base and DLC/authorized mod sets load, reload and cancel; verify installed fixture hashes, ordered identity and diagnostics. |
