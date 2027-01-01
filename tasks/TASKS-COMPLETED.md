@@ -90,7 +90,6 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 | [NCK-82](#nck-82) | Revision-bound ordinary ESP own FormID reservation | [`38e0608`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/38e060813b9f09b521d7e9362498366f3ee6438c) | Historical acceptance below |
 | [NCK-83](#nck-83) | Ordinary ESP initialization with ordered declared masters | [`6cf34c1`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/6cf34c154fb9d04edf50666ff9d140c225e9d584) | Historical acceptance below |
 | [NCK-84](#nck-84) | Bounded ordinary GLOB duplicate and override | [`a9f1d23`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/a9f1d236fab97a1b019a5c975f2a33e52a546a52) | Historical acceptance below |
-
 | [NCK-85](#nck-85) | Explicit strict Linux source locality refusal | [`324853e`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/324853e0f6459701c988f0e1a208d8161d61ba45) | Historical acceptance below |
 | [NCK-86](#nck-86) | Bounded in-memory GLOB group insertion foundation | [`7eb5fc3`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/7eb5fc3b12d45914f6bc9d0471cd6bf6c2853868) | Historical acceptance below |
 | [NCK-87](#nck-87) | Bounded in-memory GLOB EDID serialization | [`bcbc9d3`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/bcbc9d3a126d419e9f3ae7f5b7d1fa36ee0cb5b2) | Historical acceptance below |
