@@ -102,6 +102,28 @@ pub fn save_copy_checked(
     session_budget: u64,
     continue_after_stage: impl FnOnce() -> bool,
 ) -> Result<Report, Error> {
+    save_with_writer(
+        editor,
+        inputs,
+        workspace,
+        directory,
+        byte_limit,
+        session_budget,
+        continue_after_stage,
+        stage::Stage::write,
+    )
+}
+
+fn save_with_writer(
+    editor: &Editor<'_>,
+    inputs: &[Input<'_>],
+    workspace: &Path,
+    directory: &str,
+    byte_limit: usize,
+    session_budget: u64,
+    continue_after_stage: impl FnOnce() -> bool,
+    write: impl FnOnce(&mut stage::Stage, &[u8], &[(usize, u32)]) -> Result<(), Error>,
+) -> Result<Report, Error> {
     let base = editor.base();
     let reg = base.registry();
     if !leaf(directory) || !workspace.is_dir() {
@@ -163,23 +185,30 @@ pub fn save_copy_checked(
     }
     let patches = verify::patches(editor, input.source)?;
     stage::transaction(workspace, directory, name, |stage| {
-        stage.write(original, &patches)?;
-        if !continue_after_stage() {
-            return Err(Error::Cancelled);
-        }
-        let written = stage.readback(original.len())?;
-        let mut cursor = 0;
-        for &(offset, value) in &patches {
-            if original[cursor..offset] != written[cursor..offset]
-                || written[offset..offset + 4] != value.to_le_bytes()
-            {
+        write(stage, original, &patches)?;
+        stage.cleanable = false;
+        let proceed = continue_after_stage();
+        let checked = (|| {
+            let written = stage.readback(original.len())?;
+            let mut cursor = 0;
+            for &(offset, value) in &patches {
+                if original[cursor..offset] != written[cursor..offset]
+                    || written[offset..offset + 4] != value.to_le_bytes()
+                {
+                    return Err(Error::Mismatch);
+                }
+                cursor = offset + 4;
+            }
+            if original[cursor..] != written[cursor..] {
                 return Err(Error::Mismatch);
             }
-            cursor = offset + 4;
+            Ok(written)
+        })();
+        stage.cleanable = checked.is_ok();
+        if !proceed {
+            return Err(Error::Cancelled);
         }
-        if original[cursor..] != written[cursor..] {
-            return Err(Error::Mismatch);
-        }
+        let written = checked?;
         let source = MemorySource::from_vec(written, SourceGeneration::new(1));
         let mut reload: Vec<_> = inputs.iter().map(Input::plugin).collect();
         reload[active].source = &source;

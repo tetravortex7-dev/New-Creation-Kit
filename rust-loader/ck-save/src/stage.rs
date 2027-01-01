@@ -37,6 +37,7 @@ pub(crate) struct Stage {
     id: FileIdentity,
     file: File,
     pub(crate) dest: PathBuf,
+    pub(crate) cleanable: bool,
 }
 
 pub(crate) fn transaction<T>(
@@ -65,6 +66,7 @@ impl Stage {
         let stage = Self {
             dest: dir.join(name),
             dir,
+            cleanable: true,
             _pin: pin,
             id,
             file,
@@ -154,7 +156,7 @@ impl Stage {
     }
 
     fn cleanup(self, published: bool) {
-        if self.check(false, published).is_err() {
+        if !self.cleanable || self.check(false, published).is_err() {
             return;
         }
         if fs::remove_file(self.dir.join(PART)).is_ok() && !published && self.pinned_dir().is_ok() {

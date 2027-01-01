@@ -639,3 +639,68 @@ fn flagged_active_modified_copy_is_refused() {
     assert_eq!(d.projected_slots(list).unwrap()[1].raw, OWN);
     assert_eq!(fs::read_dir(&root.0).unwrap().count(), 0);
 }
+
+#[test]
+fn c27_dirty_close_and_reload_preserve_failed_save_draft_until_explicit_discard() {
+    let root = Scratch::new("c27-close");
+    let mut d = open(memory(FIRST, image(C, ORIGINAL)));
+    let original = d.revision();
+    let req = |leaf: &str| SaveAsRequest::new(root.0.clone(), leaf);
+    let committed = d.save_as(&original, &req("prior")).unwrap();
+    let prior = image(C, ORIGINAL);
+    assert_eq!(fs::read(&committed.output).unwrap(), prior);
+    draft(&mut d);
+    let state = Draft::capture(&mut d);
+    assert!(
+        matches!(d.save_as(&state.rev, &req("prior")), Err(Error::Save(ck_save::Error::Io(e))) if e.kind() == std::io::ErrorKind::AlreadyExists)
+    );
+    state.unchanged(&mut d);
+    assert!(matches!(d.close(false), Err(Error::UnsavedChanges)));
+    state.unchanged(&mut d);
+    let input = || OpenRequest::new(memory(FIRST, image(C, ORIGINAL))).with_discard_unsaved(false);
+    assert!(matches!(
+        d.reload(&state.rev, input(), CancelControl::none()),
+        Err(Error::UnsavedChanges)
+    ));
+    state.unchanged(&mut d);
+    let saved_copy = d.save_as(&state.rev, &req("fresh")).unwrap();
+    saved(&saved_copy, &root.0, "fresh");
+    state.unchanged(&mut d);
+    d.redo_steps(&state.rev, 1).unwrap();
+    verify(&mut d, NEXT);
+    d.undo_steps(&d.revision(), 1).unwrap();
+    verify(&mut d, EDITED);
+    let discarded = d
+        .reload(
+            &d.revision(),
+            input().with_discard_unsaved(true),
+            CancelControl::none(),
+        )
+        .unwrap();
+    assert!(matches!(
+        d.check_revision(&state.rev),
+        Err(Error::StaleRevision)
+    ));
+    assert_eq!(
+        (d.undo_depth(), d.redo_depth(), d.is_dirty()),
+        (0, 0, false)
+    );
+    assert!(d.current_selection().unwrap().is_none());
+    let h = own(&d, 0x801);
+    assert!(matches!(
+        d.outgoing_references(
+            &discarded.revision,
+            OutgoingSource::Handle(h),
+            &state.query,
+            Some(&state.cursor)
+        ),
+        Err(Error::StaleCursor)
+    ));
+    d.close(false).unwrap();
+    d.open(input(), CancelControl::none()).unwrap();
+    draft(&mut d);
+    d.close(true).unwrap();
+    assert!(d.reader().current().is_none());
+    assert_eq!(fs::read(&committed.output).unwrap(), prior);
+    assert_eq!(fs::read(saved_copy.output).unwrap(), image(C, EDITED));
+}

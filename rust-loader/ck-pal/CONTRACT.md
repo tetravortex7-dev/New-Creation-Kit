@@ -48,3 +48,5 @@ The positive vector tests on GNU/Linux deliberately require a functioning OpenSS
 
 
 The optional GNU/Linux backend assumes library and provider search paths, binaries, configuration and process environment are controlled by a trusted operator. It does not authenticate loaded code or isolate it. Do not rely on this backend in a privileged process or when another party can control those inputs; use a reviewed deployment boundary before enabling it there. An unavailable provider can return `None`; that is not a defense against an untrusted provider.
+
+`open_directory_identity(path) -> Result<(File, FileIdentity), PalError>` pins a plain directory for bounded export identity comparisons. On Unix it checks the named directory and descriptor type and obtains device/inode from the descriptor. Windows opens the directory itself with backup semantics and open-reparse-point flags, rejects reparse points and requires a strong volume/file ID. The returned handle must be kept live for the comparison. An unsupported identity or directory kind is refused. This is not proof against concurrent ancestor namespace changes.
