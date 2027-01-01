@@ -2,7 +2,7 @@
 
 New Creation Kit is an independent Rust reimplementation of the Fallout 4 Creation Kit workflow. The goal is a responsive editor, parallel processing where measurements justify it, lower memory use, and a shared command/API layer for both a Rust GUI and Model Context Protocol (MCP) clients. The GUI, its visual design, a complete editing workflow and MCP are planned, not implemented. No finalized UI design exists.
 
-The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 86 numbered engineering stages are individual implementation or evidence slices, not complete functional blocks. The [development task queue](tasks/TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
+The detailed evidence and all 213 observed menu positions are in [the functional map](reverse.md). The original editor's Object Window has 126 observed tree nodes; this is not a count of record signatures. Our 87 numbered engineering stages are individual implementation or evidence slices, not complete functional blocks. The [development task queue](tasks/TASKS.md) provides Ready, In progress and Done statuses for individual contributions.
 
 ## Development priorities
 
@@ -17,6 +17,8 @@ After stage 65, prioritize a minimal Windows CLI that can create, edit and verif
 Then expand backend feature parity incrementally. Expose the shared commands through MCP first and build the GUI after MCP.
 
 ## Latest accepted stage
+
+Stage 87 ([Issue #55](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/55), source `bcbc9d3`): [C20](tasks/core.md#c20). Author and independent Astra 6.2 High Sub: 166 PASS Debug and 166 Release on original `444c639`. Independent exact byte oracle all 65,025 old/new length pairs, 65,025 insufficient-budget refusals, and 256 old-name byte controls. Integrated Linux `aa4cf2b` 264 PASS per profile, 0 fail, 6 Windows-only deferred; 8 fmt/check PASS. Windows integrated `4824d95` 267 PASS per profile, 0 fail, 2 native prep ignored per profile; 8 fmt/check PASS. Entire production Rust tree matches the acceptance source. No native direct route in this scope. [Report](reports/C20.md). Alpha remains 7/40.
 
 Stage 86 ([Issue #54](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/54), source `7eb5fc3`): [C19](tasks/core.md#c19). Integrated Linux source `d652cc6`: 960 PASS, 81 exact previous strict locality refusals, 95 ignored per profile; 42/42 fmt/check. All 15 C19 tests PASS per profile. Windows 1,026 PASS Debug + 1,026 PASS Release; 81 installed E2E PASS; C04 native control and C17 preparation one PASS each (2,135 total). 41 installed identities and 10 stock/source/deployed identities unchanged. Stock CK 1.11.246.0 loaded C17 active ESP, declared masters Z then A, globals 00000800=11.25 and 01000800=22.5; closed without saving. Independent Astra 6.2 High Sub GO. [Report](reports/C19.md). Alpha 7/40; A08 next.
 

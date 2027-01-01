@@ -1,6 +1,6 @@
-# Completed NCK stages (01–86)
+# Completed NCK stages (01–87)
 
-This is the complete historical numbered-stage ledger at the stage-86 checkpoint (on publication to main). Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
+This is the complete historical numbered-stage ledger at the stage-87 checkpoint (on publication to main). Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
 
 Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 
@@ -844,6 +844,14 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** [C19](core.md#c19), structural extraction and validation of existing masterless GLOB insertion; bounded C17 declared-parent envelope in memory. Independent prerequisite, no alpha slot credit.
 **Actual historical verification:** Integrated Linux source `d652cc6`: 960 PASS, 81 exact previous strict locality refusals, 95 ignored per profile; 42/42 fmt/check. All 15 C19 tests PASS per profile. Windows 1,026 PASS Debug + 1,026 PASS Release; 81 installed E2E PASS; C04 native control and C17 preparation one PASS each (2,135 total). 41 installed identities and 10 stock/source/deployed identities unchanged. Stock CK 1.11.246.0 loaded C17 active ESP, declared masters Z then A, globals 00000800=11.25 and 01000800=22.5; closed without saving. Independent Astra 6.2 High Sub GO. [Report](../reports/C19.md).
 **Remaining limits:** No new public authoring operation, direct multi-record declared-master editing, arbitrary/nested groups, full A08, MCP/GUI, native writer equivalence, or positive strict Linux file-backed support.
+
+<a id="nck-87"></a>
+### NCK-87 - Bounded in-memory GLOB EDID serialization
+
+**Status:** Done on verified publication. **Public source/acceptance:** [`bcbc9d3a126d419e9f3ae7f5b7d1fa36ee0cb5b2`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/bcbc9d3a126d419e9f3ae7f5b7d1fa36ee0cb5b2). [Issue #55](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/55).
+**Scope and acceptance:** [C20](core.md#c20), exact ordinary zero-flags GLOB v131 record EDID grow/shrink/same length, preserve raw FormID/header/FLTV; independent A09 foundation only.
+**Actual historical verification:** Author and independent Astra 6.2 High Sub: 166 PASS Debug and 166 Release on original `444c639`. Independent exact byte oracle all 65,025 old/new length pairs, 65,025 insufficient-budget refusals, and 256 old-name byte controls. Integrated Linux `aa4cf2b` 264 PASS per profile, 0 fail, 6 Windows-only deferred; 8 fmt/check PASS. Windows integrated `4824d95` 267 PASS per profile, 0 fail, 2 native prep ignored per profile; 8 fmt/check PASS. Entire production Rust tree matches the acceptance source. No native direct route in this scope. [Report](../reports/C20.md).
+**Remaining limits:** No group/header envelope edit, public Document/CLI edit, file save, native writer equivalence or A09 acceptance; A09 depends on A08.
 
 ## Additional evidence and accepted work outside numbered stages
 
