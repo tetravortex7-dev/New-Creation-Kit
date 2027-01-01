@@ -267,6 +267,7 @@ fn dispatch(
                 raw.join(",")
             )])
         }
+        "diagnose" | "validate" => crate::validation_cli::run(doc, tokens),
         "remap" => crate::remap_cli::run(doc, tokens),
         "replace" => {
             if tokens.len() != 5 {

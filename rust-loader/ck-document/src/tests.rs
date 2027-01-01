@@ -489,3 +489,6 @@ fn remap_revision_overflow_keeps_redo_and_selection() {
     assert_eq!(d.current_selection().unwrap().unwrap().handle(), list);
     assert_eq!(d.projected_slots(list).unwrap()[0].raw, 0x801);
 }
+
+#[path = "register_c28.rs"]
+mod register_c28;

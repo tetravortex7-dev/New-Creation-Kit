@@ -776,3 +776,7 @@ cargo test --release --offline --locked --manifest-path rust-loader/ck-document/
 cargo test --release --offline --locked --manifest-path rust-loader/ck-cli/Cargo.toml --test incoming_installed -- --ignored --exact installed_outgoing_cli_hc_rules_and_mixed_origins
 cargo test --release --offline --locked --manifest-path rust-loader/ck-cli/Cargo.toml --test catalog_installed -- --ignored --exact installed_fallout4_cli_catalog_select_and_inspect_hc_rules
 ```
+
+## C28 document script
+
+After opening a selection, use `diagnose 1:0 Mod.esp:801` to inspect loaded scope and current coverage. Use `validate 1:0 Mod.esp:801` to require a checked FLST v131 LNAM projection. Replace coordinates and owner/local ID with the actual revision and key. Only `current=checked_lnam` indicates this check completed. Script completion alone establishes no validation. See [bounds](../../API.md#c28-selected-projection-diagnostics) and [errors](../../API_ERRORS.md#c28-projection-refusals).

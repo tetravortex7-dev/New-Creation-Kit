@@ -18,6 +18,7 @@ mod pending_changes_cli;
 mod remap_cli;
 mod typed_inspect_cli;
 mod typed_version_cli;
+mod validation_cli;
 use ck_document::{
     build_stage_limits, validate_batch, validate_workers, DocumentConfig, LoadProfile,
     FULL_SINGLE_GEN_SESSION_BUDGET, STRICT_SOURCE_BUDGET,

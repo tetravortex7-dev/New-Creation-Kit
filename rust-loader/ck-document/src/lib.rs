@@ -97,10 +97,12 @@ mod incoming;
 mod inspector;
 mod open;
 mod outgoing;
+mod validation;
 pub use all_pending_changes::{
     AllPendingChangesCursor, AllPendingChangesPage, AllPendingChangesQuery, PendingChange,
     PendingScope,
 };
+pub use validation::*;
 mod pending_changes;
 mod profile;
 mod read_model;

@@ -747,3 +747,11 @@ Results in request order include current handles, raw and projected IDs, FLTV bi
 ### C27 · Bounded export retry and dirty close
 
 `ck_save::save_copy[_checked]` and document Save As use an existing trusted private workspace and unused plain output leaf; pass the same current draft, immutable inputs and existing byte/reload budgets. No new salvage command. Compare the pinned stage identity/bytes and verified reload before publishing; success reports the committed new file. If a plain file occupies the final name, a failed link leaves that file and directory intact. Cleanup may remove only the verified staging file. After failure retry into a fresh unused leaf, not the interrupted directory. Dirty close/reload still requires explicit discard. See [save contract](rust-loader/ck-save/CONTRACT.md#bounded-failure-recovery-c27). `ck_pal::open_directory_identity(path)` returns a pinned directory handle and OS identity or a PAL error; see [platform contract](rust-loader/ck-pal/CONTRACT.md).
+
+## C28 selected projection diagnostics
+
+`Document::validate_projection(&revision, &selection)` reads one published selection without changing the document. The explicit selection may differ from the UI selection. `FormValidation` binds it to the loaded scope, physical winner or tombstone where known (file, sequence, header offset, raw ID, kind and internal version), and current `ProjectionValidation`.
+
+Only `CheckedLnam` covers a complete FLST v131 projected list, including empty lists. In occurrence order it returns loaded and current raw IDs, owner/local keys and physical records (absent for builtin targets). It checks retained LNAM raw IDs and count against published slots, overlay version, offset and prior slot, and physical target winner identity. It trusts published bindings, builtin identities and editor encoding. No independent re-encoding, native, whole-file, save or unrelated scalar validation. Maximum 8192 retained fields and 256 slots per form. No partial success.
+
+Script `diagnose <gen>:<seq> <owner>:<local_hex>` reports coverage. `validate` takes the same arguments and requires `current=checked_lnam`. Physical values use quoted filename, #sequence/offset, raw ID, kind and version. See [refusals](API_ERRORS.md#c28-projection-refusals).
