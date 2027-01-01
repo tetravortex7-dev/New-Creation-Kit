@@ -62,3 +62,7 @@ Rendering consumes the prepared object and returns separate bytes. Insert at the
 ## C22 declared GLOB growth
 
 [Declared copies](src/declared_glob.rs) reuse C19 traversal, checked size calculations and GlobEnvelope rendering. Own-only checks remain in place for C04 and C19. For a declared child verify each namespace, contribution chain and physical ordinal, the full adjusted C17 header and each record against the single-GLOB builder. Read each ESM definition from its physical version independently of the winning version. Require exact parent counts for growth. Only the empty C18 operation retains the historical one-record parent count convention. See [API](../../API.md#c22-declared-glob-growth) and [refusals](../../API_ERRORS.md#c22-declared-glob-growth).
+
+### C23 GLOB EDID edit
+
+The [EDID edit](../../API.md#c23-glob-edid-edit) uses the C22 layout checks and C20 record serializer. A changed image retains the original pin for history and Save As verification. The edit never advances the own cursor. [Refusals](../../API_ERRORS.md#c23-glob-edid-edit) leave prior state intact.

@@ -70,11 +70,11 @@ def visit(k,trail):
     for p in dep[k]:visit(p,trail+[k])
     seen.add(k)
 for k in cards:visit(k,[])
-check({k for k,st in card_status.items() if st=="In progress · claimed"}==set(),"in progress roadmap card IDs")
+check({k for k,st in card_status.items() if st=="In progress · claimed"}=={"C23"},"in progress roadmap card IDs")
 check(dep["C22"]==["C05","C06","C16","C17","C18","C19"],"C22 growth dependencies")
 check(dep["C19"]==["C04","C05","C16","C17"],"C19 foundation dependencies")
 check(len(cards)==373 and len(seen)==373,"unexpected card count at this baseline")
-check({k for k,(f,body) in cards.items() if "Ready · published" in body}=={"R02","R03","R04","R06","C23"},"published issue count")
+check({k for k,(f,body) in cards.items() if "Ready · published" in body}=={"R02","R03","R04","R06"},"published issue count")
 for i in range(1,55):
     b=f"B{i:02d}"
     for s in ["E","R","I","A1","Q","U"]:check(b+"-"+s in cards,b+": missing implementation/evidence/UI responsibility")

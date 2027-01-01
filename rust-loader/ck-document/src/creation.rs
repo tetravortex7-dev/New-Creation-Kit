@@ -12,6 +12,7 @@ pub(crate) struct Creation {
     pub(crate) owner: String,
     pub(crate) alternate: PinnedPlugin,
     pub(crate) applied: bool,
+    pub(crate) edid_edit: bool,
     pub(crate) local: u32,
     pub(crate) bits: u32,
 }
@@ -116,6 +117,7 @@ impl Document {
             owner: result.key.namespace().canonical_name().to_owned(),
             alternate,
             applied: true,
+            edid_edit: false,
             local: result.key.local().raw(),
             bits: fltv.to_bits(),
         });
@@ -176,7 +178,7 @@ impl Document {
             .edit_sequence
             .checked_add(1)
             .ok_or(Error::RevisionExhausted)?;
-        if state.pinned.len() > 1 {
+        if state.pinned.len() > 1 || state.history.creation.as_ref().is_some_and(|c| c.edid_edit) {
             state.verify_files()?;
         }
         let creation = state.history.creation.as_mut().unwrap();

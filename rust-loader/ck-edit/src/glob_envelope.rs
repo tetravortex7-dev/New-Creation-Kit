@@ -467,4 +467,6 @@ mod register_c19;
 
 #[path = "declared_glob.rs"]
 mod declared;
-pub use declared::{build_declared_glob_copy, DeclaredGlobCopy};
+pub use declared::{
+    build_declared_glob_copy, build_glob_edid_edit, DeclaredGlobCopy, GlobEdidEdit,
+};

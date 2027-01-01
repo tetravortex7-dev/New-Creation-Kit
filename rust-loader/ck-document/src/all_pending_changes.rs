@@ -39,6 +39,9 @@ impl Default for AllPendingChangesQuery {
 
 #[derive(Debug, Clone)]
 pub enum PendingChange {
+    GlobEdid {
+        source: FormSelection,
+    },
     CreatedGlob {
         source: FormSelection,
         bits: u32,
@@ -174,9 +177,14 @@ impl Document {
                     &mut budget,
                 )?))
             } else if let Some(c) = created {
-                PendingChange::CreatedGlob {
-                    source: self.resolve_selection_by_key(revision, &c.owner, c.local)?,
-                    bits: c.bits,
+                let source = self.resolve_selection_by_key(revision, &c.owner, c.local)?;
+                if c.edid_edit {
+                    PendingChange::GlobEdid { source }
+                } else {
+                    PendingChange::CreatedGlob {
+                        source,
+                        bits: c.bits,
+                    }
                 }
             } else if i < glob_end {
                 let change = globs[i - slots.len()];

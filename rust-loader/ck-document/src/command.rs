@@ -19,6 +19,7 @@ pub enum UnsupportedFeature {
 pub enum Error {
     GmstLookup(crate::GmstLookupError),
     Creation(ck_edit::CreateGlobError),
+    GlobEdid(ck_edit::CreateGlobError),
     OwnForm(ck_edit::OwnFormError),
     NoDocument,
     StaleRevision,

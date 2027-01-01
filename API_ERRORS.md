@@ -741,3 +741,17 @@ The [observed session method](API.md#revision-bound-reload-c14) shares [C07 sess
 | `EditorIdCollision`, `Candidate` | Supply a unique valid duplicate name and check finite parent bits. Overrides retain the original EDID. |
 | `Limit`, `Allocation` | Keep four inputs or fewer and at most 1024 bytes per image, including the result. Check available memory and combined document budget. |
 | `Verification` | Stop on changed prior records, stale bindings, wrong record bytes or logical winner. Do not reuse the candidate. |
+
+### C23 GLOB EDID edit
+
+[Document and CLI](API.md#c23-glob-edid-edit) report candidate errors as `GlobEdid(CreateGlobError)` or `error=GlobEdid reason=…`. The byte helper returns the inner error directly. Refusal retains the publication, selection and history. No edit command writes a file.
+
+| Result | Cause and recovery |
+|---|---|
+| NoDocument, StaleRevision, StaleHandle, FormNotFound, InvalidSelection | Open first, resolve the active own key again and supply the current revision and exact CLI arguments. |
+| DraftNotClean, Reserved, Edit(HistoryLimit), Edit(UsageNotRebuildable) | Save and reopen cleanly or undo, release any live lease, enable history and open without usage. Edit errors are top-level. |
+| UnsupportedPlugin, UnsupportedLayout, Binding, SourceMismatch, Candidate | Require the documented ordinary ESP, exact selected pins and basename, canonical parent and child headers, group, counts, owner and fields. Exclude overrides as targets. Preserve unsupported inputs. Open may refuse malformed sources earlier. |
+| Edid(InvalidReplacement), EditorIdCollision | Use 1–255 ASCII letters, digits or underscores without NUL. Choose a name distinct ignoring ASCII case from every other definition including selected ESMs. Resolve existing duplicates first. Other Edid reasons follow [C20](#glob-edid-candidate-errors-c20). |
+| Limit, Allocation | Check source count and lengths, combined pinned plus output budget and 1024-byte image ceiling. Shorten the name or free memory before retry. |
+| Verification, Session, RevisionExhausted | Candidate reload, identity or diagnostic checks failed, or a document counter exhausted. Retain the original, investigate and reopen in a fresh document. RevisionExhausted is top-level. |
+| Cancelled, Save(Binding), SourceLoad | Clear cancellation and retry with the current revision. Reopen trusted unchanged sources on supported storage after a physical mismatch or strict open refusal. A no-op checks cancellation at Publish. Use existing Save As recovery for separate output failures. |

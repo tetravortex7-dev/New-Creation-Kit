@@ -283,3 +283,7 @@ Apply existing availability checks (inactive, blocked, deleted, ignored, tombsto
 ### C22 declared GLOB growth
 
 [Copy and override](src/glob_copy.rs) compare the [candidate](../../API.md#c22-declared-glob-growth) plan with the live C16 lease. Before publishing check prior stable keys, headers, spans, payloads, roles, slots and immutable source identities. Require one new physical version, one additional logical form only for duplicate, clean active winners, matching new record bytes, projected identity, count and cursor. Recheck files at Publish. C05 alternate-image history and Save As verification still apply. Reopen after saving before another addition.
+
+### C23 GLOB EDID edit
+
+The [EDID edit](../../API.md#c23-glob-edid-edit) uses the C22 layout checks and C20 record serializer. A changed image retains the original pin for history and Save As verification. The edit never advances the own cursor. [Refusals](../../API_ERRORS.md#c23-glob-edid-edit) leave prior state intact.

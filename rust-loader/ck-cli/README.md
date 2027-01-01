@@ -656,3 +656,25 @@ Other.esm separates raw and projected IDs. Expect `02000800/03000800`, `01000800
 | step2/NckC22.esp | 266 | `042805f838498f85a30a7658e16b667c068963b47270a4907090357e5d6aa784` |
 
 For isolated stock CK select only Z22.esm, A22.esm and the step2 child in that order. Check Globals NckC22Z `00000800` 11.25, NckC22A `01000800` 22.5, Clone22 `02000800` 11.25 and Again22 `02000801` 11.25. Child physical order is Clone22, NckC22A override, Again22. Verify hashes before and after. Do not save from CK. These expectations require independent observation.
+
+### C23 GLOB EDID edit
+
+Use `set-glob-edid <generation>:<sequence> <namespace>:<local_hex> <replacement> [cancel=Publish]`. See [scope](../../API.md#c23-glob-edid-edit) and [errors](../../API_ERRORS.md#c23-glob-edid-edit). The result reports the current revision, form, raw and published IDs, effective bits, EDID and changed flag. An exact no-op returns changed=false. Pending rows use GLOB.EDID.
+
+```text
+open active=NckC23.esp Z23.esm Other.esm A23.esm NckC23.esp
+set-glob-edid 1:0 NckC23.esp:800 Longer23
+undo 2:1
+redo 3:2
+save_as 4:3 . out
+```
+
+Run the ordinary register_c23 Windows Release tests first. Prepare fresh isolated stock CK observation inputs from the repository root with
+
+```powershell
+$env:NCK_C23_NATIVE_DIR = Join-Path $env:TEMP ("nck-c23-" + [guid]::NewGuid())
+cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --release --test register_c23 -- --ignored --exact prepare_stock_observation
+Get-ChildItem $env:NCK_C23_NATIVE_DIR -File -Recurse | Get-FileHash -Algorithm SHA256
+```
+
+Require one preparation pass. Select only Z23.esm, A23.esm and out/NckC23.esp in that order with the child active. Expect NckC23Z 00000800 at 11.25, NckC23A 01000800 override at 22.5, Longer23 02000800 at zero and Again23 02000801 at 11.25. Check that Clone23 is absent. The synthetic CLI includes Other.esm so the child's projected slot there is 03. Record warnings and identities, close without saving and compare hashes again. Native observation remains pending.

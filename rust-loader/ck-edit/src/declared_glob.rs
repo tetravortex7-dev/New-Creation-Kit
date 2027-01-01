@@ -342,3 +342,126 @@ pub fn build_declared_glob_copy(
         plan,
     })
 }
+
+#[derive(Debug)]
+pub struct GlobEdidEdit {
+    pub bytes: Option<Vec<u8>>,
+    pub raw: u32,
+    pub published: u32,
+    pub bits: u32,
+}
+
+pub fn build_glob_edid_edit(
+    view: &View,
+    sources: &[(&MemorySource, SourceRevision)],
+    target: FormHandle,
+    replacement: &str,
+    max_bytes: usize,
+) -> Result<GlobEdidEdit, CreateGlobError> {
+    let reg = view.registry();
+    let (active, parents) = reg.plugins().split_last().ok_or(UnsupportedPlugin)?;
+    if !active.role.is_active
+        || active.role.is_effective_master
+        || active.role.is_base_master
+        || active.role.slot_class != PluginSlotClass::Regular
+        || active.key.extension() != PluginExtension::Esp
+        || active.header_flags.raw != 0
+        || active.file_localized
+    {
+        return Err(UnsupportedPlugin);
+    }
+    if sources.len() != reg.plugins().len()
+        || sources.len() > 4
+        || sources.iter().any(|(s, _)| s.len() > LIMIT as u64)
+    {
+        return Err(Limit);
+    }
+    for (p, &(s, r)) in reg.plugins().iter().zip(sources) {
+        if ck_io::validate_for_publication(s).is_err()
+            || p.revision != Some(r)
+            || &p.source_identity != s.identity()
+            || p.ingest_state != PluginIngestState::Completed
+            || !p.unkeyed_records.is_empty()
+        {
+            return Err(Binding);
+        }
+    }
+    let f = reg.form(target).map_err(|_| Binding)?;
+    let [id] = f.versions.as_slice() else {
+        return Err(Binding);
+    };
+    if f.namespace_idx != active.idx || f.defining_plugin_idx != Some(active.idx) {
+        return Err(Binding);
+    }
+    let v = reg.version(*id).map_err(|_| Binding)?;
+    let resolved = crate::own_form::resolved_masters(reg, active).map_err(|_| Binding)?;
+    if resolved.len() > 2
+        || resolved
+            .windows(2)
+            .any(|w| w[0].target_plan_index >= w[1].target_plan_index)
+        || (resolved.is_empty() && !parents.is_empty())
+    {
+        return Err(Binding);
+    }
+    let masters: Vec<_> = resolved
+        .iter()
+        .map(|m| Master {
+            name: m.target_key.raw_name(),
+            data: 0,
+        })
+        .collect();
+    let mut defs = Vec::new();
+    defs.try_reserve_exact(parents.len() + active.versions.len())
+        .map_err(|_| Allocation)?;
+    for (p, &(s, _)) in parents.iter().zip(sources) {
+        if let Some(d) = parent(reg, p, s, active.key.raw_name(), true)? {
+            unique(&defs, &d.name)?;
+            defs.push(d);
+        }
+    }
+    let source = sources.last().ok_or(Binding)?.0;
+    let (group_start, end) =
+        active_layout(reg, active, source, &masters, &mut defs)?.ok_or(UnsupportedLayout)?;
+    let original = defs.iter().find(|d| d.form == target).ok_or(Binding)?;
+    let start = usize::try_from(v.header_span.offset).map_err(|_| Limit)?;
+    let after = usize::try_from(v.payload_span.checked_end().ok_or(Limit)?).map_err(|_| Limit)?;
+    let base = source.as_slice();
+    let record = base.get(start..after).ok_or(UnsupportedLayout)?;
+    let candidate =
+        ck_fields::build_glob_v131_edid_candidate(record, replacement, 296).map_err(Edid)?;
+    if defs
+        .iter()
+        .any(|d| d.form != target && d.name.eq_ignore_ascii_case(replacement))
+    {
+        return Err(EditorIdCollision);
+    }
+    let mut edit = GlobEdidEdit {
+        bytes: None,
+        raw: v.raw_form_id(),
+        published: u32::from(active.slot.slot_index()) << 24 | f.stable_key.local().raw(),
+        bits: original.bits,
+    };
+    if candidate == record {
+        return Ok(edit);
+    }
+    let total = end
+        .checked_sub(record.len())
+        .and_then(|n| n.checked_add(candidate.len()))
+        .ok_or(Limit)?;
+    let limit = max_bytes.min(LIMIT);
+    if total > limit {
+        return Err(Limit);
+    }
+    let size = u32::try_from(total.checked_sub(group_start).ok_or(Limit)?).map_err(|_| Limit)?;
+    let mut out = Vec::new();
+    out.try_reserve_exact(total).map_err(|_| Allocation)?;
+    if out.capacity() > limit {
+        return Err(Limit);
+    }
+    out.extend_from_slice(&base[..start]);
+    out.extend_from_slice(&candidate);
+    out.extend_from_slice(&base[after..]);
+    out[group_start + 4..group_start + 8].copy_from_slice(&size.to_le_bytes());
+    edit.bytes = Some(out);
+    Ok(edit)
+}

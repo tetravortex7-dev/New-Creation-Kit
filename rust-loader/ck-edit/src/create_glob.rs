@@ -23,6 +23,7 @@ pub enum CreateGlobError {
     FormIdCollision,
     Exhausted,
     Candidate(GlobCandidateError),
+    Edid(ck_fields::GlobEdidError),
     Limit,
     Allocation,
     CounterExhausted,
