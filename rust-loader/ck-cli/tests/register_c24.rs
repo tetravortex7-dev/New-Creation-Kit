@@ -194,7 +194,7 @@ fn prepare_stock_observation() {
 #[test]
 #[cfg_attr(not(windows), ignore = "strict Windows source identity")]
 fn changed_file_refuses_edit_and_save() {
-    for staged in [false, true] {
+    for (staged, replace) in [(false, false), (true, false), (false, true), (true, true)] {
         let scratch = Scratch::new("identity");
         let root = &scratch.0;
         files(root);
@@ -210,7 +210,27 @@ fn changed_file_refuses_edit_and_save() {
                 .unwrap();
         }
         let prior = d.status();
-        fs::write(root.join(CHILD), image("Other24", AGAIN)).unwrap();
+        let path = root.join(CHILD);
+        let expected = if replace {
+            let stamp = fs::metadata(&path).unwrap().modified().unwrap();
+            let replacement = root.join("replacement.esp");
+            fs::write(&replacement, original_image()).unwrap();
+            fs::OpenOptions::new()
+                .write(true)
+                .open(&replacement)
+                .unwrap()
+                .set_modified(stamp)
+                .unwrap();
+            fs::rename(&path, root.join("prior.esp")).unwrap();
+            fs::rename(&replacement, &path).unwrap();
+            assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), stamp);
+            assert_eq!(fs::read(root.join("prior.esp")).unwrap(), original_image());
+            original_image()
+        } else {
+            let changed = image("Other24", AGAIN);
+            fs::write(&path, &changed).unwrap();
+            changed
+        };
         if staged {
             assert!(matches!(
                 d.save_as(&d.revision(), &SaveAsRequest::new(root.clone(), "out")),
@@ -223,7 +243,7 @@ fn changed_file_refuses_edit_and_save() {
             ));
         }
         assert_eq!(d.status(), prior);
-        assert_eq!(fs::read(root.join(CHILD)).unwrap(), image("Other24", AGAIN));
+        assert_eq!(fs::read(root.join(CHILD)).unwrap(), expected);
         assert!(!root.join("out").exists());
     }
 }
@@ -634,4 +654,46 @@ fn actual_cli_rejects_duplicate_in_memory() {
             && out.contains("dirty=false changes=0 undo_depth=0"),
         "{out}"
     );
+}
+
+#[test]
+fn combined_growth_refuses_after_undo_and_preserves_lease() {
+    let longer = "SecondLong24";
+    let total = 270 + original_image().len() + image(GROW, longer).len();
+    let mut d = Document::new(DocumentConfig {
+        source_budget: (total - 1) as u64,
+        ..Default::default()
+    });
+    d.open(
+        OpenRequest::new(inputs(original_image())),
+        CancelControl::none(),
+    )
+    .unwrap();
+    d.set_glob_edid_pair(
+        &d.revision(),
+        request(&d, GROW, SHORT),
+        CancelControl::none(),
+    )
+    .unwrap();
+    d.undo_steps(&d.revision(), 1).unwrap();
+    let r = d.revision();
+    let pair = request(&d, GROW, longer);
+    d.select_handle(&r, pair[1].0).unwrap();
+    let prior = d.status();
+    let lease = d.reserve_own_form(&r).unwrap();
+    assert!(matches!(
+        d.set_glob_edid_pair(&r, pair, CancelControl::none()),
+        Err(Error::GlobEdid(CreateGlobError::Reserved))
+    ));
+    d.validate_own_form(&lease).unwrap();
+    d.cancel_own_form(lease).unwrap();
+    assert!(matches!(
+        d.set_glob_edid_pair(&r, pair, CancelControl::none()),
+        Err(Error::GlobEdid(CreateGlobError::Limit))
+    ));
+    assert_eq!(d.status(), prior);
+    assert_eq!(d.current_selection().unwrap().unwrap().handle(), pair[1].0);
+    check(&d, [OLD, AGAIN], 2, 0, 1);
+    d.redo_steps(&r, 1).unwrap();
+    check(&d, [GROW, SHORT], 3, 2, 0);
 }
