@@ -103,6 +103,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 | [NCK-95](#nck-95) | Exposed validation and diagnostics | [`c180a723`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/c180a723717950cfd1b0e45fe0aabd1ce670059d) | Historical acceptance below |
 | [NCK-96](#nck-96) | Object catalog search and filtering | [`65a93c83`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/65a93c83efadfe3eb960bdde6111542e2fcd5bff) | Historical acceptance below |
 | [NCK-97](#nck-97) | Bounded KYWD metadata and safe EDID edit | [`bac68ff3`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/bac68ff39bececc70b8c7d85e9358b0afe5095b8) | Historical acceptance below |
+| [NCK-98](#nck-98) | Bounded typed scalar values for GLOB, KYWD and GMST | [`80f6820`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/80f6820ee2608c1222c63d8084e76e1339968ec6) | Historical acceptance below |
 
 ## Detailed completed tasks
 
@@ -945,6 +946,13 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** [C30](core.md#c30). New bounded variable-length KYWD EDID route, common supported `Document::set_edid` and CLI `set-edid`; legacy GLOB route retained. Complete proof of unique active-owned definitions, unchanged FormID, scalar fields and other bytes; one history unit, no-op and case-only semantics, exact Save As/reopen and proven catalog name. A16 acceptance on verified publication.
 **Actual historical verification:** Independent Astra 6.2 High Sub GO on `bac68ff3`: Linux 127 distinct PASS including two independent byte-oracle probes, 52 exact prior strict locality refusals (25 relevant; 27 broader GMST CLI), 54 ignored in each Debug/Release; all 52 same name, panic site and reason on exact base, 4 fmt/8 check. Windows Release 132 PASS, 0 FAIL, 12 opt-in ignored, including C30 10/10 and all 25 relevant strict Linux cases; 27 broader unrelated GMST CLI cases were not repeated on Windows. Two separate actual CLI processes verified 216-to-223-byte exact independently generated ESP, preserved neighboring forms and raw CNAM/TNAM. Original isolated CK 1.11.246.0 read Before 00000800, NckNewKeyword 00000801, After 00000802, RGB 129/153/170 and Component Tech Level. Closed without save; all six stock/prepared/deployed identities and 727 extracted source hashes unchanged. No full regression; next planned NCK-105. [Report](../reports/C30.md).
 **Remaining limits:** Only a clean revision and ordinary masterless KYWD v131 ESP up to 1,024 bytes, one flat group and consecutive own IDs; canonical EDID plus CNAM and/or TNAM. No arbitrary layouts, overrides, KYWD declared masters, compact/localized/flagged/compressed records, mixed unsupported edits, native writer parity, GUI or MCP. A17 next.
+
+### NCK-98 - Bounded typed scalar values for GLOB, KYWD and GMST
+
+**Source:** [`80f6820`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/80f6820ee2608c1222c63d8084e76e1339968ec6) · [Issue #66](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/66).
+**Scope and acceptance:** [C31](core.md#c31). Revision-bound typed read/edit, independent exact raw bits, checked bounds, preserved legacy paths, history, Save As and fresh reopen. A17 acceptance on verified publication.
+**Actual historical verification:** Independent Astra 6.3 Medium Work GO on `80f6820`: focused Linux Debug/Release each 42 PASS, 12 known strict locality refusals, 10 ignored; Windows Debug 51 PASS, 0 FAIL, 8 ignored, plus Windows Release CLI build and independently generated 386-byte mixed ESP oracle. Fresh process read six typed values exactly, undo/redo and source preservation verified. Original isolated CK read GLOB -13.25 and KYWD RGB 0/128/255 with Component Tech Level; GMST native dialog stalled and no native GMST recognition is claimed. Actual isolated stock Fallout 4 read-only `GetGlobalValue NckC31Probe` returned -13.25, exact case required; all 7 profile files restored, 9 ESM SHA matched and 10 original save identities unchanged. No full regression; next planned NCK-105. [Report](../reports/C31.md).
+**Remaining limits:** Supported numeric layouts only; no arbitrary GMST native recognition, unsupported overrides, string writes, generic writer/loader, GUI/MCP or full B13 parity. A18 next.
 
 ## Additional evidence and accepted work outside numbered stages
 

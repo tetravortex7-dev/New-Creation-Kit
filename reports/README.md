@@ -23,6 +23,7 @@
 - [C28: exposed validation and diagnostics](C28.md)
 - [C29: object catalog search and filtering](C29.md)
 - [C30: bounded KYWD metadata and safe EDID edit](C30.md)
+- [C31: bounded typed scalar values](C31.md)
 - [R08: shared GUI/MCP command contract design](R08.md)
 
 See the [task register](../tasks/TASKS.md) for acceptance status and detailed cards. Keep standalone evidence reports here; do not treat a report as implementation or acceptance without its verified gate.
