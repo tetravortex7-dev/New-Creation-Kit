@@ -4,9 +4,9 @@
 
 [English](README.md) · [Русский](README.ru.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [简体中文](README.zh-CN.md)
 
-**[Windows Alpha 进度](tasks/ALPHA-ROADMAP.md)：已验收 19/40 个阶段（47.5%）**
+**[Windows Alpha 进度](tasks/ALPHA-ROADMAP.md)：已验收 20/40 个阶段（50%）**
 
-`███████████████████░░░░░░░░░░░░░░░░░░░░░`
+`████████████████████░░░░░░░░░░░░░░░░░░░░`
 
 进度表示已验收的路线图阶段，而非原版 Creation Kit 功能的完整实现比例。
 

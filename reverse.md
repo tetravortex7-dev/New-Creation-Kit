@@ -1316,5 +1316,4 @@ at the same length. The actual source can be supplied read-only through
 `NCK_C34_SOURCE_ESP` to `register_c34::verified_native_source_memory_save`.
 The Windows-only preparation test `prepare_stock_observation` additionally
 requires a new absolute `NCK_C34_NATIVE_DIR` and leaves the CLI output under
-`edited/NckC33Native.esp` for separate observation. Windows physical reopen,
-edited stock CK read-back and isolated game confirmation remain pending.
+`edited/NckC33Native.esp` for separate observation. Windows physical reopen passed, and the edited fixture was read in native CK 1.11.246.0 (installed CKPE 0.6 build 783). The unchanged EDID NckC33Original and name NCK Control appeared with value 42 and weight 1.2500. Fallout 4 1.11.240.0 resolved MISC 07000800 and displayed the added item in Pip-Boy Misc with price 42, weight 1.2 (UI rounding). See [C34 report](reports/C34.md).

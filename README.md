@@ -4,9 +4,9 @@
 
 [English](README.md) · [Русский](README.ru.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [简体中文](README.zh-CN.md)
 
-**[Road to Windows alpha](tasks/ALPHA-ROADMAP.md): 19/40 accepted slices (47.5%)**
+**[Road to Windows alpha](tasks/ALPHA-ROADMAP.md): 20/40 accepted slices (50%)**
 
-`███████████████████░░░░░░░░░░░░░░░░░░░░░`
+`████████████████████░░░░░░░░░░░░░░░░░░░░`
 
 Progress tracks accepted roadmap slices, not full Creation Kit feature parity.
 

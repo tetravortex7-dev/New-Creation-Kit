@@ -106,6 +106,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 | [NCK-98](#nck-98) | Bounded typed scalar values for GLOB, KYWD and GMST | [`80f6820`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/80f6820ee2608c1222c63d8084e76e1339968ec6) | Historical acceptance below |
 | [NCK-99](#nck-99) | Bounded FLST creation and ordered slot edits | [`4b76715`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/4b767159fc6349bfc1bbbb738d2ca41cd90ee5d4) | Historical acceptance below |
 | [NCK-100](#nck-100) | Bounded MISC v131 object EDID authoring | [`5befce6`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/5befce60a51f17442ed65d6a885bf028eb942404) | Historical acceptance below |
+| [NCK-101](#nck-101) | Bounded MISC v131 inventory value editing | [`429b0cd`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/429b0cd072fe4e4ccb9a8d68835df475cebaea31) | Historical acceptance below |
 
 ## Detailed completed tasks
 
@@ -972,6 +973,14 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** [C33](core.md#c33). Revision-bound bounded MISC v131 EDID edit, exact byte preservation, history, save/reopen and stock CK read-only; A19 acceptance on verified publication.
 **Actual historical verification:** Independent Astra 6.3 Medium Work GO on `5befce6`: Linux Debug/Release each 386 PASS, 28 exact expected strict locality refusals, 28 ignored; all changed Rust files at most 785 lines. Windows Release 148 targeted PASS, 0 FAIL, plus separate native preparation 1 PASS; all 748 extracted source hashes unchanged. Independent full-file longer 190-byte and shorter 182-byte oracles matched. Isolated stock CK 1.11.246.0 opened both ESPs read-only and displayed NckC33RenamedLonger and NckC33Short respectively, each FormID 00000800, name NCK Control, value 17, weight 1.25. CK closed without save; both edited artifacts and three existing stand plugin hashes and lengths unchanged. No full regression or game-runtime claim; next planned full checkpoint NCK-105. [Report](../reports/C33.md).
 **Remaining limits:** Only the observed ordinary masterless uncompressed zero-flags MISC v131 layout, exact TES4 HEDR/CNAM/INTV and flat MISC group, EDID/OBND/FULL/DATA, 1024-byte bound. No DATA value/weight edits, MISC creation, arbitrary records, masters/overrides, localized fields, unsupported versions/flags or general parity.
+
+<a id="nck-101"></a>
+### NCK-101 — Bounded MISC v131 inventory value editing
+
+**Source:** [`429b0cd`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/429b0cd072fe4e4ccb9a8d68835df475cebaea31) · [Issue #69](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/69).
+**Scope and acceptance:** [C34](core.md#c34). Bounded revision-bound typed MISC value edit, exact byte preservation, history, Save As/reopen and native CK/Fallout 4 read-back. A20 accepted on verified publication.
+**Actual historical verification:** Independent Astra 6.3 Medium Work GO on `429b0cd`: Linux Debug/Release each 47 PASS including four expected strict locality refusals, 0 FAIL, 16 deferred per profile; independent full-image Save As and fresh-process memory reopen matched. Windows Release 54 focused CLI + 3 document + 1 native-source memory + 1 physical native preparation = 59 PASS, 0 FAIL; all 751 extracted source hashes unchanged. Native CK 1.11.246.0 (installed CKPE 0.6 build 783 visible) read the disposable ESP without an active file: EDID NckC33Original, name NCK Control, value 42, weight 1.2500. Fallout 4 1.11.240.0 resolved MISC 07000800, added one item and displayed NCK Control in Pip-Boy Misc with price 42 and rounded weight 1.2. Both applications closed without saving the test ESP or original game saves; 16 profile file hashes and all 12 original save hashes/sizes verified, one save timestamp alone changed during the reported Steam account switch. Test ESP and empty isolated save directory removed. No full regression; next planned checkpoint NCK-105. [Report](../reports/C34.md).
+**Remaining limits:** Only the affirmative ordinary masterless nonlocalized uncompressed zero-flags MISC v131 C33 envelope, 1024-byte bound, conservative value range 0..=2147483647. No native signedness/extrema claim, weight editing, generic raw editing, MISC creation, other record classes/layouts, compact/light, masters/overrides, MCP/GUI or full parity.
 
 ## Additional evidence and accepted work outside numbered stages
 

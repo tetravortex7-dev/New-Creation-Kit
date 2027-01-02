@@ -4,9 +4,9 @@
 
 [English](README.md) · [Русский](README.ru.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [简体中文](README.zh-CN.md)
 
-**[Camino hacia la alfa de Windows](tasks/ALPHA-ROADMAP.md): 19 de 40 etapas aceptadas (47,5 %)**
+**[Camino hacia la alfa de Windows](tasks/ALPHA-ROADMAP.md): 20 de 40 etapas aceptadas (50 %)**
 
-`███████████████████░░░░░░░░░░░░░░░░░░░░░`
+`████████████████████░░░░░░░░░░░░░░░░░░░░`
 
 El progreso mide las etapas aceptadas, no la compatibilidad funcional completa con Creation Kit.
 

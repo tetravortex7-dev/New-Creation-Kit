@@ -4,9 +4,9 @@
 
 [English](README.md) · [Русский](README.ru.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [简体中文](README.zh-CN.md)
 
-**[Fortschritt zur Windows-Alpha](tasks/ALPHA-ROADMAP.md): 19 von 40 Etappen abgenommen (47,5 %)**
+**[Fortschritt zur Windows-Alpha](tasks/ALPHA-ROADMAP.md): 20 von 40 Etappen abgenommen (50 %)**
 
-`███████████████████░░░░░░░░░░░░░░░░░░░░░`
+`████████████████████░░░░░░░░░░░░░░░░░░░░`
 
 Der Balken zeigt abgenommene Etappen, nicht den gesamten Funktionsumfang des Creation Kit.
 

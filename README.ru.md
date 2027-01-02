@@ -4,9 +4,9 @@
 
 [English](README.md) · [Русский](README.ru.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [简体中文](README.zh-CN.md)
 
-**[Путь к Windows-альфе](tasks/ALPHA-ROADMAP.md): принято 19 из 40 этапов (47,5%)**
+**[Путь к Windows-альфе](tasks/ALPHA-ROADMAP.md): принято 20 из 40 этапов (50%)**
 
-`███████████████████░░░░░░░░░░░░░░░░░░░░░`
+`████████████████████░░░░░░░░░░░░░░░░░░░░`
 
 Счётчик показывает принятые этапы плана, а не полноту функций оригинального Creation Kit.
 
