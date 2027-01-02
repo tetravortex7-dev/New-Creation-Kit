@@ -170,7 +170,6 @@ fn verify_misc_tes4(
         || header.header.flags != 0
         || header.header.internal_version != 131
         || header.header.form_id != 0
-        || !header.masters.is_empty()
         || header.hedr != Some(active.hedr)
         || active.hedr.version_bits != 1f32.to_bits()
     {
@@ -194,35 +193,33 @@ fn verify_misc_tes4(
         .next()
         .ok_or(UnsupportedLayout)?
         .map_err(|_| UnsupportedLayout)?;
-    if hedr.tag != ck_fields::FOURCC_HEDR
+    let cnam = fields
+        .next()
+        .ok_or(UnsupportedLayout)?
+        .map_err(|_| UnsupportedLayout)?;
+    let intv = fields
+        .next()
+        .ok_or(UnsupportedLayout)?
+        .map_err(|_| UnsupportedLayout)?;
+    if fields.next().is_some()
+        || hedr.tag != ck_fields::FOURCC_HEDR
         || !matches!(hedr.size_kind, ck_format::SubrecordSizeKind::Short(12))
+        || cnam.tag != ck_fields::FOURCC_CNAM
+        || !matches!(cnam.size_kind, ck_format::SubrecordSizeKind::Short(n) if n >= 2)
+        || intv.tag != ck_format::FourCc(*b"INTV")
+        || !matches!(intv.size_kind, ck_format::SubrecordSizeKind::Short(4))
     {
         return Err(UnsupportedLayout);
     }
-    if let Some(second) = fields.next() {
-        let cnam = second.map_err(|_| UnsupportedLayout)?;
-        let intv = fields
-            .next()
-            .ok_or(UnsupportedLayout)?
-            .map_err(|_| UnsupportedLayout)?;
-        if fields.next().is_some()
-            || cnam.tag != ck_fields::FOURCC_CNAM
-            || !matches!(cnam.size_kind, ck_format::SubrecordSizeKind::Short(n) if n >= 2)
-            || intv.tag != ck_format::FourCc(*b"INTV")
-            || !matches!(intv.size_kind, ck_format::SubrecordSizeKind::Short(4))
-        {
-            return Err(UnsupportedLayout);
-        }
-        let cnam_bytes = cnam
-            .data_span
-            .slice(0, base)
-            .map_err(|_| UnsupportedLayout)?;
-        let Some((&0, text)) = cnam_bytes.split_last() else {
-            return Err(UnsupportedLayout);
-        };
-        if text.is_empty() || text.contains(&0) {
-            return Err(UnsupportedLayout);
-        }
+    let cnam_bytes = cnam
+        .data_span
+        .slice(0, base)
+        .map_err(|_| UnsupportedLayout)?;
+    let Some((&0, text)) = cnam_bytes.split_last() else {
+        return Err(UnsupportedLayout);
+    };
+    if text.is_empty() || text.contains(&0) {
+        return Err(UnsupportedLayout);
     }
     Ok(())
 }

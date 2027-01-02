@@ -1,3 +1,22 @@
+fn zlib_stored_payload(raw: &[u8]) -> Vec<u8> {
+    let mut s1 = 1u32;
+    let mut s2 = 0u32;
+    for &b in raw {
+        s1 = (s1 + u32::from(b)) % 65521;
+        s2 = (s2 + s1) % 65521;
+    }
+    let adler = (s2 << 16) | s1;
+    let len = u16::try_from(raw.len()).unwrap();
+    let mut out = Vec::with_capacity(4 + 2 + 1 + 4 + raw.len() + 4);
+    out.extend_from_slice(&(raw.len() as u32).to_le_bytes());
+    out.extend_from_slice(&[0x78, 0x01, 0x01]);
+    out.extend_from_slice(&len.to_le_bytes());
+    out.extend_from_slice(&(!len).to_le_bytes());
+    out.extend_from_slice(raw);
+    out.extend_from_slice(&adler.to_be_bytes());
+    out
+}
+
 fn three_record_image(middle: &str) -> Vec<u8> {
     synthetic_misc_plugin(
         true,
@@ -143,58 +162,103 @@ fn unverified_siblings_and_unsupported_record_types_refused() {
         NATIVE_DATA,
         NATIVE_META,
     );
-    let bad_siblings: Vec<Vec<u8>> = vec![
-        synthetic_misc_record(
-            0x801,
-            "nckc33original",
-            NATIVE_OBND,
-            NATIVE_FULL,
-            NATIVE_DATA,
-            NATIVE_META,
+    let bad_siblings: Vec<(Vec<u8>, Failure)> = vec![
+        (
+            synthetic_misc_record(
+                0x801,
+                "nckc33original",
+                NATIVE_OBND,
+                NATIVE_FULL,
+                NATIVE_DATA,
+                NATIVE_META,
+            ),
+            Failure::EditorIdCollision,
         ),
-        synthetic_misc_record(
-            0x801,
-            "Bad-Name",
-            NATIVE_OBND,
-            NATIVE_FULL,
-            NATIVE_DATA,
-            NATIVE_META,
+        (
+            synthetic_misc_record(
+                0x801,
+                "Bad-Name",
+                NATIVE_OBND,
+                NATIVE_FULL,
+                NATIVE_DATA,
+                NATIVE_META,
+            ),
+            Failure::Edid(GlobEdidError::InvalidSourceEdid),
         ),
-        synthetic_misc_record(
-            0x801,
-            "LocFull",
-            NATIVE_OBND,
-            &[1, 0, 0, 0],
-            NATIVE_DATA,
-            NATIVE_META,
+        (
+            synthetic_misc_record(
+                0x801,
+                "LocFull",
+                NATIVE_OBND,
+                &[1, 0, 0, 0],
+                NATIVE_DATA,
+                NATIVE_META,
+            ),
+            Failure::Edid(GlobEdidError::InvalidLayout),
         ),
-        synthetic_misc_record(
-            0x801,
-            "EmptyFull",
-            NATIVE_OBND,
-            b"",
-            NATIVE_DATA,
-            NATIVE_META,
+        (
+            synthetic_misc_record(
+                0x801,
+                "EmptyFull",
+                NATIVE_OBND,
+                b"",
+                NATIVE_DATA,
+                NATIVE_META,
+            ),
+            Failure::Edid(GlobEdidError::InvalidLayout),
         ),
-        synthetic_misc_record(
-            0x801,
-            "NulOnlyFull",
-            NATIVE_OBND,
-            b"\0",
-            NATIVE_DATA,
-            NATIVE_META,
+        (
+            synthetic_misc_record(
+                0x801,
+                "NulOnlyFull",
+                NATIVE_OBND,
+                b"\0",
+                NATIVE_DATA,
+                NATIVE_META,
+            ),
+            Failure::Edid(GlobEdidError::InvalidLayout),
         ),
-        synthetic_misc_record_raw(0x801, 0, NATIVE_META, 131, &xxxx_obnd),
-        synthetic_misc_record_raw(0x801, 0, NATIVE_META, 131, &extra_modl),
-        synthetic_misc_record_raw(0x801, 0, NATIVE_META, 131, &missing_full),
-        synthetic_misc_record_raw(0x801, 0, NATIVE_META, 131, &bad_obnd_width),
-        synthetic_misc_record_raw(0x801, 0, NATIVE_META, 131, &bad_data_width),
-        synthetic_misc_record_raw(0x801, 0x0000_0020, NATIVE_META, 131, &distinct_body[24..]),
-        synthetic_misc_record_raw(0x801, 0x0004_0000, NATIVE_META, 131, &distinct_body[24..]),
-        synthetic_misc_record_raw(0x801, 0, NATIVE_META, 130, &distinct_body[24..]),
+        (
+            synthetic_misc_record_raw(0x801, 0, NATIVE_META, 131, &xxxx_obnd),
+            Failure::Edid(GlobEdidError::InvalidLayout),
+        ),
+        (
+            synthetic_misc_record_raw(0x801, 0, NATIVE_META, 131, &extra_modl),
+            Failure::Edid(GlobEdidError::InvalidLayout),
+        ),
+        (
+            synthetic_misc_record_raw(0x801, 0, NATIVE_META, 131, &missing_full),
+            Failure::Edid(GlobEdidError::InvalidLayout),
+        ),
+        (
+            synthetic_misc_record_raw(0x801, 0, NATIVE_META, 131, &bad_obnd_width),
+            Failure::Edid(GlobEdidError::InvalidLayout),
+        ),
+        (
+            synthetic_misc_record_raw(0x801, 0, NATIVE_META, 131, &bad_data_width),
+            Failure::Edid(GlobEdidError::InvalidLayout),
+        ),
+        (
+            synthetic_misc_record_raw(0x801, 0x0000_0020, NATIVE_META, 131, &distinct_body[24..]),
+            Failure::Edid(GlobEdidError::UnsupportedHeader),
+        ),
+        (
+            synthetic_misc_record_raw(
+                0x801,
+                0x0004_0000,
+                NATIVE_META,
+                131,
+                &zlib_stored_payload(&distinct_body[24..]),
+            ),
+            Failure::Edid(GlobEdidError::UnsupportedHeader),
+        ),
+        (
+            synthetic_misc_record_raw(0x801, 0, NATIVE_META, 130, &distinct_body[24..]),
+            Failure::Edid(GlobEdidError::UnsupportedHeader),
+        ),
     ];
 
-    for sibling in bad_siblings {
+    for (sibling, expected) in bad_siblings {
         let bytes = synthetic_misc_plugin(
             true,
             [0x22, 0x36, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
@@ -204,13 +268,50 @@ fn unverified_siblings_and_unsupported_record_types_refused() {
         let before = d.status();
         let h = d.find_form(FILE, 0x800).unwrap();
         for name in [ORIG_EDID, "UniqueName"] {
-            assert!(matches!(
-                d.set_edid(&d.revision(), h, name, CancelControl::none()),
-                Err(Error::GlobEdid(_))
-            ));
+            let err = d
+                .set_edid(&d.revision(), h, name, CancelControl::none())
+                .unwrap_err();
+            assert!(
+                matches!(&err, Error::GlobEdid(actual) if actual == &expected),
+                "expected {expected:?}, got {err:?}"
+            );
         }
         assert_eq!(before, d.status());
     }
+
+    let malformed_comp_sibling = synthetic_misc_plugin(
+        true,
+        [0x22, 0x36, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+        &[
+            valid_first.clone(),
+            synthetic_misc_record_raw(0x801, 0x0004_0000, NATIVE_META, 131, &distinct_body[24..]),
+        ],
+    );
+    let mut malformed_sib_doc = Document::new(Default::default());
+    let before_closed = malformed_sib_doc.status();
+    let err = malformed_sib_doc
+        .open(
+            OpenRequest::new(vec![PluginInput::from_memory(
+                FILE,
+                malformed_comp_sibling,
+                true,
+            )]),
+            CancelControl::none(),
+        )
+        .unwrap_err();
+    assert!(
+        matches!(
+            &err,
+            Error::OpenFailed {
+                phase: Phase::PrepareStore,
+                detail,
+                ..
+            } if detail.contains("BudgetExceeded")
+        ),
+        "expected PrepareStore BudgetExceeded, got {err:?}"
+    );
+    assert!(!malformed_sib_doc.is_open());
+    assert_eq!(before_closed, malformed_sib_doc.status());
 
     let mut stat_body = subrecord(b"EDID", b"StatItem\0");
     stat_body.extend_from_slice(&subrecord(b"OBND", &NATIVE_OBND));
@@ -290,41 +391,135 @@ fn unverified_siblings_and_unsupported_record_types_refused() {
 
 #[test]
 fn tes4_header_count_cursor_and_group_invariants() {
-    for (offset, value) in [
-        (8, 1),
-        (8, 0x80),
-        (9, 2),
-        (34, 3),
-        (38, 9),
-        (78, 1),
-        (102, 1),
-        (110, 130),
-        (98, 1),
-        (100, 4),
+    let mut active_esm = NATIVE_ORIGINAL_ESP.to_vec();
+    active_esm[8] = 1;
+    let mut closed = Document::new(Default::default());
+    assert!(matches!(
+        closed.open(
+            OpenRequest::new(vec![PluginInput::from_memory(FILE, active_esm.clone(), true)]),
+            CancelControl::none(),
+        ),
+        Err(Error::OpenFailed {
+            phase: Phase::Masters,
+            ..
+        })
+    ));
+    assert!(!closed.is_open());
+
+    let mut readonly_esm = Document::new(Default::default());
+    readonly_esm
+        .open(
+            OpenRequest::new(vec![PluginInput::from_memory(FILE, active_esm, false)]),
+            CancelControl::none(),
+        )
+        .unwrap();
+    let prior_ro = readonly_esm.status();
+    let ro_h = readonly_esm.find_form(FILE, 0x800).unwrap();
+    assert!(matches!(
+        readonly_esm.set_edid(
+            &readonly_esm.revision(),
+            ro_h,
+            LONGER_EDID,
+            CancelControl::none(),
+        ),
+        Err(Error::GlobEdid(Failure::UnsupportedLayout))
+    ));
+    assert_eq!(prior_ro, readonly_esm.status());
+
+    for (offset, value, local_id, expected) in [
+        (8, 0x80, 0x800, Failure::UnsupportedPlugin),
+        (9, 2, 0x800, Failure::UnsupportedPlugin),
+        (34, 3, 0x800, Failure::UnsupportedLayout),
+        (38, 9, 0x800, Failure::UnsupportedLayout),
+        (78, 1, 0x800, Failure::UnsupportedLayout),
+        (102, 1, 0x801, Failure::UnsupportedLayout),
+        (
+            110,
+            130,
+            0x800,
+            Failure::Edid(GlobEdidError::UnsupportedHeader),
+        ),
+        (
+            98,
+            1,
+            0x800,
+            Failure::Edid(GlobEdidError::UnsupportedHeader),
+        ),
     ] {
         let mut b = NATIVE_ORIGINAL_ESP.to_vec();
         b[offset] = value;
-        let mut d = Document::new(Default::default());
-        if d.open(
-            OpenRequest::new(vec![PluginInput::from_memory(FILE, b, true)]),
-            CancelControl::none(),
-        )
-        .is_err()
-        {
-            continue;
-        }
+        let mut d = open_mem(b, Default::default());
         let prior = d.status();
-        if let Some(h) = d.find_form(FILE, 0x800).or_else(|| d.find_form(FILE, 0x801)) {
-            assert!(
-                d.set_edid(&d.revision(), h, LONGER_EDID, CancelControl::none())
-                    .is_err(),
-                "offset {offset}"
-            );
+        if local_id == 0x801 {
+            assert!(d.find_form(FILE, 0x800).is_none());
         }
+        let h = d.find_form(FILE, local_id).unwrap();
+        let err = d
+            .set_edid(&d.revision(), h, LONGER_EDID, CancelControl::none())
+            .unwrap_err();
+        assert!(
+            matches!(&err, Error::GlobEdid(actual) if actual == &expected),
+            "offset {offset} expected {expected:?}, got {err:?}"
+        );
         assert_eq!(prior, d.status());
     }
 
-    let extra_tes4_cases: [Vec<u8>; 6] = [
+    let valid_compressed = synthetic_misc_plugin(
+        true,
+        [0x22, 0x36, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+        &[synthetic_misc_record_raw(
+            0x800,
+            0x0004_0000,
+            NATIVE_META,
+            131,
+            &zlib_stored_payload(&NATIVE_ORIGINAL_ESP[114..]),
+        )],
+    );
+    let mut comp_doc = open_mem(valid_compressed, Default::default());
+    let prior_comp = comp_doc.status();
+    let comp_h = comp_doc.find_form(FILE, 0x800).unwrap();
+    let comp_err = comp_doc
+        .set_edid(&comp_doc.revision(), comp_h, LONGER_EDID, CancelControl::none())
+        .unwrap_err();
+    assert!(
+        matches!(
+            comp_err,
+            Error::GlobEdid(Failure::Edid(GlobEdidError::UnsupportedHeader))
+        ),
+        "expected UnsupportedHeader for valid compressed MISC, got {comp_err:?}"
+    );
+    assert_eq!(prior_comp, comp_doc.status());
+
+    let mut malformed_compressed = NATIVE_ORIGINAL_ESP.to_vec();
+    malformed_compressed[100] = 4;
+    let mut closed_comp = Document::new(Default::default());
+    let before_comp_closed = closed_comp.status();
+    let open_err = closed_comp
+        .open(
+            OpenRequest::new(vec![PluginInput::from_memory(
+                FILE,
+                malformed_compressed,
+                true,
+            )]),
+            CancelControl::none(),
+        )
+        .unwrap_err();
+    assert!(
+        matches!(
+            &open_err,
+            Error::OpenFailed {
+                phase: Phase::PrepareStore,
+                detail,
+                ..
+            } if detail.contains("BudgetExceeded")
+        ),
+        "expected PrepareStore BudgetExceeded, got {open_err:?}"
+    );
+    assert!(!closed_comp.is_open());
+    assert_eq!(before_comp_closed, closed_comp.status());
+
+    let extra_tes4_cases: [Vec<u8>; 7] = [
+        Vec::new(),
         subrecord(b"CNAM", b"DEFAULT\0"),
         subrecord(b"INTV", &1u32.to_le_bytes()),
         subrecord(b"EDID", b"Tes4Id\0"),

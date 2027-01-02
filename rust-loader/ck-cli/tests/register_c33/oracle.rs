@@ -214,7 +214,7 @@ fn assert_misc_typed(
     assert_eq!(fields.data().raw_bytes(), expected_data);
     assert_eq!(total_opaque_fields, 1);
     assert_eq!(opaque_fields.len(), 1);
-    assert_eq!(opaque_fields[0].tag, ck_fields::FOURCC_FULL);
+    assert_eq!(opaque_fields[0].framing.tag, ck_fields::FOURCC_FULL);
 }
 
 #[test]
@@ -343,7 +343,7 @@ fn native_literal_oracle_longer_shorter_case_max_history_and_reopen() {
 }
 
 #[test]
-fn synthetic_multi_record_preserves_neighbors_opaque_full_and_both_tes4_envelopes() {
+fn synthetic_multi_record_preserves_neighbors_opaque_full_and_refuses_hedr_only() {
     let root = Scratch::new("multi");
     let obnd_a = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
     let obnd_b = [0xAA, 0xBB, 0xCC, 0xDD, 0, 1, 2, 3, 4, 5, 6, 7];
@@ -365,24 +365,32 @@ fn synthetic_multi_record_preserves_neighbors_opaque_full_and_both_tes4_envelope
             ],
         )
     };
-    for (k, with_ck_header) in [true, false].into_iter().enumerate() {
-        for (i, next_name) in ["S", "nCKc33oRIGINAL", "NckC33LongerMiddle_2"]
-            .into_iter()
-            .enumerate()
-        {
-            let mut d = open_mem(build(with_ck_header, ORIG_EDID), Default::default());
-            let r = d.revision();
-            let h = d.find_form(FILE, 0x801).unwrap();
-            let res = d.set_edid(&r, h, next_name, CancelControl::none()).unwrap();
-            assert!(res.changed);
-            assert_eq!((res.raw_form_id, res.published_form_id), (0x801, 0x801));
-            assert_eq!(
-                root.save(&mut d, &format!("m{k}{i}")),
-                build(with_ck_header, next_name)
-            );
-            assert_misc_typed(&d, 0x800, "BeforeMisc", &obnd_a, &data_a);
-            assert_misc_typed(&d, 0x801, next_name, &obnd_b, &data_b);
-            assert_misc_typed(&d, 0x802, "AfterMisc", &obnd_c, &data_c);
-        }
+    for (i, next_name) in ["S", "nCKc33oRIGINAL", "NckC33LongerMiddle_2"]
+        .into_iter()
+        .enumerate()
+    {
+        let mut d = open_mem(build(true, ORIG_EDID), Default::default());
+        let r = d.revision();
+        let h = d.find_form(FILE, 0x801).unwrap();
+        let res = d.set_edid(&r, h, next_name, CancelControl::none()).unwrap();
+        assert!(res.changed);
+        assert_eq!((res.raw_form_id, res.published_form_id), (0x801, 0x801));
+        assert_eq!(root.save(&mut d, &format!("m{i}")), build(true, next_name));
+        assert_misc_typed(&d, 0x800, "BeforeMisc", &obnd_a, &data_a);
+        assert_misc_typed(&d, 0x801, next_name, &obnd_b, &data_b);
+        assert_misc_typed(&d, 0x802, "AfterMisc", &obnd_c, &data_c);
     }
+
+    let mut hedr_only = open_mem(build(false, ORIG_EDID), Default::default());
+    let r = hedr_only.revision();
+    let h = hedr_only.select_form(&r, FILE, 0x801).unwrap().handle();
+    let before = hedr_only.status();
+    for name in [ORIG_EDID, "NckC33LongerMiddle_2"] {
+        assert!(matches!(
+            hedr_only.set_edid(&r, h, name, CancelControl::none()),
+            Err(Error::GlobEdid(Failure::UnsupportedLayout))
+        ));
+    }
+    assert_eq!(before, hedr_only.status());
+    assert_eq!(hedr_only.current_selection().unwrap().unwrap().handle(), h);
 }

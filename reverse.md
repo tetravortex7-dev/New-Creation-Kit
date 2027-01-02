@@ -1286,10 +1286,12 @@ Exact observed physical byte layout:
 
 C33 restricts `MISC` EDID editing to active-owned uncompressed zero-flags
 `MISC` v131 records in a clean masterless ordinary ESP matching this observed
-four-subrecord layout (`EDID`, `OBND(12)`, non-empty single-NUL opaque `FULL`,
-opaque `DATA(8)`), preserving all `TES4` bytes, `GRUP` tail metadata, record
-header metadata, `FormID`, `OBND`, opaque `FULL`, and opaque `DATA` bytes
-verbatim. No numeric `DATA` interpretation or editing (A20), `MISC` creation,
-`STAT`, masters/overrides, or unobserved layouts are supported. Coordinator
-offline cloud Debug/Release, Windows Release/native read-only stock CK
-verification, and independent review remain pending before acceptance.
+native `TES4` envelope (`HEDR(12)` 1.0, non-empty single-NUL `CNAM`, `INTV(4)`;
+bare `HEDR`-only headers are refused) and exact four-subrecord layout (`EDID`,
+`OBND(12)`, non-empty single-NUL opaque `FULL`, opaque `DATA(8)`), preserving
+all `TES4` bytes, `GRUP` tail metadata, record header metadata, `FormID`,
+`OBND`, opaque `FULL`, and opaque `DATA` bytes verbatim. No numeric `DATA`
+interpretation or editing (A20), `MISC` creation, `STAT`, masters/overrides, or
+unobserved layouts are supported. Coordinator offline cloud Debug/Release,
+Windows Release/native read-only stock CK verification, and independent review
+remain pending before acceptance.
