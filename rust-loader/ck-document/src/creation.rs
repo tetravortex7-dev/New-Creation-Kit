@@ -13,6 +13,7 @@ pub(crate) enum StructuralKind {
     GlobCreate,
     GlobEdid,
     KywdEdid,
+    MiscEdid,
     FlstCreate { slot_count: usize },
     FlstEdit { slot_count: usize },
 }
@@ -32,6 +33,13 @@ impl EditHistory {
         matches!(
             self.created().map(|c| c.kind),
             Some(StructuralKind::KywdEdid)
+        )
+    }
+
+    pub(crate) fn has_misc_edid(&self) -> bool {
+        matches!(
+            self.created().map(|c| c.kind),
+            Some(StructuralKind::MiscEdid)
         )
     }
 

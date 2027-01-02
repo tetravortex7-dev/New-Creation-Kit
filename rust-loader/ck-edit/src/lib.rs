@@ -11,7 +11,8 @@ mod create_glob;
 mod glob_envelope;
 pub use glob_envelope::{
     build_declared_glob_copy, build_glob_edid_edit, build_glob_edid_pair, build_kywd_edid_edit,
-    DeclaredGlobCopy, GlobEdidEdit, GlobEdidPair, GlobEdidRow, KywdEdidEdit,
+    build_misc_edid_edit, DeclaredGlobCopy, GlobEdidEdit, GlobEdidPair, GlobEdidRow, KywdEdidEdit,
+    MiscEdidEdit,
 };
 mod own_form;
 pub use own_form::{plan_own_form, EditorOwnReservation, LeaseSlot, OwnFormError, OwnFormPlan};

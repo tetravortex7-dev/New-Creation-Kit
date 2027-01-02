@@ -172,6 +172,7 @@ fn verify_edit(
         let f = reg.form(b.form_handle).ok()?;
         let report = reports.iter().find(|r| r.form == b.form_handle)?;
         if a.raw_form_id() != b.raw_form_id()
+            || a.record_type() != b.record_type()
             || a.contribution_kind != b.contribution_kind
             || old.form(a.form_handle).ok()?.stable_key != f.stable_key
             || !report.diagnostics.is_empty()
@@ -196,6 +197,7 @@ fn verify_edit(
 
 enum Operation<'a> {
     Kywd(&'a str),
+    Misc(&'a str),
     Copy(Option<&'a str>),
     Edit(&'a str, Option<(FormHandle, &'a str)>),
 }
@@ -255,6 +257,10 @@ impl Document {
                 self.change_glob(revision, form, Operation::Kywd(replacement), cancel)?
                     .0
             }
+            Some(ck_fields::FOURCC_MISC) => {
+                self.change_glob(revision, form, Operation::Misc(replacement), cancel)?
+                    .0
+            }
             _ => return Err(Error::GlobEdid(Failure::UnsupportedLayout)),
         };
         Ok(EdidChange {
@@ -295,6 +301,7 @@ impl Document {
         cancel: CancelControl,
     ) -> Result<(GlobEdidChange, Option<GlobEdidChange>), Error> {
         let kywd = matches!(op, Operation::Kywd(_));
+        let misc = matches!(op, Operation::Misc(_));
         let edid_edit = !matches!(op, Operation::Copy(_));
         let error = if edid_edit {
             Error::GlobEdid
@@ -399,11 +406,16 @@ impl Document {
                     Some((group, rename.is_some())),
                 )
             }
-            Operation::Edit(name, _) | Operation::Kywd(name) => {
+            Operation::Edit(name, _) | Operation::Kywd(name) | Operation::Misc(name) => {
                 let limit = usize::try_from(remaining).unwrap_or(usize::MAX);
                 let (bytes, raw, published, bits) = if kywd {
                     let edit =
                         ck_edit::build_kywd_edid_edit(&state.view, &sources, from, name, limit)
+                            .map_err(error)?;
+                    (edit.bytes, edit.raw, edit.published, 0)
+                } else if misc {
+                    let edit =
+                        ck_edit::build_misc_edid_edit(&state.view, &sources, from, name, limit)
                             .map_err(error)?;
                     (edit.bytes, edit.raw, edit.published, 0)
                 } else if let Operation::Edit(_, Some((handle, replacement))) = op {
@@ -563,6 +575,8 @@ impl Document {
             kind: if edid_edit {
                 if kywd {
                     StructuralKind::KywdEdid
+                } else if misc {
+                    StructuralKind::MiscEdid
                 } else {
                     StructuralKind::GlobEdid
                 }
@@ -631,6 +645,51 @@ fn register_c24_revision_exhaustion_before_publication() {
         let before = d.status();
         assert!(matches!(
             d.set_glob_edid_pair(&r, [(a, "Other"), (b, "B")], CancelControl::none()),
+            Err(Error::RevisionExhausted)
+        ));
+        assert_eq!(before, d.status());
+        assert_eq!(d.current_selection().unwrap().unwrap().handle(), a);
+    }
+}
+
+#[test]
+fn register_c33_revision_exhaustion_before_publication() {
+    use crate::{OpenRequest, PluginInput};
+    let native: &[u8; 185] = b"\
+        TES4\x2a\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x83\x00\x00\x00\
+        HEDR\x0c\x00\x00\x00\x80\x3f\x02\x00\x00\x00\x01\x08\x00\x00\
+        CNAM\x08\x00DEFAULT\x00\
+        INTV\x04\x00\x01\x00\x00\x00\
+        GRUP\x77\x00\x00\x00MISC\x00\x00\x00\x00\x22\x36\x00\x00\x00\x00\x00\x00\
+        MISC\x47\x00\x00\x00\x00\x00\x00\x00\x00\x08\x00\x00\x22\x36\x00\x00\x83\x00\x00\x00\
+        EDID\x0f\x00NckC33Original\x00\
+        OBND\x0c\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\
+        FULL\x0c\x00NCK Control\x00\
+        DATA\x08\x00\x11\x00\x00\x00\x00\x00\xa0\x3f";
+    for field in 0..3 {
+        let mut d = Document::new(Default::default());
+        d.open(
+            OpenRequest::new(vec![PluginInput::from_memory(
+                "NckC33Native.esp",
+                native.to_vec(),
+                true,
+            )]),
+            CancelControl::none(),
+        )
+        .unwrap();
+        match field {
+            0 => d.state.as_mut().unwrap().edit_sequence = u64::MAX,
+            1 => d.next_source_revision = u64::MAX,
+            _ => d.next_source_generation = u64::MAX,
+        }
+        let r = d.revision();
+        let a = d
+            .select_form(&r, "NckC33Native.esp", 0x800)
+            .unwrap()
+            .handle();
+        let before = d.status();
+        assert!(matches!(
+            d.set_edid(&r, a, "NckC33RenamedLonger", CancelControl::none()),
             Err(Error::RevisionExhausted)
         ));
         assert_eq!(before, d.status());

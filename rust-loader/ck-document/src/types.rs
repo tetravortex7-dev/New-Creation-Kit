@@ -334,6 +334,7 @@ pub struct SaveAsReport {
     pub changed_facts: usize,
     pub changed_kywds: usize,
     pub changed_gmsts: usize,
+    pub changed_miscs: usize,
     pub edit_sequence: u64,
 }
 

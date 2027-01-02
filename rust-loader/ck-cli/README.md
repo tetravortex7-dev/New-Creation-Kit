@@ -846,3 +846,42 @@ cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --te
 ```
 
 For isolated Windows stock CK 1.11.246.0 read-only verification, set `NCK_C32_NATIVE_DIR` to a new absolute local Windows directory under a trusted existing parent and run `cargo test --release --offline --locked --manifest-path rust-loader/ck-cli/Cargo.toml --test register_c32 prepare_stock_observation -- --ignored --exact --nocapture`. Load only disposable copies of `Z32.esm`, `A32.esm` and `final/NckC32.esp` in that order with `NckC32.esp` active (leave `X32.esm` out), inspect unnamed FormList `02000802` for ordered members `NckC32Z` (`00000800`), `NckC32A` (`01000800`), `NckC32C` (`02000800`), close without saving, and verify before/after SHA-256 hashes.
+
+### C33 bounded MISC v131 EDID edit
+
+Use `set-edid <gen>:<seq> <owner>:<hex> <edid> [cancel=Publish]` in `--document-script` on one active-owned uncompressed zero-flags `MISC` v131 record in a clean masterless ordinary ESP matching the affirmatively observed native layout (`EDID`, `OBND(12)`, non-empty single-NUL opaque `FULL`, opaque `DATA(8)`). Output reports `type=MISC`, `raw`, `published`, `edid`, and `changed`. Pending structural MISC EDID edits appear in `changes-all scope=misc` (and `scope=all`) as `kind=MISC.EDID` and report `changed_miscs=1` on `save_as` / `save_as_reopen`. Legacy `set-glob-edid` remains GLOB-only; `STAT`, numeric value/weight edits (A20), creation, and unobserved layouts are refused. See [API](../../API.md#c33-bounded-misc-v131-edid-edit) and [errors](../../API_ERRORS.md#c33-bounded-misc-v131-edid-edit).
+
+```text
+open active=NckC33Native.esp NckC33Native.esp
+set-edid 1:0 NckC33Native.esp:800 NckC33RenamedLonger
+undo 2:1
+redo 3:2
+changes-all 4:3 scope=misc
+save_as_reopen 4:3 . longer
+inspect-typed NckC33Native.esp:800
+```
+
+Run focused verification from repository root (repeat with `--release`):
+
+```sh
+cargo test --manifest-path rust-loader/ck-fields/Cargo.toml --locked --offline --lib misc_tests
+cargo test --manifest-path rust-loader/ck-fields/Cargo.toml --locked --offline --test register_c20
+cargo test --manifest-path rust-loader/ck-document/Cargo.toml --locked --offline --lib register_c33
+cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test register_c33 --test register_c30 --test register_c23
+```
+
+For isolated Windows stock CK 1.11.246.0 read-only verification, set `NCK_C33_NATIVE_DIR` to a new absolute local Windows directory under a trusted existing parent (and optionally `NCK_C33_SOURCE_ESP` to the read-only 185-byte stock CK source `NckC33Native.esp` to verify it untouched) and run:
+
+```powershell
+$env:NCK_C33_NATIVE_DIR = Join-Path $env:TEMP ("nck-c33-" + [guid]::NewGuid())
+cargo test --release --offline --locked --manifest-path rust-loader/ck-cli/Cargo.toml --test register_c33 prepare_stock_observation -- --ignored --exact --nocapture
+Get-ChildItem $env:NCK_C33_NATIVE_DIR -File -Recurse | Get-FileHash -Algorithm SHA256
+```
+
+| Relative path | Bytes | Expected SHA-256 |
+|---|---:|---|
+| `NckC33Native.esp` (observed CK source) | 185 | `5c548efac280c8e074546a8a4d12c9e0c314008adde67997cba8c46d5a5b1595` |
+| `longer/NckC33Native.esp` (`NckC33RenamedLonger`) | 190 | `2789d6e3f9b4e82914f1a10ac8ef2d1ac9971b38f772c1d240efe25257a701f3` |
+| `shorter/NckC33Native.esp` (`NckC33Short`) | 182 | `6df2fd5a6cf958abe35375dccafb057975b24ba7c3652a193ee5804f48edd933` |
+
+Load disposable copies of `longer/NckC33Native.esp` and `shorter/NckC33Native.esp` separately in isolated stock CK 1.11.246.0 as sole active file without masters, confirm FormID `00000800`, changed EDID, unchanged Name `NCK Control`, value `17`, weight `1.2500`, close without saving, and verify all before/after hashes.

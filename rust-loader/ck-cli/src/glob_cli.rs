@@ -257,6 +257,8 @@ pub fn rename(doc: &mut Document, tokens: &[String]) -> Result<Vec<String>, Erro
         let selection = doc.resolve_selection_by_handle(&current, result.form)?;
         let kind = if result.record_type == ck_fields::FOURCC_KYWD {
             "KYWD"
+        } else if result.record_type == ck_fields::FOURCC_MISC {
+            "MISC"
         } else {
             "GLOB"
         };

@@ -157,6 +157,74 @@ fn unique(defs: &[Definition], name: &str) -> Result<(), CreateGlobError> {
 enum Family {
     Glob,
     Kywd,
+    Misc,
+}
+
+fn verify_misc_tes4(
+    active: &PluginRecord,
+    base: &[u8],
+    group_start: usize,
+) -> Result<(), CreateGlobError> {
+    let header = active.tes4.as_ref().ok_or(UnsupportedLayout)?;
+    if header.header.record_type != ck_fields::FOURCC_TES4
+        || header.header.flags != 0
+        || header.header.internal_version != 131
+        || header.header.form_id != 0
+        || !header.masters.is_empty()
+        || header.hedr != Some(active.hedr)
+        || active.hedr.version_bits != 1f32.to_bits()
+    {
+        return Err(UnsupportedLayout);
+    }
+    let tes4_end =
+        usize::try_from(header.payload_span.checked_end().ok_or(Limit)?).map_err(|_| Limit)?;
+    if tes4_end != group_start
+        || base.get(24..30) != Some(b"HEDR\x0c\0")
+        || base.get(30..34) != Some(&active.hedr.version_bits.to_le_bytes())
+        || base.get(34..38) != Some(&active.hedr.num_records.to_le_bytes())
+        || base.get(38..42) != Some(&active.hedr.next_form_id.to_le_bytes())
+    {
+        return Err(UnsupportedLayout);
+    }
+    let body = base
+        .get(ck_format::RECORD_HEADER_SIZE as usize..tes4_end)
+        .ok_or(UnsupportedLayout)?;
+    let mut fields = ck_format::SubrecordIter::new(body, ck_format::RECORD_HEADER_SIZE);
+    let hedr = fields
+        .next()
+        .ok_or(UnsupportedLayout)?
+        .map_err(|_| UnsupportedLayout)?;
+    if hedr.tag != ck_fields::FOURCC_HEDR
+        || !matches!(hedr.size_kind, ck_format::SubrecordSizeKind::Short(12))
+    {
+        return Err(UnsupportedLayout);
+    }
+    if let Some(second) = fields.next() {
+        let cnam = second.map_err(|_| UnsupportedLayout)?;
+        let intv = fields
+            .next()
+            .ok_or(UnsupportedLayout)?
+            .map_err(|_| UnsupportedLayout)?;
+        if fields.next().is_some()
+            || cnam.tag != ck_fields::FOURCC_CNAM
+            || !matches!(cnam.size_kind, ck_format::SubrecordSizeKind::Short(n) if n >= 2)
+            || intv.tag != ck_format::FourCc(*b"INTV")
+            || !matches!(intv.size_kind, ck_format::SubrecordSizeKind::Short(4))
+        {
+            return Err(UnsupportedLayout);
+        }
+        let cnam_bytes = cnam
+            .data_span
+            .slice(0, base)
+            .map_err(|_| UnsupportedLayout)?;
+        let Some((&0, text)) = cnam_bytes.split_last() else {
+            return Err(UnsupportedLayout);
+        };
+        if text.is_empty() || text.contains(&0) {
+            return Err(UnsupportedLayout);
+        }
+    }
+    Ok(())
 }
 
 fn active_layout(
@@ -169,7 +237,7 @@ fn active_layout(
 ) -> Result<Option<(usize, usize)>, CreateGlobError> {
     let dest = active.key.raw_name();
     let base = source.as_slice();
-    let existing = if family == Family::Kywd {
+    let existing = if matches!(family, Family::Kywd | Family::Misc) {
         if !masters.is_empty() || active.root_groups.len() != 1 {
             return Err(UnsupportedLayout);
         }
@@ -177,7 +245,12 @@ fn active_layout(
         let group = reg
             .group(active.root_groups[0])
             .map_err(|_| UnsupportedLayout)?;
-        if group.header.label != *b"KYWD" {
+        let expected_label = if family == Family::Kywd {
+            *b"KYWD"
+        } else {
+            *b"MISC"
+        };
+        if group.header.label != expected_label {
             return Err(UnsupportedLayout);
         }
         Some((
@@ -187,24 +260,37 @@ fn active_layout(
     } else {
         insertion(source, reg, active, Scope::DeclaredChild)?
     };
-    let mut header = EmptyEsp {
-        destination: dest,
-        internal_version: 131,
-        version_bits: 1f32.to_bits(),
-        next_form_id: 0x800,
-        masters,
-    }
-    .serialize(LIMIT)
-    .map_err(|_| UnsupportedLayout)?;
-    header[22..24].copy_from_slice(base.get(22..24).ok_or(UnsupportedLayout)?);
+    let mut header = if family == Family::Misc {
+        Vec::new()
+    } else {
+        let mut h = EmptyEsp {
+            destination: dest,
+            internal_version: 131,
+            version_bits: 1f32.to_bits(),
+            next_form_id: 0x800,
+            masters,
+        }
+        .serialize(LIMIT)
+        .map_err(|_| UnsupportedLayout)?;
+        h[22..24].copy_from_slice(base.get(22..24).ok_or(UnsupportedLayout)?);
+        h
+    };
     let mut cursor = 0x800u32;
     if active.versions.is_empty() {
-        if base != header {
+        if family == Family::Misc || base != header {
             return Err(UnsupportedLayout);
         }
         return Ok(None);
     }
-    if existing != Some((header.len(), base.len()))
+    if family == Family::Misc {
+        let Some((group_start, end)) = existing else {
+            return Err(UnsupportedLayout);
+        };
+        if end != base.len() || active.root_groups.len() != 1 {
+            return Err(UnsupportedLayout);
+        }
+        verify_misc_tes4(active, base, group_start)?;
+    } else if existing != Some((header.len(), base.len()))
         || active.root_groups.len() != 1
         || base.get(header.len() + 12..header.len() + 24) != Some(&[0; 12])
     {
@@ -216,12 +302,19 @@ fn active_layout(
         let ns = reg.plugin(f.namespace_idx).ok_or(Binding)?;
         let d = match family {
             Family::Glob => definition(reg, source, id, dest)?,
-            Family::Kywd => {
+            Family::Kywd | Family::Misc => {
+                if v.is_compressed {
+                    return Err(Edid(ck_fields::GlobEdidError::UnsupportedHeader));
+                }
                 let start = usize::try_from(v.header_span.offset).map_err(|_| Limit)?;
                 let end = usize::try_from(v.payload_span.checked_end().ok_or(Limit)?)
                     .map_err(|_| Limit)?;
                 let record = base.get(start..end).ok_or(UnsupportedLayout)?;
-                let name = ck_fields::kywd_v131_edid(record).map_err(Edid)?;
+                let name = if family == Family::Kywd {
+                    ck_fields::kywd_v131_edid(record).map_err(Edid)?
+                } else {
+                    ck_fields::misc_v131_edid(record).map_err(Edid)?
+                };
                 Definition {
                     form: v.form_handle,
                     name: name.to_owned(),
@@ -266,10 +359,16 @@ fn active_layout(
             return Err(Binding);
         }
     }
-    header[34..38].copy_from_slice(&active.hedr.num_records.to_le_bytes());
-    header[38..42].copy_from_slice(&cursor.to_le_bytes());
-    if !base.starts_with(&header) {
-        return Err(UnsupportedLayout);
+    if family == Family::Misc {
+        if active.hedr.next_form_id != cursor {
+            return Err(UnsupportedLayout);
+        }
+    } else {
+        header[34..38].copy_from_slice(&active.hedr.num_records.to_le_bytes());
+        header[38..42].copy_from_slice(&cursor.to_le_bytes());
+        if !base.starts_with(&header) {
+            return Err(UnsupportedLayout);
+        }
     }
     Ok(existing)
 }
@@ -394,6 +493,34 @@ pub struct KywdEdidEdit {
     pub bytes: Option<Vec<u8>>,
     pub raw: u32,
     pub published: u32,
+}
+
+#[derive(Debug)]
+pub struct MiscEdidEdit {
+    pub bytes: Option<Vec<u8>>,
+    pub raw: u32,
+    pub published: u32,
+}
+
+pub fn build_misc_edid_edit(
+    view: &View,
+    sources: &[(&MemorySource, SourceRevision)],
+    target: FormHandle,
+    replacement: &str,
+    max_bytes: usize,
+) -> Result<MiscEdidEdit, CreateGlobError> {
+    let (bytes, [row]) = edit_records(
+        view,
+        sources,
+        [(target, replacement)],
+        max_bytes,
+        Family::Misc,
+    )?;
+    Ok(MiscEdidEdit {
+        bytes,
+        raw: row.raw,
+        published: row.published,
+    })
 }
 
 pub fn build_kywd_edid_edit(
@@ -528,7 +655,8 @@ fn edit_records<const N: usize>(
         resolve(target)?;
     }
     let resolved = crate::own_form::resolved_masters(reg, active).map_err(|_| Binding)?;
-    if (family == Family::Kywd && !parents.is_empty())
+    if (matches!(family, Family::Kywd | Family::Misc)
+        && (!parents.is_empty() || !resolved.is_empty()))
         || resolved.len() > 2
         || resolved
             .windows(2)
@@ -536,6 +664,14 @@ fn edit_records<const N: usize>(
         || (resolved.is_empty() && !parents.is_empty())
     {
         return Err(Binding);
+    }
+    if family == Family::Misc
+        && view
+            .forms()
+            .iter()
+            .any(|f| f.usage != ck_validate::UsageEvidence::NotSupplied)
+    {
+        return Err(UnsupportedLayout);
     }
     let masters: Vec<_> = resolved
         .iter()
@@ -570,6 +706,7 @@ fn edit_records<const N: usize>(
         let candidate = match family {
             Family::Glob => ck_fields::build_glob_v131_edid_candidate(record, replacement, 296),
             Family::Kywd => ck_fields::build_kywd_v131_edid_candidate(record, replacement, 306),
+            Family::Misc => ck_fields::build_misc_v131_edid_candidate(record, replacement, LIMIT),
         }
         .map_err(Edid)?;
         if defs

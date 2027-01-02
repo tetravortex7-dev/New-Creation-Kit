@@ -558,6 +558,7 @@ fn dispatch(
                     report.changed_gmsts,
                     report.changed_avifs,
                     report.changed_facts,
+                    report.changed_miscs,
                 )
             )])
         }
@@ -602,6 +603,7 @@ fn dispatch(
                     report.save.changed_gmsts,
                     report.save.changed_avifs,
                     report.save.changed_facts,
+                    report.save.changed_miscs,
                 )
             )])
         }

@@ -702,17 +702,20 @@ impl Document {
         )?;
         let kywd_edits = usize::from(state.history.has_kywd_edid());
         let flst_edits = usize::from(state.history.has_flst_structural());
+        let misc_edits = usize::from(state.history.has_misc_edid());
         Ok(SaveAsReport {
             output: report.output,
             bytes: report.bytes,
             changed_slots: report.changed_slots + flst_edits,
             changed_globs: report.changed_globs + state.history.structural_changes()
                 - kywd_edits
-                - flst_edits,
+                - flst_edits
+                - misc_edits,
             changed_avifs: report.changed_avifs,
             changed_facts: report.changed_facts,
             changed_kywds: report.changed_kywds + kywd_edits,
             changed_gmsts: report.changed_gmsts,
+            changed_miscs: misc_edits,
             edit_sequence,
         })
     }
@@ -765,6 +768,7 @@ impl Document {
                 || save.changed_facts != 0
                 || save.changed_kywds != 0
                 || save.changed_gmsts != 0
+                || save.changed_miscs != 0
             {
                 CandidateMode::VerifySaved
             } else {

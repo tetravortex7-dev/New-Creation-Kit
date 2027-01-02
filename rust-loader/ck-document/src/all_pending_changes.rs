@@ -19,6 +19,7 @@ pub enum PendingScope {
     Gmst,
     Avif,
     Fact,
+    Misc,
 }
 
 #[derive(Debug, Clone)]
@@ -49,6 +50,9 @@ pub enum PendingChange {
         slot_count: usize,
     },
     KywdEdid {
+        source: FormSelection,
+    },
+    MiscEdid {
         source: FormSelection,
     },
     GlobEdid {
@@ -149,15 +153,18 @@ impl Document {
         let created = state.history.created();
         let flst_structural = usize::from(state.history.has_flst_structural());
         let kywd_edid = usize::from(state.history.has_kywd_edid());
+        let misc_edid = usize::from(state.history.has_misc_edid());
         let flst_end = slots.len() + flst_structural;
-        let glob_structural = state.history.structural_changes() - flst_structural - kywd_edid;
+        let glob_structural =
+            state.history.structural_changes() - flst_structural - kywd_edid - misc_edid;
         let glob_end = flst_end + globs.len() + glob_structural;
         let kywd_end = glob_end + kywd_edid + kywds.len();
         let gmst_end = kywd_end + gmsts.len();
         let avifs = self.avif_changes();
         let avif_end = gmst_end + avifs.len();
         let facts = self.fact_changes();
-        let total_changes = avif_end + facts.len();
+        let fact_end = avif_end + facts.len();
+        let total_changes = fact_end + misc_edid;
         let owner = created.map(|c| c.owner.as_str()).or_else(|| {
             reg.active_plugin_idx()
                 .and_then(|idx| state.plugin_names.get(idx.as_usize()))
@@ -173,7 +180,8 @@ impl Document {
                 PendingScope::Kywd => glob_end..kywd_end,
                 PendingScope::Gmst => kywd_end..gmst_end,
                 PendingScope::Avif => gmst_end..avif_end,
-                PendingScope::Fact => avif_end..total_changes,
+                PendingScope::Fact => avif_end..fact_end,
+                PendingScope::Misc => fact_end..total_changes,
             }
         };
         let matching_changes = range.len();
@@ -207,6 +215,7 @@ impl Document {
                         PendingChange::FlstStructure { source, slot_count }
                     }
                     StructuralKind::KywdEdid => PendingChange::KywdEdid { source },
+                    StructuralKind::MiscEdid => PendingChange::MiscEdid { source },
                     StructuralKind::GlobEdid => PendingChange::GlobEdid { source },
                     StructuralKind::GlobCreate => PendingChange::CreatedGlob {
                         source,

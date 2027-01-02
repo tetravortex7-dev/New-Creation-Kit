@@ -171,3 +171,7 @@ The isolated candidate has no source binding. Integration must establish ownersh
 ### C30 bounded EDID edit
 
 Follow the [C30 API](../../API.md#c30-bounded-edid-edit) and [errors](../../API_ERRORS.md#c30-bounded-edid-edit). The single-record KYWD validator and candidate preserve the complete ordinary CNAM/TNAM suffix. The edit layer requires complete coverage of the sole active masterless KYWD image before excluding collisions. Document publishes one revision-bound change, reports it under KYWD and retains the original for verification and undo. GLOB continues through C23. No mixed draft or new scalar interpretation is supported.
+
+### C33 bounded MISC v131 EDID candidate
+
+`misc_v131_edid(record)` and `build_misc_v131_edid_candidate(record, replacement, max_output_bytes)` validate one uncompressed zero-flags `MISC` v131 record up to 1024 bytes whose exact ordinary (non-`XXXX`) subrecord sequence is `EDID`, `OBND(12)`, non-empty single-NUL `FULL` (no interior NUL; raw bytes otherwise opaque), and `DATA(8)`. Both source and replacement EDIDs follow the 1–255 ASCII `[A-Za-z0-9_]` policy. Preserve record header metadata (`timestamp`, `version_control_info`, `unknown`), `FormID`, `OBND`, opaque `FULL`, and opaque `DATA` verbatim without numeric interpretation; update only `data_size`, `EDID` short length, and `EDID` payload within `max_output_bytes.min(1024)`. See [C33 API](../../API.md#c33-bounded-misc-v131-edid-edit) and [errors](../../API_ERRORS.md#c33-bounded-misc-v131-edid-edit).

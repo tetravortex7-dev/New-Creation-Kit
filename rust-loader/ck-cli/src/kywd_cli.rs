@@ -7,6 +7,7 @@ pub fn saved_scalars(
     gmsts: usize,
     avifs: usize,
     facts: usize,
+    miscs: usize,
 ) -> String {
     let mut out = crate::glob_cli::saved(globs);
     if kywds != 0 {
@@ -20,6 +21,9 @@ pub fn saved_scalars(
     }
     if facts != 0 {
         out.push_str(&format!(" changed_facts={facts}"));
+    }
+    if miscs != 0 {
+        out.push_str(&format!(" changed_miscs={miscs}"));
     }
     out
 }

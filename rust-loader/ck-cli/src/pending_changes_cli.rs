@@ -199,9 +199,10 @@ fn run_all(
                     "gmst" => PendingScope::Gmst,
                     "avif" => PendingScope::Avif,
                     "fact" => PendingScope::Fact,
+                    "misc" => PendingScope::Misc,
                     _ => {
                         return Err(Error::InvalidQuery(
-                            "scope must be all, flst, glob, kywd, gmst, avif or fact".into(),
+                            "scope must be all, flst, glob, kywd, gmst, avif, fact or misc".into(),
                         ))
                     }
                 }
@@ -247,6 +248,15 @@ fn run_all(
             PendingChange::KywdEdid { source } => {
                 lines.push(format!(
                     "cmd=change_all_row kind=KYWD.EDID source_row={} source={}:{:06X}",
+                    source.canonical_row(),
+                    source.namespace(),
+                    source.local_id()
+                ));
+                continue;
+            }
+            PendingChange::MiscEdid { source } => {
+                lines.push(format!(
+                    "cmd=change_all_row kind=MISC.EDID source_row={} source={}:{:06X}",
                     source.canonical_row(),
                     source.namespace(),
                     source.local_id()

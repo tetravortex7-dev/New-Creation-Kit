@@ -11,7 +11,8 @@ mod single_glob_esp;
 pub use single_glob_esp::{build_single_glob_esp, SingleGlobEsp, SingleGlobEspError};
 mod glob_edid;
 pub use glob_edid::{
-    build_glob_v131_edid_candidate, build_kywd_v131_edid_candidate, kywd_v131_edid, GlobEdidError,
+    build_glob_v131_edid_candidate, build_kywd_v131_edid_candidate, build_misc_v131_edid_candidate,
+    kywd_v131_edid, misc_v131_edid, GlobEdidError,
 };
 mod new_glob;
 pub use new_glob::{

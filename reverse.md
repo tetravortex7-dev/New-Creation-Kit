@@ -1253,3 +1253,43 @@ to active-owned, uncompressed, zero-flags `FLST` v131 LNAM-only records with
 duplicates, self-references, and unobserved layouts. Separate Windows
 `prepare_stock_observation` and isolated stock CK 1.11.246.0 read-only
 verification of the C32 disposable plugin remain mandatory acceptance gates.
+
+### C33 / A19: native stock CK 1.11.246.0 MISC v131 fixture observation
+
+An isolated stock Fallout 4 Creation Kit 1.11.246.0 UI authoring observation
+(no master plugins and no real game assets; three preexisting stand plugin
+identities unchanged after CK closed) created one MiscItem (`EDID`
+`NckC33Original`, `FormID` `00000800`, Name `NCK Control`, value `17`, weight
+`1.2500`, no model, keywords, or scripts) and saved a masterless ordinary ESP
+(`NckC33Native.esp`, 185 bytes, SHA-256
+`5c548efac280c8e074546a8a4d12c9e0c314008adde67997cba8c46d5a5b1595`).
+
+Exact observed physical byte layout:
+
+- `TES4` record at offset `0` (24-byte header, `data_size = 42`, `flags = 0`,
+  `form_id = 0`, `internal_version = 131`, total 66 bytes):
+  - `HEDR(12)` version `1.0` (`00 00 80 3F`), `num_records = 2`,
+    `next_form_id = 0x00000801`;
+  - `CNAM(8)` `DEFAULT\0`;
+  - `INTV(4)` `01 00 00 00`.
+- Single top-level `MISC` `GRUP` at offset `66` (24-byte header, inclusive
+  `size = 119`, `label = MISC`, `group_type_raw = 0`, opaque 8-byte tail
+  `22 36 00 00 00 00 00 00`).
+- Single `MISC` record header at offset `90` (24-byte header, `data_size = 71`,
+  `flags = 0`, `form_id = 0x00000800`, header metadata `22 36 00 00`,
+  `internal_version = 131`, `unknown = 00 00`).
+- Exact ordinary (non-`XXXX`) subrecords at offset `114..185`:
+  1. `EDID(15)`: `NckC33Original\0`;
+  2. `OBND(12)`: twelve zero bytes (`00` × 12);
+  3. `FULL(12)`: `NCK Control\0`;
+  4. `DATA(8)`: `11 00 00 00 00 00 A0 3F`.
+
+C33 restricts `MISC` EDID editing to active-owned uncompressed zero-flags
+`MISC` v131 records in a clean masterless ordinary ESP matching this observed
+four-subrecord layout (`EDID`, `OBND(12)`, non-empty single-NUL opaque `FULL`,
+opaque `DATA(8)`), preserving all `TES4` bytes, `GRUP` tail metadata, record
+header metadata, `FormID`, `OBND`, opaque `FULL`, and opaque `DATA` bytes
+verbatim. No numeric `DATA` interpretation or editing (A20), `MISC` creation,
+`STAT`, masters/overrides, or unobserved layouts are supported. Coordinator
+offline cloud Debug/Release, Windows Release/native read-only stock CK
+verification, and independent review remain pending before acceptance.
