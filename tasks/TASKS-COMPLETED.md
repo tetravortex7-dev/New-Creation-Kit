@@ -947,7 +947,8 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Actual historical verification:** Independent Astra 6.2 High Sub GO on `bac68ff3`: Linux 127 distinct PASS including two independent byte-oracle probes, 52 exact prior strict locality refusals (25 relevant; 27 broader GMST CLI), 54 ignored in each Debug/Release; all 52 same name, panic site and reason on exact base, 4 fmt/8 check. Windows Release 132 PASS, 0 FAIL, 12 opt-in ignored, including C30 10/10 and all 25 relevant strict Linux cases; 27 broader unrelated GMST CLI cases were not repeated on Windows. Two separate actual CLI processes verified 216-to-223-byte exact independently generated ESP, preserved neighboring forms and raw CNAM/TNAM. Original isolated CK 1.11.246.0 read Before 00000800, NckNewKeyword 00000801, After 00000802, RGB 129/153/170 and Component Tech Level. Closed without save; all six stock/prepared/deployed identities and 727 extracted source hashes unchanged. No full regression; next planned NCK-105. [Report](../reports/C30.md).
 **Remaining limits:** Only a clean revision and ordinary masterless KYWD v131 ESP up to 1,024 bytes, one flat group and consecutive own IDs; canonical EDID plus CNAM and/or TNAM. No arbitrary layouts, overrides, KYWD declared masters, compact/localized/flagged/compressed records, mixed unsupported edits, native writer parity, GUI or MCP. A17 next.
 
-### NCK-98 - Bounded typed scalar values for GLOB, KYWD and GMST
+<a id="nck-98"></a>
+### NCK-98 — Bounded typed scalar values for GLOB, KYWD and GMST
 
 **Source:** [`80f6820`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/80f6820ee2608c1222c63d8084e76e1339968ec6) · [Issue #66](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/66).
 **Scope and acceptance:** [C31](core.md#c31). Revision-bound typed read/edit, independent exact raw bits, checked bounds, preserved legacy paths, history, Save As and fresh reopen. A17 acceptance on verified publication.
