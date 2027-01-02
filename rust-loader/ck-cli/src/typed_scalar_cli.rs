@@ -13,18 +13,21 @@ fn parse_value(kind: &str, text: &str) -> Result<ScalarValue, Error> {
             .ok_or_else(invalid),
         "i32" => text.parse().map(ScalarValue::Signed).map_err(|_| invalid()),
         "u32" => text
-            .parse()
+            .bytes()
+            .all(|b| b.is_ascii_digit())
+            .then(|| text.parse().ok())
+            .flatten()
             .map(ScalarValue::Unsigned)
-            .map_err(|_| invalid()),
+            .ok_or_else(invalid),
         "rgb" => {
             let mut parts = text.split(',');
             let mut rgb = [0; 3];
             for byte in &mut rgb {
-                *byte = parts
-                    .next()
-                    .ok_or_else(invalid)?
-                    .parse()
-                    .map_err(|_| invalid())?;
+                let part = parts.next().ok_or_else(invalid)?;
+                if !part.bytes().all(|b| b.is_ascii_digit()) {
+                    return Err(invalid());
+                }
+                *byte = part.parse().map_err(|_| invalid())?;
             }
             if parts.next().is_some() {
                 return Err(invalid());

@@ -796,3 +796,30 @@ changes-all 2:1 scope=kywd
 save_as_reopen 2:1 . out
 catalog type=KYWD edid=NckNewKeyword mode=exact
 ```
+
+### C31 typed scalar values
+
+Use `scalar <gen>:<seq> <ns>:<hex> FLTV|DATA|CNAM|TNAM` to read effective typed values alongside eight-digit hexadecimal raw bits, or `set-scalar <gen>:<seq> <ns>:<hex> FLTV|DATA|CNAM|TNAM f32|i32|u32|rgb <value>` to edit proven writable v131 GLOB FLTV, numeric GMST DATA (`f`/`i`/`u` by proven EDID kind), KYWD CNAM RGB (preserving the effective fourth byte) and numeric KYWD TNAM. Nonfinite floats read as `value=unavailable reason=nonfinite` and are refused on typed write. Legacy raw commands (`glob-fltv`/`set-glob-fltv`, `gmst-data`/`set-gmst-data`, `kywd-cnam`/`set-kywd-cnam`, `kywd-tnam`/`set-kywd-tnam`) and `batch-set-scalars` retain their contracts. See [API](../../API.md#c31-typed-scalar-values) and [refusals](../../API_ERRORS.md#c31-typed-scalar-values).
+
+```text
+open active=C31.esp C31.esp
+scalar 1:0 C31.esp:802 DATA
+set-scalar 1:0 C31.esp:800 FLTV f32 -0
+set-scalar 1:1 C31.esp:801 DATA f32 0.100000001
+set-scalar 1:2 C31.esp:802 DATA i32 -2147483648
+set-scalar 1:3 C31.esp:803 DATA u32 4294967295
+set-scalar 1:4 C31.esp:804 CNAM rgb 0,128,255
+set-scalar 1:5 C31.esp:804 TNAM u32 4294967295
+undo 1:6 6
+redo 1:7 6
+save_as 1:8 . saved
+```
+
+Run focused verification from repository root (repeat with `--release`):
+
+```sh
+cargo test --manifest-path rust-loader/ck-document/Cargo.toml --locked --offline --lib typed_scalar_tests
+cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test register_c31
+```
+
+File-backed `register_c31` cases run on strict local Windows storage and are ignored on non-Windows hosts; isolated stock Creation Kit and Fallout 4 GLOB readback remain separate Windows observation gates on disposable copies without modifying original game files.

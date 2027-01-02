@@ -1,5 +1,6 @@
 use ck_document::{
-    CancelControl, Document, DocumentConfig, Error, OpenRequest, PluginInput, ScalarValue,
+    AllPendingChangesQuery, CancelControl, Document, DocumentConfig, Error, GmstNumericKind,
+    KywdField, OpenRequest, PendingChange, PluginInput, SaveAsRequest, ScalarValue,
     TypedScalarField,
 };
 use std::fs;
@@ -203,51 +204,123 @@ fn memory_exact_history_save_and_reopen() {
     doc.undo_steps(&doc.revision(), 6).unwrap();
     verify(&doc, INITIAL);
     let form = doc.find_form(FILE, 0x800).unwrap();
-    let foreign = open(image(INITIAL)).find_form(FILE, 0x800).unwrap();
+    let foreign_doc = open(image(INITIAL));
+    let foreign = foreign_doc.find_form(FILE, 0x800).unwrap();
     let rev = doc.revision();
+    let foreign_rev = foreign_doc.revision_for_coordinates(rev.generation(), rev.edit_sequence());
     doc.select_handle(&rev, form).unwrap();
     let before = doc.status();
-    for (revision, target) in [(&initial, form), (&rev, foreign)] {
+    for bad_rev in [&initial, &foreign_rev] {
         assert!(matches!(
-            doc.projected_typed_scalar(revision, target, GlobFltv),
-            Err(Error::StaleRevision | Error::Edit(ck_edit::Error::UnknownForm))
+            doc.projected_typed_scalar(bad_rev, form, GlobFltv),
+            Err(Error::StaleRevision)
         ));
         assert!(matches!(
-            doc.set_typed_scalar(revision, target, GlobFltv, Float(1.0)),
-            Err(Error::StaleRevision | Error::Edit(ck_edit::Error::UnknownForm))
+            doc.set_typed_scalar(bad_rev, form, GlobFltv, Float(1.0)),
+            Err(Error::StaleRevision)
         ));
     }
+    assert!(matches!(
+        doc.projected_typed_scalar(&rev, foreign, GlobFltv),
+        Err(Error::Edit(ck_edit::Error::UnknownForm))
+    ));
+    assert!(matches!(
+        doc.set_typed_scalar(&rev, foreign, GlobFltv, Float(1.0)),
+        Err(Error::Edit(ck_edit::Error::UnknownForm))
+    ));
     for (id, field, bad) in [
         (0x800, GlobFltv, Float(f32::NAN)),
+        (0x800, GlobFltv, Float(f32::NEG_INFINITY)),
         (0x801, GmstData, Float(f32::INFINITY)),
         (0x801, GmstData, Signed(1)),
         (0x802, GmstData, Unsigned(1)),
         (0x803, GmstData, Signed(-1)),
         (0x804, KywdCnam, Unsigned(0)),
         (0x804, KywdTnam, Rgb([1; 3])),
+    ] {
+        assert!(matches!(
+            doc.set_typed_scalar(&rev, doc.find_form(FILE, id).unwrap(), field, bad),
+            Err(Error::InvalidSelection(_))
+        ));
+    }
+    for (id, field, bad) in [
         (0x805, GmstData, Float(2.0)),
         (0x806, GmstData, Signed(1)),
         (0x807, KywdCnam, Rgb([1; 3])),
         (0x800, GmstData, Float(1.0)),
     ] {
+        let target = doc.find_form(FILE, id).unwrap();
         assert!(matches!(
-            doc.set_typed_scalar(&rev, doc.find_form(FILE, id).unwrap(), field, bad),
-            Err(Error::InvalidSelection(_) | Error::Edit(ck_edit::Error::IncompleteSchema))
+            doc.projected_typed_scalar(&rev, target, field),
+            Err(Error::Edit(ck_edit::Error::IncompleteSchema))
+        ));
+        assert!(matches!(
+            doc.set_typed_scalar(&rev, target, field, bad),
+            Err(Error::Edit(ck_edit::Error::IncompleteSchema))
         ));
     }
     doc.set_typed_scalar(&rev, form, GlobFltv, Float(0.0))
         .unwrap();
     assert_eq!(before, doc.status());
+    assert_eq!(doc.current_selection().unwrap().unwrap().handle(), form);
     doc.redo_steps(&rev, 6).unwrap();
+    assert!(doc.current_selection().unwrap().is_none());
     verify(&doc, FINAL);
+    let pending = doc
+        .all_pending_changes(&doc.revision(), &AllPendingChangesQuery::default(), None)
+        .unwrap();
+    assert_eq!((pending.total_changes, pending.changes.len()), (6, 6));
+    assert!(matches!(
+        &pending.changes[0],
+        PendingChange::GlobFltv { change, .. } if change.before == INITIAL[0] && change.after == FINAL[0]
+    ));
+    assert!(matches!(
+        &pending.changes[1],
+        PendingChange::Kywd { change, .. } if change.field == KywdField::Cnam && change.before == INITIAL[4] && change.after == FINAL[4]
+    ));
+    assert!(matches!(
+        &pending.changes[2],
+        PendingChange::Kywd { change, .. } if change.field == KywdField::Tnam && change.before == INITIAL[5] && change.after == FINAL[5]
+    ));
+    assert!(matches!(
+        &pending.changes[3],
+        PendingChange::GmstData { change, .. } if change.kind == GmstNumericKind::Float && change.before == INITIAL[1] && change.after == FINAL[1]
+    ));
+    assert!(matches!(
+        &pending.changes[4],
+        PendingChange::GmstData { change, .. } if change.kind == GmstNumericKind::IntegerI && change.before == INITIAL[2] && change.after == FINAL[2]
+    ));
+    assert!(matches!(
+        &pending.changes[5],
+        PendingChange::GmstData { change, .. } if change.kind == GmstNumericKind::IntegerU && change.before == INITIAL[3] && change.after == FINAL[3]
+    ));
     let report = doc
         .save_as(
             &doc.revision(),
-            &ck_document::SaveAsRequest::new(dir.path().to_owned(), "copy"),
+            &SaveAsRequest::new(dir.path().to_owned(), "copy"),
         )
         .unwrap();
-    let saved = fs::read(report.output).unwrap();
+    assert_eq!(
+        (
+            report.changed_slots,
+            report.changed_globs,
+            report.changed_kywds,
+            report.changed_gmsts
+        ),
+        (0, 1, 2, 3)
+    );
+    let saved = fs::read(&report.output).unwrap();
     assert_eq!(saved, image(FINAL));
+    let before_occupied = doc.status();
+    assert!(matches!(
+        doc.save_as(
+            &doc.revision(),
+            &SaveAsRequest::new(dir.path().to_owned(), "copy"),
+        ),
+        Err(Error::Save(_))
+    ));
+    assert_eq!(doc.status(), before_occupied);
+    assert_eq!(fs::read(&report.output).unwrap(), image(FINAL));
     verify(&open(saved), FINAL);
 }
 
@@ -372,7 +445,9 @@ fn effective_raw_overlay_and_float_boundaries() {
 #[test]
 fn cli_finite_display_reparses_exactly() {
     let dir = ScratchDir::new("c31-finite");
-    for bits in ["00000001", "7F7FFFFF", "FF7FFFFF", "80000000", "3EAAAAAB"] {
+    for bits in [
+        "00000001", "80000001", "7F7FFFFF", "FF7FFFFF", "80000000", "3EAAAAAB",
+    ] {
         let seed = format!("new-esp C31.esp Probe {bits}\nscalar 1:0 C31.esp:800 FLTV");
         let result = run(&dir, "strict", &seed, &["status=complete"]);
         let value = line(&result, "line=2 ")
@@ -385,4 +460,146 @@ fn cli_finite_display_reparses_exactly() {
             "bits={bits} dirty=false changes=0 undo_depth=0 redo_depth=0"
         )));
     }
+}
+
+#[test]
+fn cli_case_sensitivity_underflow_closed_and_nonfinite_interop() {
+    let dir = ScratchDir::new("c31-edges");
+    let out = run(
+        &dir,
+        "strict",
+        "expect_err scalar 0:0 C31.esp:800 FLTV
+expect_err set-scalar 0:0 C31.esp:800 FLTV f32 1
+new-esp C31.esp Probe 00000000
+expect_err scalar 1:0 C31.esp:800
+expect_err set-scalar 1:0 C31.esp:800 FLTV f32
+expect_err scalar 1:0 C31.esp:800 fltv
+expect_err set-scalar 1:0 C31.esp:800 FLTV F32 1
+expect_err set-scalar 1:0 C31.esp:800 FLTV f32 -1e39
+expect_err set-scalar 1:0 C31.esp:800 FLTV f32 3.4028236e38
+expect_err set-scalar 1:0 C31.esp:800 FLTV f32 +inf
+expect_err set-scalar 1:0 C31.esp:800 FLTV f32 infinity
+expect_err set-scalar 1:0 C31.esp:800 FLTV f32 -NaN
+expect_err set-scalar 1:0 C31.esp:800 FLTV u32 +1
+expect_err set-scalar 1:0 C31.esp:800 FLTV rgb +1,2,3
+expect_err set-scalar 1:0 C31.esp:800 FLTV rgb \"1, 2, 3\"
+expect_err scalar 1:0 C31.esp:999 FLTV
+set-scalar 1:0 C31.esp:800 FLTV f32 -1e-50
+set-scalar 1:1 C31.esp:800 FLTV f32 1e-50
+set-glob-fltv 1:2 C31.esp:800 FF800000
+scalar 1:3 C31.esp:800 FLTV
+expect_err set-scalar 1:3 C31.esp:800 FLTV f32 0
+expect_err set-scalar 1:3 C31.esp:800 FLTV i32 0
+close discard
+new-esp Empty.esp
+create-glob 2:0 NewOne 3F800000
+expect_err scalar 3:1 Empty.esp:800 FLTV
+expect_err set-scalar 3:1 Empty.esp:800 FLTV f32 2",
+        &[
+            "error=NoDocument",
+            "usage: scalar",
+            "unsupported scalar field",
+            "error=FormNotFound",
+            "value=-0 bits=80000000 dirty=true changes=1 undo_depth=1 redo_depth=0",
+            "value=0 bits=00000000 dirty=false changes=0 undo_depth=2 redo_depth=0",
+            "kind=f32 value=unavailable reason=nonfinite bits=FF800000",
+            "requires finite",
+            "scalar kind mismatch",
+            "DraftNotClean",
+            "status=complete",
+        ],
+    );
+    assert_eq!(out.matches("error=NoDocument").count(), 2);
+    assert_eq!(out.matches("expected finite f32").count(), 9);
+    assert_eq!(out.matches("DraftNotClean").count(), 2);
+}
+
+#[test]
+#[cfg_attr(not(windows), ignore = "strict Windows physical pin")]
+fn windows_raw_interop_reopen_and_pin_replacement() {
+    let dir = ScratchDir::new("c31-win-pin");
+    let path = dir.path().join(FILE);
+    let initial_bytes = image(INITIAL);
+    fs::write(&path, &initial_bytes).unwrap();
+    let out = run(
+        &dir,
+        "strict",
+        "open active=C31.esp C31.esp
+expect_err scalar 1:0 C31.esp:805 DATA
+expect_err scalar 1:0 C31.esp:806 DATA
+expect_err scalar 1:0 C31.esp:807 CNAM
+set-kywd-cnam 1:0 C31.esp:804 DE112233
+set-scalar 1:1 C31.esp:804 CNAM rgb 255,0,128
+kywd-cnam 1:2 C31.esp:804
+set-gmst-data 1:2 C31.esp:801 FF800000
+scalar 1:3 C31.esp:801 DATA
+expect_err set-scalar 1:3 C31.esp:801 DATA f32 1
+expect_err set-scalar 1:3 C31.esp:801 DATA i32 1
+batch-set-scalars 1:3 C31.esp:801:DATA=3DCCCCCD C31.esp:802:DATA=7FFFFFFF C31.esp:803:DATA=00000000
+scalar 1:4 C31.esp:801 DATA
+scalar 1:4 C31.esp:802 DATA
+scalar 1:4 C31.esp:803 DATA
+changes-all 1:4
+save_as_reopen 1:4 . reopened
+scalar 2:0 C31.esp:804 CNAM
+scalar 2:0 C31.esp:802 DATA",
+        &[
+            "IncompleteSchema",
+            "CNAM kind=rgb value=255,0,128 bits=DE8000FF",
+            "effective_u32=DE8000FF",
+            "DATA kind=f32 value=unavailable reason=nonfinite bits=FF800000",
+            "requires finite",
+            "scalar kind mismatch",
+            "DATA kind=f32 value=0.1 bits=3DCCCCCD",
+            "DATA kind=i32 value=2147483647 bits=7FFFFFFF",
+            "DATA kind=u32 value=0 bits=00000000",
+            "cmd=save_as_reopen status=ok",
+            "generation=2 edit_sequence=0 form=c31.esp:000804 field=CNAM kind=rgb value=255,0,128 bits=DE8000FF dirty=false changes=0",
+            "generation=2 edit_sequence=0 form=c31.esp:000802 field=DATA kind=i32 value=2147483647 bits=7FFFFFFF dirty=false changes=0",
+            "status=complete",
+        ],
+    );
+    assert_eq!(out.matches("IncompleteSchema").count(), 3);
+    assert_eq!(fs::read(&path).unwrap(), initial_bytes);
+    let expected = image([
+        INITIAL[0], 0x3DCCCCCD, 0x7FFFFFFF, 0, 0xDE8000FF, INITIAL[5],
+    ]);
+    assert_eq!(
+        fs::read(dir.path().join("reopened").join(FILE)).unwrap(),
+        expected
+    );
+
+    let mtime = fs::metadata(&path).unwrap().modified().unwrap();
+    let mut doc = Document::new(DocumentConfig::default());
+    doc.open(
+        OpenRequest::new(vec![PluginInput::from_file(path.clone(), true).unwrap()]),
+        CancelControl::none(),
+    )
+    .unwrap();
+    let form = doc.find_form(FILE, 0x800).unwrap();
+    doc.set_typed_scalar(
+        &doc.revision(),
+        form,
+        TypedScalarField::GlobFltv,
+        ScalarValue::Float(-0.0),
+    )
+    .unwrap();
+    let before = doc.status();
+    fs::rename(&path, dir.path().join("replaced_original.esp")).unwrap();
+    fs::write(&path, &initial_bytes).unwrap();
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(mtime)
+        .unwrap();
+    assert!(matches!(
+        doc.save_as(
+            &doc.revision(),
+            &SaveAsRequest::new(dir.path().to_owned(), "blocked")
+        ),
+        Err(Error::Save(ck_save::Error::Binding))
+    ));
+    assert_eq!(doc.status(), before);
+    assert!(!dir.path().join("blocked").exists());
 }

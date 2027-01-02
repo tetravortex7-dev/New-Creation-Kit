@@ -805,7 +805,7 @@ UnsupportedPlugin, UnsupportedLayout and Edid(UnsupportedHeader/InvalidLayout/In
 
 [Typed scalar operations](API.md#c31-typed-scalar-values) leave the draft and history unchanged on refusal.
 
-- `NoDocument`, `StaleRevision` or `Edit(UnknownForm)` require opening the intended plugin or resolving a new handle and revision from this document. Finish or discard an exclusive creation draft for `Creation(DraftNotClean)`.
+- `NoDocument`, `StaleRevision`, `FormNotFound` or `Edit(UnknownForm)` require opening the intended plugin or resolving a new handle and revision from this document. Finish or discard an exclusive creation draft for `Creation(DraftNotClean)`.
 - `InvalidSelection` covers CLI arity, invalid field, key, kind, encoding or range, a mismatch with the proven kind, or a nonfinite current or replacement float on write. Read the field first and supply the reported kind with a representable value. A successful nonfinite read exposes only the raw bits and an unavailable value. Inspect the source before considering a separate raw edit.
 - The existing GLOB, GMST and KYWD proof errors apply. In particular `Edit(IncompleteSchema)` includes wrong families, missing fields, unsupported framing, non-ASCII GMST names and unproven or string DATA kinds. Inspect physical fields and select a supported target. A different numeric cast cannot authorize the write.
 - For active ownership, usage, history, replay and revision limits see [BatchSetScalars](#batchsetscalars). Save As retains its existing source identity, locality and publication checks. Keep the original intact and use a fresh disposable output directory.

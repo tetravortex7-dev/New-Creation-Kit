@@ -13,6 +13,8 @@ mod typed_scalar;
 pub use typed_scalar::{ScalarValue, TypedScalar, TypedScalarField};
 #[cfg(test)]
 mod scalar_tests;
+#[cfg(test)]
+mod typed_scalar_tests;
 pub use ck_edit::{MAX_SCALAR_EDITS, SCALAR_HISTORY_BYTES, SCALAR_REPLAY_BYTES};
 pub use scalar::{ScalarEdit, ScalarField, ScalarTarget};
 #[cfg(test)]

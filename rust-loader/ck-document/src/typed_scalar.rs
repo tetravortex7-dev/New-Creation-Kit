@@ -88,7 +88,7 @@ impl Document {
         let current = self.projected_typed_scalar(revision, form, field)?;
         let bits = match (current.value, value) {
             (Some(Float(_)), Float(n)) if n.is_finite() => n.to_bits(),
-            (Some(Float(_)), Float(_)) | (None, _) => {
+            (Some(Float(_)) | None, Float(_)) => {
                 return Err(Error::InvalidSelection(
                     "typed scalar requires finite current and replacement values".into(),
                 ))
