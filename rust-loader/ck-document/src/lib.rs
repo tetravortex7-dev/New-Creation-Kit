@@ -92,9 +92,12 @@ mod all_pending_changes_tests;
 mod catalog;
 mod command;
 mod creation;
+mod flst_edit;
 mod glob_copy;
 #[cfg(test)]
 mod register_c29;
+pub use ck_edit::{FlstEditError, MAX_FLST_IMAGE_BYTES, MAX_FLST_SLOTS};
+pub use flst_edit::FlstEditResult;
 pub use glob_copy::{EdidChange, GlobCopy, GlobEdidChange};
 mod document;
 mod edit_history;

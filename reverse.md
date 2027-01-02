@@ -1226,3 +1226,30 @@ so own local 0x802 encodes persistent 0x02000802 and published projection
 0x03000802. Deleted own 0x801 and live own 0x800 are occupied, whereas
 0x802 in other namespaces is not an own collision. This is an NCK synthetic
 oracle, not a claim of native allocator equivalence or serialization support.
+
+### C32 / A18: bounded active-owned FLST v131 evidence boundary
+
+Affirmative stock Fallout 4 Creation Kit 1.11.246.0 read-only observations in
+this repository establish only non-empty, duplicate-free, uncompressed,
+zero-flags `FLST` v131 lists:
+
+- Read-only master lists ([NATIVE-FLST.md](rust-loader/ck-cli/NATIVE-FLST.md)):
+  `Fallout4.esm` `HC_Rules` (`00000876`, 9 distinct `GLOB` targets) and
+  `SimSettlements.esm` `kgSIM_AVTester` (`01006349`, 523 distinct `AVIF`
+  targets).
+- Active ordinary ESP lists ([C25](reports/C25.md), [C26](reports/C26.md)):
+  unnamed active-owned `FLST` v131 (`02000801`, flags `0`, uncompressed, no
+  `EDID`, contiguous 10-byte `LNAM` short subrecords `LNAM` + `04 00` +
+  4-byte LE raw FormID) with two non-alphabetical declared masters (`Z` then
+  `A`) and one own target, displaying three distinct ordered `GLOB` members
+  (`00000800`, `01000800`, `02000800`).
+
+No affirmative stock CK observation in this repository covers empty (0-slot)
+active `FLST` records, duplicate `LNAM` targets within one `FLST`, self-cycles,
+or editing `EDID`/extra/extended/flagged/compressed `FLST` bodies. C32
+therefore restricts creation and ordered `LNAM` insertion, removal, and edit
+to active-owned, uncompressed, zero-flags `FLST` v131 LNAM-only records with
+`1..=256` distinct physical regular targets and refuses empty lists,
+duplicates, self-references, and unobserved layouts. Separate Windows
+`prepare_stock_observation` and isolated stock CK 1.11.246.0 read-only
+verification of the C32 disposable plugin remain mandatory acceptance gates.

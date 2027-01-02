@@ -701,11 +701,14 @@ impl Document {
             check,
         )?;
         let kywd_edits = usize::from(state.history.has_kywd_edid());
+        let flst_edits = usize::from(state.history.has_flst_structural());
         Ok(SaveAsReport {
             output: report.output,
             bytes: report.bytes,
-            changed_slots: report.changed_slots,
-            changed_globs: report.changed_globs + state.history.structural_changes() - kywd_edits,
+            changed_slots: report.changed_slots + flst_edits,
+            changed_globs: report.changed_globs + state.history.structural_changes()
+                - kywd_edits
+                - flst_edits,
             changed_avifs: report.changed_avifs,
             changed_facts: report.changed_facts,
             changed_kywds: report.changed_kywds + kywd_edits,

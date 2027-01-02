@@ -1,5 +1,8 @@
 use crate::{
-    creation::Creation, document::OpenState, edit_history::EditHistory, open::PinnedPlugin,
+    creation::{Creation, StructuralKind},
+    document::OpenState,
+    edit_history::EditHistory,
+    open::PinnedPlugin,
     CancelControl, CandidateDiagnostics, Document, DocumentRevision, Error, FormHandle, Phase,
 };
 use ck_edit::CreateGlobError as Failure;
@@ -557,11 +560,15 @@ impl Document {
             owner,
             alternate,
             applied: true,
-            edid_edit: edid_edit.then_some(if kywd {
-                ck_fields::FOURCC_KYWD
+            kind: if edid_edit {
+                if kywd {
+                    StructuralKind::KywdEdid
+                } else {
+                    StructuralKind::GlobEdid
+                }
             } else {
-                ck_fields::FOURCC_GLOB
-            }),
+                StructuralKind::GlobCreate
+            },
             local: if changed {
                 raw & 0xffffff
             } else {

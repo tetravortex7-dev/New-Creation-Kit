@@ -1,4 +1,5 @@
 use crate::catalog::normalize_namespace_filter;
+use crate::creation::StructuralKind;
 use crate::pending_changes::build_pending_slot_change;
 use crate::read_model::ResultBudget;
 use crate::{
@@ -39,6 +40,14 @@ impl Default for AllPendingChangesQuery {
 
 #[derive(Debug, Clone)]
 pub enum PendingChange {
+    CreatedFlst {
+        source: FormSelection,
+        slot_count: usize,
+    },
+    FlstStructure {
+        source: FormSelection,
+        slot_count: usize,
+    },
     KywdEdid {
         source: FormSelection,
     },
@@ -138,10 +147,12 @@ impl Document {
         let kywds = self.kywd_changes();
         let gmsts = self.gmst_changes();
         let created = state.history.created();
-        let kywd_edid = state.history.has_kywd_edid();
-        let structural_end = slots.len() + globs.len() + state.history.structural_changes();
-        let glob_end = structural_end - usize::from(kywd_edid);
-        let kywd_end = structural_end + kywds.len();
+        let flst_structural = usize::from(state.history.has_flst_structural());
+        let kywd_edid = usize::from(state.history.has_kywd_edid());
+        let flst_end = slots.len() + flst_structural;
+        let glob_structural = state.history.structural_changes() - flst_structural - kywd_edid;
+        let glob_end = flst_end + globs.len() + glob_structural;
+        let kywd_end = glob_end + kywd_edid + kywds.len();
         let gmst_end = kywd_end + gmsts.len();
         let avifs = self.avif_changes();
         let avif_end = gmst_end + avifs.len();
@@ -157,8 +168,8 @@ impl Document {
         } else {
             match query.scope {
                 PendingScope::All => 0..total_changes,
-                PendingScope::Flst => 0..slots.len(),
-                PendingScope::Glob => slots.len()..glob_end,
+                PendingScope::Flst => 0..flst_end,
+                PendingScope::Glob => flst_end..glob_end,
                 PendingScope::Kywd => glob_end..kywd_end,
                 PendingScope::Gmst => kywd_end..gmst_end,
                 PendingScope::Avif => gmst_end..avif_end,
@@ -188,15 +199,19 @@ impl Document {
                     c.second_local.ok_or(Error::StaleHandle)?
                 };
                 let source = self.resolve_selection_by_key(revision, &c.owner, local)?;
-                if kywd_edid {
-                    PendingChange::KywdEdid { source }
-                } else if c.edid_edit.is_some() {
-                    PendingChange::GlobEdid { source }
-                } else {
-                    PendingChange::CreatedGlob {
+                match c.kind {
+                    StructuralKind::FlstCreate { slot_count } => {
+                        PendingChange::CreatedFlst { source, slot_count }
+                    }
+                    StructuralKind::FlstEdit { slot_count } => {
+                        PendingChange::FlstStructure { source, slot_count }
+                    }
+                    StructuralKind::KywdEdid => PendingChange::KywdEdid { source },
+                    StructuralKind::GlobEdid => PendingChange::GlobEdid { source },
+                    StructuralKind::GlobCreate => PendingChange::CreatedGlob {
                         source,
                         bits: c.bits,
-                    }
+                    },
                 }
             } else if i < glob_end {
                 let change = globs[i - slots.len()];

@@ -20,6 +20,7 @@ pub enum Error {
     GmstLookup(crate::GmstLookupError),
     Creation(ck_edit::CreateGlobError),
     GlobEdid(ck_edit::CreateGlobError),
+    FlstEdit(ck_edit::FlstEditError),
     OwnForm(ck_edit::OwnFormError),
     NoDocument,
     StaleRevision,

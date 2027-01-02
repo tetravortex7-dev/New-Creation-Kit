@@ -6,6 +6,7 @@ pub(crate) fn format_error(err: &Error) -> String {
         Error::OwnForm(e) => format!("error=OwnForm reason={e:?}"),
         Error::Creation(e) => format!("error=Creation reason={e:?}"),
         Error::GlobEdid(e) => format!("error=GlobEdid reason={e:?}"),
+        Error::FlstEdit(e) => format!("error=FlstEdit reason={e:?}"),
         Error::NoDocument => "error=NoDocument".into(),
         Error::StaleRevision => "error=StaleRevision".into(),
         Error::StaleCursor => "error=StaleCursor".into(),

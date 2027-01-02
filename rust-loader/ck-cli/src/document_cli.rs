@@ -269,6 +269,9 @@ fn dispatch(
         }
         "diagnose" | "validate" => crate::validation_cli::run(doc, tokens),
         "remap" => crate::remap_cli::run(doc, tokens),
+        "create-flst" | "insert-flst-slot" | "remove-flst-slot" | "set-flst-slot" => {
+            crate::flst_cli::run(doc, tokens)
+        }
         "replace" => {
             if tokens.len() != 5 {
                 return Err(Error::InvalidSelection(

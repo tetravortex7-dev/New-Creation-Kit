@@ -16,6 +16,11 @@ pub use glob_envelope::{
 mod own_form;
 pub use own_form::{plan_own_form, EditorOwnReservation, LeaseSlot, OwnFormError, OwnFormPlan};
 mod flst;
+mod flst_edit;
+pub use flst_edit::{
+    build_flst_create, build_flst_insert, build_flst_remove, build_flst_set, FlstBuild,
+    FlstEditError, MAX_FLST_IMAGE_BYTES, MAX_FLST_SLOTS,
+};
 mod glob;
 pub use avif::{prove_avif, AvifChange, AvifField, AvifProof};
 pub use create_glob::{CreateGlobError, CreatedGlob, GlobReservation};

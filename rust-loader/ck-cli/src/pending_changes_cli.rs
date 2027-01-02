@@ -226,6 +226,24 @@ fn run_all(
                 ));
                 continue;
             }
+            PendingChange::CreatedFlst { source, slot_count } => {
+                lines.push(format!(
+                    "cmd=change_all_row kind=FLST.CREATE source_row={} source={}:{:06X} slots={slot_count}",
+                    source.canonical_row(),
+                    source.namespace(),
+                    source.local_id()
+                ));
+                continue;
+            }
+            PendingChange::FlstStructure { source, slot_count } => {
+                lines.push(format!(
+                    "cmd=change_all_row kind=FLST.EDIT source_row={} source={}:{:06X} slots={slot_count}",
+                    source.canonical_row(),
+                    source.namespace(),
+                    source.local_id()
+                ));
+                continue;
+            }
             PendingChange::KywdEdid { source } => {
                 lines.push(format!(
                     "cmd=change_all_row kind=KYWD.EDID source_row={} source={}:{:06X}",

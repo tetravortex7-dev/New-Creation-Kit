@@ -7,6 +7,7 @@ mod compare_cli;
 mod document_cli;
 mod english;
 mod error_cli;
+mod flst_cli;
 mod glob_cli;
 mod gmst_cli;
 mod history_cli;

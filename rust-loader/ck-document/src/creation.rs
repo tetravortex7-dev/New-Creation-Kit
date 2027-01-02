@@ -8,11 +8,20 @@ use crate::{
 use ck_edit::{CreateGlobError, Editor};
 use ck_session::View;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StructuralKind {
+    GlobCreate,
+    GlobEdid,
+    KywdEdid,
+    FlstCreate { slot_count: usize },
+    FlstEdit { slot_count: usize },
+}
+
 pub(crate) struct Creation {
     pub(crate) owner: String,
     pub(crate) alternate: PinnedPlugin,
     pub(crate) applied: bool,
-    pub(crate) edid_edit: Option<ck_format::FourCc>,
+    pub(crate) kind: StructuralKind,
     pub(crate) second_local: Option<u32>,
     pub(crate) local: u32,
     pub(crate) bits: u32,
@@ -20,7 +29,17 @@ pub(crate) struct Creation {
 
 impl EditHistory {
     pub(crate) fn has_kywd_edid(&self) -> bool {
-        self.created().and_then(|c| c.edid_edit) == Some(ck_fields::FOURCC_KYWD)
+        matches!(
+            self.created().map(|c| c.kind),
+            Some(StructuralKind::KywdEdid)
+        )
+    }
+
+    pub(crate) fn has_flst_structural(&self) -> bool {
+        matches!(
+            self.created().map(|c| c.kind),
+            Some(StructuralKind::FlstCreate { .. } | StructuralKind::FlstEdit { .. })
+        )
     }
 
     pub(crate) fn structural_changes(&self) -> usize {
@@ -126,7 +145,7 @@ impl Document {
             owner: result.key.namespace().canonical_name().to_owned(),
             alternate,
             applied: true,
-            edid_edit: None,
+            kind: StructuralKind::GlobCreate,
             second_local: None,
             local: result.key.local().raw(),
             bits: fltv.to_bits(),
@@ -193,7 +212,7 @@ impl Document {
                 .history
                 .creation
                 .as_ref()
-                .is_some_and(|c| c.edid_edit.is_some())
+                .is_some_and(|c| !matches!(c.kind, StructuralKind::GlobCreate))
         {
             state.verify_files()?;
         }

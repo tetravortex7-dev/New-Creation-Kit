@@ -823,3 +823,26 @@ cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --te
 ```
 
 File-backed `register_c31` cases run on strict local Windows storage and are ignored on non-Windows hosts; isolated stock Creation Kit and Fallout 4 GLOB readback remain separate Windows observation gates on disposable copies without modifying original game files.
+
+### C32 bounded FLST creation and ordered LNAM edits
+
+Use `create-flst <gen>:<seq> <target_ns>:<local_hex>... [cancel=Publish]`, `insert-flst-slot <gen>:<seq> <flst_ns>:<local_hex> <index> <target_ns>:<local_hex> [cancel=Publish]`, `remove-flst-slot <gen>:<seq> <flst_ns>:<local_hex> <index> [cancel=Publish]`, and `set-flst-slot <gen>:<seq> <flst_ns>:<local_hex> <index> <target_ns>:<local_hex> [cancel=Publish]` in `--document-script`. Targets are resolved by canonical owner and local FormID and encoded using the active ESP's declared `MAST` ordinal or own slot. Empty lists, duplicate targets, self-references, `EDID`/extra fields, non-v131 or flagged/compressed FLSTs, and compact/light or undeclared targets are refused. Pending structural FLST edits appear in `changes-all scope=flst` as `FLST.CREATE` or `FLST.EDIT` and report under `changed_slots` on `save_as` / `save_as_reopen`. See [API](../../API.md#c32-bounded-flst-creation-and-ordered-lnam-edits) and [errors](../../API_ERRORS.md#c32-bounded-flst-creation-and-ordered-lnam-edits).
+
+```text
+open active=NckC32.esp Z32.esm X32.esm A32.esm NckC32.esp
+create-flst 1:0 Z32.esm:800 A32.esm:800
+validate 2:1 NckC32.esp:802
+undo 2:1
+redo 3:2
+changes-all 4:3 scope=flst
+save_as 4:3 . step1
+```
+
+Run focused verification from repository root (repeat with `--release`):
+
+```sh
+cargo test --manifest-path rust-loader/ck-document/Cargo.toml --locked --offline --lib register_c32
+cargo test --manifest-path rust-loader/ck-cli/Cargo.toml --locked --offline --test register_c32 --test register_c25 --test register_c28
+```
+
+For isolated Windows stock CK 1.11.246.0 read-only verification, set `NCK_C32_NATIVE_DIR` to a new absolute local Windows directory under a trusted existing parent and run `cargo test --release --offline --locked --manifest-path rust-loader/ck-cli/Cargo.toml --test register_c32 prepare_stock_observation -- --ignored --exact --nocapture`. Load only disposable copies of `Z32.esm`, `A32.esm` and `final/NckC32.esp` in that order with `NckC32.esp` active (leave `X32.esm` out), inspect unnamed FormList `02000802` for ordered members `NckC32Z` (`00000800`), `NckC32A` (`01000800`), `NckC32C` (`02000800`), close without saving, and verify before/after SHA-256 hashes.
