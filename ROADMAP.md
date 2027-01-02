@@ -6,6 +6,8 @@ The detailed evidence and all 213 observed menu positions are in [the functional
 
 ## Development priorities
 
+**Remaining delivery:** 20 unaccepted alpha slices are grouped into [six execution clusters](tasks/ALPHA-ROADMAP.md#remaining-execution-clusters-approved-2-january-2027); one coherent implementation/review/E2E per cluster, with each original acceptance oracle retained.
+
 **First public alpha (approved):** [40-slice Windows-first alpha plan](tasks/ALPHA-ROADMAP.md), targeting approximately stage 117 after stage 77. Verify a bounded real authoring workflow, June, shared MCP and GUI before release; unsupported behaviors remain unavailable. Full Fallout 4 parity stays a separate roadmap, not an alpha claim.
 
 After stage 65, prioritize a minimal Windows CLI that can create, edit and verify a small Fallout 4 mod.
