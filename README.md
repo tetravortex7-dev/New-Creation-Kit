@@ -4,6 +4,12 @@
 
 [English](README.md) · [Русский](README.ru.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [简体中文](README.zh-CN.md)
 
+**[Road to Windows alpha](tasks/ALPHA-ROADMAP.md): 19/40 accepted slices (47.5%)**
+
+`███████████████████░░░░░░░░░░░░░░░░░░░░░`
+
+Progress tracks accepted roadmap slices, not full Creation Kit feature parity.
+
 NCK is an independent project to rebuild the Creation Kit workflow, starting with Fallout 4. Our goal is simple: less time waiting for plugins to load, looking for records and repeating the same steps; more time making mods.
 
 ## Why we're building NCK

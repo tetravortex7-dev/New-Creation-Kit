@@ -4,6 +4,12 @@
 
 [English](README.md) · [Русский](README.ru.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [简体中文](README.zh-CN.md)
 
+**[Windows Alpha 进度](tasks/ALPHA-ROADMAP.md)：已验收 19/40 个阶段（47.5%）**
+
+`███████████████████░░░░░░░░░░░░░░░░░░░░░`
+
+进度表示已验收的路线图阶段，而非原版 Creation Kit 功能的完整实现比例。
+
 New Creation Kit 是一个独立、开源的 Creation Kit 工作流程重实现项目，首先支持《辐射 4》（Fallout 4）。我们希望模组作者能将更多时间用于创作，而不是等待插件加载、查找记录或反复执行相同的编辑操作。
 
 ## 为什么开发 NCK？

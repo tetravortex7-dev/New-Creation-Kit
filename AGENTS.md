@@ -27,3 +27,4 @@
 - Measure optimizations with controlled A/B runs on equivalent fixtures; distinguish measured results from hypotheses and avoid claims about native CK or GUI without measurements.
 - Merge only after independent review and successful tests/E2E. Push accepted main immediately to the existing origin, verify the remote SHA, and branch the next task from that main. Never mark a rejected, unverified or local-only candidate Done.
 - Update `tasks/TASKS.md` and `ROADMAP.md` with accepted scope, commit/test evidence and limitations; mark the issue Done and close it after verified publication. Clean only disposable artifacts.
+- Keep the alpha progress bars at the beginning of all five README translations consistent with the accepted slice count in `tasks/ALPHA-ROADMAP.md`; count only acceptance-ready publication, never unaccepted work or feature parity.

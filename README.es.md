@@ -4,6 +4,12 @@
 
 [English](README.md) · [Русский](README.ru.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [简体中文](README.zh-CN.md)
 
+**[Camino hacia la alfa de Windows](tasks/ALPHA-ROADMAP.md): 19 de 40 etapas aceptadas (47,5 %)**
+
+`███████████████████░░░░░░░░░░░░░░░░░░░░░`
+
+El progreso mide las etapas aceptadas, no la compatibilidad funcional completa con Creation Kit.
+
 New Creation Kit es una reimplementación independiente y de código abierto del flujo de trabajo de Creation Kit, comenzando por Fallout 4. Queremos que los modders dediquen más tiempo a crear y menos a esperar la carga de plugins, buscar registros o repetir operaciones de edición.
 
 ## ¿Por qué creamos NCK?
