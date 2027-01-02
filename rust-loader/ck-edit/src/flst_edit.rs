@@ -63,6 +63,7 @@ struct ActiveLayout<'a> {
 struct ExistingFlst<'a> {
     active: &'a PluginRecord,
     source: &'a MemorySource,
+    keys: KeySession,
     version: &'a VersionRecord,
     stable_key: &'a StableFormKey,
     slots: &'a [Slot],
@@ -135,7 +136,7 @@ fn validate_active_layout<'a>(
     }
     let source = sources.get(active.idx.as_usize()).ok_or(Binding)?.0;
     let bytes = source.as_slice();
-    if bytes.len() > MAX_FLST_IMAGE_BYTES {
+    if bytes.len() > MAX_FLST_IMAGE_BYTES || active.versions.len() > MAX_FLST_RECORDS {
         return Err(Limit);
     }
     let header = active.tes4.as_ref().ok_or(UnsupportedLayout)?;
@@ -229,6 +230,23 @@ fn validate_active_layout<'a>(
     })
 }
 
+fn form_row(view: &View, target: FormHandle) -> Option<usize> {
+    let reg = view.registry();
+    let entry = reg.form(target).ok()?;
+    let row = view
+        .forms()
+        .binary_search_by(|f| {
+            reg.form(f.handle)
+                .map(|e| e.stable_key.cmp(&entry.stable_key))
+                .unwrap_or(std::cmp::Ordering::Less)
+        })
+        .ok()?;
+    view.forms()
+        .get(row)
+        .is_some_and(|f| f.handle == target)
+        .then_some(row)
+}
+
 fn encode_target(
     view: &View,
     active: &PluginRecord,
@@ -239,11 +257,7 @@ fn encode_target(
 ) -> Result<Slot, FlstEditError> {
     use FlstEditError::*;
     let reg = view.registry();
-    let row = view
-        .forms()
-        .iter()
-        .position(|f| f.handle == target)
-        .ok_or(Binding)?;
+    let row = form_row(view, target).ok_or(Binding)?;
     if self_form == Some(target) {
         return Err(UnsupportedTarget);
     }
@@ -287,11 +301,7 @@ fn validate_existing_flst<'a>(
     use FlstEditError::*;
     let layout = validate_active_layout(view, sources)?;
     let reg = view.registry();
-    let row = view
-        .forms()
-        .iter()
-        .position(|f| f.handle == form)
-        .ok_or(Binding)?;
+    let row = form_row(view, form).ok_or(Binding)?;
     let (_, version) =
         validate_flst_header(view, layout.active.idx, row, form, false).map_err(|e| match e {
             crate::Error::UnknownForm => Binding,
@@ -333,6 +343,7 @@ fn validate_existing_flst<'a>(
     if slots.len().checked_mul(10) != Some(body.len()) {
         return Err(UnsupportedLayout);
     }
+    let keys = active_keys(reg, layout.active).map_err(|_| Binding)?;
     let mut seen_raw = HashSet::new();
     let mut seen_target: HashSet<VersionHandle> = HashSet::new();
     seen_raw.try_reserve(slots.len()).map_err(|_| Allocation)?;
@@ -355,10 +366,19 @@ fn validate_existing_flst<'a>(
             return Err(UnsupportedLayout);
         };
         let target_version = reg.version(phys).map_err(|_| UnsupportedLayout)?;
-        if target_version.form_handle == form
-            || !seen_raw.insert(slot.raw)
-            || !seen_target.insert(phys)
-        {
+        let encoded = encode_target(
+            view,
+            layout.active,
+            &keys,
+            Some(form),
+            target_version.form_handle,
+            Some(version.record_seq),
+        )
+        .map_err(|e| match e {
+            UnsupportedTarget => UnsupportedTarget,
+            _ => UnsupportedLayout,
+        })?;
+        if encoded != *slot || !seen_raw.insert(slot.raw) || !seen_target.insert(phys) {
             return Err(UnsupportedLayout);
         }
     }
@@ -366,6 +386,7 @@ fn validate_existing_flst<'a>(
     Ok(ExistingFlst {
         active: layout.active,
         source: layout.source,
+        keys,
         version,
         stable_key,
         slots,
@@ -568,11 +589,10 @@ pub fn build_flst_insert(
     if flst.slots.len() >= MAX_FLST_SLOTS {
         return Err(Limit);
     }
-    let keys = active_keys(view.registry(), flst.active).map_err(|_| Binding)?;
     let slot = encode_target(
         view,
         flst.active,
-        &keys,
+        &flst.keys,
         Some(form),
         target,
         Some(flst.version.record_seq),
@@ -708,11 +728,10 @@ pub fn build_flst_set(
             max: flst.slots.len() - 1,
         });
     }
-    let keys = active_keys(view.registry(), flst.active).map_err(|_| Binding)?;
     let slot = encode_target(
         view,
         flst.active,
-        &keys,
+        &flst.keys,
         Some(form),
         target,
         Some(flst.version.record_seq),

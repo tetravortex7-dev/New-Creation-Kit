@@ -16,6 +16,7 @@ use ck_masters::SourceRevision;
 use ck_session::Progress;
 use ck_store::{ContributionKind, FormRegistry};
 use ck_validate::Scope;
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FlstEditResult {
@@ -63,6 +64,13 @@ fn verify_flst(
     let new_active_idx = reg.active_plugin_idx()?;
     if old_active_idx != new_active_idx {
         return None;
+    }
+    let mut report_index = HashMap::new();
+    report_index.try_reserve(reports.len()).ok()?;
+    for (idx, report) in reports.iter().enumerate() {
+        if report_index.insert(report.form, idx).is_some() {
+            return None;
+        }
     }
     let mut target_form = None;
     for (p, q) in old.plugins().iter().zip(reg.plugins()) {
@@ -122,7 +130,8 @@ fn verify_flst(
         for &after in &q.versions {
             let b = reg.version(after).ok()?;
             let fb = reg.form(b.form_handle).ok()?;
-            let report = reports.iter().find(|r| r.form == b.form_handle)?;
+            let &report_idx = report_index.get(&b.form_handle)?;
+            let report = reports.get(report_idx)?;
             if !report.diagnostics.is_empty() || report.winner.active_version() != Some(after) {
                 return None;
             }
@@ -339,7 +348,7 @@ impl Document {
             },
             other => Error::FlstEdit(other),
         };
-        let build = match op {
+        let mut build = match op {
             FlstOp::Create(targets) => {
                 let built = build_flst_create(&state.view, &sources, targets, max_bytes)
                     .map_err(map_build_err)?;
@@ -369,7 +378,7 @@ impl Document {
             } => build_flst_set(&state.view, &sources, form, index, target, max_bytes)
                 .map_err(map_build_err)?,
         };
-        let Some(bytes) = build.bytes.clone() else {
+        let Some(bytes) = build.bytes.take() else {
             if cancel.should_cancel(Phase::Publish) {
                 return Err(Error::Cancelled {
                     phase: Phase::Publish,

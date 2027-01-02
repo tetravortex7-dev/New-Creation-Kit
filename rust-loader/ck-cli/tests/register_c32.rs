@@ -1,6 +1,6 @@
 use ck_document::{
     AllPendingChangesQuery, CancelControl, Document, DocumentConfig, Error, FlstEditError,
-    FormHandle, IncomingReferenceCoverage, OpenRequest, OutgoingQuery, OutgoingSource,
+    FormHandle, IncomingReferenceCoverage, LoadProfile, OpenRequest, OutgoingQuery, OutgoingSource,
     OwnFormError, PendingChange, PendingScope, Phase, PluginInput, ProjectionValidation,
     SaveAsRequest, Scope, MAX_FLST_SLOTS,
 };
@@ -982,6 +982,328 @@ fn unsupported_flags_layouts_edid_compression_and_unresolved_reload() {
         })
     ));
     assert_eq!(d.status(), before);
+
+    let mut raw_body = Vec::with_capacity(20);
+    raw_body.extend_from_slice(b"LNAM\x04\0");
+    raw_body.extend_from_slice(&ZID.to_le_bytes());
+    raw_body.extend_from_slice(b"LNAM\x04\0");
+    raw_body.extend_from_slice(&AID.to_le_bytes());
+    let compressed_payload = zlib_stored_payload(&raw_body);
+    let mut comp_rec = Vec::with_capacity(24 + compressed_payload.len());
+    comp_rec.extend_from_slice(b"FLST");
+    comp_rec.extend_from_slice(&(compressed_payload.len() as u32).to_le_bytes());
+    comp_rec.extend_from_slice(&0x0004_0000u32.to_le_bytes());
+    comp_rec.extend_from_slice(&OWN_FLST.to_le_bytes());
+    comp_rec.extend_from_slice(&[0, 0, 0, 0, 131, 0, 0, 0]);
+    comp_rec.extend_from_slice(&compressed_payload);
+    let mut with_compressed = child_image(&[], false, [0, 0]);
+    with_compressed[34..38].copy_from_slice(&6u32.to_le_bytes());
+    with_compressed[38..42].copy_from_slice(&0x803u32.to_le_bytes());
+    with_compressed.extend_from_slice(b"GRUP");
+    with_compressed.extend_from_slice(&((24 + comp_rec.len()) as u32).to_le_bytes());
+    with_compressed.extend_from_slice(b"FLST");
+    with_compressed.extend_from_slice(&[0; 12]);
+    with_compressed.extend_from_slice(&comp_rec);
+    let mut d_comp = open(inputs(FIRST, with_compressed));
+    let r_comp = d_comp.revision();
+    let flst_comp = d_comp.select_form(&r_comp, C, 0x802).unwrap().handle();
+    let own_comp = handle(&d_comp, C, 0x800);
+    let z_comp = handle(&d_comp, Z, 0x800);
+    assert_eq!(d_comp.projected_slots(flst_comp).unwrap().len(), 2);
+    let before_comp = d_comp.status();
+    assert!(matches!(
+        d_comp.insert_flst_slot(&r_comp, flst_comp, 0, own_comp, CancelControl::none()),
+        Err(Error::FlstEdit(FlstEditError::UnsupportedLayout))
+    ));
+    assert!(matches!(
+        d_comp.remove_flst_slot(&r_comp, flst_comp, 0, CancelControl::none()),
+        Err(Error::FlstEdit(FlstEditError::UnsupportedLayout))
+    ));
+    assert!(matches!(
+        d_comp.set_flst_slot(&r_comp, flst_comp, 0, own_comp, CancelControl::none()),
+        Err(Error::FlstEdit(FlstEditError::UnsupportedLayout))
+    ));
+    assert!(matches!(
+        d_comp.set_flst_slot(&r_comp, flst_comp, 0, z_comp, CancelControl::none()),
+        Err(Error::FlstEdit(FlstEditError::UnsupportedLayout))
+    ));
+    assert_eq!(d_comp.status(), before_comp);
+    assert_eq!(
+        d_comp.current_selection().unwrap().unwrap().handle(),
+        flst_comp
+    );
+}
+
+fn zlib_stored_payload(raw: &[u8]) -> Vec<u8> {
+    let mut s1 = 1u32;
+    let mut s2 = 0u32;
+    for &b in raw {
+        s1 = (s1 + u32::from(b)) % 65521;
+        s2 = (s2 + s1) % 65521;
+    }
+    let adler = (s2 << 16) | s1;
+    let len = u16::try_from(raw.len()).unwrap();
+    let mut out = Vec::with_capacity(4 + 2 + 1 + 4 + raw.len() + 4);
+    out.extend_from_slice(&(raw.len() as u32).to_le_bytes());
+    out.extend_from_slice(&[0x78, 0x01, 0x01]);
+    out.extend_from_slice(&len.to_le_bytes());
+    out.extend_from_slice(&(!len).to_le_bytes());
+    out.extend_from_slice(raw);
+    out.extend_from_slice(&adler.to_be_bytes());
+    out
+}
+
+fn light_existing_flst_doc() -> Document {
+    let img = child_image(&[(OWN_FLST, &[ZID, AID])], false, [0, 0]);
+    let mut plugins = inputs(FIRST, img);
+    let mut a_bytes = master_glob(A);
+    a_bytes[9] = 2;
+    plugins[2] = PluginInput::from_memory(A, a_bytes, false);
+    open(plugins)
+}
+
+#[test]
+fn existing_light_master_target_refuses_insert_and_preserves_state() {
+    let mut d = light_existing_flst_doc();
+    let r = d.revision();
+    let flst = d.select_form(&r, C, 0x802).unwrap().handle();
+    let own = handle(&d, C, 0x800);
+    let q = OutgoingQuery {
+        page_size: 1,
+        ..Default::default()
+    };
+    let cursor = d
+        .outgoing_references(&r, OutgoingSource::Handle(flst), &q, None)
+        .unwrap()
+        .next_cursor
+        .unwrap();
+    let before = d.status();
+    assert!(matches!(
+        d.insert_flst_slot(&r, flst, 0, own, CancelControl::none()),
+        Err(Error::FlstEdit(FlstEditError::UnsupportedTarget))
+    ));
+    assert_eq!(d.status(), before);
+    assert!(!d.is_dirty());
+    assert_eq!((d.undo_depth(), d.redo_depth()), (0, 0));
+    d.check_revision(&r).unwrap();
+    assert_eq!(d.current_selection().unwrap().unwrap().handle(), flst);
+    d.outgoing_references(&r, OutgoingSource::Handle(flst), &q, Some(&cursor))
+        .unwrap();
+}
+
+#[test]
+fn existing_light_master_target_refuses_remove_and_preserves_state() {
+    let mut d = light_existing_flst_doc();
+    let r = d.revision();
+    let flst = d.select_form(&r, C, 0x802).unwrap().handle();
+    let q = OutgoingQuery {
+        page_size: 1,
+        ..Default::default()
+    };
+    let cursor = d
+        .outgoing_references(&r, OutgoingSource::Handle(flst), &q, None)
+        .unwrap()
+        .next_cursor
+        .unwrap();
+    let before = d.status();
+    assert!(matches!(
+        d.remove_flst_slot(&r, flst, 0, CancelControl::none()),
+        Err(Error::FlstEdit(FlstEditError::UnsupportedTarget))
+    ));
+    assert!(matches!(
+        d.remove_flst_slot(&r, flst, 1, CancelControl::none()),
+        Err(Error::FlstEdit(FlstEditError::UnsupportedTarget))
+    ));
+    assert_eq!(d.status(), before);
+    assert!(!d.is_dirty());
+    assert_eq!((d.undo_depth(), d.redo_depth()), (0, 0));
+    d.check_revision(&r).unwrap();
+    assert_eq!(d.current_selection().unwrap().unwrap().handle(), flst);
+    d.outgoing_references(&r, OutgoingSource::Handle(flst), &q, Some(&cursor))
+        .unwrap();
+}
+
+#[test]
+fn existing_light_master_target_refuses_set_and_preserves_state() {
+    let mut d = light_existing_flst_doc();
+    let r = d.revision();
+    let flst = d.select_form(&r, C, 0x802).unwrap().handle();
+    let own = handle(&d, C, 0x800);
+    let z = handle(&d, Z, 0x800);
+    let q = OutgoingQuery {
+        page_size: 1,
+        ..Default::default()
+    };
+    let cursor = d
+        .outgoing_references(&r, OutgoingSource::Handle(flst), &q, None)
+        .unwrap()
+        .next_cursor
+        .unwrap();
+    let before = d.status();
+    assert!(matches!(
+        d.set_flst_slot(&r, flst, 0, own, CancelControl::none()),
+        Err(Error::FlstEdit(FlstEditError::UnsupportedTarget))
+    ));
+    assert!(matches!(
+        d.set_flst_slot(&r, flst, 0, z, CancelControl::none()),
+        Err(Error::FlstEdit(FlstEditError::UnsupportedTarget))
+    ));
+    assert!(matches!(
+        d.set_flst_slot(&r, flst, 1, own, CancelControl::none()),
+        Err(Error::FlstEdit(FlstEditError::UnsupportedTarget))
+    ));
+    assert_eq!(d.status(), before);
+    assert!(!d.is_dirty());
+    assert_eq!((d.undo_depth(), d.redo_depth()), (0, 0));
+    d.check_revision(&r).unwrap();
+    assert_eq!(d.current_selection().unwrap().unwrap().handle(), flst);
+    d.outgoing_references(&r, OutgoingSource::Handle(flst), &q, Some(&cursor))
+        .unwrap();
+}
+
+fn many_records_child(extra_kywds: u32, slots: &[u32]) -> Vec<u8> {
+    let total_records = extra_kywds + 1;
+    let num_records = total_records + 2;
+    let next_form_id = 0x800 + total_records;
+    let kywd_group_size = 24 + extra_kywds * 24;
+    let flst_raw = 0x0200_0000 | (0x800 + extra_kywds);
+    let flst_grp = flst_group(&[(flst_raw, slots)]);
+    let mut b = Vec::with_capacity(98 + kywd_group_size as usize + flst_grp.len());
+    b.extend_from_slice(b"TES4\x4a\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\x83\0\0\0HEDR\x0c\0\0\0\x80\x3f");
+    b.extend_from_slice(&num_records.to_le_bytes());
+    b.extend_from_slice(&next_form_id.to_le_bytes());
+    b.extend_from_slice(
+        b"MAST\x08\0Z32.esm\0DATA\x08\0\0\0\0\0\0\0\0\0MAST\x08\0A32.esm\0DATA\x08\0\0\0\0\0\0\0\0\0",
+    );
+    b.extend_from_slice(b"GRUP");
+    b.extend_from_slice(&kywd_group_size.to_le_bytes());
+    b.extend_from_slice(b"KYWD");
+    b.extend_from_slice(&[0; 12]);
+    for i in 0..extra_kywds {
+        b.extend_from_slice(b"KYWD\0\0\0\0\0\0\0\0");
+        b.extend_from_slice(&(0x0200_0000 | (0x800 + i)).to_le_bytes());
+        b.extend_from_slice(&[0, 0, 0, 0, 131, 0, 0, 0]);
+    }
+    b.extend_from_slice(&flst_grp);
+    b
+}
+
+#[test]
+fn record_count_limit_65536_accepted_and_65537_refused_without_mutation() {
+    let open_full = |child: Vec<u8>| {
+        let mut d = Document::new(DocumentConfig::from_profile(LoadProfile::FullStandalone));
+        d.open(
+            OpenRequest::new(vec![
+                PluginInput::from_memory(Z, master_glob(Z), false),
+                PluginInput::from_memory(A, master_glob(A), false),
+                PluginInput::from_memory(C, child, true),
+            ]),
+            CancelControl::none(),
+        )
+        .unwrap();
+        d
+    };
+
+    let mut d_exact = open_full(many_records_child(65535, &[ZID, AID]));
+    let flst_exact_local = 0x800 + 65535;
+    let r = d_exact.revision();
+    let flst = d_exact
+        .select_form(&r, C, flst_exact_local)
+        .unwrap()
+        .handle();
+    let own = handle(&d_exact, C, 0x800);
+    let z = handle(&d_exact, Z, 0x800);
+    let before = d_exact.status();
+    assert!(matches!(
+        d_exact.create_flst(&r, &[z], CancelControl::none()),
+        Err(Error::FlstEdit(FlstEditError::Limit))
+    ));
+    assert_eq!(d_exact.status(), before);
+    assert_eq!(d_exact.current_selection().unwrap().unwrap().handle(), flst);
+
+    let set_res = d_exact
+        .set_flst_slot(&r, flst, 1, own, CancelControl::none())
+        .unwrap();
+    assert!(set_res.changed);
+    assert_eq!(set_res.slot_count, 2);
+    d_exact.undo_steps(&d_exact.revision(), 1).unwrap();
+
+    let r_ins = d_exact.revision();
+    let ins_res = d_exact
+        .insert_flst_slot(
+            &r_ins,
+            handle(&d_exact, C, flst_exact_local),
+            2,
+            handle(&d_exact, C, 0x800),
+            CancelControl::none(),
+        )
+        .unwrap();
+    assert_eq!(ins_res.slot_count, 3);
+    d_exact.undo_steps(&d_exact.revision(), 1).unwrap();
+
+    let r_rm = d_exact.revision();
+    let rm_res = d_exact
+        .remove_flst_slot(
+            &r_rm,
+            handle(&d_exact, C, flst_exact_local),
+            1,
+            CancelControl::none(),
+        )
+        .unwrap();
+    assert_eq!(rm_res.slot_count, 1);
+    d_exact.undo_steps(&d_exact.revision(), 1).unwrap();
+
+    let mut d_over = open_full(many_records_child(65536, &[ZID, AID]));
+    let flst_over_local = 0x800 + 65536;
+    let r_over = d_over.revision();
+    let flst_over = d_over
+        .select_form(&r_over, C, flst_over_local)
+        .unwrap()
+        .handle();
+    let own_over = handle(&d_over, C, 0x800);
+    let z_over = handle(&d_over, Z, 0x800);
+    let q = OutgoingQuery {
+        page_size: 1,
+        ..Default::default()
+    };
+    let cursor = d_over
+        .outgoing_references(&r_over, OutgoingSource::Handle(flst_over), &q, None)
+        .unwrap()
+        .next_cursor
+        .unwrap();
+    let before_over = d_over.status();
+    assert!(matches!(
+        d_over.set_flst_slot(&r_over, flst_over, 1, own_over, CancelControl::none()),
+        Err(Error::FlstEdit(FlstEditError::Limit))
+    ));
+    assert!(matches!(
+        d_over.remove_flst_slot(&r_over, flst_over, 0, CancelControl::none()),
+        Err(Error::FlstEdit(FlstEditError::Limit))
+    ));
+    assert!(matches!(
+        d_over.insert_flst_slot(&r_over, flst_over, 0, own_over, CancelControl::none()),
+        Err(Error::FlstEdit(FlstEditError::Limit))
+    ));
+    assert!(matches!(
+        d_over.create_flst(&r_over, &[z_over], CancelControl::none()),
+        Err(Error::FlstEdit(FlstEditError::Limit))
+    ));
+    assert_eq!(d_over.status(), before_over);
+    assert!(!d_over.is_dirty());
+    assert_eq!((d_over.undo_depth(), d_over.redo_depth()), (0, 0));
+    d_over.check_revision(&r_over).unwrap();
+    assert_eq!(
+        d_over.current_selection().unwrap().unwrap().handle(),
+        flst_over
+    );
+    d_over
+        .outgoing_references(
+            &r_over,
+            OutgoingSource::Handle(flst_over),
+            &q,
+            Some(&cursor),
+        )
+        .unwrap();
 }
 
 #[test]
