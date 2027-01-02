@@ -1,6 +1,6 @@
-# Completed NCK stages (01–97)
+# Completed NCK stages (01–99)
 
-This is the complete historical numbered-stage ledger at the stage-97 checkpoint (on publication to main). Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
+This is the complete historical numbered-stage ledger at the stage-99 checkpoint (on publication to main). Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
 
 Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 
@@ -104,6 +104,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 | [NCK-96](#nck-96) | Object catalog search and filtering | [`65a93c83`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/65a93c83efadfe3eb960bdde6111542e2fcd5bff) | Historical acceptance below |
 | [NCK-97](#nck-97) | Bounded KYWD metadata and safe EDID edit | [`bac68ff3`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/bac68ff39bececc70b8c7d85e9358b0afe5095b8) | Historical acceptance below |
 | [NCK-98](#nck-98) | Bounded typed scalar values for GLOB, KYWD and GMST | [`80f6820`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/80f6820ee2608c1222c63d8084e76e1339968ec6) | Historical acceptance below |
+| [NCK-99](#nck-99) | Bounded FLST creation and ordered slot edits | [`4b76715`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/4b767159fc6349bfc1bbbb738d2ca41cd90ee5d4) | Historical acceptance below |
 
 ## Detailed completed tasks
 
@@ -954,6 +955,14 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** [C31](core.md#c31). Revision-bound typed read/edit, independent exact raw bits, checked bounds, preserved legacy paths, history, Save As and fresh reopen. A17 acceptance on verified publication.
 **Actual historical verification:** Independent Astra 6.3 Medium Work GO on `80f6820`: focused Linux Debug/Release each 42 PASS, 12 known strict locality refusals, 10 ignored; Windows Debug 51 PASS, 0 FAIL, 8 ignored, plus Windows Release CLI build and independently generated 386-byte mixed ESP oracle. Fresh process read six typed values exactly, undo/redo and source preservation verified. Original isolated CK read GLOB -13.25 and KYWD RGB 0/128/255 with Component Tech Level; GMST native dialog stalled and no native GMST recognition is claimed. Actual isolated stock Fallout 4 read-only `GetGlobalValue NckC31Probe` returned -13.25, exact case required; all 7 profile files restored, 9 ESM SHA matched and 10 original save identities unchanged. No full regression; next planned NCK-105. [Report](../reports/C31.md).
 **Remaining limits:** Supported numeric layouts only; no arbitrary GMST native recognition, unsupported overrides, string writes, generic writer/loader, GUI/MCP or full B13 parity. A18 next.
+
+<a id="nck-99"></a>
+### NCK-99 — Bounded FLST creation and ordered slot edits
+
+**Source:** [`4b76715`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/4b767159fc6349bfc1bbbb738d2ca41cd90ee5d4) · [Issue #67](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/67).
+**Scope and acceptance:** [C32](core.md#c32). Revision-bound FLST v131 creation, insertion, removal and replacement of ordered owner-qualified LNAM slots; exact bytes, bounds, history, save/reopen and stock CK. A18 acceptance on verified publication.
+**Actual historical verification:** Independent Astra 6.3 Medium Work GO on `4b76715`: focused Linux Debug/Release each 368 PASS, 12 known strict locality refusals, 47 ignored; six independent probes PASS; 21 changed Rust files at most 785 lines, 1,781 nonblank test lines, 16 tests and 189 assertions preserved across mechanical split. Windows Release 299 targeted PASS, 0 FAIL; native preparation executed separately 1/1 PASS, 743 extracted source hashes unchanged. Original isolated stock CK read NckC32.esp (320 bytes) with parent masters Z32 then A32 and exact unnamed FLST 02000802, index 0 NckC32Z 00000800, index 1 NckC32A 01000800, index 2 NckC32C 02000800. Closed without save; all six preexisting/deployed plugin hashes and lengths unchanged; removed 548 bytes of disposable deployed files. No native game-runtime claim or full regression; next planned NCK-105. [Report](../reports/C32.md).
+**Remaining limits:** Ordinary active-owned flat LNAM-only v131 FLST, 1–256 distinct regular physical targets, no EDID/unknown subrecords, compact/light, empty, duplicate/self-reference, unsupported flags or master edits. No generic writer or editor parity. A19 next.
 
 ## Additional evidence and accepted work outside numbered stages
 
