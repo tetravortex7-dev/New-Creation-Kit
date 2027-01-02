@@ -702,7 +702,7 @@ impl Document {
         )?;
         let kywd_edits = usize::from(state.history.has_kywd_edid());
         let flst_edits = usize::from(state.history.has_flst_structural());
-        let misc_edits = usize::from(state.history.has_misc_edid());
+        let misc_edits = usize::from(state.history.has_misc_change());
         Ok(SaveAsReport {
             output: report.output,
             bytes: report.bytes,

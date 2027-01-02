@@ -98,7 +98,7 @@ mod glob_copy;
 mod register_c29;
 pub use ck_edit::{FlstEditError, MAX_FLST_IMAGE_BYTES, MAX_FLST_SLOTS};
 pub use flst_edit::FlstEditResult;
-pub use glob_copy::{EdidChange, GlobCopy, GlobEdidChange};
+pub use glob_copy::{EdidChange, GlobCopy, GlobEdidChange, MiscValueChange};
 mod document;
 mod edit_history;
 mod history;

@@ -350,6 +350,7 @@ fn dispatch(
         "init-esp" => crate::init_esp_cli::run(doc, &tokens[1..]),
         "new-esp" => crate::glob_cli::new_esp(doc, &tokens[1..]),
         "create-glob" => crate::glob_cli::create(doc, &tokens[1..]),
+        "set-misc-value" => crate::glob_cli::misc_value(doc, tokens),
         "set-edid" | "set-glob-edid" | "set-glob-edid-pair" => crate::glob_cli::rename(doc, tokens),
         "duplicate-glob" | "override-glob" => crate::glob_cli::copy(doc, tokens),
         "validate-glob" => crate::glob_cli::validate(doc, &tokens[1..]),

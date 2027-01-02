@@ -254,6 +254,15 @@ fn run_all(
                 ));
                 continue;
             }
+            PendingChange::MiscValue { source } => {
+                lines.push(format!(
+                    "cmd=change_all_row kind=MISC.VALUE source_row={} source={}:{:06X}",
+                    source.canonical_row(),
+                    source.namespace(),
+                    source.local_id()
+                ));
+                continue;
+            }
             PendingChange::MiscEdid { source } => {
                 lines.push(format!(
                     "cmd=change_all_row kind=MISC.EDID source_row={} source={}:{:06X}",

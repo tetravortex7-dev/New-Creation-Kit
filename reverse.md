@@ -1295,3 +1295,26 @@ interpretation or editing (A20), `MISC` creation, `STAT`, masters/overrides, or
 unobserved layouts are supported. Coordinator offline cloud Debug/Release,
 Windows Release/native read-only stock CK verification, and independent review
 remain pending before acceptance.
+
+### C34 / A20 MISC inventory value evidence
+
+The original C33 stock CK 1.11.246.0 image `NckC33Native.esp` is 185 bytes,
+SHA-256 `5c548efac280c8e074546a8a4d12c9e0c314008adde67997cba8c46d5a5b1595`.
+Stock CK displayed value 17 and weight 1.25 for `NckC33Original`, FormID
+`00000800`. In this file the tag at decimal offset 171 is `DATA`, followed
+by short length `08 00`. The four bytes at [177,181) are `11 00 00 00`
+(little-endian 17). The bytes at [181,185) are `00 00 A0 3F` (binary32 1.25).
+C34 locates the terminal DATA through the validated C33 record layout.
+Only its first four bytes are writable. The offset varies with prior fields
+and records. The observed positive value cannot establish signedness or
+native extrema. The editor admits the common nonnegative signed/unsigned
+32-bit range and preserves all weight bits without interpreting them.
+
+For the independent file oracle, substituting `2A 00 00 00` (42) at [177,181)
+gives SHA-256 `9d4436c2e4c991f5deab2dc4179634cd33a7dd00006b80f8a3c72da03efac75d`
+at the same length. The actual source can be supplied read-only through
+`NCK_C34_SOURCE_ESP` to `register_c34::verified_native_source_memory_save`.
+The Windows-only preparation test `prepare_stock_observation` additionally
+requires a new absolute `NCK_C34_NATIVE_DIR` and leaves the CLI output under
+`edited/NckC33Native.esp` for separate observation. Windows physical reopen,
+edited stock CK read-back and isolated game confirmation remain pending.

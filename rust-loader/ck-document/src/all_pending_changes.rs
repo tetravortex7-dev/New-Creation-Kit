@@ -52,6 +52,9 @@ pub enum PendingChange {
     KywdEdid {
         source: FormSelection,
     },
+    MiscValue {
+        source: FormSelection,
+    },
     MiscEdid {
         source: FormSelection,
     },
@@ -153,10 +156,10 @@ impl Document {
         let created = state.history.created();
         let flst_structural = usize::from(state.history.has_flst_structural());
         let kywd_edid = usize::from(state.history.has_kywd_edid());
-        let misc_edid = usize::from(state.history.has_misc_edid());
+        let misc_changes = usize::from(state.history.has_misc_change());
         let flst_end = slots.len() + flst_structural;
         let glob_structural =
-            state.history.structural_changes() - flst_structural - kywd_edid - misc_edid;
+            state.history.structural_changes() - flst_structural - kywd_edid - misc_changes;
         let glob_end = flst_end + globs.len() + glob_structural;
         let kywd_end = glob_end + kywd_edid + kywds.len();
         let gmst_end = kywd_end + gmsts.len();
@@ -164,7 +167,7 @@ impl Document {
         let avif_end = gmst_end + avifs.len();
         let facts = self.fact_changes();
         let fact_end = avif_end + facts.len();
-        let total_changes = fact_end + misc_edid;
+        let total_changes = fact_end + misc_changes;
         let owner = created.map(|c| c.owner.as_str()).or_else(|| {
             reg.active_plugin_idx()
                 .and_then(|idx| state.plugin_names.get(idx.as_usize()))
@@ -215,6 +218,7 @@ impl Document {
                         PendingChange::FlstStructure { source, slot_count }
                     }
                     StructuralKind::KywdEdid => PendingChange::KywdEdid { source },
+                    StructuralKind::MiscValue => PendingChange::MiscValue { source },
                     StructuralKind::MiscEdid => PendingChange::MiscEdid { source },
                     StructuralKind::GlobEdid => PendingChange::GlobEdid { source },
                     StructuralKind::GlobCreate => PendingChange::CreatedGlob {

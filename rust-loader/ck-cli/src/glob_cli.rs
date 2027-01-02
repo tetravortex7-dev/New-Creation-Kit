@@ -269,3 +269,32 @@ pub fn rename(doc: &mut Document, tokens: &[String]) -> Result<Vec<String>, Erro
     let selection = doc.resolve_selection_by_handle(&current, result.form)?;
     Ok(vec![format!("cmd=set-glob-edid status=ok generation={} edit_sequence={} form={}:{:06X} raw={:08X} published={:08X} effective_bits={:08X} edid={name:?} changed={}",current.generation(),current.edit_sequence(),selection.namespace(),selection.local_id(),result.raw_form_id,result.published_form_id,result.bits,result.changed)])
 }
+
+pub fn misc_value(doc: &mut Document, tokens: &[String]) -> Result<Vec<String>, Error> {
+    let (args, cancel) = match &tokens[1..] {
+        [args @ .., flag] if flag == "cancel=Publish" => {
+            (args, CancelControl::at_phase(ck_document::Phase::Publish))
+        }
+        args => (args, CancelControl::none()),
+    };
+    let [rev, spec, input] = args else {
+        return Err(Error::InvalidSelection(
+            "expected revision owner:hex value [cancel=Publish]".into(),
+        ));
+    };
+    let revision = parse_revision(doc, rev)?;
+    doc.check_revision(&revision)?;
+    let (ns, id) = parse_form_spec(spec)?;
+    let form = doc.resolve_selection_by_key(&revision, ns, id)?.handle();
+    let value = input
+        .parse::<i32>()
+        .ok()
+        .filter(|_| input.bytes().all(|b| b.is_ascii_digit()))
+        .ok_or_else(|| {
+            Error::InvalidSelection("expected decimal MISC value 0..2147483647".into())
+        })?;
+    let result = doc.set_misc_value(&revision, form, value, cancel)?;
+    let current = doc.revision();
+    let selection = doc.resolve_selection_by_handle(&current, result.form)?;
+    Ok(vec![format!("cmd=set-misc-value status=ok generation={} edit_sequence={} type=MISC form={}:{:06X} raw={:08X} published={:08X} value={} changed={}",current.generation(),current.edit_sequence(),selection.namespace(),selection.local_id(),result.raw_form_id,result.published_form_id,result.value,result.changed)])
+}

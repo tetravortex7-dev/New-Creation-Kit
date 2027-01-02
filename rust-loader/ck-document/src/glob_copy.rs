@@ -29,6 +29,15 @@ pub struct GlobEdidChange {
 }
 
 #[derive(Debug)]
+pub struct MiscValueChange {
+    pub form: FormHandle,
+    pub raw_form_id: u32,
+    pub published_form_id: u32,
+    pub value: i32,
+    pub changed: bool,
+}
+
+#[derive(Debug)]
 pub struct EdidChange {
     pub record_type: ck_format::FourCc,
     pub form: FormHandle,
@@ -198,6 +207,7 @@ fn verify_edit(
 enum Operation<'a> {
     Kywd(&'a str),
     Misc(&'a str),
+    MiscValue(i32),
     Copy(Option<&'a str>),
     Edit(&'a str, Option<(FormHandle, &'a str)>),
 }
@@ -230,6 +240,34 @@ impl Document {
     ) -> Result<GlobCopy, Error> {
         self.change_glob(revision, from, Operation::Copy(None), cancel)
             .map(|r| GlobCopy::from_change(r.0))
+    }
+    pub fn set_misc_value(
+        &mut self,
+        revision: &DocumentRevision,
+        form: FormHandle,
+        value: i32,
+        cancel: CancelControl,
+    ) -> Result<MiscValueChange, Error> {
+        self.check_open_revision(revision)?;
+        let source = self
+            .state
+            .as_ref()
+            .unwrap()
+            .view
+            .registry()
+            .form(form)
+            .map_err(|_| Error::StaleHandle)?;
+        if source.type_state.uniform_type() != Some(ck_fields::FOURCC_MISC) {
+            return Err(Error::GlobEdid(Failure::UnsupportedLayout));
+        }
+        let (result, _) = self.change_glob(revision, form, Operation::MiscValue(value), cancel)?;
+        Ok(MiscValueChange {
+            form: result.form,
+            raw_form_id: result.raw_form_id,
+            published_form_id: result.published_form_id,
+            value,
+            changed: result.changed,
+        })
     }
     pub fn set_edid(
         &mut self,
@@ -302,8 +340,8 @@ impl Document {
     ) -> Result<(GlobEdidChange, Option<GlobEdidChange>), Error> {
         let kywd = matches!(op, Operation::Kywd(_));
         let misc = matches!(op, Operation::Misc(_));
-        let edid_edit = !matches!(op, Operation::Copy(_));
-        let error = if edid_edit {
+        let existing_edit = !matches!(op, Operation::Copy(_));
+        let error = if existing_edit {
             Error::GlobEdid
         } else {
             Error::Creation
@@ -334,7 +372,7 @@ impl Document {
         }) {
             return Err(error(Failure::SourceMismatch));
         }
-        let ticket = if edid_edit {
+        let ticket = if existing_edit {
             if self
                 .own_reservation
                 .is_live(&(revision.generation(), revision.edit_sequence()))
@@ -406,42 +444,59 @@ impl Document {
                     Some((group, rename.is_some())),
                 )
             }
-            Operation::Edit(name, _) | Operation::Kywd(name) | Operation::Misc(name) => {
+            _ => {
                 let limit = usize::try_from(remaining).unwrap_or(usize::MAX);
-                let (bytes, raw, published, bits) = if kywd {
-                    let edit =
-                        ck_edit::build_kywd_edid_edit(&state.view, &sources, from, name, limit)
-                            .map_err(error)?;
-                    (edit.bytes, edit.raw, edit.published, 0)
-                } else if misc {
-                    let edit =
-                        ck_edit::build_misc_edid_edit(&state.view, &sources, from, name, limit)
-                            .map_err(error)?;
-                    (edit.bytes, edit.raw, edit.published, 0)
-                } else if let Operation::Edit(_, Some((handle, replacement))) = op {
-                    reg.form(handle).map_err(|_| Error::StaleHandle)?;
-                    let pair = ck_edit::build_glob_edid_pair(
-                        &state.view,
-                        &sources,
-                        [(from, name), (handle, replacement)],
-                        limit,
-                    )
-                    .map_err(error)?;
-                    let [a, b] = pair.rows;
-                    changed = a.changed;
-                    second = Some(GlobEdidChange {
-                        form: handle,
-                        raw_form_id: b.raw,
-                        published_form_id: b.published,
-                        bits: b.bits,
-                        changed: b.changed,
-                    });
-                    (pair.bytes, a.raw, a.published, a.bits)
-                } else {
-                    let edit =
-                        ck_edit::build_glob_edid_edit(&state.view, &sources, from, name, limit)
-                            .map_err(error)?;
-                    (edit.bytes, edit.raw, edit.published, edit.bits)
+                let (bytes, raw, published, bits) = match op {
+                    Operation::MiscValue(value) => {
+                        let edit = ck_edit::build_misc_value_edit(
+                            &state.view,
+                            &sources,
+                            from,
+                            value,
+                            limit,
+                        )
+                        .map_err(error)?;
+                        (edit.bytes, edit.raw, edit.published, 0)
+                    }
+                    Operation::Kywd(name) => {
+                        let edit =
+                            ck_edit::build_kywd_edid_edit(&state.view, &sources, from, name, limit)
+                                .map_err(error)?;
+                        (edit.bytes, edit.raw, edit.published, 0)
+                    }
+                    Operation::Misc(name) => {
+                        let edit =
+                            ck_edit::build_misc_edid_edit(&state.view, &sources, from, name, limit)
+                                .map_err(error)?;
+                        (edit.bytes, edit.raw, edit.published, 0)
+                    }
+                    Operation::Edit(name, Some((handle, replacement))) => {
+                        reg.form(handle).map_err(|_| Error::StaleHandle)?;
+                        let pair = ck_edit::build_glob_edid_pair(
+                            &state.view,
+                            &sources,
+                            [(from, name), (handle, replacement)],
+                            limit,
+                        )
+                        .map_err(error)?;
+                        let [a, b] = pair.rows;
+                        changed = a.changed;
+                        second = Some(GlobEdidChange {
+                            form: handle,
+                            raw_form_id: b.raw,
+                            published_form_id: b.published,
+                            bits: b.bits,
+                            changed: b.changed,
+                        });
+                        (pair.bytes, a.raw, a.published, a.bits)
+                    }
+                    Operation::Edit(name, None) => {
+                        let edit =
+                            ck_edit::build_glob_edid_edit(&state.view, &sources, from, name, limit)
+                                .map_err(error)?;
+                        (edit.bytes, edit.raw, edit.published, edit.bits)
+                    }
+                    Operation::Copy(_) => unreachable!(),
                 };
                 let Some(bytes) = bytes else {
                     if cancel.should_cancel(Phase::Publish) {
@@ -572,9 +627,11 @@ impl Document {
             owner,
             alternate,
             applied: true,
-            kind: if edid_edit {
+            kind: if existing_edit {
                 if kywd {
                     StructuralKind::KywdEdid
+                } else if matches!(op, Operation::MiscValue(_)) {
+                    StructuralKind::MiscValue
                 } else if misc {
                     StructuralKind::MiscEdid
                 } else {

@@ -7,6 +7,11 @@ use ck_fields::{
 use ck_session::{Plugin, View};
 use ck_store::{ContributionKind, FormHandle, VersionHandle};
 
+#[path = "misc_value.rs"]
+mod misc_value;
+use misc_value::Replacement;
+pub use misc_value::{build_misc_value_edit, MiscValueEdit};
+
 const LIMIT: usize = 1024;
 
 pub struct DeclaredGlobCopy {
@@ -509,7 +514,7 @@ pub fn build_misc_edid_edit(
     let (bytes, [row]) = edit_records(
         view,
         sources,
-        [(target, replacement)],
+        [(target, Replacement::Edid(replacement))],
         max_bytes,
         Family::Misc,
     )?;
@@ -530,7 +535,7 @@ pub fn build_kywd_edid_edit(
     let (bytes, [row]) = edit_records(
         view,
         sources,
-        [(target, replacement)],
+        [(target, Replacement::Edid(replacement))],
         max_bytes,
         Family::Kywd,
     )?;
@@ -551,7 +556,7 @@ pub fn build_glob_edid_edit(
     let (bytes, [row]) = edit_records(
         view,
         sources,
-        [(target, replacement)],
+        [(target, Replacement::Edid(replacement))],
         max_bytes,
         Family::Glob,
     )?;
@@ -591,7 +596,13 @@ pub fn build_glob_edid_pair(
     if x.len() <= ck_fields::MAX_GLOB_EDID_LEN && x.eq_ignore_ascii_case(y) {
         return Err(EditorIdCollision);
     }
-    let (bytes, rows) = edit_records(view, sources, requests, max_bytes, Family::Glob)?;
+    let (bytes, rows) = edit_records(
+        view,
+        sources,
+        requests.map(|(h, name)| (h, Replacement::Edid(name))),
+        max_bytes,
+        Family::Glob,
+    )?;
     Ok(GlobEdidPair { bytes, rows })
 }
 
@@ -605,7 +616,7 @@ struct Patch {
 fn edit_records<const N: usize>(
     view: &View,
     sources: &[(&MemorySource, SourceRevision)],
-    requests: [(FormHandle, &str); N],
+    requests: [(FormHandle, Replacement<'_>); N],
     max_bytes: usize,
     family: Family,
 ) -> Result<(Option<Vec<u8>>, [GlobEdidRow; N]), CreateGlobError> {
@@ -700,19 +711,31 @@ fn edit_records<const N: usize>(
             usize::try_from(v.payload_span.checked_end().ok_or(Limit)?).map_err(|_| Limit)?;
 
         let record = base.get(start..after).ok_or(UnsupportedLayout)?;
-        let candidate = match family {
-            Family::Glob => ck_fields::build_glob_v131_edid_candidate(record, replacement, 296),
-            Family::Kywd => ck_fields::build_kywd_v131_edid_candidate(record, replacement, 306),
-            Family::Misc => ck_fields::build_misc_v131_edid_candidate(record, replacement, LIMIT),
-        }
-        .map_err(Edid)?;
-        if defs
-            .iter()
-            .any(|d| d.form != target && d.name.eq_ignore_ascii_case(replacement))
-        {
-            return Err(EditorIdCollision);
-        }
+        let candidate = match replacement {
+            Replacement::MiscValue(value) => misc_value::candidate(record, value)?,
+            Replacement::Edid(replacement) => {
+                let candidate = match family {
+                    Family::Glob => {
+                        ck_fields::build_glob_v131_edid_candidate(record, replacement, 296)
+                    }
+                    Family::Kywd => {
+                        ck_fields::build_kywd_v131_edid_candidate(record, replacement, 306)
+                    }
+                    Family::Misc => {
+                        ck_fields::build_misc_v131_edid_candidate(record, replacement, LIMIT)
+                    }
+                }
+                .map_err(Edid)?;
+                if defs
+                    .iter()
+                    .any(|d| d.form != target && d.name.eq_ignore_ascii_case(replacement))
+                {
+                    return Err(EditorIdCollision);
+                }
 
+                candidate
+            }
+        };
         patches.push(Patch {
             start,
             after,
