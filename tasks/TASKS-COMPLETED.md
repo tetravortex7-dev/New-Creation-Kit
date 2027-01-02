@@ -1,6 +1,6 @@
-# Completed NCK stages (01–99)
+# Completed NCK stages (01–100)
 
-This is the complete historical numbered-stage ledger at the stage-99 checkpoint (on publication to main). Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
+This is the complete historical numbered-stage ledger at the stage-100 checkpoint (on publication to main). Each entry is **Done within its tested scope**; it does not mean a complete original CK functional block. Results are historical, not new runs. Older exact test commands that are not preserved are marked unavailable. Links provide the exact repository state and documented contract. No private prompts or logs are published.
 
 Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 
@@ -105,6 +105,7 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 | [NCK-97](#nck-97) | Bounded KYWD metadata and safe EDID edit | [`bac68ff3`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/bac68ff39bececc70b8c7d85e9358b0afe5095b8) | Historical acceptance below |
 | [NCK-98](#nck-98) | Bounded typed scalar values for GLOB, KYWD and GMST | [`80f6820`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/80f6820ee2608c1222c63d8084e76e1339968ec6) | Historical acceptance below |
 | [NCK-99](#nck-99) | Bounded FLST creation and ordered slot edits | [`4b76715`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/4b767159fc6349bfc1bbbb738d2ca41cd90ee5d4) | Historical acceptance below |
+| [NCK-100](#nck-100) | Bounded MISC v131 object EDID authoring | [`5befce6`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/5befce60a51f17442ed65d6a885bf028eb942404) | Historical acceptance below |
 
 ## Detailed completed tasks
 
@@ -963,6 +964,14 @@ Return to [TASKS.md](TASKS.md) or [remaining work](TASKS-BACKLOG.md).
 **Scope and acceptance:** [C32](core.md#c32). Revision-bound FLST v131 creation, insertion, removal and replacement of ordered owner-qualified LNAM slots; exact bytes, bounds, history, save/reopen and stock CK. A18 acceptance on verified publication.
 **Actual historical verification:** Independent Astra 6.3 Medium Work GO on `4b76715`: focused Linux Debug/Release each 368 PASS, 12 known strict locality refusals, 47 ignored; six independent probes PASS; 21 changed Rust files at most 785 lines, 1,781 nonblank test lines, 16 tests and 189 assertions preserved across mechanical split. Windows Release 299 targeted PASS, 0 FAIL; native preparation executed separately 1/1 PASS, 743 extracted source hashes unchanged. Original isolated stock CK read NckC32.esp (320 bytes) with parent masters Z32 then A32 and exact unnamed FLST 02000802, index 0 NckC32Z 00000800, index 1 NckC32A 01000800, index 2 NckC32C 02000800. Closed without save; all six preexisting/deployed plugin hashes and lengths unchanged; removed 548 bytes of disposable deployed files. No native game-runtime claim or full regression; next planned NCK-105. [Report](../reports/C32.md).
 **Remaining limits:** Ordinary active-owned flat LNAM-only v131 FLST, 1–256 distinct regular physical targets, no EDID/unknown subrecords, compact/light, empty, duplicate/self-reference, unsupported flags or master edits. No generic writer or editor parity. A19 next.
+
+<a id="nck-100"></a>
+### NCK-100 — Bounded MISC v131 object EDID authoring
+
+**Source:** [`5befce6`](https://github.com/tetravortex7-dev/New-Creation-Kit/commit/5befce60a51f17442ed65d6a885bf028eb942404) · [Issue #68](https://github.com/tetravortex7-dev/New-Creation-Kit/issues/68).
+**Scope and acceptance:** [C33](core.md#c33). Revision-bound bounded MISC v131 EDID edit, exact byte preservation, history, save/reopen and stock CK read-only; A19 acceptance on verified publication.
+**Actual historical verification:** Independent Astra 6.3 Medium Work GO on `5befce6`: Linux Debug/Release each 386 PASS, 28 exact expected strict locality refusals, 28 ignored; all changed Rust files at most 785 lines. Windows Release 148 targeted PASS, 0 FAIL, plus separate native preparation 1 PASS; all 748 extracted source hashes unchanged. Independent full-file longer 190-byte and shorter 182-byte oracles matched. Isolated stock CK 1.11.246.0 opened both ESPs read-only and displayed NckC33RenamedLonger and NckC33Short respectively, each FormID 00000800, name NCK Control, value 17, weight 1.25. CK closed without save; both edited artifacts and three existing stand plugin hashes and lengths unchanged. No full regression or game-runtime claim; next planned full checkpoint NCK-105. [Report](../reports/C33.md).
+**Remaining limits:** Only the observed ordinary masterless uncompressed zero-flags MISC v131 layout, exact TES4 HEDR/CNAM/INTV and flat MISC group, EDID/OBND/FULL/DATA, 1024-byte bound. No DATA value/weight edits, MISC creation, arbitrary records, masters/overrides, localized fields, unsupported versions/flags or general parity.
 
 ## Additional evidence and accepted work outside numbered stages
 

@@ -113,6 +113,13 @@ test("new issue for a completed historical ID is warned even if no earlier issue
   const live=issue(39,"NCK-01",{labels:[]});
   assert.match(opened(live,[live]),/already completed/);
 });
+test("three-digit historical IDs remain completed and cannot be claimed again", () => {
+  assert.equal(normalize("NCK-100"), "NCK-100");
+  assert.equal(liveRegister.get("NCK-100"), "Done · accepted");
+  assert.equal(bodyId(body("NCK-100")), "NCK-100");
+  const live=issue(69,"NCK-100",{labels:[]});
+  assert.match(opened(live,[live]),/already completed/);
+});
 test("new issue for blocked ID receives a prerequisite warning", () => {
   const live=issue(39,"C02",{labels:[]});
   assert.match(opened(live,[live]),/blocked by prerequisites/);

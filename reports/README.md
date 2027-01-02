@@ -25,6 +25,7 @@
 - [C30: bounded KYWD metadata and safe EDID edit](C30.md)
 - [C31: bounded typed scalar values](C31.md)
 - [C32: bounded FLST creation and ordered slot edits](C32.md)
+- [C33: bounded MISC v131 object EDID authoring](C33.md)
 - [R08: shared GUI/MCP command contract design](R08.md)
 
 See the [task register](../tasks/TASKS.md) for acceptance status and detailed cards. Keep standalone evidence reports here; do not treat a report as implementation or acceptance without its verified gate.
